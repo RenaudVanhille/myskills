@@ -69,5 +69,20 @@
     },
     "tools": "opencode",
     "models": "/etc/myskills/models.json"
+  },
+  "hub": {
+    "url": "https://missions.exemple.local",
+    "sessions_domain": "sessions.exemple.local",
+    "secret_env": "HUB_SECRET",
+    "gitlab": {
+      "url": "https://gitlab.exemple.local",
+      "client_id": "identifiant-application-oauth",
+      "client_secret_env": "HUB_GITLAB_SECRET"
+    },
+    "backend": {
+      "kind": "static",
+      "upstream": "http://127.0.0.1:4096",
+      "password_env": "OPENCODE_SERVER_PASSWORD"
+    }
   }
 }

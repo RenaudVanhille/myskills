@@ -128,6 +128,37 @@ service ; `git` en dev). Dossiers cachés (`.git`, `.obsidian`, `.historique`,
 `.myskills-tmp`, `.trash`) exclus. Les copies restent dans Open WebUI (sa
 base et son stockage) : aucun document ne sort du cluster.
 
+## Hub des missions (en cours de construction)
+
+Cible : travailler sur une mission comme en local, sans Open WebUI. Le hub (`service/scripts/hub_server.py`)
+est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
+session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
+de la session (OpenCode web, en lecture seule : les corrections passent par le chat, les retouches manuelles
+par GitLab). Ce lot livre le hub et un backend `static` (une interface déjà lancée) ; la création d'une app
+de session par session (Azure Container Apps) vient au lot suivant.
+
+- **Connexion** : application OAuth GitLab (portée `read_api`, retour `<hub.url>/oauth/callback`), avec
+  state et PKCE. Les missions affichées sont lues avec le jeton de l'utilisateur (rôle de lecture au moins).
+- **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
+  la page d'accueil montre qui d'autre a une session ouverte sur la mission.
+- **Entrée** : ticket à usage unique valable 60 s, échangé sur l'hôte de la session contre un cookie signé,
+  propre à cet hôte (`__Host-`), lié à la session et à l'utilisateur, valable `session_cookie_minutes`.
+  À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre.
+- **Relais** : chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE compris). Le cookie
+  du hub est retiré, le mot de passe de l'interface (`backend.password_env`) ajouté : le navigateur ne le
+  voit jamais, et l'interface ne peut pas poser de cookie au nom du hub.
+- **Formulaires** : même origine et jeton anti-CSRF. **Journal** : une ligne JSON par connexion, ouverture,
+  entrée, refus, arrêt, sans contenu ni secret.
+
+Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),
+`HUB_GITLAB_SECRET` (secret OAuth), `OPENCODE_SERVER_PASSWORD`. DNS et certificat wildcard pour
+`*.<sessions_domain>`, qui ne doit pas contenir l'hôte du hub (`check` le refuse, comme http hors de la machine).
+
+```bash
+uv run deploy/remote-mission/service/scripts/hub_server.py check --config remote.json
+uv run deploy/remote-mission/service/scripts/hub_server.py serve --config remote.json --host 0.0.0.0 --port 8780
+```
+
 ## Dev local (docker-compose)
 
 `dev/compose.yaml` lance tout sur un poste, sans Kubernetes ni GitLab :
