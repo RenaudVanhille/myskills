@@ -1,0 +1,304 @@
+"""Hub des missions face à un GitLab et une interface de session simulés en local.
+
+Connexion OAuth (state, PKCE), missions vues avec le jeton de l'utilisateur, ouverture refusée sans
+droit d'écriture ou sans jeton anti-CSRF, ticket à usage unique, cookie propre à la session,
+relais (mot de passe ajouté, cookies du hub retirés dans les deux sens, flux SSE, POST), sessions
+d'un autre utilisateur inaccessibles, cookie falsifié refusé, session arrêtée fermée.
+
+Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
+"""
+
+import base64
+import hashlib
+import http.client
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
+
+SKILLS = Path(sys.argv[1]).resolve()
+HUB_SCRIPT = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts" / "hub_server.py"
+OUT = Path(tempfile.mkdtemp(prefix="myskills-hub-"))
+errors: list[str] = []
+CHALLENGES: dict[str, str] = {}  # code OAuth -> défi PKCE vu par GitLab
+USERS = {"alice": 7, "bob": 8, "carol": 9}
+LEVELS = {"alice": 30, "bob": 30, "carol": 20}
+PROJECTS = {"archi/portail": {"path_with_namespace": "archi/portail", "name": "Portail", "description": "Portail sinistres",
+                              "http_url_to_repo": "http://127.0.0.1/archi/portail.git", "web_url": "http://127.0.0.1/archi/portail",
+                              "default_branch": "main", "topics": ["myskills-mission"]}}
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class GitLab(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code: int, body) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
+        code = form.get("code", "")
+        verifier_ok = base64.urlsafe_b64encode(hashlib.sha256(form.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode() \
+            == CHALLENGES.get(code)
+        if self.path == "/oauth/token" and form.get("client_secret") == "secret-oauth" and verifier_ok:
+            return self.reply(200, {"access_token": "tok-" + code.split("-")[1]})
+        return self.reply(401, {"error": "invalid_grant"})
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        path, query = unquote(url.path), parse_qs(url.query)
+        bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+        if bearer.startswith("tok-"):
+            user = bearer[4:]
+            if path == "/api/v4/user":
+                return self.reply(200, {"username": user, "name": user.title(), "state": "active"})
+            if path == "/api/v4/projects":
+                level = int(query.get("min_access_level", ["0"])[0])
+                return self.reply(200, [p for p in PROJECTS.values() if LEVELS[user] >= level])
+        if self.headers.get("PRIVATE-TOKEN") == "jeton-lecture":
+            if path == "/api/v4/users":
+                name = query.get("username", [""])[0]
+                return self.reply(200, [{"id": USERS[name]}] if name in USERS else [])
+            if "/members/all/" in path:
+                uid = int(path.rsplit("/", 1)[1])
+                user = next(u for u, i in USERS.items() if i == uid)
+                return self.reply(200, {"access_level": LEVELS[user]})
+            name = path.removeprefix("/api/v4/projects/")
+            if name in PROJECTS:
+                return self.reply(200, PROJECTS[name])
+        return self.reply(404, {"message": "404"})
+
+
+class Upstream(BaseHTTPRequestHandler):
+    """Interface de session simulée (OpenCode web) : écho des en-têtes, flux SSE, POST."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/sse":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for i in range(3):
+                self.wfile.write(f"data: {i}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(0.4)
+            self.close_connection = True
+            return
+        body = json.dumps({"authorization": self.headers.get("Authorization"), "cookie": self.headers.get("Cookie"),
+                           "host": self.headers.get("X-Forwarded-Host"), "path": self.path}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Set-Cookie", "msk_s=pirate; Path=/")
+        self.send_header("Set-Cookie", "ui=1; Path=/")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve(handler) -> int:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server.server_port
+
+
+GITLAB, UPSTREAM, PORT = serve(GitLab), serve(Upstream), free_port()
+HUB_HOST = f"hub.localhost:{PORT}"
+CONFIG = {
+    "missions": {}, "workdir": str(OUT / "travail"), "allowed_hosts": ["127.0.0.1"],
+    "discovery": {"topic": "myskills-mission"},
+    "access": {"provider": "gitlab", "api": f"http://127.0.0.1:{GITLAB}/api/v4", "token_env": "GITLAB_ACCESS_TOKEN"},
+    "agent": {"command": ["opencode", "run", "{prompt}"]},
+    "hub": {"url": f"http://{HUB_HOST}", "sessions_domain": "sessions.localhost", "secure_cookies": False,
+            "gitlab": {"url": f"http://127.0.0.1:{GITLAB}", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
+            "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{UPSTREAM}", "password_env": "OPENCODE_SERVER_PASSWORD"}},
+}
+(OUT / "remote.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+ENV = {**os.environ, "HUB_SECRET": "k" * 40, "HUB_GITLAB_SECRET": "secret-oauth", "GITLAB_ACCESS_TOKEN": "jeton-lecture",
+       "OPENCODE_SERVER_PASSWORD": "mot-de-passe"}
+
+
+def request(method: str, host: str, path: str, cookie: str = "", body: str = "", headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    head = {"Host": host, **({"Cookie": cookie} if cookie else {}), **(headers or {})}
+    if body:
+        head["Content-Type"] = "application/x-www-form-urlencoded"
+    conn.request(method, path, body=body.encode() if body else None, headers=head)
+    response = conn.getresponse()
+    data = response.read()
+    conn.close()
+    return response.status, dict(response.getheaders()), response.headers.get_all("Set-Cookie") or [], data.decode("utf-8", "replace")
+
+
+def expect(label: str, condition: bool) -> None:
+    if not condition:
+        errors.append(label)
+
+
+def cookie_of(set_cookies: list[str], name: str) -> str:
+    for value in set_cookies:
+        if value.startswith(name + "="):
+            return value.split(";")[0]
+    return ""
+
+
+def login(user: str) -> tuple[str, str]:
+    """(cookie du hub, jeton anti-CSRF lu dans la page d'accueil)."""
+    status, headers, _, _ = request("GET", HUB_HOST, "/connexion")
+    query = parse_qs(urlparse(headers.get("Location", "")).query)
+    expect(f"{user} : connexion sans PKCE S256", query.get("code_challenge_method") == ["S256"])
+    code = f"code-{user}"
+    CHALLENGES[code] = query["code_challenge"][0]
+    status, _, cookies, _ = request("GET", HUB_HOST, "/oauth/callback?" + urlencode({"code": code, "state": query["state"][0]}))
+    hub = cookie_of(cookies, "msk")
+    expect(f"{user} : connexion refusée ({status})", status == 303 and bool(hub))
+    _, _, _, page = request("GET", HUB_HOST, "/", hub)
+    csrf = page.split('name="csrf" value="')[1].split('"')[0] if 'name="csrf"' in page else ""
+    return hub, csrf
+
+
+def open_session(hub: str, csrf: str, mission: str = "archi/portail", origin: str | None = None):
+    headers = {"Origin": origin or f"http://{HUB_HOST}"}
+    return request("POST", HUB_HOST, "/sessions", hub, urlencode({"mission": mission, "csrf": csrf}), headers)
+
+
+hub_proc = subprocess.Popen([sys.executable, str(HUB_SCRIPT), "serve", "--config", str(OUT / "remote.json"), "--port", str(PORT)],
+                            env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+try:
+    for _ in range(50):
+        try:
+            if request("GET", HUB_HOST, "/sante")[0] == 200:
+                break
+        except OSError:
+            time.sleep(0.1)
+
+    status, _, _, page = request("GET", HUB_HOST, "/")
+    expect("accueil sans connexion : lien de connexion absent", "/connexion" in page)
+    status, _, _, _ = request("GET", HUB_HOST, "/oauth/callback?code=code-alice&state=faux")
+    expect("state OAuth inconnu accepté", status == 400)
+    expect("hôte inconnu servi", request("GET", "ailleurs.localhost", "/")[0] == 404)
+
+    alice, alice_csrf = login("alice")
+    _, _, _, page = request("GET", HUB_HOST, "/", alice)
+    expect("accueil : mission archi/portail absente", "archi/portail" in page)
+    expect("POST sans jeton anti-CSRF accepté", open_session(alice, "")[0] == 403)
+    expect("POST d'une autre origine accepté", open_session(alice, alice_csrf, origin="http://pirate.localhost")[0] == 403)
+    expect("mission inconnue ouverte", open_session(alice, alice_csrf, "archi/inconnue")[0] == 404)
+
+    status, headers, _, _ = open_session(alice, alice_csrf)
+    location = urlparse(headers.get("Location", ""))
+    sid = (location.hostname or "").split(".")[0].removeprefix("s-")
+    session_host = f"{location.hostname}:{PORT}"
+    expect(f"ouverture : redirection vers l'hôte de session attendue ({status})",
+           status == 303 and location.hostname == f"s-{sid}.sessions.localhost" and len(sid) == 32)
+    ticket_path = f"{location.path}?{location.query}"
+
+    status, headers, _, _ = request("GET", session_host, "/", headers={"Accept": "text/html"})
+    expect("session sans cookie : renvoi au hub attendu", status == 303 and headers.get("Location") == f"http://{HUB_HOST}/entrer/{sid}")
+    expect("session sans cookie (API) : 401 attendu", request("GET", session_host, "/echo")[0] == 401)
+
+    status, _, cookies, _ = request("GET", session_host, ticket_path)
+    alice_s = cookie_of(cookies, "msk_s")
+    expect("ticket refusé", status == 303 and bool(alice_s))
+    expect("ticket rejoué accepté", request("GET", session_host, ticket_path)[0] == 403)
+
+    status, _, cookies, body = request("GET", session_host, "/echo", f"{alice}; {alice_s}; ui=1")
+    seen = json.loads(body) if status == 200 else {}
+    expect(f"relais : échec ({status})", status == 200)
+    expect("relais : mot de passe de l'interface absent",
+           seen.get("authorization") == "Basic " + base64.b64encode(b"opencode:mot-de-passe").decode())
+    expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
+    expect("relais : cookie de session posé par l'interface transmis au navigateur",
+           not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
+    expect("relais : POST", request("POST", session_host, "/post", alice_s, "a=1")[3] == "a=1")
+
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    conn.request("GET", "/sse", headers={"Host": session_host, "Cookie": alice_s})
+    response, start = conn.getresponse(), time.time()
+    first = response.read1(100)
+    first_at = time.time() - start
+    rest = response.read()
+    expect("SSE : premier événement retenu jusqu'à la fin du flux", first.startswith(b"data: 0") and first_at < 0.3)
+    expect("SSE : événements perdus", (first + rest).count(b"data:") == 3)
+    conn.close()
+
+    forged = alice_s[:-3] + ("AAA" if not alice_s.endswith("AAA") else "BBB")
+    expect("cookie falsifié accepté", request("GET", session_host, "/echo", forged)[0] == 401)
+
+    bob, bob_csrf = login("bob")
+    _, _, _, page = request("GET", HUB_HOST, "/", bob)
+    expect("accueil de bob : session d'alice non signalée", "Session ouverte par alice" in page)
+    expect("bob entre dans la session d'alice", request("GET", HUB_HOST, f"/entrer/{sid}", bob)[0] == 403)
+    status, headers, _, _ = open_session(bob, bob_csrf)
+    bob_host = f"{urlparse(headers['Location']).hostname}:{PORT}"
+    expect("bob : même session qu'alice", bob_host != session_host)
+    expect("cookie d'alice accepté sur la session de bob", request("GET", bob_host, "/echo", alice_s)[0] == 401)
+    expect("ticket de bob accepté sur la session d'alice",
+           request("GET", session_host, f"{urlparse(headers['Location']).path}?{urlparse(headers['Location']).query}")[0] == 403)
+
+    carol, carol_csrf = login("carol")
+    expect("carol (Reporter) ouvre une session", open_session(carol, carol_csrf)[0] == 403)
+
+    status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
+    expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
+
+    status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, urlencode({"csrf": alice_csrf}),
+                              {"Origin": f"http://{HUB_HOST}"})
+    expect("arrêt de la session refusé", status == 303)
+    expect("session arrêtée encore joignable", request("GET", session_host, "/echo", alice_s)[0] == 401)
+
+    status, _, cookies, _ = request("POST", HUB_HOST, "/deconnexion", alice, urlencode({"csrf": alice_csrf}),
+                                    {"Origin": f"http://{HUB_HOST}"})
+    expect("déconnexion refusée", status == 303)
+    expect("connexion encore valide après déconnexion", request("GET", HUB_HOST, f"/entrer/{sid}", alice)[0] != 303)
+finally:
+    hub_proc.terminate()
+    out, err = hub_proc.communicate(timeout=10)
+    log = [json.loads(line) for line in err.splitlines() if line.startswith('{"t"')]
+    expect("journal : ouverture de session absente", any(e["event"] == "session_ouverte" for e in log))
+    expect("journal : contenu ou secret dans le journal", not any("mot-de-passe" in line or "tok-" in line for line in err.splitlines()))
+
+for args, code, label in [(["check", "--config", str(OUT / "remote.json")], 0, "check valide"),
+                          (["serve", "--config", str(OUT / "remote.json"), "--port", "0"], 1, "serve sans clé")]:
+    env = {k: v for k, v in ENV.items() if k != "HUB_SECRET"}
+    result = subprocess.run([sys.executable, str(HUB_SCRIPT), *args], env=env, capture_output=True, text=True, encoding="utf-8")
+    expect(f"{label} : code {result.returncode}, {code} attendu", result.returncode == code)
+
+bad = {**CONFIG, "hub": {**CONFIG["hub"], "url": "http://missions.sessions.exemple.fr", "sessions_domain": "sessions.exemple.fr",
+                         "secure_cookies": True}}
+(OUT / "mauvais.json").write_text(json.dumps(bad), encoding="utf-8")
+result = subprocess.run([sys.executable, str(HUB_SCRIPT), "check", "--config", str(OUT / "mauvais.json")],
+                        env=ENV, capture_output=True, text=True, encoding="utf-8")
+found = json.loads(result.stdout).get("errors", []) if result.stdout.strip() else []
+expect("check : hôte du hub dans le domaine des sessions non signalé", any("domaine des sessions" in e for e in found))
+expect("check : http hors de la machine non signalé", any("https" in e for e in found))
+
+print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
+sys.exit(1 if errors else 0)
