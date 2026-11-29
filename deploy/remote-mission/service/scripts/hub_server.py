@@ -16,7 +16,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /deconnexion           oublie la connexion
     POST /sessions              mission=groupe/projet : ouvre (ou reprend) la session, puis y entre
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
-    POST /sessions/ID/arreter   arrête la session
+    POST /sessions/ID/publier   publie le travail de la session sur sa branche GitLab
+    POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
@@ -24,12 +25,13 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
 
 Sessions : backend static (une interface déjà lancée) ou aca (une app Azure Container Apps par
 session, lib/aca_sessions.py). Chaque requête relayée est signée avec la clé de la session, que sa
-porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hub.sweep_minutes.
+porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hub.sweep_minutes ;
+session inutilisée depuis hub.retention_days (21) supprimée avec son espace.
 
 Aucun secret dans la configuration : clé de signature (hub.secret_env), secret OAuth
 (hub.gitlab.client_secret_env), clé de la porte ou mot de passe de l'interface (backend.key_env,
-backend.password_env) lus dans l'environnement. Les sessions poussent avec le jeton GitLab de leur
-propriétaire (OAuth read_api write_repository, rafraîchi par le hub, donné à la porte par un appel signé).
+backend.password_env) lus dans l'environnement. Une session ne publie que sur appel du hub, l'utilisateur
+présent, avec son jeton GitLab (OAuth read_api write_repository) passé dans l'appel signé, jamais gardé.
 Bibliothèque standard seulement.
 
     uv run deploy/remote-mission/service/scripts/hub_server.py serve --config remote.json [--host H] [--port P]
@@ -164,6 +166,13 @@ class StaticBackend:
             self._write(data)
             return found is not None
 
+    def touch(self, sid: str) -> None:
+        with self.lock:
+            data = self._read()
+            if sid in data:
+                data[sid]["last_used"] = int(time.time())
+                self._write(data)
+
     def upstream(self, record: dict) -> dict:
         """Adresse de la session, mot de passe de l'interface (sans porte) ou clé de signature (avec porte)."""
         return {"url": self.backend["upstream"],
@@ -191,8 +200,7 @@ class Hub:
         self.tickets: dict[str, dict] = {}  # ticket à usage unique -> session, utilisateur
         self.saves: dict[str, dict] = {}    # session -> dernier état de sauvegarde connu (porte)
         self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
-        self.delivered: dict[str, dict] = {}  # session -> dernier jeton GitLab donné à sa porte
-        self.active: dict[str, float] = {}    # session -> dernière requête relayée
+        self.used: dict[str, float] = {}      # session -> dernier usage noté
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
@@ -252,62 +260,17 @@ class Hub:
         with self.lock:
             self.logins[login] = {"user": user["username"].lower(), "name": user.get("name") or user["username"],
                                   "email": user.get("commit_email") or user.get("email") or "",
-                                  "token": token, "refresh": grant.get("refresh_token", ""),
-                                  "token_exp": time.time() + float(grant.get("expires_in") or 7200),
-                                  "exp": time.time() + 3600 * self.hub.get("login_hours", 8)}
+                                  "token": token,
+                                  "exp": time.time() + min(3600 * self.hub.get("login_hours", 8),
+                                                           float(grant.get("expires_in") or 7200) - 300)}
         audit("connexion", user=user["username"].lower())
         return login, ""
 
-    def user_login(self, user: str) -> dict | None:
-        """Connexion valide la plus récente de l'utilisateur, jeton GitLab rafraîchi s'il expire bientôt.
-
-        Le jeton de l'utilisateur (read_api, write_repository) sert aussi à pousser la branche de ses
-        sessions : GitLab vérifie ses droits à chaque push et l'audit le nomme.
-        """
+    def login_of(self, user: str) -> dict | None:
+        """Connexion valide la plus récente de l'utilisateur (son jeton GitLab sert à publier)."""
         with self.lock:
-            found = [(lid, l) for lid, l in self.logins.items() if l["user"] == user and l["exp"] > time.time()]
-        if not found:
-            return None
-        login_id, login = max(found, key=lambda item: item[1]["exp"])
-        if login.get("refresh") and login["token_exp"] - 900 < time.time():
-            form = urlencode({"client_id": self.hub["gitlab"]["client_id"],
-                              "client_secret": os.environ.get(self.hub["gitlab"].get("client_secret_env", "HUB_GITLAB_SECRET"), ""),
-                              "refresh_token": login["refresh"], "grant_type": "refresh_token",
-                              "redirect_uri": self.url + "/oauth/callback"}).encode()
-            try:
-                request = urllib.request.Request(self.gitlab + "/oauth/token", data=form, method="POST",
-                                                 headers={"Accept": "application/json"})
-                with urllib.request.urlopen(request, timeout=10) as response:
-                    grant = json.loads(response.read())
-                with self.lock:
-                    login.update(token=grant["access_token"], refresh=grant.get("refresh_token", login["refresh"]),
-                                 token_exp=time.time() + float(grant.get("expires_in") or 7200))
-                audit("jeton_rafraichi", user=user)
-            except (OSError, ValueError, KeyError) as error:
-                audit("jeton_rafraichi_echec", user=user, erreur=type(error).__name__)
-        return login
-
-    def deliver(self, record: dict, force: bool = False) -> bool:
-        """Donne à la session le jeton GitLab de son propriétaire (appel signé, corps couvert par la signature)."""
-        login = self.user_login(record["owner"])
-        if not login:
-            return False
-        with self.lock:
-            last = self.delivered.get(record["id"], {})
-            if not force and last.get("token") == login["token"]:
-                self.delivered[record["id"]] = {**last, "tried": time.time()}
-                return True
-            if not force and time.time() - last.get("tried", 0) < 5:
-                return False
-            self.delivered[record["id"]] = {**last, "tried": time.time()}
-        body = json.dumps({"token": login["token"], "name": login["name"],
-                           "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}).encode()
-        state = self.gate(record, "POST", "/_gate/jeton?h=" + hashlib.sha256(body).hexdigest(), 30, body, keep=False)
-        if state and state.get("ok"):
-            with self.lock:
-                self.delivered[record["id"]] = {"token": login["token"], "tried": time.time()}
-            return True
-        return False
+            found = [l for l in self.logins.values() if l["user"] == user and l["exp"] > time.time()]
+        return max(found, key=lambda l: l["exp"]) if found else None
 
     def gitlab_get(self, path: str, token: str):
         request = urllib.request.Request(self.api + path, headers={"Authorization": f"Bearer {token}",
@@ -349,9 +312,8 @@ class Hub:
             return [], [f"GitLab : liste des missions illisible ({type(error).__name__})"]
         return sorted(rows, key=lambda r: r["path"]), []
 
-    def gate(self, record: dict, method: str, path: str, timeout: float = 150, body: bytes = b"",
-             keep: bool = True) -> dict | None:
-        """Appel signé à la porte de la session (/_gate/etat, /_gate/sauver, /_gate/jeton) ; None sans porte."""
+    def gate(self, record: dict, method: str, path: str, timeout: float = 150, body: bytes = b"") -> dict | None:
+        """Appel signé à la porte de la session (/_gate/etat, /_gate/synchro) ; None sans porte."""
         target = self.backend.upstream(record)
         if not target.get("key"):
             return None
@@ -365,69 +327,64 @@ class Hub:
             response = conn.getresponse()
             data = json.loads(response.read() or b"{}")
         except (OSError, ValueError) as error:
-            data = {"saved": False, "error": f"session injoignable ({type(error).__name__})"}
+            data = {"ready": False, "published": False, "error": f"session injoignable ({type(error).__name__})"}
         finally:
             conn.close()
-        if not keep:
-            return data if isinstance(data, dict) else None
-        if not isinstance(data, dict) or "saved" not in data:
+        if not isinstance(data, dict) or "published" not in data:
             return None
         data["checked"] = int(time.time())
         with self.lock:
             self.saves[record["id"]] = data
         return data
 
-    def save_before_stop(self, record: dict) -> tuple[bool, str]:
-        """Le travail est-il sur GitLab ? La session n'est arrêtée qu'à cette condition."""
-        self.deliver(record, force=True)  # jeton frais pour le dernier push
-        state = self.gate(record, "POST", "/_gate/sauver")
-        if state is None:
-            return True, ""  # interface sans porte (poste seul) : rien à vérifier
-        if state.get("saved"):
-            return True, ""
-        return False, state.get("error") or "travail pas encore poussé sur GitLab"
+    def touch(self, record: dict) -> None:
+        try:
+            self.backend.touch(record["id"])
+        except (aca_sessions.ArmError, OSError) as error:
+            audit("usage_non_note", session=record["id"], erreur=str(error)[:200])
+
+    def synchro(self, record: dict, publish: bool = True) -> dict | None:
+        """Copie (première fois) puis publication de la session avec le jeton de son propriétaire.
+
+        Le jeton part dans le corps de l'appel signé (empreinte du corps dans le chemin) et ne sert
+        qu'à cet appel : la session ne le garde pas. Sans connexion valide du propriétaire, rien.
+        """
+        login = self.login_of(record["owner"])
+        if not login:
+            return None
+        body = json.dumps({"token": login["token"], "name": login["name"], "publish": publish,
+                           "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}).encode()
+        state = self.gate(record, "POST", "/_gate/synchro?h=" + hashlib.sha256(body).hexdigest(), 150, body)
+        if state:
+            audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
+                  session=record["id"], erreur=(state.get("error") or "")[:200] or None)
+        return state
 
     def sweep(self) -> int:
-        """Arrête les sessions dont le propriétaire a perdu le droit d'écriture sur la mission (GitLab).
+        """Droits retirés : entrée coupée tout de suite. Sessions inutilisées depuis retention_days : supprimées.
 
-        La session pousse sa branche avec le jeton du hub : ce contrôle, fait toutes les sweep_minutes,
-        borne le temps pendant lequel un droit retiré dans GitLab laisse encore pousser. L'entrée est
-        coupée tout de suite ; l'app n'est supprimée qu'une fois le travail sur GitLab (sinon : au
-        contrôle suivant).
+        L'espace d'une session (fichiers, historique, conversation) est gardé entre deux visites ; il
+        disparaît quand l'utilisateur supprime la session ou après retention_days (21) sans usage,
+        travail non publié compris.
         """
-        stopped = 0
+        removed, days = 0, float(self.hub.get("retention_days", 21))
         for record in self.backend.all():
-            refused = access.check(self.config, record["mission"], record["owner"], write=True, action="start")
-            if not refused:
+            if time.time() - record.get("last_used", record["created"]) > days * 86400:
+                self.backend.stop(record["id"])
+                audit("session_expiree", user=record["owner"], session=record["id"], mission=record["mission"])
+                removed += 1
                 continue
-            with self.lock:
-                self.revoked.add(record["id"])
-            saved, why = self.save_before_stop(record)
-            if not saved:
-                audit("revocation_en_attente", user=record["owner"], session=record["id"], erreur=why[:200])
-                continue
-            self.backend.stop(record["id"])
-            audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
-            stopped += 1
-        return stopped
-
-    def refresh_tokens(self) -> int:
-        """Sessions utilisées depuis moins de 30 min : jeton rafraîchi et redonné avant qu'il n'expire.
-
-        Une session endormie n'est pas réveillée : elle reçoit un jeton frais à la prochaine requête,
-        et un push qui échoue entre-temps est réessayé (le travail reste sur son partage).
-        """
-        given = 0
-        for record in self.backend.all():
-            if time.time() - self.active.get(record["id"], 0) < 1800 and record["id"] not in self.revoked:
-                given += self.deliver(record)
-        return given
+            if record["id"] not in self.revoked and access.check(self.config, record["mission"], record["owner"],
+                                                                 write=True, action="start"):
+                with self.lock:
+                    self.revoked.add(record["id"])
+                audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
+        return removed
 
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
         while not stop.wait(every):
             try:
-                self.refresh_tokens()
                 self.sweep()
             except (aca_sessions.ArmError, OSError, ValueError, PermissionError) as error:
                 audit("controle_echec", erreur=str(error)[:200])
@@ -454,17 +411,18 @@ class Hub:
 
 
 def save_label(state: dict | None) -> str:
-    """État de sauvegarde d'une session pour la page d'accueil (dernier état vu par le hub)."""
-    if not state or "saved" not in state:
-        return '<span class="muted">sauvegarde : état inconnu</span>'
+    """Ce qui manque à GitLab pour une session (dernier état vu par le hub)."""
+    if not state or "published" not in state:
+        return '<span class="muted">publication : état inconnu</span>'
     if state.get("rescue"):
-        return f'<span class="err">conflit avec GitLab : travail sur la branche {html.escape(str(state.get("branch")))}</span>'
+        return f'<span class="err">conflit avec GitLab : travail publié sur la branche {html.escape(str(state.get("branch")))}</span>'
     if state.get("error"):
-        return f'<span class="err">sauvegarde en échec : {html.escape(str(state["error"])[:120])}</span>'
-    when = time.strftime("%H:%M", time.localtime(state["last_save"])) if state.get("last_save") else ""
-    if state.get("saved"):
-        return f'<span class="muted">sauvée{" à " + when if when else ""}</span>'
-    return f'<span class="muted">changements en cours{", dernière sauvegarde à " + when if when else ""}</span>'
+        return f'<span class="err">publication en échec : {html.escape(str(state["error"])[:120])}</span>'
+    when = time.strftime("%d/%m %H:%M", time.localtime(state["last_publish"])) if state.get("last_publish") else ""
+    if state.get("published"):
+        return f'<span class="muted">publiée{" le " + when if when else ""}</span>'
+    count = state.get("unpublished") or 0
+    return f'<span class="err">{count} changement{"s" if count > 1 else ""} non publié{"s" if count > 1 else ""}</span>'
 
 
 def page(title: str, body: str) -> bytes:
@@ -551,8 +509,10 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/sessions":
                 return self.open_session(form.get("mission", ""), login)
             parts = url.path.strip("/").split("/")
-            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "arreter":
-                return self.stop_session(parts[1], login)
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
+                return self.publish_session(parts[1], login)
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
+                return self.delete_session(parts[1], login, form.get("confirmer") == "1")
         return self.send(404, "inconnu\n".encode())
 
     def form(self, login_id: str) -> dict | None:
@@ -586,8 +546,10 @@ class Handler(BaseHTTPRequestHandler):
             f'<tr><td><a href="/entrer/{s["id"]}">{html.escape(s["mission"])}</a></td>'
             f'<td class="muted">{time.strftime("%d/%m %H:%M", time.localtime(s["created"]))}</td>'
             f'<td>{save_label(self.hub.saves.get(s["id"]))}</td>'
-            f'<td><form method="post" action="/sessions/{s["id"]}/arreter"><input type="hidden" name="csrf" value="{csrf}">'
-            f'<button>Arrêter</button></form></td></tr>' for s in mine) or '<tr><td class="muted" colspan="4">Aucune session ouverte.</td></tr>'
+            f'<td><form method="post" action="/sessions/{s["id"]}/publier"><input type="hidden" name="csrf" value="{csrf}">'
+            f'<button>Publier</button></form> '
+            f'<form method="post" action="/sessions/{s["id"]}/supprimer"><input type="hidden" name="csrf" value="{csrf}">'
+            f'<button>Supprimer</button></form></td></tr>' for s in mine) or '<tr><td class="muted" colspan="4">Aucune session ouverte.</td></tr>'
         lines = "".join(
             f'<tr><td><b>{html.escape(m["path"])}</b><br><span class="muted">{html.escape(m.get("description") or m["title"])}</span>'
             + (f'<br><span class="muted">Session ouverte par {html.escape(", ".join(sorted(others[m["path"]])))}</span>' if m["path"] in others else "")
@@ -633,22 +595,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.html("Missions", f'<p class="err">{html.escape(refused)}</p><p><a href="/">Retour</a></p>', 403)
         self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"]))
 
-    def stop_session(self, sid: str, login: dict) -> None:
+    def own(self, sid: str, login: dict) -> dict | None:
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
-        if not record or record["owner"] != login["user"]:
+        return record if record and record["owner"] == login["user"] else None
+
+    def publish_session(self, sid: str, login: dict) -> None:
+        record = self.own(sid, login)
+        if not record:
             return self.send(403, "session introuvable\n".encode())
-        saved, why = self.hub.save_before_stop(record)
-        if not saved:
-            audit("arret_refuse", user=login["user"], session=sid, erreur=why[:200])
-            return self.html("Missions", '<p class="err">Session non arrêtée : son travail n\'est pas encore sur GitLab '
-                             f'({html.escape(why)}). Elle reste ouverte ; réessayez dans quelques minutes.</p>'
-                             '<p><a href="/">Retour</a></p>', 409)
+        state = self.hub.synchro(record)
+        if not state or not state.get("published"):
+            why = (state or {}).get("error") or "session sans porte ou injoignable"
+            return self.html("Missions", f'<p class="err">Publication impossible : {html.escape(why)}</p>'
+                             '<p><a href="/">Retour</a></p>', 503)
+        self.redirect("/")
+
+    def delete_session(self, sid: str, login: dict, confirmed: bool) -> None:
+        """Supprime la session et son espace ; publie d'abord, et avertit si du travail serait perdu."""
+        record = self.own(sid, login)
+        if not record:
+            return self.send(403, "session introuvable\n".encode())
+        if not confirmed:
+            state = self.hub.synchro(record)
+            if state is not None and not state.get("published"):
+                csrf = html.escape(self.hub.signer.token("csrf", self.hub.who(self.headers.get("Cookie"))[0] or ""))
+                why = html.escape(state.get("error") or "publication incomplète")
+                audit("suppression_a_confirmer", user=login["user"], session=sid)
+                return self.html("Missions", f"""<h1>Supprimer la session ?</h1>
+<p class="err">Le travail non publié sur GitLab sera perdu ({why}).</p>
+<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="confirmer" value="1"><button>Supprimer quand même</button></form>
+<p><a href="/">Garder la session</a></p>""", 409)
         try:
             self.hub.backend.stop(sid)
         except aca_sessions.ArmError as error:
-            audit("arret_echec", user=login["user"], session=sid, erreur=str(error)[:200])
-            return self.html("Missions", f'<p class="err">Session non arrêtée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
-        audit("session_arretee", user=login["user"], session=sid, mission=record["mission"])
+            audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
+            return self.html("Missions", f'<p class="err">Session non supprimée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
+        with self.hub.lock:
+            self.hub.saves.pop(sid, None)
+        audit("session_supprimee", user=login["user"], session=sid, mission=record["mission"], confirmee=confirmed)
         self.redirect("/")
 
     # -- hôte d'une session -------------------------------------------------------------------
@@ -663,6 +648,7 @@ class Handler(BaseHTTPRequestHandler):
             minutes = self.hub.hub.get("session_cookie_minutes", 60)
             value = self.hub.signer.sign("session", {"s": sid, "u": user}, 60 * minutes)
             audit("entree", user=user, session=sid, mission=record["mission"])
+            threading.Thread(target=self.hub.synchro, args=(record,), daemon=True).start()  # copie ou publication
             return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
         if sid in self.hub.revoked:
@@ -674,9 +660,9 @@ class Handler(BaseHTTPRequestHandler):
         self.relay(record)
 
     def relay(self, record: dict) -> None:
-        self.hub.active[record["id"]] = time.time()
-        if record["id"] not in self.hub.delivered or time.time() - self.hub.delivered[record["id"]].get("tried", 0) > 60:
-            threading.Thread(target=self.hub.deliver, args=(record,), daemon=True).start()
+        if time.time() - self.hub.used.get(record["id"], 0) > 3600:  # dernier usage, pour la durée de conservation
+            self.hub.used[record["id"]] = time.time()
+            threading.Thread(target=self.hub.touch, args=(record,), daemon=True).start()
         known = self.hub.saves.get(record["id"], {})
         if time.time() - known.get("checked", 0) > 60:  # session éveillée : état de sauvegarde rafraîchi
             with self.hub.lock:

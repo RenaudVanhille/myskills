@@ -3,9 +3,9 @@
 Connexion OAuth (state, PKCE), missions vues avec le jeton de l'utilisateur, ouverture refusée sans
 droit d'écriture ou sans jeton anti-CSRF, ticket à usage unique, cookie propre à la session,
 relais (mot de passe ajouté, cookies du hub retirés dans les deux sens, flux SSE, POST), sessions
-d'un autre utilisateur inaccessibles, cookie falsifié refusé, arrêt refusé tant que le travail n'est
-pas poussé (état affiché), jeton de l'utilisateur rafraîchi et donné à sa session (signé, empreinte du
-corps), session arrêtée fermée.
+d'un autre utilisateur inaccessibles, cookie falsifié refusé, synchro à l'entrée avec le jeton de l'utilisateur
+(signée, empreinte du corps), publication, suppression avertie puis confirmée si du travail n'est pas
+publié (état affiché), session supprimée fermée.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -30,7 +30,7 @@ HUB_SCRIPT = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(HUB_SCRIPT.parent / "lib"))
 import relay  # noqa: E402
 SESSION_KEY = b"s" * 40
-GATE = {"saved": True, "error": None}
+GATE = {"published": True, "error": None}
 TOKENS: list[dict] = []  # jetons reçus par la porte simulée
 OUT = Path(tempfile.mkdtemp(prefix="myskills-hub-"))
 errors: list[str] = []
@@ -68,7 +68,7 @@ class GitLab(BaseHTTPRequestHandler):
         if self.path == "/oauth/token" and form.get("client_secret") == "secret-oauth" and verifier_ok:
             user = code.split("-")[1]
             return self.reply(200, {"access_token": "tok-" + user, "refresh_token": "ref-" + user,
-                                    "expires_in": 60 if user == "alice" else 7200})  # alice : jeton à rafraîchir
+                                    "expires_in": 7200})
         if self.path == "/oauth/token" and form.get("grant_type") == "refresh_token" and form.get("client_secret") == "secret-oauth" \
                 and form.get("refresh_token", "").startswith("ref-"):
             user = form["refresh_token"][4:]
@@ -131,16 +131,14 @@ class Upstream(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path.startswith("/_gate/jeton?h="):
+        if self.path.startswith("/_gate/synchro?h="):  # porte simulée : publication réussie ou non (GATE)
             ok = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path) \
                 and hashlib.sha256(body).hexdigest() == self.path.split("?h=")[1]
             if ok:
                 TOKENS.append(json.loads(body))
-            body = json.dumps({"ok": ok}).encode()
-        elif self.path == "/_gate/sauver":  # porte de la session : travail poussé ou non (GATE)
-            signed = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path)
-            body = json.dumps({"saved": GATE["saved"] and signed, "error": GATE["error"], "rescue": False,
-                               "branch": "session/alice", "last_save": None}).encode()
+            body = json.dumps({"ready": ok, "published": ok and GATE["published"], "error": GATE["error"],
+                               "unpublished": 0 if GATE["published"] else 2, "rescue": False,
+                               "branch": "session/alice", "last_publish": None}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -270,8 +268,9 @@ try:
            seen.get("authorization") == "Basic " + base64.b64encode(b"opencode:mot-de-passe").decode())
     expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
     expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
-    expect("jeton de l'utilisateur non rafraîchi ni donné à sa session", until(lambda: any(t.get("token") == "tok-alice.2" for t in TOKENS)))
-    expect("auteur des commits absent du jeton donné", TOKENS and TOKENS[-1].get("name") == "Alice")
+    expect("entrée : session non synchronisée avec le jeton de l'utilisateur",
+           until(lambda: any(t.get("token") == "tok-alice" and t.get("publish") for t in TOKENS)))
+    expect("auteur des commits absent de la synchro", TOKENS and TOKENS[-1].get("name") == "Alice")
     expect("relais : cookie de session posé par l'interface transmis au navigateur",
            not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
     expect("relais : POST", request("POST", session_host, "/post", alice_s, "a=1")[3] == "a=1")
@@ -306,17 +305,20 @@ try:
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
 
-    GATE.update(saved=False, error="git push : connexion refusée")
-    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, urlencode({"csrf": alice_csrf}),
-                                 {"Origin": f"http://{HUB_HOST}"})
-    expect("session arrêtée sans travail poussé", status == 409 and "connexion refusée" in body)
-    expect("session non poussée fermée", request("GET", session_host, "/echo", alice_s)[0] == 200)
+    form, origin = urlencode({"csrf": alice_csrf}), {"Origin": f"http://{HUB_HOST}"}
+    expect("publication refusée", request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)[0] == 303)
+    GATE.update(published=False, error="git push : connexion refusée")
+    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
+    expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)
+    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice, form, origin)
+    expect("suppression sans avertissement malgré du travail non publié",
+           status == 409 and "sera perdu" in body and "Supprimer quand même" in body)
+    expect("session non publiée supprimée sans confirmation", request("GET", session_host, "/echo", alice_s)[0] == 200)
     page = request("GET", HUB_HOST, "/", alice)[3]
-    expect("échec de sauvegarde absent de la page d'accueil", "sauvegarde en échec" in page)
-    GATE.update(saved=True, error=None)
-    status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, urlencode({"csrf": alice_csrf}),
-                              {"Origin": f"http://{HUB_HOST}"})
-    expect("arrêt de la session refusé", status == 303)
+    expect("échec de publication absent de la page d'accueil", "publication en échec" in page)
+    status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice,
+                              urlencode({"csrf": alice_csrf, "confirmer": "1"}), origin)
+    expect("suppression confirmée refusée", status == 303)
     expect("session arrêtée encore joignable", request("GET", session_host, "/echo", alice_s)[0] == 401)
 
     status, _, cookies, _ = request("POST", HUB_HOST, "/deconnexion", alice, urlencode({"csrf": alice_csrf}),

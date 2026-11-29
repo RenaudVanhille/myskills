@@ -13,7 +13,8 @@ pods de session.
 | `Dockerfile` | image des sessions, avec les outils de tous les skills (lourde) |
 | `Dockerfile.service` | image du service frontal : Python et les scripts (légère) |
 | `openwebui_pipe.py` | fonction Pipe d'Open WebUI (modèle « Missions »), installée d'elle-même par `chart/files/openwebui_install.py` |
-| `dev/` | docker-compose du dev local : Open WebUI, service en mode local, mission de démo, LLM simulé |
+| `dev/` | dev local : `compose.yaml` (Open WebUI, service en mode local, mission de démo, LLM simulé), `compose.hub.yaml` (hub, session, GitLab simulé) |
+| `Dockerfile.session` | image d'une session du hub : l'image des sessions avec la porte `session_entry.py` |
 | `remote.example.json` | configuration du service hors Helm (poste, CI) ; le chart génère la sienne |
 
 ```
@@ -134,72 +135,98 @@ Cible : travailler sur une mission comme en local, sans Open WebUI. Le hub (`ser
 est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
 session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
 de la session (OpenCode web, en lecture seule : les corrections passent par le chat, les retouches manuelles
-par GitLab). Deux backends : `static` (une interface déjà lancée : poste seul, tests) et `aca` (une app Azure
-Container Apps par session, créée et supprimée par le hub).
+par GitLab ou un IDE local). Deux backends : `static` (une interface déjà lancée : poste seul, dev local,
+tests) et `aca` (une app Azure Container Apps par session, créée et supprimée par le hub).
+
+```mermaid
+flowchart LR
+  U[Navigateur] -->|hub.url : connexion, accueil| H[Hub<br>hub_server.py]
+  U -->|s-ID.sessions_domain : cookie de session| H
+  H <-->|OAuth PKCE, droits read_api| G[(GitLab)]
+  H -->|ARM, identité managée :<br>app, partages, étiquettes| A[Azure Container Apps]
+  H -->|requêtes signées HMAC<br>publication : jeton de l'utilisateur| P
+  subgraph S[Session : une app par utilisateur et par mission]
+    P[Porte<br>session_entry.py, root] -->|127.0.0.1, mot de passe| O[OpenCode web<br>compte myskills]
+    P --- GS[(Partage g-ID<br>état git, root seul)]
+    O --- W[(Partage w-ID<br>mission, conversation)]
+  end
+  P -->|clone, fusion, push<br>avec le jeton de l'appel| G
+  O -->|clé virtuelle| L[LiteLLM ou Foundry]
+```
 
 - **Connexion** : application OAuth GitLab (portées `read_api write_repository`, retour
-  `<hub.url>/oauth/callback`), avec state et PKCE. Les missions affichées sont lues avec le jeton de l'utilisateur (rôle de lecture au moins).
+  `<hub.url>/oauth/callback`), avec state et PKCE. Les missions affichées sont lues avec le jeton de
+  l'utilisateur (rôle de lecture au moins). Le jeton reste en mémoire du hub, le temps de la connexion
+  (`login_hours`, au plus sa durée de vie GitLab) ; après un redémarrage du hub, chacun se reconnecte.
 - **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
   la page d'accueil montre qui d'autre a une session ouverte sur la mission.
 - **Entrée** : ticket à usage unique valable 60 s, échangé sur l'hôte de la session contre un cookie signé,
   propre à cet hôte (`__Host-`), lié à la session et à l'utilisateur, valable `session_cookie_minutes`.
-  À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre.
+  À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre. Chaque entrée lance aussi
+  une publication (ci-dessous) : la branche GitLab rattrape le travail laissé par la visite précédente.
 - **Relais** : chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE compris). Le cookie
   du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
   de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
   recharge toute seule.
+- **Publier** : bouton de la page d'accueil, et à chaque entrée. Le hub appelle la porte
+  (`POST /_gate/synchro`, signé, corps couvert par son empreinte) avec le jeton GitLab de l'utilisateur, son
+  nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal
+  d'audit le nomme. La page d'accueil montre l'état : publiée le…, N changements non publiés, publication en
+  échec (raison), conflit (branche de secours).
+- **Supprimer** : bouton de la page d'accueil. Si du travail n'est pas publié (ou si l'état est inconnu), une
+  page avertit « le travail non publié sur GitLab sera perdu » et demande de confirmer. La suppression
+  efface l'app et ses deux partages.
+- **Rétention** : une session inutilisée depuis `retention_days` (21 jours par défaut, dernier usage noté au
+  plus une fois par heure) est supprimée avec son espace, publié ou non : trois semaines suffisent pour
+  publier.
 - **Droits retirés** : toutes les `sweep_minutes` (10 par défaut), le hub revérifie le droit d'écriture de
-  chaque propriétaire ; pour celui qui l'a perdu, l'entrée est coupée tout de suite et la session supprimée
-  une fois son travail poussé.
+  chaque propriétaire ; pour celui qui l'a perdu, l'entrée est coupée tout de suite (la session reste, sans
+  accès, jusqu'à sa rétention ou sa suppression par un administrateur).
 - **Formulaires** : même origine et jeton anti-CSRF. **Journal** : une ligne JSON par connexion, ouverture,
-  entrée, refus, arrêt, révocation, sans contenu ni secret.
+  entrée, publication, refus, suppression, expiration, révocation, sans contenu ni secret.
 
 ### Une session (`session_entry.py`, image `Dockerfile.session`)
 
+- **Espace persistant** : deux volumes gardés quand le conteneur s'arrête (Azure Files sur `aca`, volumes
+  Docker en dev) : `WORKSPACE` (fichiers de la mission, conversation et configuration d'OpenCode, à l'agent)
+  et `GIT_STATE` (historique git, à la porte seule). La session peut s'endormir (`min_replicas` 0) ou être
+  redéployée : au retour de l'utilisateur, fichiers, commits locaux et conversation sont là, sans GitLab.
+- **Copie** : la première fois seulement, la mission est clonée avec le jeton de l'utilisateur passé par le
+  hub dans l'appel de publication ; la branche `session/<utilisateur>` est reprise de GitLab ou créée depuis
+  la branche de départ (`MISSION_BASE`).
 - **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session de l'environnement,
   qui n'a pas la clé, ne peut rien lire. Elle ajoute ensuite le mot de passe d'OpenCode, qui n'écoute que
   sur 127.0.0.1.
 - **Agent isolé** : la porte tourne en root et lance OpenCode sous le compte `myskills` (`AGENT_USER`), sans la
-  clé de la session ni le jeton git. L'état git (`GIT_STATE`) est sur le disque du conteneur, hors de portée de
-  l'agent ; la porte ignore la configuration système et globale et coupe les crochets : rien de ce que l'agent
-  écrit ne s'exécute quand elle valide et pousse.
-- **Travail** : fichiers de la mission et conversation d'OpenCode sur le partage Azure Files de la session,
-  branche `session/<utilisateur>` reprise de GitLab ou créée depuis la branche de départ. Sauvegarde (commit,
-  push) dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de l'agent donne un
-  commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à l'arrêt, y compris quand la session s'endort sans requête
-  (`min_replicas` 0) ; au réveil, les fichiers du partage sont gardés et l'état git refait depuis GitLab.
-- **Rien ne se perd** :
-  - un commit non poussé (GitLab injoignable) est réessayé jusqu'à ce qu'il passe ;
-  - la branche peut aussi avancer depuis un IDE local : la session se met à jour quand elle n'a rien à sauver,
-    fusionne sinon, et en cas de conflit pousse son travail sur `session/<utilisateur>-secours-<date>` sans
-    rien écraser (signalé sur la page d'accueil) ;
-  - au réveil, la session repart du dernier commit qu'elle a poussé (noté sur le partage) : ses fichiers, plus
-    anciens que la branche, ne défont jamais un travail poussé d'ailleurs ;
-  - règle simple pour l'utilisateur : arrêter sa session du hub avant de travailler en local, et inversement.
-- **Arrêt** : le hub demande à la session de sauver et vérifie que GitLab a son travail ; sinon il refuse
-  l'arrêt et la session reste ouverte. Puis l'app est supprimée (120 s pour une dernière sauvegarde), avec son
-  stockage et son partage : la branche fait foi.
+  clé de la session, sans jeton, sans accès à l'état git ; la porte ignore la configuration système et
+  globale de git et coupe les crochets : rien de ce que l'agent écrit ne s'exécute quand elle valide et
+  pousse. Skills et agents de myskills sont copiés pour OpenCode dans son `HOME` à chaque démarrage.
+- **Commits locaux** : dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de
+  l'agent donne un commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à
+  l'arrêt (SIGTERM). Rien ne part sur le réseau sans l'utilisateur.
+- **Publication** : seulement à l'appel du hub, donc l'utilisateur présent. La porte valide, récupère la
+  branche GitLab, fusionne si elle a avancé (IDE local) et pousse avec le jeton de l'appel. En cas de
+  conflit, le travail part sur `session/<utilisateur>-secours-<date>` sans rien écraser, et les publications
+  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent.
 
 ### Backend `aca`
 
 Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azure seulement), sessions en
-ingress interne. Le hub crée par session un partage Azure Files, le stockage de l'environnement et l'app,
-étiquetée `myskills=session`, `sid`, `owner`, `mission` : ces étiquettes font foi, le hub n'a pas d'autre état.
-La clé de la session et le mot de passe d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de
-l'app, comme les secrets du LLM (`session_secrets`). Aucun jeton git partagé : chaque session pousse avec le
-jeton GitLab de son propriétaire (connexion au hub, `write_repository`). Le hub le garde en mémoire, le
-rafraîchit avant ses 2 heures tant que l'utilisateur est actif et le donne à la porte par un appel signé
-(`/_gate/jeton`, corps couvert par son empreinte) ; elle le garde dans un fichier lisible d'elle seule.
-GitLab vérifie les droits de l'utilisateur à chaque push, et commits et journal d'audit le nomment. Jeton
-expiré pendant une absence : le push attend, le travail reste sur le partage et part au retour de
-l'utilisateur. Après un redémarrage du hub (jetons en mémoire seulement), chacun se reconnecte. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
-ressources et lecture des clés du compte de stockage.
+ingress interne. Le hub crée par session deux partages Azure Files (`w-<id>` pour l'espace, monté pour
+l'uid 10001 ; `g-<id>` pour l'état git, monté pour root, droits 0700/0600), leurs stockages dans
+l'environnement et l'app `s-<id>`, étiquetée `myskills=session`, `sid`, `owner`, `mission`, `created`,
+`last_used` : ces étiquettes font foi, le hub n'a pas d'autre état. Les partages sont chiffrés au repos par
+Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la session et le mot de passe
+d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, comme les secrets du LLM
+(`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
+le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
+Contributeur sur le groupe de ressources et lecture des clés du compte de stockage.
 
 Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),
 `HUB_GITLAB_SECRET` (secret OAuth) ; en `static`, la clé de la porte (`backend.key_env`) ou le mot de passe
-de l'interface (`backend.password_env`) ; en `aca`, le jeton git et les secrets des sessions. DNS et certificat
-wildcard pour `*.<sessions_domain>`, qui ne doit pas contenir l'hôte du hub (`check` le refuse, comme http
-hors de la machine).
+de l'interface (`backend.password_env`) ; en `aca`, les secrets des sessions. DNS et certificat wildcard pour
+`*.<sessions_domain>`, qui ne doit pas contenir l'hôte du hub (`check` le refuse, comme http hors de la
+machine).
 
 ```bash
 uv run deploy/remote-mission/service/scripts/hub_server.py check --config remote.json
@@ -249,6 +276,35 @@ Vérifié ainsi sans Docker (service, pipe, OpenCode 1.19.6, LLM simulé) :
 clone de la mission, réponse, branche poussée, reprise de la session de
 l'agent au message suivant (contexte gardé), `/statut`, et refus d'un
 utilisateur absent de `acces.json`.
+
+### Dev local du hub
+
+`dev/compose.hub.yaml` lance le hub comme sur Azure, sans Azure ni GitLab : un GitLab simulé
+(`dev/gitlab_simule.py` : connexion OAuth avec choix du compte, droits), le hub (backend `static`,
+`dev/hub.json`), une session (image `Dockerfile.session`, mission de démonstration dans un dépôt nu qui
+tient lieu de GitLab) et le LLM simulé.
+
+```bash
+cd deploy/remote-mission/dev
+cp .env.example .env
+docker compose -f compose.hub.yaml build base     # image des sessions, longue la première fois
+docker compose -f compose.hub.yaml up --build
+```
+
+1. Ouvrir http://hub.localhost:8780 (les navigateurs résolvent `*.localhost` vers la machine), se
+   connecter et choisir un compte : `dev` ou `alice` (Maintainer), `lecteur` (lecture : voit la mission,
+   ne peut pas ouvrir de session).
+2. Ouvrir la session de la mission de démonstration : la session clone la mission, crée
+   `session/dev` dans le dépôt nu et affiche OpenCode web sur `s-<id>.sessions.localhost:8780`.
+3. Écrire à l'agent, revenir à l'accueil : « N changements non publiés », puis Publier. Supprimer avertit
+   tant que du travail n'est pas publié.
+4. `docker compose -f compose.hub.yaml restart session` : l'espace (volumes `espace`, `etat-git`) est
+   repris tel quel, comme une session réveillée sur Azure Files.
+
+Une seule session en dev (backend `static`) : un compte et une mission à la fois. Comptes du GitLab simulé :
+`DEV_USERS` dans `.env`. Vérifié sans Docker (GitLab simulé, hub, porte, interface factice) : connexion,
+copie, branche créée, relais, commit local, publication au nom d'Alice, refus de `lecteur`, reprise après
+redémarrage de la session.
 
 ## 1. Images
 
@@ -519,6 +575,9 @@ continue en arrière-plan : son résultat s'affiche au message suivant.
 
 ## Limites connues
 
+- Hub, backend `aca` : chaque session gardée (jusqu'à 21 jours d'inactivité) reste une app de
+  l'environnement Container Apps, même endormie : le nombre d'apps par environnement (quota Azure) borne
+  le nombre de sessions ouvertes ; réduire `retention_days` ou demander un quota plus haut.
 - Le vault Obsidian n'est pas servi : le parcourir dans GitLab ou le tirer
   en local (`git pull` de la branche).
 - Les pièces jointes du chat ne sont pas transmises : déposer les documents
