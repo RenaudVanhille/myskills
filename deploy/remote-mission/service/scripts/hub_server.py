@@ -40,6 +40,7 @@ import base64
 import hashlib
 import hmac
 import html
+import http.client
 import json
 import os
 import re
@@ -187,6 +188,8 @@ class Hub:
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
         self.tickets: dict[str, dict] = {}  # ticket à usage unique -> session, utilisateur
+        self.saves: dict[str, dict] = {}    # session -> dernier état de sauvegarde connu (porte)
+        self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
@@ -288,19 +291,61 @@ class Hub:
             return [], [f"GitLab : liste des missions illisible ({type(error).__name__})"]
         return sorted(rows, key=lambda r: r["path"]), []
 
+    def gate(self, record: dict, method: str, path: str, timeout: float = 150) -> dict | None:
+        """Appel signé à la porte de la session (/_gate/etat, /_gate/sauver) ; None sans porte ou injoignable."""
+        target = self.backend.upstream(record)
+        if not target.get("key"):
+            return None
+        url = urlparse(target["url"])
+        full = (url.path.rstrip("/") + path) or "/"
+        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=timeout)
+        try:
+            conn.request(method, full, headers={relay.HEADER: relay.sign(target["key"], method, full),
+                                                "Content-Length": "0"})
+            response = conn.getresponse()
+            data = json.loads(response.read() or b"{}")
+        except (OSError, ValueError) as error:
+            data = {"saved": False, "error": f"session injoignable ({type(error).__name__})"}
+        finally:
+            conn.close()
+        if not isinstance(data, dict) or "saved" not in data:
+            return None
+        data["checked"] = int(time.time())
+        with self.lock:
+            self.saves[record["id"]] = data
+        return data
+
+    def save_before_stop(self, record: dict) -> tuple[bool, str]:
+        """Le travail est-il sur GitLab ? La session n'est arrêtée qu'à cette condition."""
+        state = self.gate(record, "POST", "/_gate/sauver")
+        if state is None:
+            return True, ""  # interface sans porte (poste seul) : rien à vérifier
+        if state.get("saved"):
+            return True, ""
+        return False, state.get("error") or "travail pas encore poussé sur GitLab"
+
     def sweep(self) -> int:
         """Arrête les sessions dont le propriétaire a perdu le droit d'écriture sur la mission (GitLab).
 
         La session pousse sa branche avec le jeton du hub : ce contrôle, fait toutes les sweep_minutes,
-        borne le temps pendant lequel un droit retiré dans GitLab laisse encore pousser.
+        borne le temps pendant lequel un droit retiré dans GitLab laisse encore pousser. L'entrée est
+        coupée tout de suite ; l'app n'est supprimée qu'une fois le travail sur GitLab (sinon : au
+        contrôle suivant).
         """
         stopped = 0
         for record in self.backend.all():
             refused = access.check(self.config, record["mission"], record["owner"], write=True, action="start")
-            if refused:
-                self.backend.stop(record["id"])
-                audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
-                stopped += 1
+            if not refused:
+                continue
+            with self.lock:
+                self.revoked.add(record["id"])
+            saved, why = self.save_before_stop(record)
+            if not saved:
+                audit("revocation_en_attente", user=record["owner"], session=record["id"], erreur=why[:200])
+                continue
+            self.backend.stop(record["id"])
+            audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
+            stopped += 1
         return stopped
 
     def sweeper(self, stop: threading.Event) -> None:
@@ -330,6 +375,20 @@ class Hub:
         if not found or found["exp"] < time.time() or found["sid"] != sid:
             return None
         return found["user"]
+
+
+def save_label(state: dict | None) -> str:
+    """État de sauvegarde d'une session pour la page d'accueil (dernier état vu par le hub)."""
+    if not state or "saved" not in state:
+        return '<span class="muted">sauvegarde : état inconnu</span>'
+    if state.get("rescue"):
+        return f'<span class="err">conflit avec GitLab : travail sur la branche {html.escape(str(state.get("branch")))}</span>'
+    if state.get("error"):
+        return f'<span class="err">sauvegarde en échec : {html.escape(str(state["error"])[:120])}</span>'
+    when = time.strftime("%H:%M", time.localtime(state["last_save"])) if state.get("last_save") else ""
+    if state.get("saved"):
+        return f'<span class="muted">sauvée{" à " + when if when else ""}</span>'
+    return f'<span class="muted">changements en cours{", dernière sauvegarde à " + when if when else ""}</span>'
 
 
 def page(title: str, body: str) -> bytes:
@@ -450,8 +509,9 @@ class Handler(BaseHTTPRequestHandler):
         rows = "".join(
             f'<tr><td><a href="/entrer/{s["id"]}">{html.escape(s["mission"])}</a></td>'
             f'<td class="muted">{time.strftime("%d/%m %H:%M", time.localtime(s["created"]))}</td>'
+            f'<td>{save_label(self.hub.saves.get(s["id"]))}</td>'
             f'<td><form method="post" action="/sessions/{s["id"]}/arreter"><input type="hidden" name="csrf" value="{csrf}">'
-            f'<button>Arrêter</button></form></td></tr>' for s in mine) or '<tr><td class="muted" colspan="3">Aucune session ouverte.</td></tr>'
+            f'<button>Arrêter</button></form></td></tr>' for s in mine) or '<tr><td class="muted" colspan="4">Aucune session ouverte.</td></tr>'
         lines = "".join(
             f'<tr><td><b>{html.escape(m["path"])}</b><br><span class="muted">{html.escape(m.get("description") or m["title"])}</span>'
             + (f'<br><span class="muted">Session ouverte par {html.escape(", ".join(sorted(others[m["path"]])))}</span>' if m["path"] in others else "")
@@ -501,6 +561,12 @@ class Handler(BaseHTTPRequestHandler):
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         if not record or record["owner"] != login["user"]:
             return self.send(403, "session introuvable\n".encode())
+        saved, why = self.hub.save_before_stop(record)
+        if not saved:
+            audit("arret_refuse", user=login["user"], session=sid, erreur=why[:200])
+            return self.html("Missions", '<p class="err">Session non arrêtée : son travail n\'est pas encore sur GitLab '
+                             f'({html.escape(why)}). Elle reste ouverte ; réessayez dans quelques minutes.</p>'
+                             '<p><a href="/">Retour</a></p>', 409)
         try:
             self.hub.backend.stop(sid)
         except aca_sessions.ArmError as error:
@@ -523,6 +589,8 @@ class Handler(BaseHTTPRequestHandler):
             audit("entree", user=user, session=sid, mission=record["mission"])
             return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
+        if sid in self.hub.revoked:
+            return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
         if not data or data.get("s") != sid or not record or record["owner"] != data.get("u"):
             if self.command == "GET" and "text/html" in (self.headers.get("Accept") or "") and record:
                 return self.redirect(f"{self.hub.url}/entrer/{sid}")
@@ -530,6 +598,11 @@ class Handler(BaseHTTPRequestHandler):
         self.relay(record)
 
     def relay(self, record: dict) -> None:
+        known = self.hub.saves.get(record["id"], {})
+        if time.time() - known.get("checked", 0) > 60:  # session éveillée : état de sauvegarde rafraîchi
+            with self.hub.lock:
+                self.hub.saves.setdefault(record["id"], {})["checked"] = int(time.time())
+            threading.Thread(target=self.hub.gate, args=(record, "GET", "/_gate/etat", 10), daemon=True).start()
         target = self.hub.backend.upstream(record)
         headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", "")}
         if target.get("password"):
