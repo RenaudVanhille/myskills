@@ -543,10 +543,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # -- réponses -----------------------------------------------------------------------------
-    def send(self, code: int, body: bytes = b"", kind: str = "text/plain; charset=utf-8", headers=()) -> None:
+    def send(self, code: int, body: bytes = b"", kind: str = "text/plain; charset=utf-8", headers=(),
+             referrer: str = "no-referrer") -> None:
         self.send_response(code)
         for key, value in [("Content-Type", kind), ("Content-Length", str(len(body))),
-                           ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"),
+                           ("Cache-Control", "no-store"), ("Referrer-Policy", referrer),
                            ("X-Content-Type-Options", "nosniff"), *headers]:
             self.send_header(key, value)
         self.end_headers()
@@ -556,8 +557,8 @@ class Handler(BaseHTTPRequestHandler):
     def html(self, title: str, body: str, code: int = 200, headers=(), bar: str = "") -> None:
         self.send(code, page(title, body, bar), "text/html; charset=utf-8",
                   [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
-                    + self.hub.url + " " + "https://*." + self.hub.domain + "; frame-ancestors 'none'"),
-                   ("X-Frame-Options", "DENY"), *headers])
+                    + self.hub.url + " " + self.hub.session_url("*").replace("s-*.", "*.") + "; frame-ancestors 'none'"),
+                   ("X-Frame-Options", "DENY"), *headers], referrer="same-origin")
 
     def fail(self, title: str, text: str, code: int) -> None:
         """Erreur lisible : titre, explication, retour aux missions."""

@@ -233,8 +233,13 @@ try:
     expect("hôte inconnu servi", request("GET", "ailleurs.localhost", "/")[0] == 404)
 
     alice, alice_csrf = login("alice")
-    _, _, _, page = request("GET", HUB_HOST, "/", alice)
+    _, headers, _, page = request("GET", HUB_HOST, "/", alice)
     expect("accueil : mission archi/portail absente", "archi/portail" in page)
+    # no-referrer ferait envoyer « Origin: null » au navigateur et refuser chaque formulaire du hub
+    expect("accueil : politique de référent incompatible avec le contrôle d'origine",
+           headers.get("Referrer-Policy") == "same-origin")
+    expect("accueil : redirection vers la session bloquée par form-action",
+           "http://*.sessions.localhost:" in headers.get("Content-Security-Policy", ""))
     expect("POST sans jeton anti-CSRF accepté", open_session(alice, "")[0] == 403)
     expect("POST d'une autre origine accepté", open_session(alice, alice_csrf, origin="http://pirate.localhost")[0] == 403)
     expect("mission inconnue ouverte", open_session(alice, alice_csrf, "archi/inconnue")[0] == 404)
