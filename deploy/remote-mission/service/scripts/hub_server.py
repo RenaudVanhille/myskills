@@ -577,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             return self.session(match.group(1))
         if host != self.hub.host:
+            if host in ("localhost", "127.0.0.1", "::1") and self.command == "GET":  # dev local : vers l'adresse du hub
+                return self.redirect(self.hub.url + "/")
             return self.send(404, "hôte inconnu\n".encode())
         url = urlparse(self.path)
         if self.command == "GET" and url.path == "/sante":
