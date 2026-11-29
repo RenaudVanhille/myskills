@@ -1,12 +1,13 @@
 # Dev Kubernetes : services simulés à côté du hub (jamais en production), appliqué par demarrer.sh.
-#   gitlab (8929) : connexion OAuth, API (missions par topic, droits), dépôts des missions en HTTP ;
-#   llm (4000)    : API compatible OpenAI, aucun crédit.
+#   gitlab-simule (8929) : connexion OAuth, API (missions par topic, droits), dépôts des missions en HTTP ;
+#   llm-simule (4000)    : API compatible OpenAI (tient lieu de LiteLLM), aucun crédit.
+# Les sessions, elles, sont créées par le hub à l'ouverture (un Deployment et deux PVC chacune).
 # Les dépôts nus des missions (volume « depots ») sont créés au premier démarrage avec mission.py,
 # par l'image des sessions : archi/demo et avant-vente/ao-demo.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: simules-depots
+  name: gitlab-simule-depots
 spec:
   accessModes: [ReadWriteOnce]
   resources: {requests: {storage: 1Gi}}
@@ -14,15 +15,15 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: simules
+  name: gitlab-simule
 spec:
   replicas: 1
   strategy: {type: Recreate}
   selector:
-    matchLabels: {app: simules}
+    matchLabels: {app: gitlab-simule}
   template:
     metadata:
-      labels: {app: simules}
+      labels: {app: gitlab-simule}
     spec:
       initContainers:
         - name: missions
@@ -58,29 +59,49 @@ spec:
             - {name: DEV_USERS, value: "dev,alice,bob,lecteur"}
             - {name: HUB_URL, value: "http://hub.localhost:8780"}
             - {name: DEV_DEPOTS, value: /depots}
-            - {name: DEV_GIT_URL, value: "http://simules:8929"}
+            - {name: DEV_GIT_URL, value: "http://gitlab-simule:8929"}
             - name: GITLAB_ACCESS_TOKEN
               valueFrom: {secretKeyRef: {name: myskills-hub, key: GITLAB_ACCESS_TOKEN}}
           ports: [{containerPort: 8929}]
           volumeMounts:
             - {name: depots, mountPath: /depots}
           resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+      volumes:
+        - name: depots
+          persistentVolumeClaim: {claimName: gitlab-simule-depots}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-simule
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-simule}
+  template:
+    metadata:
+      labels: {app: llm-simule}
+    spec:
+      containers:
         - name: llm
           image: myskills/dev-simules:dev
           imagePullPolicy: IfNotPresent
           command: [python, /app/llm_simule.py, --port, "4000"]
           ports: [{containerPort: 4000}]
           resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
-      volumes:
-        - name: depots
-          persistentVolumeClaim: {claimName: simules-depots}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: simules
+  name: gitlab-simule
 spec:
-  selector: {app: simules}
-  ports:
-    - {name: gitlab, port: 8929, targetPort: 8929}
-    - {name: llm, port: 4000, targetPort: 4000}
+  selector: {app: gitlab-simule}
+  ports: [{name: http, port: 8929, targetPort: 8929}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-simule
+spec:
+  selector: {app: llm-simule}
+  ports: [{name: http, port: 4000, targetPort: 4000}]

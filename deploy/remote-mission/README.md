@@ -184,12 +184,14 @@ bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
 
 Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
 
+- Pods : `gitlab-simule`, `llm-simule` (tient lieu de LiteLLM), le hub, puis un pod `s-<id>` par
+  session, créé par le hub à l'ouverture avec ses deux PVC (`kubectl -n missions get pods,pvc -w`).
 - `simules.yaml` : GitLab simulé (connexion, API, missions `archi/demo` et `avant-vente/ao-demo` en
   dépôts nus servis en HTTP avec le jeton de l'utilisateur, créés au premier démarrage par l'image des
   sessions) et LLM simulé, dans l'espace de noms `missions`.
 - Le navigateur et le hub joignent le GitLab simulé à la même adresse, `gitlab.localhost:8929` : le
   navigateur par le port-forward du pod du hub, le hub par un alias d'hôte vers 127.0.0.1, et un
-  relais (`relais_tcp.py`, conteneur ajouté au pod du hub) vers le service `simules`.
+  relais (`relais_tcp.py`, conteneur ajouté au pod du hub) vers le service `gitlab-simule`.
 - `values.yaml` : http et cookies non Secure, ni Ingress, ni NetworkPolicy, ni quota ; veille après
   5 minutes (`sessions.idleMinutes`) pour la voir : `kubectl -n missions get deploy -w` montre la
   réplique passer à 0, puis à 1 à la requête suivante.

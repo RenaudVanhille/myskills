@@ -18,6 +18,7 @@ CONTEXT=$(kubectl config current-context)
 
 relier() {
   echo "Hub : http://hub.localhost:8780 (Ctrl+C pour arrêter le relais)"
+  echo "Pods : kubectl -n $NS get pods -w  (une session = un pod s-<id>, créé à l'ouverture)"
   kubectl -n "$NS" rollout status deploy/"$RELEASE" --timeout=180s
   exec kubectl -n "$NS" port-forward deploy/"$RELEASE" 8780:8780 8929:8929
 }
@@ -69,8 +70,10 @@ kubectl -n "$NS" create secret generic myskills-session --from-literal=LITELLM_A
 
 echo "3/4 GitLab et LLM simulés"
 kubectl -n "$NS" apply -f "$HERE/simules.yaml"
-kubectl -n "$NS" rollout restart deploy/simules > /dev/null   # image :dev reconstruite
-kubectl -n "$NS" rollout status deploy/simules --timeout=300s
+kubectl -n "$NS" delete deploy/simules svc/simules pvc/simules-depots --ignore-not-found > /dev/null   # ancienne forme (un seul pod)
+kubectl -n "$NS" rollout restart deploy/gitlab-simule deploy/llm-simule > /dev/null   # images :dev reconstruites
+kubectl -n "$NS" rollout status deploy/gitlab-simule --timeout=300s
+kubectl -n "$NS" rollout status deploy/llm-simule --timeout=120s
 
 echo "4/4 hub (chart)"
 helm upgrade --install "$RELEASE" "$ROOT/deploy/remote-mission/chart" -n "$NS" -f "$HERE/values.yaml"

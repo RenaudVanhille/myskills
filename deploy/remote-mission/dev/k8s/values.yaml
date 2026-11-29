@@ -14,7 +14,7 @@ gitlab:
   url: http://gitlab.localhost:8929   # même adresse pour le navigateur (port-forward) et le hub (relais)
   oauthClientId: hub-dev
 
-extraAllowedHosts: [simules]          # dépôts des missions servis par le GitLab simulé du cluster
+extraAllowedHosts: [gitlab-simule]          # dépôts des missions servis par le GitLab simulé du cluster
 
 hub:
   host: hub.localhost
@@ -31,13 +31,13 @@ hub:
     - name: relais-gitlab
       image: myskills/dev-simules:dev
       imagePullPolicy: IfNotPresent
-      command: [python, /app/relais_tcp.py, "8929", "simules:8929"]
+      command: [python, /app/relais_tcp.py, "8929", "gitlab-simule:8929"]
       ports: [{containerPort: 8929}]
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
       resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
 
 litellm:
-  url: http://simules:4000/v1
+  url: http://llm-simule:4000/v1
 
 sessions:
   idleMinutes: 5     # pour voir la mise en veille et le réveil
