@@ -2224,6 +2224,34 @@
       ]
     },
     {
+      "id": "mission-distance-session",
+      "skill": "tous",
+      "_note": "Point d'entrée d'une session face à une origine git et un OpenCode simulés : variables absentes, clé courte et branche de départ refusées ; porte : sans signature, mauvaise clé, signature périmée, d'un autre chemin ou d'une autre méthode refusées (401), requête signée relayée avec le mot de passe d'OpenCode et sans la signature ; clé et jeton git absents de l'environnement de l'agent, état git hors de la copie de travail ; sauvegardes automatique et à l'arrêt poussées sur la branche de la session ; redémarrage sans état git : fichiers du volume gardés et poussés.",
+      "steps": [
+        {
+          "script": "{fixtures}/remote/session_gate.py",
+          "args": [
+            "{skills}"
+          ],
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "id": "mission-distance-aca",
+      "skill": "tous",
+      "_note": "Backend Container Apps du hub face à Azure Resource Manager simulé : jeton de l'identité managée, partage, stockage et app interne étiquetée, secrets dérivés de la clé du hub jamais en clair, branche par utilisateur, session reprise sans doublon, sessions retrouvées par étiquettes après redémarrage (apps étrangères ignorées, pages suivies), adresse et clé de la porte, arrêt puis nettoyage, réouverture refusée pendant l'arrêt, page hors d'Azure et identité absente refusées, session d'un utilisateur révoqué arrêtée ; check : ARM en http hors de la machine et sessions sans jeton git refusés.",
+      "steps": [
+        {
+          "script": "{fixtures}/remote/aca_sessions.py",
+          "args": [
+            "{skills}"
+          ],
+          "exit": 0
+        }
+      ]
+    },
+    {
       "id": "mission-distance-droits",
       "skill": "tous",
       "_note": "Droits par mission lus dans GitLab (API simulée en local) : rôle par courriel public ou par nom, groupes hérités (members/all), seuil Maintainer, non-membre, inconnu et jeton refusé : accès refusé.",

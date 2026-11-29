@@ -1,0 +1,247 @@
+"""Sessions du hub dans Azure Container Apps : une app interne par session, créée et supprimée par le hub.
+
+Chaque session est une app de l'environnement (hub.backend.environment), ingress interne seulement,
+avec son partage Azure Files (fichiers de la mission, conversation d'OpenCode). Les étiquettes de
+l'app (myskills=session, sid, owner, mission) font foi : le hub n'a pas d'autre état et retrouve
+les sessions après un redémarrage. La clé de la session et le mot de passe d'OpenCode sont dérivés
+de la clé du hub (rien à stocker) et passés à l'app comme secrets.
+
+Appels ARM (REST) avec l'identité managée du hub (IDENTITY_ENDPOINT, IDENTITY_HEADER) : rôles
+Contributeur sur le groupe de ressources (apps, stockages de l'environnement) et lecture des clés du
+compte de stockage. Bibliothèque standard seulement.
+"""
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlencode, urlparse
+
+APP_API = "2024-03-01"
+STORAGE_API = "2023-05-01"
+RESOURCE = "https://management.azure.com/"
+CACHE_SECONDS = 30
+REFRESH_SECONDS = 5
+CLEANUP_SECONDS = 600
+DEFAULT_MOUNT = "uid=10001,gid=10001,dir_mode=0700,file_mode=0600,nobrl"
+
+
+class ArmError(RuntimeError):
+    pass
+
+
+def name_of(sid: str) -> str:
+    """Nom de l'app, du stockage d'environnement et du partage : 32 caractères au plus."""
+    return f"s-{sid[:30]}"
+
+
+class Arm:
+    """Client REST minimal d'Azure Resource Manager, jeton de l'identité managée mis en cache."""
+
+    def __init__(self, base: str, client_id: str = ""):
+        self.base, self.client_id = base.rstrip("/"), client_id
+        self.cached: tuple[str, float] = ("", 0.0)
+        self.lock = threading.Lock()
+
+    def token(self) -> str:
+        with self.lock:
+            if self.cached[0] and self.cached[1] - 300 > time.time():
+                return self.cached[0]
+        endpoint, header = os.environ.get("IDENTITY_ENDPOINT", ""), os.environ.get("IDENTITY_HEADER", "")
+        if not endpoint or not header:
+            raise ArmError("identité managée absente (IDENTITY_ENDPOINT, IDENTITY_HEADER) : à activer sur l'app du hub")
+        query = {"resource": RESOURCE, "api-version": "2019-08-01", **({"client_id": self.client_id} if self.client_id else {})}
+        request = urllib.request.Request(f"{endpoint}?{urlencode(query)}", headers={"X-IDENTITY-HEADER": header})
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                data = json.loads(response.read())
+        except (OSError, ValueError) as error:
+            raise ArmError(f"jeton de l'identité managée : {type(error).__name__}") from None
+        with self.lock:
+            self.cached = (data["access_token"], float(data.get("expires_on") or time.time() + 600))
+            return self.cached[0]
+
+    def call(self, method: str, path: str, version: str, body=None, ok=(200, 201, 202, 204)) -> tuple[int, dict]:
+        url = path if path.startswith(self.base + "/") else f"{self.base}{path}{'&' if '?' in path else '?'}api-version={version}"
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.token()}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                raw = response.read()
+                return response.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as error:
+            if error.code in ok:
+                return error.code, {}
+            detail = ""
+            try:
+                detail = json.loads(error.read()).get("error", {}).get("code", "")
+            except (OSError, ValueError, AttributeError):
+                pass
+            raise ArmError(f"{method} {urlparse(url).path.rsplit('/', 2)[-2]} : code {error.code} {detail}".strip()) from None
+        except (OSError, ValueError) as error:
+            raise ArmError(f"{method} : Azure injoignable ({type(error).__name__})") from None
+
+
+class AcaBackend:
+    """Backend de sessions du hub (même interface que StaticBackend) : all, get, open, stop, upstream."""
+
+    def __init__(self, config: dict, derive, audit):
+        self.config, self.backend, self.derive, self.audit = config, config["hub"]["backend"], derive, audit
+        b = self.backend
+        self.arm = Arm(b.get("management_url", "https://management.azure.com"), b.get("identity_client_id", ""))
+        self.group = f"/subscriptions/{b['subscription']}/resourceGroups/{b['resource_group']}"
+        self.env_id = f"{self.group}/providers/Microsoft.App/managedEnvironments/{b['environment']}"
+        self.account = f"{self.group}/providers/Microsoft.Storage/storageAccounts/{b['storage_account']}"
+        self.cache: dict[str, dict] = {}
+        self.loaded = 0.0
+        self.stopping: dict[str, tuple[str, str]] = {}  # sid -> (mission, propriétaire) en cours d'arrêt
+        self.cleanups: list[threading.Thread] = []
+        self.lock = threading.Lock()
+        self.open_lock = threading.Lock()  # deux clics : une seule app
+        self.location = ""
+
+    # -- lecture ----------------------------------------------------------------------------------
+    def _refresh(self) -> None:
+        found, path = {}, f"{self.group}/providers/Microsoft.App/containerApps"
+        while path:
+            _, page = self.arm.call("GET", path, APP_API)
+            for app in page.get("value", []):
+                tags, props = app.get("tags") or {}, app.get("properties") or {}
+                if tags.get("myskills") != "session" or (props.get("environmentId") or props.get("managedEnvironmentId") or "").lower() != self.env_id.lower():
+                    continue
+                if props.get("provisioningState") == "Deleting" or tags.get("sid") in self.stopping:
+                    continue
+                found[tags["sid"]] = {"id": tags["sid"], "mission": tags.get("mission", ""), "owner": tags.get("owner", ""),
+                                      "created": int(tags.get("created") or 0), "app": app["name"]}
+            path = page.get("nextLink") or ""
+            if path and not path.startswith(self.arm.base + "/"):
+                raise ArmError("nextLink hors d'Azure Resource Manager")
+        with self.lock:
+            self.cache, self.loaded = found, time.monotonic()
+
+    def all(self) -> list[dict]:
+        if time.monotonic() - self.loaded > CACHE_SECONDS:
+            self._refresh()
+        with self.lock:
+            return list(self.cache.values())
+
+    def get(self, sid: str) -> dict | None:
+        with self.lock:
+            record, age = self.cache.get(sid), time.monotonic() - self.loaded
+        if record is None and age > REFRESH_SECONDS or age > CACHE_SECONDS:
+            try:
+                self._refresh()
+            except ArmError:
+                pass
+            with self.lock:
+                record = self.cache.get(sid)
+        return record
+
+    # -- création ---------------------------------------------------------------------------------
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
+        """Session de user sur mission : la sienne si elle existe, sinon partage, stockage et app créés."""
+        with self.open_lock:
+            return self._open(mission, user, sid, repo, base)
+
+    def _open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
+        for record in self.all():
+            if record["mission"] == mission and record["owner"] == user:
+                return record
+        with self.lock:
+            if (mission, user) in self.stopping.values():
+                raise ArmError("la session précédente sauve encore son travail : réessayez dans une minute")
+        b, name = self.backend, name_of(sid)
+        if not self.location:
+            self.location = self.arm.call("GET", self.env_id, APP_API)[1].get("location", "")
+        _, keys = self.arm.call("POST", f"{self.account}/listKeys", STORAGE_API)
+        self.arm.call("PUT", f"{self.account}/fileServices/default/shares/{name}", STORAGE_API,
+                      {"properties": {"shareQuota": b.get("share_gib", 5)}})
+        self.arm.call("PUT", f"{self.env_id}/storages/{name}", APP_API, {"properties": {"azureFile": {
+            "accountName": b["storage_account"], "accountKey": keys["keys"][0]["value"], "shareName": name,
+            "accessMode": "ReadWrite"}}})
+        created = int(time.time())
+        tags = {"myskills": "session", "sid": sid, "owner": user, "mission": mission, "created": str(created)}
+        self.arm.call("PUT", f"{self.group}/providers/Microsoft.App/containerApps/{name}", APP_API,
+                      self.app_body(name, tags, user, sid, repo, base))
+        record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name}
+        with self.lock:
+            self.cache[sid] = record
+        return record
+
+    def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str) -> dict:
+        b = self.backend
+        secrets = {"session-key": self.derive("session-key", sid), "opencode-password": self.derive("opencode", sid)}
+        env = [{"name": "SESSION_KEY", "secretRef": "session-key"},
+               {"name": "OPENCODE_SERVER_PASSWORD", "secretRef": "opencode-password"}]
+        if b.get("git_token_env"):
+            secrets["git-token"] = os.environ.get(b["git_token_env"], "")
+            env.append({"name": "GIT_TOKEN", "secretRef": "git-token"})
+        for variable, source in sorted(b.get("session_secrets", {}).items()):
+            ref = variable.lower().replace("_", "-")
+            secrets[ref] = os.environ.get(source, "")
+            env.append({"name": variable, "secretRef": ref})
+        values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
+                  "WORKSPACE": "/workspace", "AGENT_USER": b.get("agent_user", "myskills"),
+                  "GIT_AUTHOR_NAME": user, "GIT_AUTHOR_EMAIL": f"{user}@users.noreply.myskills",
+                  **b.get("session_env", {})}
+        env += [{"name": k, "value": str(v)} for k, v in values.items()]
+        configuration = {"activeRevisionsMode": "Single", "secrets": [{"name": k, "value": v} for k, v in secrets.items()],
+                         "ingress": {"external": False, "targetPort": 8080, "transport": "http", "allowInsecure": True}}
+        identity = None
+        if b.get("registry"):
+            configuration["registries"] = [{"server": b["registry"]["server"], "identity": b["registry"]["identity"]}]
+            identity = {"type": "UserAssigned", "userAssignedIdentities": {b["registry"]["identity"]: {}}}
+        body = {"location": self.location, "tags": tags, "properties": {
+            "environmentId": self.env_id, "workloadProfileName": b.get("workload_profile", "Consumption"),
+            "configuration": configuration,
+            "template": {
+                "containers": [{"name": "session", "image": b["image"], "env": env,
+                                "resources": {"cpu": b.get("cpu", 1.0), "memory": b.get("memory", "2Gi")},
+                                "probes": [{"type": "Readiness", "httpGet": {"path": "/_gate/sante", "port": 8080}}],
+                                "volumeMounts": [{"volumeName": "workspace", "mountPath": "/workspace"}]}],
+                "scale": {"minReplicas": b.get("min_replicas", 0), "maxReplicas": 1},
+                "terminationGracePeriodSeconds": 120,
+                "volumes": [{"name": "workspace", "storageType": "AzureFile", "storageName": name,
+                             "mountOptions": b.get("mount_options", DEFAULT_MOUNT)}]}}}
+        if identity:
+            body["identity"] = identity
+        return body
+
+    # -- arrêt ------------------------------------------------------------------------------------
+    def stop(self, sid: str) -> bool:
+        """Supprime l'app (la session sauve et pousse à l'arrêt), puis son stockage et son partage."""
+        with self.lock:
+            record = self.cache.pop(sid, None)
+            self.stopping[sid] = (record["mission"], record["owner"]) if record else ("", "")
+        name = name_of(sid)
+        app = f"{self.group}/providers/Microsoft.App/containerApps/{name}"
+        self.arm.call("DELETE", app, APP_API, ok=(200, 202, 204, 404))
+        worker = threading.Thread(target=self._cleanup, args=(sid, app, name), daemon=True)
+        worker.start()
+        self.cleanups.append(worker)
+        return record is not None
+
+    def _cleanup(self, sid: str, app: str, name: str) -> None:
+        deadline = time.monotonic() + CLEANUP_SECONDS
+        try:
+            while time.monotonic() < deadline:
+                if self.arm.call("GET", app, APP_API, ok=(200, 404))[0] == 404:
+                    break
+                time.sleep(float(os.environ.get("MYSKILLS_ACA_POLL", "5")))
+            else:
+                raise ArmError("app toujours présente après 10 minutes")
+            self.arm.call("DELETE", f"{self.env_id}/storages/{name}", APP_API, ok=(200, 202, 204, 404))
+            self.arm.call("DELETE", f"{self.account}/fileServices/default/shares/{name}", STORAGE_API, ok=(200, 202, 204, 404))
+            self.audit("session_nettoyee", session=sid)
+        except ArmError as error:
+            self.audit("nettoyage_echec", session=sid, erreur=str(error)[:200])
+        finally:
+            with self.lock:
+                self.stopping.pop(sid, None)
+
+    def upstream(self, record: dict) -> dict:
+        """Adresse interne de l'app ; la porte de la session ajoute le mot de passe d'OpenCode."""
+        return {"url": f"http://{record['app']}", "password": "", "key": self.derive("session-key", record["id"]).encode()}

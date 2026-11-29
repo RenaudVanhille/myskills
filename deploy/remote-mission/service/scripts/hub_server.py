@@ -22,9 +22,14 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
     *    /...                   relayé vers la session si le cookie est valide
 
+Sessions : backend static (une interface déjà lancée) ou aca (une app Azure Container Apps par
+session, lib/aca_sessions.py). Chaque requête relayée est signée avec la clé de la session, que sa
+porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hub.sweep_minutes.
+
 Aucun secret dans la configuration : clé de signature (hub.secret_env), secret OAuth
-(hub.gitlab.client_secret_env), mot de passe de l'interface de session (backend.password_env)
-lus dans l'environnement. Bibliothèque standard seulement.
+(hub.gitlab.client_secret_env), clé de la porte ou mot de passe de l'interface (backend.key_env,
+backend.password_env), jeton git des sessions (backend.git_token_env) lus dans l'environnement.
+Bibliothèque standard seulement.
 
     uv run deploy/remote-mission/service/scripts/hub_server.py serve --config remote.json [--host H] [--port P]
     uv run deploy/remote-mission/service/scripts/hub_server.py check --config remote.json
@@ -35,7 +40,6 @@ import base64
 import hashlib
 import hmac
 import html
-import http.client
 import json
 import os
 import re
@@ -55,13 +59,13 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "lib"))
 sys.path.insert(2, str(HERE.parents[3] / "shared" / "scripts"))
 import access  # noqa: E402
+import aca_sessions  # noqa: E402
+import relay  # noqa: E402
 import discovery  # noqa: E402
 import remote_turn  # noqa: E402
 from spec_schema import print_schema, schema_option  # noqa: E402
 
 SID = re.compile(r"^[a-f0-9]{32}$")
-HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
-       "transfer-encoding", "upgrade", "host", "cookie", "authorization", "content-length"}
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
 
@@ -112,7 +116,7 @@ class StaticBackend:
     """Sessions servies par une interface déjà lancée (hub.backend.upstream) : poste seul, dev, tests.
 
     Les sessions (identifiant, mission, propriétaire) sont gardées dans un fichier JSON pour survivre
-    à un redémarrage du hub. Le lot suivant ajoute un backend qui crée une app de session par session.
+    à un redémarrage du hub. En production : AcaBackend (lib/aca_sessions.py), une app par session.
     """
 
     def __init__(self, config: dict, state: Path):
@@ -140,13 +144,13 @@ class StaticBackend:
         with self.lock:
             return self._read().get(sid)
 
-    def open(self, mission: str, user: str) -> dict:
+    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "") -> dict:
         with self.lock:
             data = self._read()
             for record in data.values():
                 if record["mission"] == mission and record["owner"] == user:
                     return record
-            record = {"id": secrets.token_hex(16), "mission": mission, "owner": user, "created": int(time.time())}
+            record = {"id": sid, "mission": mission, "owner": user, "created": int(time.time())}
             data[record["id"]] = record
             self._write(data)
             return record
@@ -158,9 +162,11 @@ class StaticBackend:
             self._write(data)
             return found is not None
 
-    def upstream(self, record: dict) -> tuple[str, str]:
-        """(URL de l'interface de la session, mot de passe de l'interface ou vide)."""
-        return self.backend["upstream"], os.environ.get(self.backend.get("password_env", ""), "")
+    def upstream(self, record: dict) -> dict:
+        """Adresse de la session, mot de passe de l'interface (sans porte) ou clé de signature (avec porte)."""
+        return {"url": self.backend["upstream"],
+                "password": os.environ.get(self.backend.get("password_env", ""), ""),
+                "key": os.environ.get(self.backend.get("key_env", ""), "").encode()}
 
 
 class Hub:
@@ -174,7 +180,10 @@ class Hub:
         self.prefix = "__Host-" if self.secure else ""
         key = os.environ.get(self.hub.get("secret_env", "HUB_SECRET"), "")
         self.signer = Signer(key.encode())
-        self.backend = StaticBackend(config, base / config.get("workdir", "clones") / "_hub_sessions.json")
+        if self.hub["backend"]["kind"] == "aca":
+            self.backend = aca_sessions.AcaBackend(config, self.signer.token, audit)
+        else:
+            self.backend = StaticBackend(config, base / config.get("workdir", "clones") / "_hub_sessions.json")
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
         self.tickets: dict[str, dict] = {}  # ticket à usage unique -> session, utilisateur
@@ -278,6 +287,29 @@ class Hub:
         except (OSError, ValueError) as error:
             return [], [f"GitLab : liste des missions illisible ({type(error).__name__})"]
         return sorted(rows, key=lambda r: r["path"]), []
+
+    def sweep(self) -> int:
+        """Arrête les sessions dont le propriétaire a perdu le droit d'écriture sur la mission (GitLab).
+
+        La session pousse sa branche avec le jeton du hub : ce contrôle, fait toutes les sweep_minutes,
+        borne le temps pendant lequel un droit retiré dans GitLab laisse encore pousser.
+        """
+        stopped = 0
+        for record in self.backend.all():
+            refused = access.check(self.config, record["mission"], record["owner"], write=True, action="start")
+            if refused:
+                self.backend.stop(record["id"])
+                audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
+                stopped += 1
+        return stopped
+
+    def sweeper(self, stop: threading.Event) -> None:
+        every = 60 * float(self.hub.get("sweep_minutes", 10))
+        while not stop.wait(every):
+            try:
+                self.sweep()
+            except (aca_sessions.ArmError, OSError, ValueError, PermissionError) as error:
+                audit("controle_echec", erreur=str(error)[:200])
 
     def known(self, mission: str) -> bool:
         if mission in self.config["missions"]:
@@ -405,7 +437,10 @@ class Handler(BaseHTTPRequestHandler):
     def home(self, login_id: str, login: dict) -> None:
         csrf = html.escape(self.hub.signer.token("csrf", login_id))
         missions, errors = self.hub.missions(login)
-        sessions = self.hub.backend.all()
+        try:
+            sessions = self.hub.backend.all()
+        except aca_sessions.ArmError as error:
+            sessions, errors = [], [*errors, f"sessions illisibles : {error}"]
         mine = [s for s in sessions if s["owner"] == login["user"]]
         allowed = {m["path"] for m in missions}
         others: dict[str, list[str]] = {}
@@ -441,7 +476,13 @@ class Handler(BaseHTTPRequestHandler):
         if refused:
             audit("session_refusee", user=login["user"], mission=mission)
             return self.html("Missions", f'<p class="err">{html.escape(refused)}</p><p><a href="/">Retour</a></p>', 403)
-        record = self.hub.backend.open(mission, login["user"])
+        info = self.hub.config["missions"].get(mission, {})
+        try:
+            record = self.hub.backend.open(mission, login["user"], secrets.token_hex(16), info.get("repo", ""),
+                                           info.get("base", "main"))
+        except aca_sessions.ArmError as error:
+            audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
+            return self.html("Missions", f'<p class="err">Session non créée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
         audit("session_ouverte", user=login["user"], mission=mission, session=record["id"])
         self.redirect(self.hub.session_url(record["id"]) + "/_hub/entrer?ticket=" + self.hub.ticket(record["id"], login["user"]))
 
@@ -460,7 +501,11 @@ class Handler(BaseHTTPRequestHandler):
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         if not record or record["owner"] != login["user"]:
             return self.send(403, "session introuvable\n".encode())
-        self.hub.backend.stop(sid)
+        try:
+            self.hub.backend.stop(sid)
+        except aca_sessions.ArmError as error:
+            audit("arret_echec", user=login["user"], session=sid, erreur=str(error)[:200])
+            return self.html("Missions", f'<p class="err">Session non arrêtée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
         audit("session_arretee", user=login["user"], session=sid, mission=record["mission"])
         self.redirect("/")
 
@@ -485,47 +530,24 @@ class Handler(BaseHTTPRequestHandler):
         self.relay(record)
 
     def relay(self, record: dict) -> None:
-        upstream, password = self.hub.backend.upstream(record)
-        target = urlparse(upstream)
-        if self.headers.get("Transfer-Encoding"):
-            return self.send(411, "corps de requête à longueur connue attendu\n".encode())
-        length = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(length) if length else None
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
-        cookies = [c.strip() for c in (self.headers.get("Cookie") or "").split(";")
-                   if c.strip() and not c.strip().startswith(self.hub.prefix + "msk")]
-        if cookies:
-            headers["Cookie"] = "; ".join(cookies)
-        if password:
-            headers["Authorization"] = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode()
-        headers["X-Forwarded-Proto"] = urlparse(self.hub.url).scheme
-        headers["X-Forwarded-Host"] = self.headers.get("Host", "")
-        conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=3600)
-        try:
-            conn.request(self.command, (target.path.rstrip("/") + self.path) or "/", body=body, headers=headers)
-            response = conn.getresponse()
-        except OSError as error:
-            return self.send(502, f"session injoignable : {type(error).__name__}\n".encode())
-        self.send_response(response.status)
-        for key, value in response.getheaders():
-            if key.lower() in HOP | {"set-cookie"}:
-                if key.lower() == "set-cookie" and not value.lstrip().startswith(self.hub.prefix + "msk"):
-                    self.send_header(key, value)
-                continue
-            self.send_header(key, value)
-        if response.getheader("Content-Length") and response.getheader("Transfer-Encoding") is None:
-            self.send_header("Content-Length", response.getheader("Content-Length"))
-        else:
-            self.send_header("Connection", "close")
-            self.close_connection = True
-        self.end_headers()
-        try:
-            while chunk := response.read1(65536):
-                self.wfile.write(chunk)
-                self.wfile.flush()
-        except OSError:
-            self.close_connection = True
-        conn.close()
+        target = self.hub.backend.upstream(record)
+        headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", "")}
+        if target.get("password"):
+            headers["Authorization"] = "Basic " + base64.b64encode(f"opencode:{target['password']}".encode()).decode()
+        if target.get("key"):
+            path = (urlparse(target["url"]).path.rstrip("/") + self.path) or "/"
+            headers[relay.HEADER] = relay.sign(target["key"], self.command, path)
+        ours = self.hub.prefix + "msk"
+        relay.forward(self, target["url"], headers, keep_cookie=lambda name: not name.startswith(ours),
+                      keep_set_cookie=lambda value: not value.lstrip().startswith(ours))
+
+    def unreachable(self, error: OSError) -> None:
+        """Session injoignable (création ou démarrage à froid) : page qui se recharge pour le navigateur."""
+        if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            body = page("Session", '<h1>La session démarre</h1><p class="muted">Cette page se recharge toute seule '
+                        "(une minute environ la première fois).</p>").replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
+            return self.send(503, body, "text/html; charset=utf-8", [("Retry-After", "5")])
+        self.send(502, f"session injoignable : {type(error).__name__}\n".encode())
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = lambda self: self.dispatch()
 
@@ -544,6 +566,15 @@ def check(config: dict) -> list[str]:
     local = url.hostname in ("localhost", "127.0.0.1") or (url.hostname or "").endswith(".localhost")
     if not local and (url.scheme != "https" or not hub.get("secure_cookies", True)):
         errors.append("hub/url : https et secure_cookies attendus hors de la machine")
+    backend = hub["backend"]
+    if backend["kind"] == "aca":
+        arm = urlparse(backend.get("management_url", "https://management.azure.com"))
+        if arm.scheme != "https" and arm.hostname not in ("localhost", "127.0.0.1"):
+            errors.append("hub/backend/management_url : https attendu hors de la machine")
+        if not backend.get("git_token_env"):
+            errors.append("hub/backend/git_token_env : jeton GitLab attendu pour que les sessions poussent leur branche")
+    elif backend.get("key_env") is None and not local:
+        errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not remote_turn.allowed(gitlab, config.get("allowed_hosts", [])):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
@@ -586,6 +617,8 @@ def main() -> int:
     handler = type("BoundHandler", (Handler,), {"hub": hub})
     server = ThreadingHTTPServer((args.host or "127.0.0.1", args.port), handler)
     server.daemon_threads = True
+    stop = threading.Event()
+    threading.Thread(target=hub.sweeper, args=(stop,), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
     print(json.dumps({"listening": f"http://{args.host or '127.0.0.1'}:{server.server_port}"}), file=sys.stderr, flush=True)
     try:

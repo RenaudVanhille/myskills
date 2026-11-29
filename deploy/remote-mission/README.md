@@ -134,8 +134,8 @@ Cible : travailler sur une mission comme en local, sans Open WebUI. Le hub (`ser
 est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
 session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
 de la session (OpenCode web, en lecture seule : les corrections passent par le chat, les retouches manuelles
-par GitLab). Ce lot livre le hub et un backend `static` (une interface déjà lancée) ; la création d'une app
-de session par session (Azure Container Apps) vient au lot suivant.
+par GitLab). Deux backends : `static` (une interface déjà lancée : poste seul, tests) et `aca` (une app Azure
+Container Apps par session, créée et supprimée par le hub).
 
 - **Connexion** : application OAuth GitLab (portée `read_api`, retour `<hub.url>/oauth/callback`), avec
   state et PKCE. Les missions affichées sont lues avec le jeton de l'utilisateur (rôle de lecture au moins).
@@ -145,14 +145,44 @@ de session par session (Azure Container Apps) vient au lot suivant.
   propre à cet hôte (`__Host-`), lié à la session et à l'utilisateur, valable `session_cookie_minutes`.
   À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre.
 - **Relais** : chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE compris). Le cookie
-  du hub est retiré, le mot de passe de l'interface (`backend.password_env`) ajouté : le navigateur ne le
-  voit jamais, et l'interface ne peut pas poser de cookie au nom du hub.
+  du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
+  de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
+  recharge toute seule.
+- **Droits retirés** : toutes les `sweep_minutes` (10 par défaut), le hub revérifie le droit d'écriture de
+  chaque propriétaire et arrête la session de celui qui l'a perdu.
 - **Formulaires** : même origine et jeton anti-CSRF. **Journal** : une ligne JSON par connexion, ouverture,
-  entrée, refus, arrêt, sans contenu ni secret.
+  entrée, refus, arrêt, révocation, sans contenu ni secret.
+
+### Une session (`session_entry.py`, image `Dockerfile.session`)
+
+- **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session de l'environnement,
+  qui n'a pas la clé, ne peut rien lire. Elle ajoute ensuite le mot de passe d'OpenCode, qui n'écoute que
+  sur 127.0.0.1.
+- **Agent isolé** : la porte tourne en root et lance OpenCode sous le compte `myskills` (`AGENT_USER`), sans la
+  clé de la session ni le jeton git. L'état git (`GIT_STATE`) est sur le disque du conteneur, hors de portée de
+  l'agent ; la porte ignore la configuration système et globale et coupe les crochets : rien de ce que l'agent
+  écrit ne s'exécute quand elle valide et pousse.
+- **Travail** : fichiers de la mission et conversation d'OpenCode sur le partage Azure Files de la session,
+  branche `session/<utilisateur>` reprise de GitLab ou créée depuis la branche de départ. Sauvegarde (commit,
+  push) toutes les `AUTOSAVE_SECONDS` et à l'arrêt, y compris quand la session s'endort sans requête
+  (`min_replicas` 0) ; au réveil, les fichiers du partage sont gardés et l'état git refait depuis GitLab.
+- **Arrêt** : l'app est supprimée (120 s pour sauver), puis son stockage et son partage : la branche fait foi.
+
+### Backend `aca`
+
+Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azure seulement), sessions en
+ingress interne. Le hub crée par session un partage Azure Files, le stockage de l'environnement et l'app,
+étiquetée `myskills=session`, `sid`, `owner`, `mission` : ces étiquettes font foi, le hub n'a pas d'autre état.
+La clé de la session et le mot de passe d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de
+l'app ; le jeton git (`git_token_env`, portée `write_repository`) et les secrets du LLM (`session_secrets`)
+aussi. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
+ressources et lecture des clés du compte de stockage.
 
 Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),
-`HUB_GITLAB_SECRET` (secret OAuth), `OPENCODE_SERVER_PASSWORD`. DNS et certificat wildcard pour
-`*.<sessions_domain>`, qui ne doit pas contenir l'hôte du hub (`check` le refuse, comme http hors de la machine).
+`HUB_GITLAB_SECRET` (secret OAuth) ; en `static`, la clé de la porte (`backend.key_env`) ou le mot de passe
+de l'interface (`backend.password_env`) ; en `aca`, le jeton git et les secrets des sessions. DNS et certificat
+wildcard pour `*.<sessions_domain>`, qui ne doit pas contenir l'hôte du hub (`check` le refuse, comme http
+hors de la machine).
 
 ```bash
 uv run deploy/remote-mission/service/scripts/hub_server.py check --config remote.json
