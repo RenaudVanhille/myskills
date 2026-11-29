@@ -80,9 +80,21 @@
       "client_secret_env": "HUB_GITLAB_SECRET"
     },
     "backend": {
-      "kind": "static",
-      "upstream": "http://127.0.0.1:4096",
-      "password_env": "OPENCODE_SERVER_PASSWORD"
-    }
+      "kind": "aca",
+      "subscription": "00000000-0000-0000-0000-000000000000",
+      "resource_group": "rg-missions",
+      "environment": "msk-env",
+      "storage_account": "mskmissions",
+      "image": "registry.exemple.local/myskills/session:X.Y.Z",
+      "git_token_env": "SESSION_GIT_TOKEN",
+      "session_env": {
+        "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
+        "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"
+      },
+      "session_secrets": {
+        "LITELLM_API_KEY": "SESSION_LLM_KEY"
+      }
+    },
+    "sweep_minutes": 10
   }
 }

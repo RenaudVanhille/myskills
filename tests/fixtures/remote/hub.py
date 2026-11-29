@@ -25,6 +25,9 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 SKILLS = Path(sys.argv[1]).resolve()
 HUB_SCRIPT = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts" / "hub_server.py"
+sys.path.insert(0, str(HUB_SCRIPT.parent / "lib"))
+import relay  # noqa: E402
+SESSION_KEY = b"s" * 40
 OUT = Path(tempfile.mkdtemp(prefix="myskills-hub-"))
 errors: list[str] = []
 CHALLENGES: dict[str, str] = {}  # code OAuth -> défi PKCE vu par GitLab
@@ -106,7 +109,8 @@ class Upstream(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         body = json.dumps({"authorization": self.headers.get("Authorization"), "cookie": self.headers.get("Cookie"),
-                           "host": self.headers.get("X-Forwarded-Host"), "path": self.path}).encode()
+                           "host": self.headers.get("X-Forwarded-Host"), "path": self.path,
+                           "signed": relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "GET", self.path)}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -138,11 +142,12 @@ CONFIG = {
     "agent": {"command": ["opencode", "run", "{prompt}"]},
     "hub": {"url": f"http://{HUB_HOST}", "sessions_domain": "sessions.localhost", "secure_cookies": False,
             "gitlab": {"url": f"http://127.0.0.1:{GITLAB}", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
-            "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{UPSTREAM}", "password_env": "OPENCODE_SERVER_PASSWORD"}},
+            "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{UPSTREAM}", "password_env": "OPENCODE_SERVER_PASSWORD",
+                        "key_env": "SESSION_KEY"}},
 }
 (OUT / "remote.json").write_text(json.dumps(CONFIG), encoding="utf-8")
 ENV = {**os.environ, "HUB_SECRET": "k" * 40, "HUB_GITLAB_SECRET": "secret-oauth", "GITLAB_ACCESS_TOKEN": "jeton-lecture",
-       "OPENCODE_SERVER_PASSWORD": "mot-de-passe"}
+       "OPENCODE_SERVER_PASSWORD": "mot-de-passe", "SESSION_KEY": SESSION_KEY.decode()}
 
 
 def request(method: str, host: str, path: str, cookie: str = "", body: str = "", headers=None):
@@ -235,6 +240,7 @@ try:
     expect("relais : mot de passe de l'interface absent",
            seen.get("authorization") == "Basic " + base64.b64encode(b"opencode:mot-de-passe").decode())
     expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
+    expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
     expect("relais : cookie de session posé par l'interface transmis au navigateur",
            not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
     expect("relais : POST", request("POST", session_host, "/post", alice_s, "a=1")[3] == "a=1")

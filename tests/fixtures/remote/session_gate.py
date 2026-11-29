@@ -1,0 +1,198 @@
+"""Point d'entrée d'une session (session_entry.py) face à une origine git et un OpenCode simulés.
+
+Variables absentes et branche de départ refusées ; porte : sans signature, mauvaise clé, signature
+périmée ou d'un autre chemin refusées (401), requête signée relayée avec le mot de passe d'OpenCode,
+sans la signature ; clé et jeton git absents de l'environnement de l'agent ; état git hors de la
+copie de travail ; sauvegarde automatique et à l'arrêt poussées sur la branche de la session ;
+redémarrage sans état git : fichiers du volume gardés puis poussés.
+
+Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
+"""
+
+import http.client
+import json
+import os
+import shlex
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SKILLS = Path(sys.argv[1]).resolve()
+SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
+sys.path.insert(0, str(SCRIPTS / "lib"))
+import relay  # noqa: E402
+
+OUT = Path(tempfile.mkdtemp(prefix="myskills-gate-"))
+KEY = "c" * 40
+errors: list[str] = []
+
+FAKE = '''import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+Path(os.environ["FAKE_ENV_OUT"]).write_text(json.dumps({"env": sorted(os.environ), "cwd": os.getcwd()}))
+Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def answer(self, extra=b""):
+        body = json.dumps({"authorization": self.headers.get("Authorization"), "path": self.path,
+                           "signature": self.headers.get("X-Myskills-Signature"), "cookie": self.headers.get("Cookie"),
+                           "body": extra.decode()}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self): self.answer()
+    def do_POST(self): self.answer(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+'''
+
+
+def expect(label: str, condition: bool) -> None:
+    if not condition:
+        errors.append(label)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def git(*args: str, cwd: Path = OUT) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def run_once(env: dict) -> dict:
+    result = subprocess.run([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env, capture_output=True,
+                            text=True, encoding="utf-8", timeout=60)
+    try:
+        return {"code": result.returncode, **json.loads(result.stdout)}
+    except ValueError:
+        return {"code": result.returncode, "errors": [result.stdout + result.stderr]}
+
+
+def request(port: int, method: str, path: str, signature: str | None = None, body: str = ""):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    headers = {"Cookie": "ui=1", **({relay.HEADER: signature} if signature else {})}
+    conn.request(method, path, body=body.encode() or None, headers=headers)
+    response = conn.getresponse()
+    data = response.read().decode("utf-8", "replace")
+    conn.close()
+    return response.status, data
+
+
+def wait(port: int) -> bool:
+    for _ in range(100):
+        try:
+            if request(port, "GET", "/_gate/sante")[0] == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def start(env: dict) -> subprocess.Popen:
+    return subprocess.Popen([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def stop(process: subprocess.Popen) -> tuple[dict, str]:
+    process.send_signal(signal.SIGTERM)
+    out, err = process.communicate(timeout=60)
+    try:
+        return json.loads(out), err
+    except ValueError:
+        return {"errors": [out]}, err
+
+
+def main() -> int:
+    if not hasattr(signal, "SIGKILL"):  # SIGTERM au processus fils : POSIX seulement (le conteneur est Linux)
+        print(json.dumps({"errors": [], "warnings": ["contrôle POSIX ignoré sous Windows"]}))
+        return 0
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SESSION_", "MISSION_", "AGENT_"))}
+    missing = run_once(base)
+    expect("variables absentes acceptées", missing["code"] == 1 and any("SESSION_KEY" in e for e in missing["errors"]))
+    short = run_once({**base, "SESSION_KEY": "court", "OPENCODE_SERVER_PASSWORD": "p", "MISSION_REPO": "x",
+                      "MISSION_BRANCH": "main"})
+    expect("clé courte acceptée", any("32 caractères" in e for e in short["errors"]))
+    expect("branche de départ acceptée comme branche de session", any("MISSION_BRANCH" in e for e in short["errors"]))
+
+    origin, seed = OUT / "origin.git", OUT / "seed"
+    git("init", "--quiet", "--bare", str(origin))
+    git("clone", "--quiet", str(origin), str(seed))
+    (seed / "mission.json").write_text('{"name": "portail"}\n', encoding="utf-8")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "init", cwd=seed)
+    git("add", "-A", cwd=seed)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "mission", cwd=seed)
+    git("push", "--quiet", "origin", "HEAD:refs/heads/main", cwd=seed)
+
+    fake = OUT / "fake_opencode.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
+    env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
+           "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
+           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "1",
+           "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
+           "FAKE_ENV_OUT": str(OUT / "agent-env.json")}
+    process = start(env)
+    try:
+        expect("porte non démarrée", wait(port))
+        time.sleep(0.5)
+        expect("sans signature : non refusé", request(port, "GET", "/api")[0] == 401)
+        expect("mauvaise clé : non refusée", request(port, "GET", "/api", relay.sign(b"d" * 40, "GET", "/api"))[0] == 401)
+        expect("signature périmée : non refusée",
+               request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api", time.time() - 600))[0] == 401)
+        expect("signature d'un autre chemin : non refusée",
+               request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/autre"))[0] == 401)
+        expect("signature d'une autre méthode : non refusée",
+               request(port, "POST", "/api", relay.sign(KEY.encode(), "GET", "/api"), "a=1")[0] == 401)
+        status, body = request(port, "GET", "/api?x=1", relay.sign(KEY.encode(), "GET", "/api?x=1"))
+        seen = json.loads(body) if status == 200 else {}
+        expect(f"requête signée non relayée ({status})", status == 200 and seen.get("path") == "/api?x=1")
+        expect("mot de passe d'OpenCode absent", seen.get("authorization", "").startswith("Basic ")
+               and seen["authorization"] != "Basic ")
+        expect("signature transmise à OpenCode", seen.get("signature") is None)
+        status, body = request(port, "POST", "/msg", relay.sign(KEY.encode(), "POST", "/msg"), "texte=bonjour")
+        expect("POST signé non relayé", status == 200 and json.loads(body).get("body") == "texte=bonjour")
+
+        agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))
+        expect("clé de la session visible de l'agent", "SESSION_KEY" not in agent["env"])
+        expect("jeton git visible de l'agent", "GIT_TOKEN" not in agent["env"] and "GIT_STATE" not in agent["env"])
+        expect("agent hors de la copie de travail", Path(agent["cwd"]) == workspace / "mission")
+        expect("état git dans la copie de travail", not (workspace / "mission" / ".git").exists() and (state / "HEAD").is_file())
+
+        for _ in range(50):
+            if "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"):
+                break
+            time.sleep(0.2)
+        expect("sauvegarde automatique non poussée", "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"))
+        (workspace / "mission" / "fin.md").write_text("fin\n", encoding="utf-8")
+    finally:
+        result, log = stop(process)
+    expect(f"arrêt en erreur : {result.get('errors')}", result.get("errors") == [] and result.get("saves", 0) >= 1)
+    files = git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice")
+    expect("sauvegarde à l'arrêt non poussée", "fin.md" in files and "mission.json" in files)
+    expect("branche de départ modifiée", "note.md" not in git("--git-dir", str(origin), "ls-tree", "--name-only", "main"))
+    expect("journal sans secret", KEY not in log and "jeton-git" not in log and "mdp-opencode" not in log)
+
+    # Nouveau conteneur : état git perdu, volume gardé avec un fichier non sauvé.
+    for item in sorted(state.rglob("*"), reverse=True):
+        item.rmdir() if item.is_dir() else item.unlink()
+    (workspace / "mission" / "reste.md").write_text("non sauvé\n", encoding="utf-8")
+    process = start(env)
+    try:
+        expect("porte non redémarrée", wait(port))
+    finally:
+        result, log = stop(process)
+    expect("redémarrage : volume non repris", '"etat": "restauree"' in log)
+    files = git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice")
+    expect("redémarrage : fichier du volume perdu", "reste.md" in files and "fin.md" in files)
+    print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
