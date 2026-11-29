@@ -34,7 +34,7 @@ spec:
             - -c
             - |
               set -e
-              for m in archi/demo:architecture avant-vente/ao-demo:avant-vente; do
+              for m in archi/demo:revue avant-vente/ao-demo:avant-vente; do
                 path=${m%%:*}; nature=${m##*:}
                 if [ ! -d "/depots/$path.git" ]; then
                   tmp=$(mktemp -d)
