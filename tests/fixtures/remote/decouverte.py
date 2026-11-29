@@ -1,39 +1,39 @@
-"""Missions découvertes dans GitLab (topic) et choisies depuis Open WebUI, face à une API GitLab simulée.
+"""Missions découvertes dans GitLab (lib/discovery.py du hub) face à une API simulée en local.
 
-Modèle unique « Missions » : aide dans une conversation non liée, /missions limité aux missions où
-l'utilisateur peut lire, /mission refusé hors du topic ou sans droit d'écriture, liaison gardée par
-le service (relue par un service neuf), puis un message joué dans la mission choisie. Agent simulé.
+Projets portant le topic listés (archivés, hors topic, hors groupe et dépôts sur un hôte non autorisé
+écartés), mission ajoutée à la configuration à l'ouverture d'une session (dépôt, branche par défaut),
+projet hors périmètre refusé, jeton de service vide signalé.
 
 Usage : python decouverte.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
 
 import json
 import os
-import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 SKILLS = Path(sys.argv[1]).resolve()
-HERE = Path(__file__).resolve().parent
-OUT = Path(tempfile.mkdtemp(prefix="myskills-decouverte-"))
+sys.path.insert(0, str(SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts" / "lib"))
+import discovery  # noqa: E402
+
 errors: list[str] = []
 
 
 def project(path: str, topics: list[str], **extra) -> dict:
     return {"path_with_namespace": path, "name": path.split("/")[-1], "description": f"Mission {path}",
-            "http_url_to_repo": str(OUT / "origin"), "web_url": f"https://gitlab.exemple.local/{path}",
-            "default_branch": None, "topics": topics, **extra}
+            "http_url_to_repo": f"https://gitlab.exemple.local/{path}.git", "web_url": f"https://gitlab.exemple.local/{path}",
+            "default_branch": "main", "topics": topics, **extra}
 
 
 PROJECTS = {"archi/portail": project("archi/portail", ["myskills-mission"]),
             "archi/secret": project("archi/secret", ["myskills-mission"]),
             "archi/autre": project("archi/autre", []),
-            "archi/vieux": project("archi/vieux", ["myskills-mission"], archived=True)}
+            "archi/vieux": project("archi/vieux", ["myskills-mission"], archived=True),
+            "ailleurs/projet": project("ailleurs/projet", ["myskills-mission"]),
+            "archi/github": project("archi/github", ["myskills-mission"], http_url_to_repo="https://github.com/x/y.git")}
 
 
 class GitLab(BaseHTTPRequestHandler):
@@ -45,8 +45,8 @@ class GitLab(BaseHTTPRequestHandler):
         path = unquote(url.path)
         if self.headers.get("PRIVATE-TOKEN") != "jeton-lecture":
             body, code = {"message": "401"}, 401
-        elif path == "/api/v4/projects" and "topic=myskills-mission" in url.query:
-            body, code = [p for p in PROJECTS.values() if "myskills-mission" in p["topics"]], 200
+        elif path == "/api/v4/groups/archi/projects" and "topic=myskills-mission" in url.query:
+            body, code = [p for k, p in PROJECTS.items() if "myskills-mission" in p["topics"] and k.startswith("archi/")], 200
         elif path.startswith("/api/v4/projects/") and "/members/all/" in path:
             project_path = path.split("/api/v4/projects/")[1].split("/members/all/")[0]
             body, code = ({"access_level": 30}, 200) if project_path == "archi/portail" else ({}, 404)
@@ -62,59 +62,34 @@ class GitLab(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def probe(chat: str, message: str) -> dict:
-    result = subprocess.run([sys.executable, str(SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts" / "remote_server.py"), "probe",
-                             "--config", str(OUT / "remote.json"), "--mission", "missions", "--chat", chat,
-                             "--user", "dev@exemple.local", "--message", message, "--pipe", str(SKILLS.parent / "deploy" / "remote-mission" / "openwebui_pipe.py")],
-                            capture_output=True, text=True, encoding="utf-8",
-                            env={**os.environ, "GITLAB_ACCESS_TOKEN": "jeton-lecture", "MOCK_SKILLS": str(SKILLS)})
-    try:
-        return json.loads(result.stdout)
-    except ValueError:
-        return {"errors": [f"probe illisible : {(result.stderr or result.stdout)[-300:]}"], "output": ""}
-
-
-def expect(label: str, report: dict, present=(), absent=(), error: str = "") -> None:
-    output = report.get("output") or ""
-    if error:
-        if not any(error in e for e in report.get("errors", [])):
-            errors.append(f"{label} : erreur « {error} » attendue ({report.get('errors')})")
-    else:
-        errors.extend(f"{label} : {e}" for e in report.get("errors", []))
-    errors.extend(f"{label} : sortie sans « {t} »" for t in present if t not in output)
-    errors.extend(f"{label} : sortie avec « {t} »" for t in absent if t in output)
+def expect(label: str, condition: bool) -> None:
+    if not condition:
+        errors.append(label)
 
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), GitLab)
 threading.Thread(target=server.serve_forever, daemon=True).start()
+config = {"missions": {}, "allowed_hosts": ["gitlab.exemple.local", "127.0.0.1"],
+          "access": {"provider": "gitlab", "api": f"http://127.0.0.1:{server.server_address[1]}/api/v4"},
+          "discovery": {"topic": "myskills-mission", "group": "archi", "cache_seconds": 0}}
 try:
-    init = subprocess.run([sys.executable, str(SKILLS / "mission-workspace" / "scripts" / "mission.py"), "init",
-                           str(OUT / "origin"), "--nature", "avant-vente", "--name", "Portail"],
-                          capture_output=True, text=True, encoding="utf-8")
-    if init.returncode:
-        errors.append(f"mission.py init : {init.stdout[-300:]}")
-    shutil.copyfile(HERE / "mock_agent.py", OUT / "mock_agent.py")
-    config = json.loads((HERE / "remote.json").read_text(encoding="utf-8"))
-    config["missions"] = {}
-    config["access"] = {"provider": "gitlab", "api": f"http://127.0.0.1:{server.server_address[1]}/api/v4"}
-    config["allowed_hosts"].append("127.0.0.1")
-    config["discovery"] = {"topic": "myskills-mission", "title": "Missions de test"}
-    (OUT / "remote.json").write_text(json.dumps(config), encoding="utf-8")
-
-    expect("conversation non liée", probe("d1", "bonjour"), ["n'est liée à aucune mission", "/missions"])
-    expect("/missions", probe("d1", "/missions"), ["archi/portail"], ["archi/secret", "archi/autre", "archi/vieux"])
-    expect("/mission sans droit", probe("d1", "/mission archi/secret"), error="requis pour ouvrir une session")
-    expect("/mission hors topic", probe("d1", "/mission archi/autre"), error="n'est pas une mission")
-    expect("/mission", probe("d1", "/mission archi/portail"), ["Mission **archi/portail** choisie"])
-    expect("message dans la mission", probe("d1", "dessine le contexte"),
-           ["lancement de l'agent", "Branche `openwebui/d1` (poussée)"])
-    branches = subprocess.run(["git", "-C", str(OUT / "origin"), "branch", "--list", "openwebui/d1"],
-                              capture_output=True, text=True, encoding="utf-8").stdout
-    if "openwebui/d1" not in branches:
-        errors.append("branche openwebui/d1 absente du dépôt de la mission")
-    expect("autre conversation", probe("d2", "dessine"), ["n'est liée à aucune mission"], ["lancement de l'agent"])
+    os.environ["GITLAB_ACCESS_TOKEN"] = ""
+    try:
+        discovery.projects(config)
+        expect("jeton vide accepté", False)
+    except PermissionError as error:
+        expect("jeton vide mal signalé", "GITLAB_ACCESS_TOKEN" in str(error))
+    os.environ["GITLAB_ACCESS_TOKEN"] = "jeton-lecture"
+    found = sorted(p["path_with_namespace"] for p in discovery.projects(config))
+    expect(f"missions listées : {found}", found == ["archi/portail", "archi/secret"])
+    expect("hors groupe accepté", not discovery.in_scope(config, PROJECTS["ailleurs/projet"]))
+    expect("hôte non autorisé accepté", not discovery.in_scope(config, PROJECTS["archi/github"]))
+    expect("mission non ajoutée", discovery.register(config, "archi/portail")
+           and config["missions"]["archi/portail"]["repo"] == "https://gitlab.exemple.local/archi/portail.git"
+           and config["missions"]["archi/portail"]["base"] == "main")
+    expect("projet hors topic accepté", not discovery.register(config, "archi/autre") and "archi/autre" not in config["missions"])
+    expect("projet archivé accepté", not discovery.register(config, "archi/vieux"))
 finally:
     server.shutdown()
-    shutil.rmtree(OUT, ignore_errors=True)
 print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
 sys.exit(1 if errors else 0)

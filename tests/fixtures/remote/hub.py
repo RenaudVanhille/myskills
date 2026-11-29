@@ -67,12 +67,7 @@ class GitLab(BaseHTTPRequestHandler):
             == CHALLENGES.get(code)
         if self.path == "/oauth/token" and form.get("client_secret") == "secret-oauth" and verifier_ok:
             user = code.split("-")[1]
-            return self.reply(200, {"access_token": "tok-" + user, "refresh_token": "ref-" + user,
-                                    "expires_in": 7200})
-        if self.path == "/oauth/token" and form.get("grant_type") == "refresh_token" and form.get("client_secret") == "secret-oauth" \
-                and form.get("refresh_token", "").startswith("ref-"):
-            user = form["refresh_token"][4:]
-            return self.reply(200, {"access_token": f"tok-{user}.2", "refresh_token": "ref-" + user, "expires_in": 7200})
+            return self.reply(200, {"access_token": "tok-" + user, "expires_in": 7200})
         return self.reply(401, {"error": "invalid_grant"})
 
     def do_GET(self):
@@ -157,13 +152,12 @@ CONFIG = {
     "missions": {}, "workdir": str(OUT / "travail"), "allowed_hosts": ["127.0.0.1"],
     "discovery": {"topic": "myskills-mission"},
     "access": {"provider": "gitlab", "api": f"http://127.0.0.1:{GITLAB}/api/v4", "token_env": "GITLAB_ACCESS_TOKEN"},
-    "agent": {"command": ["opencode", "run", "{prompt}"]},
     "hub": {"url": f"http://{HUB_HOST}", "sessions_domain": "sessions.localhost", "secure_cookies": False,
             "gitlab": {"url": f"http://127.0.0.1:{GITLAB}", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
             "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{UPSTREAM}", "password_env": "OPENCODE_SERVER_PASSWORD",
                         "key_env": "SESSION_KEY"}},
 }
-(OUT / "remote.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+(OUT / "hub.json").write_text(json.dumps(CONFIG), encoding="utf-8")
 ENV = {**os.environ, "HUB_SECRET": "k" * 40, "HUB_GITLAB_SECRET": "secret-oauth", "GITLAB_ACCESS_TOKEN": "jeton-lecture",
        "OPENCODE_SERVER_PASSWORD": "mot-de-passe", "SESSION_KEY": SESSION_KEY.decode()}
 
@@ -221,7 +215,7 @@ def open_session(hub: str, csrf: str, mission: str = "archi/portail", origin: st
     return request("POST", HUB_HOST, "/sessions", hub, urlencode({"mission": mission, "csrf": csrf}), headers)
 
 
-hub_proc = subprocess.Popen([sys.executable, str(HUB_SCRIPT), "serve", "--config", str(OUT / "remote.json"), "--port", str(PORT)],
+hub_proc = subprocess.Popen([sys.executable, str(HUB_SCRIPT), "serve", "--config", str(OUT / "hub.json"), "--port", str(PORT)],
                             env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 try:
     for _ in range(50):
@@ -332,8 +326,8 @@ finally:
     expect("journal : ouverture de session absente", any(e["event"] == "session_ouverte" for e in log))
     expect("journal : contenu ou secret dans le journal", not any("mot-de-passe" in line or "tok-" in line for line in err.splitlines()))
 
-for args, code, label in [(["check", "--config", str(OUT / "remote.json")], 0, "check valide"),
-                          (["serve", "--config", str(OUT / "remote.json"), "--port", "0"], 1, "serve sans clé")]:
+for args, code, label in [(["check", "--config", str(OUT / "hub.json")], 0, "check valide"),
+                          (["serve", "--config", str(OUT / "hub.json"), "--port", "0"], 1, "serve sans clé")]:
     env = {k: v for k, v in ENV.items() if k != "HUB_SECRET"}
     result = subprocess.run([sys.executable, str(HUB_SCRIPT), *args], env=env, capture_output=True, text=True, encoding="utf-8")
     expect(f"{label} : code {result.returncode}, {code} attendu", result.returncode == code)

@@ -98,8 +98,8 @@ jobs:
           uv run tests/triage_eval.py --markdown tri-eval.md --min-f1 0.9
           cat tri-eval.md >> "$GITHUB_STEP_SUMMARY"
 
-  # Chart Helm des missions à distance : lint, rendu (agent OpenCode puis Claude Code, autorité interne, Foundry),
-  # configuration générée validée par remote_server.py check.
+  # Hub des missions à distance : chart Helm (lint, rendu avec LiteLLM, autorité interne, Foundry ; configuration
+  # du hub générée validée par hub_server.py check) et docker-compose du dev local.
   deploiement:
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
@@ -115,11 +115,10 @@ jobs:
           chart=deploy/remote-mission/chart
           helm lint "$chart"
           foundry="--set llm.provider=foundry --set foundry.resource=essai --set foundry.cidrs={10.1.0.5/32}"
-          for options in "" "--set agent.kind=claude --set caSecret=autorite-interne --set openWebui.enabled=false" \
-                         "$foundry" "$foundry --set agent.kind=claude"; do
+          for options in "" "--set caSecret=autorite-interne --set sessions.storageClass=chiffre" "$foundry"; do
             helm template myskills "$chart" -n myskills $options > "$RUNNER_TEMP/rendu.yaml"
-            uv run --with pyyaml python -c 'import sys, yaml; cm = next(d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "ConfigMap" and "remote.json" in d["data"]); open(sys.argv[2], "w", encoding="utf-8").write(cm["data"]["remote.json"])' "$RUNNER_TEMP/rendu.yaml" "$RUNNER_TEMP/remote.json"
-            uv run deploy/remote-mission/service/scripts/remote_server.py check --config "$RUNNER_TEMP/remote.json"
+            uv run --with pyyaml python -c 'import sys, yaml; cm = next(d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "ConfigMap" and "hub.json" in d["data"]); open(sys.argv[2], "w", encoding="utf-8").write(cm["data"]["hub.json"])' "$RUNNER_TEMP/rendu.yaml" "$RUNNER_TEMP/hub.json"
+            uv run deploy/remote-mission/service/scripts/hub_server.py check --config "$RUNNER_TEMP/hub.json"
           done
           # docker-compose du dev local : syntaxe et variables (sans construire ni lancer).
           if command -v docker > /dev/null && docker compose version > /dev/null 2>&1; then

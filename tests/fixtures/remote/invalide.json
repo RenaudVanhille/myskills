@@ -1,8 +1,10 @@
 {
   "missions": {
-    "portail": {"repo": "https://jeton:secret@gitlab.exemple.local/archi/portail.git", "titel": "Portail"},
-    "saas": {"repo": "https://github.com/exemple/mission.git"}
+    "portail": {"repo": "https://gitlab.exemple.local/archi/portail.git", "titel": "Portail"}
   },
   "allowed_hosts": ["gitlab.exemple.local"],
-  "agent": {"command": [], "env": {"ANTHROPIC_BASE_URL": "https://api.exemple-saas.com"}}
+  "access": {"api": "https://gitlab.exemple.local/api/v4"},
+  "hub": {"url": "https://missions.exemple.local", "sessions_domain": "sessions.exemple.local",
+          "gitlab": {"url": "https://gitlab.exemple.local", "client_id": "hub"},
+          "backend": {"kind": "kubernetes"}}
 }

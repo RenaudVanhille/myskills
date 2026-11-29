@@ -1,23 +1,17 @@
-# Image légère du service frontal des missions à distance : Python et les scripts du dépôt, sans
-# outils de rendu, navigateur, agent ni modèle (ceux-là sont dans l'image des sessions, Dockerfile).
-# Elle démarre vite : le service est de nouveau joignable en quelques secondes après un redémarrage.
+# Image du hub des missions : Python et les scripts du service, sans outils de rendu, navigateur, agent
+# ni modèle (ceux-là sont dans l'image des sessions, Dockerfile). Elle démarre en quelques secondes.
 # Contexte de construction : la racine du dépôt myskills.
 #
-#   docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/remote-service:X.Y.Z .
+#   docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:X.Y.Z .
 FROM python:3.12-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 10001 myskills
-# Service et bibliothèques partagées : bibliothèque standard seule (en mode kubernetes, les tours se jouent
-# dans les pods de session).
+RUN useradd --create-home --uid 10001 myskills
+# Hub et bibliothèques partagées : bibliothèque standard seule.
 COPY --chown=myskills shared/scripts /opt/myskills/shared/scripts
 COPY --chown=myskills deploy/remote-mission/service /opt/myskills/deploy/remote-mission/service
-# Pipe d'Open WebUI, servi par GET /openwebui/pipe à openwebui_install.py (même version que le service).
-COPY --chown=myskills deploy/remote-mission/openwebui_pipe.py /opt/myskills/deploy/remote-mission/openwebui_pipe.py
 USER myskills
 ENV PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
 
-EXPOSE 8765
-ENTRYPOINT ["python", "/opt/myskills/deploy/remote-mission/service/scripts/remote_server.py", "serve", \
-            "--config", "/etc/myskills/remote.json"]
+EXPOSE 8780
+ENTRYPOINT ["python", "/opt/myskills/deploy/remote-mission/service/scripts/hub_server.py", "serve", \
+            "--config", "/etc/myskills/hub.json", "--host", "0.0.0.0", "--port", "8780"]

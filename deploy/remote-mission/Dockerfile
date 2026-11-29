@@ -1,9 +1,12 @@
-# Image des missions à distance (skill remote-mission) : service frontal et pods de session.
-# Elle contient tout ce que les skills de myskills utilisent, pour qu'une session travaille
-# hors ligne : rien n'est téléchargé pendant un message (modèles, paquets npm, navigateur,
-# environnements Python préparés ici). Contexte de construction : la racine du dépôt myskills.
+# Image d'une session du hub des missions (une app Container Apps ou un Deployment Kubernetes par
+# session) : tout ce que les skills de myskills utilisent, pour qu'une session travaille hors ligne
+# (modèles, paquets npm, navigateur, environnements Python préparés ici), et la porte de la session
+# (session_entry.py) pour point d'entrée. La porte tourne en root pour lancer OpenCode sous le compte
+# myskills : l'agent ne lit ni la clé de la session, ni le jeton de l'utilisateur, ni l'état git.
+# WORKSPACE et GIT_STATE sont montés sur deux volumes persistants (Azure Files, PVC, volumes Docker
+# en dev). Contexte de construction : la racine du dépôt myskills.
 #
-#   docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/remote-mission:X.Y.Z .
+#   docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:X.Y.Z .
 #
 # Arguments : versions épinglées (à relire à chaque mise à jour) et skill externe markdown-to-pptx
 # (dépôt git du plugin powerpoint-skill, facultatif : sans lui, l'export PowerPoint est signalé absent).
@@ -17,7 +20,7 @@ ARG LIKEC4_VERSION=latest
 ARG MD2PPTX_REPO=""
 ARG MD2PPTX_REF=main
 
-# Caches hors du HOME (le HOME d'une session est sur son volume) : partagés, en lecture seule à l'usage.
+# Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
     UV_TOOL_DIR=/opt/uv/tools \
@@ -64,8 +67,8 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 
 # Préchargement : paquets JavaScript des rendus et modèles locaux (Docling, Whisper) depuis leurs
 # sources épinglées, empreintes vérifiées ; navigateur de Playwright ; environnements uv de chaque
-# script (dépendances PEP 723). Les skills et agents sont copiés dans le HOME de chaque session au
-# démarrage de son pod (install.py sync, runner.tools). Puis état des outils (informatif).
+# script (dépendances PEP 723). Les skills et agents sont copiés dans le HOME de l'agent à chaque
+# démarrage de la session (session_entry.py, install.py sync). Puis état des outils (informatif).
 # Le navigateur s'installe avant : doctor.py échoue si un outil obligatoire manque.
 RUN uvx playwright install chromium \
     && uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout --prefetch \
@@ -82,6 +85,11 @@ ENV UV_OFFLINE=1 \
     OPENCODE_DISABLE_MODELS_FETCH=true \
     OPENCODE_DISABLE_LSP_DOWNLOAD=true
 
-EXPOSE 8765
-ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/remote_server.py", "serve", \
-            "--config", "/etc/myskills/remote.json"]
+USER root
+RUN mkdir -p /var/lib/myskills-git /workspace && chmod 700 /var/lib/myskills-git
+ENV WORKSPACE=/workspace \
+    GIT_STATE=/var/lib/myskills-git \
+    AGENT_USER=myskills \
+    PORT=8080
+EXPOSE 8080
+ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]

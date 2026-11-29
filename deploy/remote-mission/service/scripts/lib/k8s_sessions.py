@@ -1,239 +1,245 @@
-"""Une session = un pod Kubernetes par conversation, vivant tant que la conversation est active.
+"""Sessions du hub dans Kubernetes : un Deployment par session, créé, endormi et supprimé par le hub.
 
-Le service frontal (remote_server.py, runner.kind = kubernetes) garde la main sur les droits et
-crée, retrouve ou recharge le pod de la conversation par l'API du cluster (bibliothèque standard,
-jeton de son compte de service). Le pod lance remote_server.py serve --session : il joue les
-tours de cette seule conversation, l'agent reprend sa session à chaque message (contexte gardé),
-et il s'arrête seul après runner.idle_minutes sans message.
+Déploiement alternatif à Azure Container Apps (aca_sessions.py), même interface et même session
+(image Dockerfile, porte signée session_entry.py). Par session, dans le namespace des
+sessions : un Secret (clé de la session et mot de passe d'OpenCode, dérivés de la clé du hub),
+deux PVC gardés entre deux visites (espace de l'agent w-<id>, état git de la porte g-<id>), un
+Deployment à une réplique et un Service interne. Les étiquettes et annotations du Deployment font
+foi : le hub n'a pas d'autre état et retrouve les sessions après un redémarrage.
 
-Le volume de la session (PVC) garde la copie de travail et le contexte de l'agent (HOME) : quand
-l'utilisateur revient, un nouveau pod monte le même volume et la session est rechargée. « /fin »
-pousse, arrête le pod et efface le volume ; un volume sans pod depuis runner.retention_days est
-effacé (le travail reste sur la branche).
+Kubernetes ne met pas un Deployment à zéro tout seul : le hub endort une session sans requête
+depuis backend.idle_minutes (réplique à 0, commit local de la porte à l'arrêt) et la réveille à
+la requête suivante (page d'attente le temps du démarrage). Appels REST à l'API du cluster avec
+le jeton du compte de service du hub (Role : deployments, services, secrets, PVC du namespace).
+Bibliothèque standard seulement.
 """
 
-import hashlib
 import json
-import re
-import secrets
-import shlex
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
-SERVER = "/opt/myskills/deploy/remote-mission/service/scripts/remote_server.py"
-INSTALL = "/opt/myskills/scripts/install.py"  # copie de myskills dans l'image
-CA_BUNDLE = "/work/ca-bundle.crt"  # autorités de l'image et autorité interne (runner.ca_secret)
+CACHE_SECONDS = 30
+REFRESH_SECONDS = 5
+LABEL = "myskills-session"
+BUNDLE = "/etc/myskills-ca-bundle/ca.crt"  # autorités de l'image et autorité interne (backend.ca_secret)
+# La porte tourne en root pour lancer OpenCode sous le compte de l'agent et lui donner l'espace : ces
+# capacités seulement, sans élévation de privilèges.
+CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
 
 
-def chat_label(mission: str, chat: str) -> str:
-    return hashlib.sha256(f"{mission}\0{chat}".encode("utf-8")).hexdigest()[:16]
+class KubeError(RuntimeError):
+    pass
 
 
-def conversation_label(chat: str) -> str:
-    return hashlib.sha256(chat.encode("utf-8")).hexdigest()[:16]
+def name_of(sid: str) -> str:
+    return f"s-{sid[:30]}"
 
 
-class Sessions:
-    def __init__(self, config: dict):
-        self.config, self.runner = config, config["runner"]
-        self.api = self.runner.get("api", "https://kubernetes.default.svc").rstrip("/")
-        token_file = Path(self.runner.get("token_file", SA / "token"))
-        self.token = token_file.read_text(encoding="utf-8").strip() if token_file.is_file() else ""
+def volumes_of(sid: str) -> dict:
+    return {"workspace": f"w-{sid[:30]}", "git": f"g-{sid[:30]}"}
+
+
+class KubeBackend:
+    """Backend de sessions du hub (même interface que AcaBackend) : all, get, open, stop, touch, sleep, upstream."""
+
+    def __init__(self, config: dict, derive, audit):
+        self.config, self.backend, self.derive, self.audit = config, config["hub"]["backend"], derive, audit
+        b = self.backend
+        self.api = b.get("api", "https://kubernetes.default.svc").rstrip("/")
+        token_file = Path(b.get("token_file", SA / "token"))
+        self.token_file = token_file
         ns_file = SA / "namespace"
-        self.ns = self.runner.get("namespace") or \
-            (ns_file.read_text(encoding="utf-8").strip() if ns_file.is_file() else "default")
-        ca = Path(self.runner.get("ca_file", SA / "ca.crt"))
+        self.ns = b.get("namespace") or (ns_file.read_text(encoding="utf-8").strip() if ns_file.is_file() else "default")
+        ca = Path(b.get("ca_file", SA / "ca.crt"))
         self.context = ssl.create_default_context(cafile=str(ca)) if ca.is_file() else None
+        self.cache: dict[str, dict] = {}
+        self.loaded = 0.0
+        self.lock = threading.Lock()
+        self.open_lock = threading.Lock()
 
-    # --- API du cluster -------------------------------------------------------------------
-    def call(self, method: str, path: str, body: dict | None = None, patch: bool = False):
-        """Réponse JSON, ou None sur 404."""
-        kind = "application/merge-patch+json" if patch else "application/json"
+    # -- API du cluster -----------------------------------------------------------------------------
+    def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202), patch: bool = False):
+        """Réponse JSON ; None sur 404 (absent)."""
+        token = self.token_file.read_text(encoding="utf-8").strip() if self.token_file.is_file() else ""
         request = urllib.request.Request(self.api + path, method=method,
-                                         data=json.dumps(body).encode("utf-8") if body is not None else None,
-                                         headers={"Authorization": f"Bearer {self.token}", "Content-Type": kind})
+                                         data=json.dumps(body).encode() if body is not None else None,
+                                         headers={"Authorization": f"Bearer {token}",
+                                                  "Content-Type": "application/merge-patch+json" if patch else "application/json"})
         try:
             with urllib.request.urlopen(request, timeout=30, context=self.context) as response:
-                return json.loads(response.read() or b"{}")
+                raw = response.read()
+                return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 return None
-            raise
+            if error.code in ok:
+                return {}
+            raise KubeError(f"{method} {path.rsplit('/', 2)[-2]} : code {error.code}") from None
+        except (OSError, ValueError) as error:
+            raise KubeError(f"{method} : API du cluster injoignable ({type(error).__name__})") from None
 
-    def pods(self, name: str = "") -> str:
-        return f"/api/v1/namespaces/{self.ns}/pods" + (f"/{name}" if name else "")
+    def path(self, kind: str, name: str = "") -> str:
+        group = "/apis/apps/v1" if kind == "deployments" else "/api/v1"
+        return f"{group}/namespaces/{self.ns}/{kind}" + (f"/{name}" if name else "")
 
-    def claims(self, name: str = "") -> str:
-        return f"/api/v1/namespaces/{self.ns}/persistentvolumeclaims" + (f"/{name}" if name else "")
+    # -- lecture ----------------------------------------------------------------------------------
+    def _refresh(self) -> None:
+        found = {}
+        page = self.call("GET", self.path("deployments") + f"?labelSelector=app%3D{LABEL}") or {}
+        for item in page.get("items", []):
+            meta, notes = item["metadata"], item["metadata"].get("annotations") or {}
+            sid = (meta.get("labels") or {}).get("myskills/sid", "")
+            if not sid or meta.get("deletionTimestamp"):
+                continue
+            created = int(notes.get("myskills/created") or 0)
+            found[sid] = {"id": sid, "mission": notes.get("myskills/mission", ""), "owner": notes.get("myskills/owner", ""),
+                          "created": created, "app": meta["name"], "last_used": int(notes.get("myskills/last-used") or created),
+                          "awake": (item.get("spec") or {}).get("replicas", 1) > 0}
+        with self.lock:
+            self.cache, self.loaded = found, time.monotonic()
 
-    # --- définition du pod et du volume -----------------------------------------------------
-    def labels(self, mission: str, chat: str) -> dict:
-        return {"app": "myskills-session", "myskills/chat": chat_label(mission, chat),
-                "myskills/conv": conversation_label(chat),
-                "myskills/mission": re.sub(r"[^a-z0-9-]", "-", mission.lower()).strip("-")[:63] or "mission"}
+    def all(self) -> list[dict]:
+        if time.monotonic() - self.loaded > CACHE_SECONDS:
+            self._refresh()
+        with self.lock:
+            return [dict(r) for r in self.cache.values()]
 
-    def claim(self, name: str, mission: str, chat: str) -> dict:
-        spec = {"accessModes": ["ReadWriteOnce"],
-                "resources": {"requests": {"storage": self.runner.get("session_size", "5Gi")}}}
-        if self.runner.get("storage_class"):
-            spec["storageClassName"] = self.runner["storage_class"]
-        return {"apiVersion": "v1", "kind": "PersistentVolumeClaim",
-                "metadata": {"name": name, "labels": self.labels(mission, chat),
-                             "annotations": {"myskills/last-used": str(int(time.time())),
-                                             "myskills/mission-path": mission}},
-                "spec": spec}
+    def get(self, sid: str) -> dict | None:
+        with self.lock:
+            record, age = self.cache.get(sid), time.monotonic() - self.loaded
+        if record is None and age > REFRESH_SECONDS or age > CACHE_SECONDS:
+            try:
+                self._refresh()
+            except KubeError:
+                pass
+            with self.lock:
+                record = self.cache.get(sid)
+        return dict(record) if record else None
 
-    def pod(self, name: str, mission: str, chat: str) -> dict:
-        runner, entry = self.runner, self.config["missions"][mission]
-        command = ["uv", "run", "--quiet", runner.get("script", SERVER), "serve",
-                   "--config", runner.get("config_path", "/etc/myskills/remote.json"),
-                   "--host", "0.0.0.0", "--port", "8765", "--workdir", "/work/clones",
-                   "--session", f"{mission}:{chat}", "--idle-minutes", str(runner.get("idle_minutes", 120))]
-        env = [{"name": "MYSKILLS_REMOTE_TOKEN", "value": secrets.token_urlsafe(24)},
-               {"name": "MYSKILLS_MISSION_SPEC", "value": json.dumps(entry, ensure_ascii=False)},  # mission découverte
-               {"name": "HOME", "value": "/work/home"},  # contexte de l'agent (claude --continue) sur le volume
-               {"name": "GIT_CONFIG_COUNT", "value": "1"},
-               {"name": "GIT_CONFIG_KEY_0", "value": "credential.helper"},
-               {"name": "GIT_CONFIG_VALUE_0", "value": "store --file=/etc/myskills-git/.git-credentials"}]
-        sync = ["uv", "run", "--quiet", INSTALL, "sync", "--source", "/opt/myskills",
-                "--global", "--tools", runner.get("tools", "claude")] \
-            + (["--models", runner["models"]] if runner.get("models") else [])  # modèle par niveau (LiteLLM)
-        resources = runner.get("resources", {"requests": {"cpu": "250m", "memory": "1Gi"}, "limits": {"memory": "4Gi"}})
-        mounts, volumes = [], []
-        if runner.get("ca_secret"):
-            # Autorité interne (GitLab, LiteLLM d'un autre cluster) : ajoutée aux autorités de l'image, pour git,
-            # Python et Node (OpenCode, Claude Code).
-            sync = ["sh", "-c", f"cat /etc/ssl/certs/ca-certificates.crt /etc/myskills-ca/*.crt > {CA_BUNDLE} "
-                                f"&& exec {shlex.join(sync)}"]
-            env += [{"name": var, "value": CA_BUNDLE}
-                    for var in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS")]
-            mounts = [{"name": "ca", "mountPath": "/etc/myskills-ca", "readOnly": True}]
-            volumes = [{"name": "ca", "secret": {"secretName": runner["ca_secret"]}}]
-        return {
-            "apiVersion": "v1", "kind": "Pod",
-            "metadata": {"name": name, "labels": self.labels(mission, chat)},
-            "spec": {
-                "restartPolicy": "Never",  # arrêt après inactivité : la session se recharge au message suivant
-                "automountServiceAccountToken": False,
-                "securityContext": {"runAsNonRoot": True, "runAsUser": 10001, "fsGroup": 10001,
-                                    "seccompProfile": {"type": "RuntimeDefault"}},
-                # Skills et agents de l'image copiés dans le HOME de la session (sur le volume, où Claude Code
-                # les lit) : une nouvelle image les met à jour au rechargement suivant.
-                "initContainers": [{
-                    "name": "skills", "image": runner["image"],
-                    "command": sync,
-                    "env": [{"name": "HOME", "value": "/work/home"}],
-                    "resources": resources,  # limites exigées par un ResourceQuota sur la mémoire
-                    "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
-                    "volumeMounts": [{"name": "config", "mountPath": "/etc/myskills", "readOnly": True},
-                                     *mounts, {"name": "work", "mountPath": "/work"}]}],
-                "containers": [{
-                    "name": "session", "image": runner["image"], "command": command, "env": env,
-                    "ports": [{"containerPort": 8765}],
-                    "envFrom": [{"secretRef": {"name": runner.get("secret", "myskills-session")}}],
-                    "resources": resources,
-                    "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
-                    "volumeMounts": [{"name": "config", "mountPath": "/etc/myskills", "readOnly": True},
-                                     {"name": "git", "mountPath": "/etc/myskills-git", "readOnly": True},
-                                     *mounts, {"name": "work", "mountPath": "/work"}]}],
-                "volumes": [
-                    {"name": "config", "configMap": {"name": runner.get("config_map", "myskills-remote")}},
-                    {"name": "git", "secret": {"secretName": entry.get("git_secret", runner.get("git_secret", "myskills-git")),
-                                               "defaultMode": 0o400}},
-                    *volumes,
-                    {"name": "work", "persistentVolumeClaim": {"claimName": name}}]}}
+    # -- création ---------------------------------------------------------------------------------
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
+        with self.open_lock:
+            for record in self.all():
+                if record["mission"] == mission and record["owner"] == user:
+                    return record
+            created = int(time.time())
+            try:
+                for kind, body in self.resources(mission, user, sid, repo, base, created):
+                    self.call("POST", self.path(kind), body)
+            except KubeError:
+                self.stop(sid)  # rien de créé à moitié
+                raise
+            record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid),
+                      "last_used": created, "awake": True}
+            with self.lock:
+                self.cache[sid] = record
+            return dict(record)
 
-    # --- cycle de vie -----------------------------------------------------------------------
-    @staticmethod
-    def name(mission: str, chat: str) -> str:
-        return f"myskills-session-{chat_label(mission, chat)}"
+    def resources(self, mission: str, user: str, sid: str, repo: str, base: str, created: int) -> list[tuple[str, dict]]:
+        b, name, volumes = self.backend, name_of(sid), volumes_of(sid)
+        labels = {"app": LABEL, "myskills/sid": sid}
+        notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
+                 "myskills/last-used": str(created)}
+        secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
+                  "stringData": {"SESSION_KEY": self.derive("session-key", sid),
+                                 "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}
+        claims = []
+        for key, claim in volumes.items():
+            spec = {"accessModes": ["ReadWriteOnce"],
+                    "resources": {"requests": {"storage": b.get("size", "5Gi") if key == "workspace" else b.get("git_size", "1Gi")}}}
+            if b.get("storage_class"):
+                spec["storageClassName"] = b["storage_class"]
+            claims.append(("persistentvolumeclaims", {"apiVersion": "v1", "kind": "PersistentVolumeClaim",
+                                                      "metadata": {"name": claim, "labels": labels}, "spec": spec}))
+        values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
+                  "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills"),
+                  **b.get("session_env", {})}
+        env = [{"name": k, "value": str(v)} for k, v in values.items()]
+        mounts = [{"name": "workspace", "mountPath": "/workspace"}, {"name": "git", "mountPath": "/var/lib/myskills-git"}]
+        pod_volumes = [{"name": "workspace", "persistentVolumeClaim": {"claimName": volumes["workspace"]}},
+                       {"name": "git", "persistentVolumeClaim": {"claimName": volumes["git"]}}]
+        if b.get("config_map"):  # configuration d'OpenCode et modèles par niveau, en lecture seule
+            mounts.append({"name": "config", "mountPath": "/etc/myskills", "readOnly": True})
+            pod_volumes.append({"name": "config", "configMap": {"name": b["config_map"]}})
+        init = []
+        resources = b.get("resources", {"requests": {"cpu": "250m", "memory": "1Gi"}, "limits": {"memory": "4Gi"}})
+        if b.get("ca_secret"):
+            # Autorité interne (GitLab, LiteLLM) ajoutée aux autorités de l'image, pour git, Python et Node.
+            env += [{"name": v, "value": BUNDLE} for v in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS")]
+            mounts.append({"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle", "readOnly": True})
+            pod_volumes += [{"name": "ca", "secret": {"secretName": b["ca_secret"]}}, {"name": "ca-bundle", "emptyDir": {}}]
+            init.append({"name": "ca", "image": b["image"], "resources": resources,
+                         "command": ["sh", "-c", f"cat /etc/ssl/certs/ca-certificates.crt /etc/myskills-ca/*.crt > {BUNDLE}"],
+                         "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
+                         "volumeMounts": [{"name": "ca", "mountPath": "/etc/myskills-ca", "readOnly": True},
+                                          {"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle"}]})
+        container = {
+            "name": "session", "image": b["image"], "env": env, "resources": resources,
+            "envFrom": [{"secretRef": {"name": name}}] + ([{"secretRef": {"name": b["session_secret"]}}] if b.get("session_secret") else []),
+            "ports": [{"containerPort": 8080}],
+            "readinessProbe": {"httpGet": {"path": "/_gate/sante", "port": 8080}, "periodSeconds": 5},
+            "securityContext": {"runAsUser": 0, "allowPrivilegeEscalation": False,
+                                "capabilities": {"drop": ["ALL"], "add": CAPABILITIES}},
+            "volumeMounts": mounts}
+        pod = {"automountServiceAccountToken": False, "enableServiceLinks": False,
+               "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
+               "terminationGracePeriodSeconds": 120, "initContainers": init, "containers": [container],
+               "volumes": pod_volumes}
+        if b.get("image_pull_secrets"):
+            pod["imagePullSecrets"] = [{"name": n} for n in b["image_pull_secrets"]]
+        for key in ("node_selector", "tolerations"):
+            if b.get(key):
+                pod["nodeSelector" if key == "node_selector" else "tolerations"] = b[key]
+        deployment = {"apiVersion": "apps/v1", "kind": "Deployment",
+                      "metadata": {"name": name, "labels": labels, "annotations": notes},
+                      "spec": {"replicas": 1, "strategy": {"type": "Recreate"},  # volumes ReadWriteOnce
+                               "selector": {"matchLabels": labels},
+                               "template": {"metadata": {"labels": labels}, "spec": pod}}}
+        service = {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name, "labels": labels},
+                   "spec": {"selector": labels, "ports": [{"port": 80, "targetPort": 8080}]}}
+        return [("secrets", secret), *claims, ("deployments", deployment), ("services", service)]
 
-    def address(self, pod: dict) -> tuple[str, str] | None:
-        """URL et jeton du pod prêt, ou None."""
-        ip = pod.get("status", {}).get("podIP")
-        if pod.get("status", {}).get("phase") != "Running" or not ip:
-            return None
-        container = pod["spec"]["containers"][0]
-        port = container.get("ports", [{}])[0].get("containerPort", 8765)
-        token = next(e["value"] for e in container["env"] if e["name"] == "MYSKILLS_REMOTE_TOKEN")
-        return f"http://{ip}:{port}", token
+    # -- cycle de vie -----------------------------------------------------------------------------
+    def scale(self, sid: str, replicas: int) -> None:
+        self.call("PATCH", self.path("deployments", name_of(sid)), {"spec": {"replicas": replicas}}, patch=True)
+        with self.lock:
+            if sid in self.cache:
+                self.cache[sid]["awake"] = replicas > 0
 
-    def healthy(self, url: str) -> bool:
-        try:
-            with urllib.request.urlopen(url + "/health", timeout=5) as response:
-                return response.status == 200
-        except OSError:
-            return False
+    def sleep(self, sid: str) -> None:
+        """Réplique à 0 : la porte fait un commit local à l'arrêt, l'espace reste sur ses volumes."""
+        self.scale(sid, 0)
 
-    def bind(self, mission: str, chat: str) -> None:
-        """Conversation liée à une mission (/mission) : son volume est créé et garde la liaison."""
-        name = self.name(mission, chat)
-        if self.call("GET", self.claims(name)) is None:
-            self.call("POST", self.claims(), self.claim(name, mission, chat))
+    def touch(self, sid: str) -> None:
+        now = str(int(time.time()))
+        self.call("PATCH", self.path("deployments", name_of(sid)),
+                  {"metadata": {"annotations": {"myskills/last-used": now}}}, patch=True)
+        with self.lock:
+            if sid in self.cache:
+                self.cache[sid]["last_used"] = int(now)
 
-    def bound_mission(self, chat: str) -> str | None:
-        """Mission liée à la conversation, lue sur son volume (après un redémarrage du service)."""
-        found = self.call("GET", self.claims() + f"?labelSelector=myskills%2Fconv%3D{conversation_label(chat)}") or {}
-        for claim in found.get("items", []):
-            mission = claim["metadata"].get("annotations", {}).get("myskills/mission-path")
-            if mission:
-                return mission
-        return None
+    def stop(self, sid: str) -> bool:
+        """Supprime la session : Deployment, Service, Secret et volumes (espace et état git)."""
+        with self.lock:
+            record = self.cache.pop(sid, None)
+        name = name_of(sid)
+        for kind, item in (("deployments", name), ("services", name), ("secrets", name),
+                           *(("persistentvolumeclaims", claim) for claim in volumes_of(sid).values())):
+            self.call("DELETE", self.path(kind, item), ok=(200, 202))
+        self.audit("session_nettoyee", session=sid)
+        return record is not None
 
-    def running(self, mission: str, chat: str) -> bool:
-        """Session en cours : son pod tourne (sinon elle démarre ou se recharge)."""
-        pod = self.call("GET", self.pods(self.name(mission, chat))) or {}
-        return pod.get("status", {}).get("phase") == "Running"
-
-    def ensure(self, mission: str, chat: str, emit) -> tuple[str, str]:
-        """Pod prêt de la conversation : retrouvé, créé ou rechargé depuis son volume."""
-        name = self.name(mission, chat)
-        self.collect(keep=name)
-        pod = self.call("GET", self.pods(name))
-        if pod and pod.get("status", {}).get("phase") in ("Succeeded", "Failed"):
-            self.call("DELETE", self.pods(name))  # arrêtée après inactivité : rechargée ci-dessous
-            for _ in range(60):
-                if self.call("GET", self.pods(name)) is None:
-                    break
-                time.sleep(1)
-            pod = None
-        if pod is None:
-            existing = self.call("GET", self.claims(name))
-            if existing is None:
-                self.call("POST", self.claims(), self.claim(name, mission, chat))
-            emit("session", "rechargement de la session" if existing else "démarrage de la session")
-            self.call("POST", self.pods(), self.pod(name, mission, chat))
-        self.call("PATCH", self.claims(name), {"metadata": {"annotations": {"myskills/last-used": str(int(time.time()))}}},
-                  patch=True)
-        limit = time.monotonic() + self.runner.get("startup_seconds", 300)
-        while time.monotonic() < limit:
-            pod = self.call("GET", self.pods(name)) or {}
-            found = self.address(pod)
-            if found and self.healthy(found[0]):
-                return found
-            if pod.get("status", {}).get("phase") in ("Succeeded", "Failed"):
-                raise RuntimeError(f"pod {name} arrêté au démarrage (kubectl logs {name})")
-            time.sleep(2)
-        raise RuntimeError(f"pod {name} pas prêt après {self.runner.get('startup_seconds', 300)} s (image, quota, volume ?)")
-
-    def end(self, mission: str, chat: str) -> None:
-        name = self.name(mission, chat)
-        self.call("DELETE", self.pods(name))
-        self.call("DELETE", self.claims(name))
-
-    def collect(self, keep: str = "") -> list[str]:
-        """Efface les volumes de session sans pod, inutilisés depuis runner.retention_days."""
-        horizon = time.time() - self.runner.get("retention_days", 14) * 86400
-        found = self.call("GET", self.claims() + "?labelSelector=app%3Dmyskills-session") or {}
-        removed = []
-        for claim in found.get("items", []):
-            name = claim["metadata"]["name"]
-            used = int(claim["metadata"].get("annotations", {}).get("myskills/last-used", "0") or 0)
-            if name != keep and used < horizon and self.call("GET", self.pods(name)) is None:
-                self.call("DELETE", self.claims(name))
-                removed.append(name)
-        return removed
+    def upstream(self, record: dict) -> dict:
+        """Service interne de la session, réveillée si elle dort ; la porte ajoute le mot de passe d'OpenCode."""
+        if not record.get("awake", True):
+            try:
+                self.scale(record["id"], 1)
+            except KubeError as error:
+                self.audit("reveil_echec", session=record["id"], erreur=str(error)[:200])
+        return {"url": f"http://{record['app']}.{self.ns}.svc", "password": "",
+                "key": self.derive("session-key", record["id"]).encode()}

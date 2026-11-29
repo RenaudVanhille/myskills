@@ -5,5 +5,7 @@
   },
   "allowed_hosts": ["gitlab.exemple.local"],
   "access": {"api": "https://gitlab.autre.local/api/v4"},
-  "agent": {"command": ["claude", "-p", "{prompt}"], "env": {"ANTHROPIC_BASE_URL": "https://api.exemple-saas.com"}}
+  "hub": {"url": "https://missions.exemple.local", "sessions_domain": "sessions.exemple.local",
+          "gitlab": {"url": "https://gitlab.exemple.local", "client_id": "hub"},
+          "backend": {"kind": "kubernetes", "image": "registry.exemple.local/myskills/session:1.0.0"}}
 }

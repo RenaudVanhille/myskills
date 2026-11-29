@@ -1,7 +1,7 @@
 apiVersion: v2
 name: myskills-remote
-description: Missions myskills menées à distance depuis GitLab et pilotées dans Open WebUI (connexion par GitLab), agent OpenCode sur un LiteLLM hors du cluster.
+description: "Hub des missions myskills sur Kubernetes (déploiement alternatif à Azure Container Apps) : connexion GitLab, une session par utilisateur et par mission (OpenCode web), modèles sur LiteLLM ou Azure AI Foundry."
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
-keywords: [myskills, open-webui, gitlab, litellm, opencode]
+version: 0.2.0
+appVersion: "0.2.0"
+keywords: [myskills, gitlab, litellm, opencode]

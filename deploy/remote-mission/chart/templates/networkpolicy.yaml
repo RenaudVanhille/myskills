@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# Service : entrée depuis Open WebUI ; sortie vers DNS, l'API du cluster, GitLab et les pods de session.
+# Hub : entrée depuis le contrôleur d'Ingress ; sortie vers DNS, l'API du cluster, GitLab et les sessions.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -7,13 +7,13 @@ metadata:
   labels: {{- include "myskills.labels" . | nindent 4 }}
 spec:
   podSelector:
-    matchLabels: {app: myskills-remote, app.kubernetes.io/instance: {{ .Release.Name }}}
+    matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - podSelector:
-            matchLabels: {app.kubernetes.io/name: open-webui, app.kubernetes.io/instance: {{ .Release.Name }}}
-      ports: [{port: {{ .Values.service.port }}}]
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}}
+      ports: [{port: 8780}]
   egress:
     {{- include "myskills.dnsEgress" . | nindent 4 }}
     - to:
@@ -28,9 +28,10 @@ spec:
     - to:
         - podSelector:
             matchLabels: {app: myskills-session}
-      ports: [{port: 8765}]
+      ports: [{port: 8080}]
 ---
-# Pods de session : entrée depuis le service ; sortie vers DNS, GitLab et les modèles (LiteLLM ou Foundry).
+# Sessions : entrée depuis le hub seulement (une session ne joint pas une autre) ; sortie vers DNS,
+# GitLab et les modèles (LiteLLM ou Foundry).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -43,8 +44,8 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels: {app: myskills-remote, app.kubernetes.io/instance: {{ .Release.Name }}}
-      ports: [{port: 8765}]
+            matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
+      ports: [{port: 8080}]
   egress:
     {{- include "myskills.dnsEgress" . | nindent 4 }}
     {{- include "myskills.gitlabEgress" . | nindent 4 }}

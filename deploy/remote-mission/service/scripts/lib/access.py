@@ -1,15 +1,13 @@
 """Qui peut faire quoi dans quelle mission : rôle de l'utilisateur sur le projet GitLab de la mission.
 
-Vérifié au début d'une session (création ou rechargement), avant chaque pull et chaque push,
-pas à chaque message. Le service reçoit l'utilisateur d'Open WebUI (courriel, transmis par le pipe, seul détenteur du
-jeton du service). Avec Open WebUI branché sur GitLab (OIDC), ce courriel est celui du compte
-GitLab : son rôle sur le projet de la mission, groupes hérités compris (members/all), décide.
+Le hub vérifie le rôle de l'utilisateur connecté (nom GitLab) sur le projet de la mission, groupes
+hérités compris (members/all), avec le jeton de service (read_api) : à l'affichage des missions,
+à l'ouverture et à chaque entrée dans une session, puis toutes les hub.sweep_minutes.
 
-    Reporter (20) et plus : /statut, lecture ; Developer (30) et plus : tours d'agent.
+    Reporter (20) et plus : voir la mission ; Developer (30) et plus : ouvrir une session.
     Seuils : access.read_level et access.write_level.
 
-Fournisseur « file » : un fichier JSON {mission: {utilisateur: niveau}}, pour un poste seul ou les
-tests. Toute erreur (GitLab injoignable, utilisateur introuvable) refuse l'accès.
+Toute erreur (GitLab injoignable, utilisateur introuvable) refuse l'accès.
 """
 
 import json
@@ -18,7 +16,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 from urllib.parse import quote, urlparse
 
 LEVELS = {0: "aucun", 10: "Guest", 15: "Planner", 20: "Reporter", 30: "Developer", 40: "Maintainer", 50: "Owner"}
@@ -70,12 +67,6 @@ def gitlab_level(access: dict, project: str, user: str) -> int:
     return int(member.get("access_level", 0))
 
 
-def file_level(access: dict, base: Path, name: str, user: str) -> int:
-    table = json.loads((base / access["file"]).read_text(encoding="utf-8"))
-    rights = {k.lower(): v for k, v in table.get(name, {}).items()}
-    return int(rights.get(user.lower(), rights.get("*", 0)))
-
-
 def level(config: dict, name: str, user: str) -> int:
     access = config["access"]
     key = (name, user.lower())
@@ -83,25 +74,22 @@ def level(config: dict, name: str, user: str) -> int:
         hit = _cache.get(key)
         if hit and time.monotonic() - hit[0] < access.get("cache_seconds", 300):
             return hit[1]
-    if access.get("provider", "gitlab") == "file":
-        found = file_level(access, Path(config["_base"]), name, user)
-    else:
-        found = gitlab_level(access, project_of(config["missions"][name]), user)
+    found = gitlab_level(access, project_of(config["missions"][name]), user)
     with _lock:
         _cache[key] = (time.monotonic(), found)
     return found
 
 
-ACTIONS = {"start": "ouvrir une session", "pull": "mettre à jour depuis le dépôt", "push": "pousser sur le dépôt"}
+ACTIONS = {"start": "ouvrir une session"}
 
 
 def check(config: dict, name: str, user: str | None, write: bool, action: str | None = None) -> str | None:
-    """None si l'utilisateur peut agir, sinon la raison du refus (affichée dans le chat)."""
+    """None si l'utilisateur peut agir, sinon la raison du refus (affichée par le hub)."""
     access = config.get("access")
     if not access:
         return None
     if not user:
-        return "utilisateur inconnu : le contrôle d'accès est actif (access) et le pipe n'a transmis personne"
+        return "utilisateur inconnu"
     try:
         got = level(config, name, user)
     except (PermissionError, OSError, ValueError) as error:
@@ -110,5 +98,5 @@ def check(config: dict, name: str, user: str | None, write: bool, action: str | 
     if got < need:
         return (f"accès refusé : {user} a le rôle {LEVELS.get(got, got)} sur la mission « {name} », "
                 f"{LEVELS.get(need, need)} requis pour "
-                f"{ACTIONS.get(action) or ('jouer un tour' if write else 'lire son état')}")
+                f"{ACTIONS.get(action) or ('ouvrir une session' if write else 'voir la mission')}")
     return None

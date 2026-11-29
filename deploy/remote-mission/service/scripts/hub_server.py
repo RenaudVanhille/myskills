@@ -34,8 +34,8 @@ backend.password_env) lus dans l'environnement. Une session ne publie que sur ap
 présent, avec son jeton GitLab (OAuth read_api write_repository) passé dans l'appel signé, jamais gardé.
 Bibliothèque standard seulement.
 
-    uv run deploy/remote-mission/service/scripts/hub_server.py serve --config remote.json [--host H] [--port P]
-    uv run deploy/remote-mission/service/scripts/hub_server.py check --config remote.json
+    uv run deploy/remote-mission/service/scripts/hub_server.py serve --config hub.json [--host H] [--port P]
+    uv run deploy/remote-mission/service/scripts/hub_server.py check --config hub.json
 """
 
 import argparse
@@ -66,9 +66,10 @@ import access  # noqa: E402
 import aca_sessions  # noqa: E402
 import relay  # noqa: E402
 import discovery  # noqa: E402
-import remote_turn  # noqa: E402
-from spec_schema import print_schema, schema_option  # noqa: E402
+import k8s_sessions  # noqa: E402
+from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
+BACKEND_ERRORS = (aca_sessions.ArmError, k8s_sessions.KubeError)
 SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
@@ -193,6 +194,8 @@ class Hub:
         self.signer = Signer(key.encode())
         if self.hub["backend"]["kind"] == "aca":
             self.backend = aca_sessions.AcaBackend(config, self.signer.token, audit)
+        elif self.hub["backend"]["kind"] == "kubernetes":
+            self.backend = k8s_sessions.KubeBackend(config, self.signer.token, audit)
         else:
             self.backend = StaticBackend(config, base / config.get("workdir", "clones") / "_hub_sessions.json")
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
@@ -201,6 +204,8 @@ class Hub:
         self.saves: dict[str, dict] = {}    # session -> dernier état de sauvegarde connu (porte)
         self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
         self.used: dict[str, float] = {}      # session -> dernier usage noté
+        self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
+        self.started = time.time()
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
@@ -340,7 +345,7 @@ class Hub:
     def touch(self, record: dict) -> None:
         try:
             self.backend.touch(record["id"])
-        except (aca_sessions.ArmError, OSError) as error:
+        except (*BACKEND_ERRORS, OSError) as error:
             audit("usage_non_note", session=record["id"], erreur=str(error)[:200])
 
     def synchro(self, record: dict, publish: bool = True) -> dict | None:
@@ -379,6 +384,12 @@ class Hub:
                 with self.lock:
                     self.revoked.add(record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
+        sleep = getattr(self.backend, "sleep", None)  # kubernetes : pas de mise à zéro automatique
+        idle = 60 * float(self.hub["backend"].get("idle_minutes", 60))
+        for record in self.backend.all() if sleep else []:
+            if record.get("awake") and time.time() - self.seen.get(record["id"], self.started) > idle:
+                sleep(record["id"])
+                audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
 
     def sweeper(self, stop: threading.Event) -> None:
@@ -386,7 +397,7 @@ class Hub:
         while not stop.wait(every):
             try:
                 self.sweep()
-            except (aca_sessions.ArmError, OSError, ValueError, PermissionError) as error:
+            except (*BACKEND_ERRORS, OSError, ValueError, PermissionError) as error:
                 audit("controle_echec", erreur=str(error)[:200])
 
     def known(self, mission: str) -> bool:
@@ -534,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
         missions, errors = self.hub.missions(login)
         try:
             sessions = self.hub.backend.all()
-        except aca_sessions.ArmError as error:
+        except BACKEND_ERRORS as error:
             sessions, errors = [], [*errors, f"sessions illisibles : {error}"]
         mine = [s for s in sessions if s["owner"] == login["user"]]
         allowed = {m["path"] for m in missions}
@@ -578,7 +589,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             record = self.hub.backend.open(mission, login["user"], secrets.token_hex(16), info.get("repo", ""),
                                            info.get("base", "main"))
-        except aca_sessions.ArmError as error:
+        except BACKEND_ERRORS as error:
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
             return self.html("Missions", f'<p class="err">Session non créée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
         audit("session_ouverte", user=login["user"], mission=mission, session=record["id"])
@@ -628,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
 <p><a href="/">Garder la session</a></p>""", 409)
         try:
             self.hub.backend.stop(sid)
-        except aca_sessions.ArmError as error:
+        except BACKEND_ERRORS as error:
             audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
             return self.html("Missions", f'<p class="err">Session non supprimée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
         with self.hub.lock:
@@ -660,6 +671,7 @@ class Handler(BaseHTTPRequestHandler):
         self.relay(record)
 
     def relay(self, record: dict) -> None:
+        self.hub.seen[record["id"]] = time.time()  # dernière requête : mise en veille après inactivité
         if time.time() - self.hub.used.get(record["id"], 0) > 3600:  # dernier usage, pour la durée de conservation
             self.hub.used[record["id"]] = time.time()
             threading.Thread(target=self.hub.touch, args=(record,), daemon=True).start()
@@ -690,13 +702,38 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = lambda self: self.dispatch()
 
 
-def check(config: dict) -> list[str]:
-    """Contrôles du hub hors schéma : adresses, domaine des sessions, cookies sûrs hors de la machine."""
-    errors, hub = [], config.get("hub")
-    if not hub:
-        return ["hub : section attendue (url, sessions_domain, gitlab, backend)"]
-    if not config.get("access") or config["access"].get("provider", "gitlab") != "gitlab":
-        errors.append("access : contrôle d'accès GitLab attendu (provider gitlab, api) pour le hub")
+def host_of(value: str) -> str | None:
+    parsed = urlparse(value)
+    if parsed.scheme in ("http", "https", "ssh", "git"):
+        return parsed.hostname
+    match = re.match(r"^[\w.-]+@([\w.-]+):", value)  # git@gitlab.local:groupe/mission.git
+    return match.group(1) if match else None
+
+
+def allowed(host: str, patterns: list[str]) -> bool:
+    return any(host == p or (p.startswith("*.") and host.endswith(p[1:])) for p in patterns)
+
+
+def check(config: dict, base: Path) -> list[str]:
+    """Contrôles hors schéma : hôtes autorisés, aucun identifiant dans une URL, domaine des sessions,
+    cookies sûrs et clé de la porte hors de la machine."""
+    errors, hub, hosts = [], config["hub"], config.get("allowed_hosts", [])
+    for name, mission in config["missions"].items():
+        repo = mission["repo"]
+        if re.match(r"^\w+://[^/@]+@", repo):
+            errors.append(f"missions/{name}/repo : identifiants dans l'URL ; la session clone avec le jeton de l'utilisateur")
+        host = host_of(repo)
+        if host and not allowed(host, hosts):
+            errors.append(f"missions/{name}/repo : hôte « {host} » absent de allowed_hosts")
+        if not host and not (base / repo).is_dir():
+            errors.append(f"missions/{name}/repo : dossier local « {repo} » introuvable")
+    if not config["missions"] and not config.get("discovery"):
+        errors.append("missions : au moins une mission, ou discovery pour les trouver dans GitLab")
+    host = host_of(config["access"]["api"])
+    if not host:
+        errors.append("access/api : adresse de l'API GitLab attendue (https://gitlab.../api/v4)")
+    elif not allowed(host, hosts):
+        errors.append(f"access/api : hôte « {host} » absent de allowed_hosts")
     url = urlparse(hub["url"])
     domain = hub["sessions_domain"].lower().strip(".")
     if url.hostname and (url.hostname == domain or url.hostname.endswith("." + domain)):
@@ -705,16 +742,26 @@ def check(config: dict) -> list[str]:
     if not local and (url.scheme != "https" or not hub.get("secure_cookies", True)):
         errors.append("hub/url : https et secure_cookies attendus hors de la machine")
     backend = hub["backend"]
-    if backend["kind"] == "aca":
-        arm = urlparse(backend.get("management_url", "https://management.azure.com"))
-        if arm.scheme != "https" and arm.hostname not in ("localhost", "127.0.0.1"):
-            errors.append("hub/backend/management_url : https attendu hors de la machine")
+    if backend["kind"] in ("aca", "kubernetes"):
+        default = "https://management.azure.com" if backend["kind"] == "aca" else "https://kubernetes.default.svc"
+        api = urlparse(backend.get("management_url") or backend.get("api") or default)
+        if api.scheme != "https" and api.hostname not in ("localhost", "127.0.0.1"):
+            errors.append(f"hub/backend/{'management_url' if backend['kind'] == 'aca' else 'api'} : https attendu hors de la machine")
     elif backend.get("key_env") is None and not local:
         errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
-    if gitlab and not remote_turn.allowed(gitlab, config.get("allowed_hosts", [])):
+    if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
     return errors
+
+
+def load_config(path: Path) -> tuple[dict | None, list[str]]:
+    """Configuration validée contre le schéma du contrat, puis contrôlée (check)."""
+    config, errors = read_spec(path, __file__)
+    if config is None or errors:
+        return None, errors
+    config.setdefault("missions", {})
+    return config, check(config, path.resolve().parent)
 
 
 def report(command: str, **fields) -> dict:
@@ -724,7 +771,7 @@ def report(command: str, **fields) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", nargs="?", choices=["serve", "check"])
-    parser.add_argument("--config", type=Path, help="configuration (remote.json), schéma de remote_turn.py")
+    parser.add_argument("--config", type=Path, help="configuration du hub (hub.json), schéma : --schema")
     parser.add_argument("--host", help="adresse d'écoute (défaut : 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8780, help="port (défaut : 8780)")
     schema_option(parser)
@@ -734,12 +781,12 @@ def main() -> int:
         return 0
     if not args.command or not args.config:
         parser.error("commande et --config attendus")
-    config, errors = remote_turn.load_config(args.config)
+    config, errors = load_config(args.config)
     if config is None or errors:
         print(json.dumps(report(args.command, errors=errors), ensure_ascii=False))
         return 1
     config["_base"] = str(args.config.resolve().parent)
-    errors = check(config)
+    errors = []
     secret = os.environ.get(config["hub"].get("secret_env", "HUB_SECRET"), "")
     if args.command == "serve" and len(secret) < 32:
         errors.append(f"variable {config['hub'].get('secret_env', 'HUB_SECRET')} : clé de signature de 32 caractères au moins attendue")

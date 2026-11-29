@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # ///
 """LLM simulé pour le dev local : API compatible OpenAI (/v1/models, /v1/chat/completions, en flux ou
-non) qui répond sans modèle. Sert à essayer Open WebUI, le pipe, le service et OpenCode sans LiteLLM
+non) qui répond sans modèle. Sert à essayer le hub, la session et OpenCode sans LiteLLM
 ni crédit. Bibliothèque standard seule.
 
 Usage : python llm_simule.py [--port 4000]

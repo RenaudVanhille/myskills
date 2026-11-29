@@ -1,29 +1,19 @@
-"""Missions découvertes dans GitLab et conversation liée à sa mission.
+"""Missions découvertes dans GitLab : les projets qui portent le topic des missions.
 
 Un projet GitLab qui porte le topic discovery.topic (et, si discovery.group est donné, rangé dans
-ce groupe ou ses sous-groupes) est une mission : rien à déclarer dans remote.json. Open WebUI
-montre un seul modèle, « Missions » (MODEL_ID) ; dans une conversation neuve :
-
-    /missions                 missions où l'utilisateur a au moins le rôle de lecture
-    /mission groupe/projet    lie la conversation à cette mission (droit d'écriture exigé)
-
-La liaison conversation -> mission est gardée par le service : fichier _conversations.json des
-copies de travail en mode local ; annotation du volume de session en mode kubernetes (le volume
-est créé dès le choix), retrouvée après un redémarrage du service.
+ce groupe ou ses sous-groupes), non archivé, dont le dépôt est sur un hôte autorisé
+(allowed_hosts), est une mission : rien à déclarer dans la configuration. Le hub liste les
+missions avec le jeton de l'utilisateur (in_scope) et, à l'ouverture d'une session, lit le projet
+avec le jeton de service (register) pour connaître son dépôt et sa branche par défaut.
 """
 
-import json
 import os
 import threading
 import time
-from pathlib import Path
 from urllib.parse import quote, urlparse
 
 import access
 
-MODEL_ID = "missions"
-HELP = ("Cette conversation n'est liée à aucune mission. Écrivez `/missions` pour voir celles qui vous "
-        "sont ouvertes, puis `/mission groupe/projet` pour choisir.")
 _cache: dict[str, tuple[float, list]] = {}
 _lock = threading.Lock()
 
@@ -50,8 +40,6 @@ def entry(config: dict, project: dict) -> dict:
              "project": project["path_with_namespace"], "title": project.get("name") or project["path_with_namespace"]}
     if project.get("default_branch"):
         found["base"] = project["default_branch"]
-    if config["discovery"].get("folder"):
-        found["folder"] = config["discovery"]["folder"]
     return found
 
 
@@ -101,60 +89,10 @@ def find(config: dict, path: str) -> dict | None:
 
 
 def register(config: dict, path: str) -> bool:
-    """Ajoute la mission découverte à config["missions"] (pour run_turn et les pods de session)."""
+    """Ajoute la mission découverte à config["missions"] (dépôt et branche de la session)."""
     if path in config["missions"]:
         return True
     found = find(config, path)
     if found:
         config["missions"][path] = found
     return found is not None
-
-
-def listing(config: dict, user: str | None) -> tuple[str, list[str]]:
-    """Réponse de /missions : les missions où l'utilisateur peut au moins lire, et les erreurs."""
-    try:
-        rows = []
-        for project in projects(config):
-            path = project["path_with_namespace"]
-            config["missions"].setdefault(path, entry(config, project))
-            if access.check(config, path, user, write=False) is None:
-                rows.append(f"- `{path}` : {project.get('description') or project.get('name') or ''}".rstrip(" :"))
-    except (PermissionError, OSError, ValueError) as error:
-        return "", [f"missions : {error}"]
-    if not rows:
-        return "Aucune mission ne vous est ouverte (topic GitLab " \
-               f"`{config['discovery']['topic']}`).", []
-    return "Missions ouvertes :\n\n" + "\n".join(rows) + "\n\nChoisissez avec `/mission groupe/projet`.", []
-
-
-class Bindings:
-    """Conversation -> mission : fichier en mode local, volume de session en mode kubernetes."""
-
-    def __init__(self, config: dict, sessions=None):
-        self.sessions = sessions
-        self.file = Path(config["_base"]) / config.get("workdir", "clones") / "_conversations.json"
-        self.lock = threading.Lock()
-
-    def _read(self) -> dict:
-        try:
-            return json.loads(self.file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-
-    def get(self, chat: str) -> str | None:
-        with self.lock:
-            found = self._read().get(chat, {}).get("mission")
-        if found is None and self.sessions:
-            found = self.sessions.bound_mission(chat)
-        return found
-
-    def set(self, chat: str, mission: str, user: str | None) -> None:
-        if self.sessions:
-            self.sessions.bind(mission, chat)
-        with self.lock:
-            data = self._read()
-            data[chat] = {"mission": mission, "user": (user or "").lower(), "at": int(time.time())}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.file)
