@@ -3,7 +3,7 @@
 Variables absentes et branche de départ refusées ; porte : sans signature, mauvaise clé, signature
 périmée ou d'un autre chemin refusées (401), requête signée relayée avec le mot de passe d'OpenCode,
 sans la signature ; clé et jeton git absents de l'environnement de l'agent ; état git hors de la
-copie de travail ; sauvegarde automatique et à l'arrêt poussées sur la branche de la session ;
+copie de travail ; sauvegarde dès que les fichiers ne bougent plus et à l'arrêt poussées sur la branche de la session ;
 redémarrage sans état git : fichiers du volume gardés puis poussés.
 
 Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -134,7 +134,7 @@ def main() -> int:
     port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
     env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
-           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "1",
+           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
            "FAKE_ENV_OUT": str(OUT / "agent-env.json")}
     process = start(env)
@@ -168,7 +168,7 @@ def main() -> int:
             if "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"):
                 break
             time.sleep(0.2)
-        expect("sauvegarde automatique non poussée", "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"))
+        expect("sauvegarde à la fin de l'écriture non poussée", "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"))
         (workspace / "mission" / "fin.md").write_text("fin\n", encoding="utf-8")
     finally:
         result, log = stop(process)
