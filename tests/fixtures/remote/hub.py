@@ -80,7 +80,8 @@ class GitLab(BaseHTTPRequestHandler):
                 return self.reply(200, {"username": user, "name": user.title(), "state": "active"})
             if path == "/api/v4/projects":
                 level = int(query.get("min_access_level", ["0"])[0])
-                return self.reply(200, [p for p in PROJECTS.values() if LEVELS[user] >= level])
+                return self.reply(200, [{**p, "permissions": {"project_access": {"access_level": LEVELS[user]}, "group_access": None}}
+                                        for p in PROJECTS.values() if LEVELS[user] >= level])
         if self.headers.get("PRIVATE-TOKEN") == "jeton-lecture":
             if path == "/api/v4/users":
                 name = query.get("username", [""])[0]
@@ -294,6 +295,12 @@ try:
            request("GET", session_host, f"{urlparse(headers['Location']).path}?{urlparse(headers['Location']).query}")[0] == 403)
 
     carol, carol_csrf = login("carol")
+    page = request("GET", HUB_HOST, "/", carol)[3]
+    expect("accueil de carol (Reporter) : lecture seule non signalée", "Lecture seule" in page and 'name="mission"' not in page)
+    page = request("GET", HUB_HOST, "/?q=introuvable", bob)[3]
+    expect("recherche sans effet", "Aucune mission ne correspond" in page)
+    page = request("GET", HUB_HOST, "/?filtre=equipe&q=portail", bob)[3]
+    expect("filtre « où d'autres travaillent » sans la mission d'alice", "archi/portail" in page and 'aria-current="page">Où' in page)
     expect("carol (Reporter) ouvre une session", open_session(carol, carol_csrf)[0] == 403)
 
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
@@ -306,10 +313,10 @@ try:
     expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice, form, origin)
     expect("suppression sans avertissement malgré du travail non publié",
-           status == 409 and "sera perdu" in body and "Supprimer quand même" in body)
+           status == 409 and "sera perdu" in body and "Supprimer sans publier" in body and "Publier puis supprimer" in body)
     expect("session non publiée supprimée sans confirmation", request("GET", session_host, "/echo", alice_s)[0] == 200)
     page = request("GET", HUB_HOST, "/", alice)[3]
-    expect("échec de publication absent de la page d'accueil", "publication en échec" in page)
+    expect("échec de publication absent de la page d'accueil", "Publication en échec" in page)
     status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice,
                               urlencode({"csrf": alice_csrf, "confirmer": "1"}), origin)
     expect("suppression confirmée refusée", status == 303)

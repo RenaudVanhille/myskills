@@ -73,6 +73,7 @@ BACKEND_ERRORS = (aca_sessions.ArmError, k8s_sessions.KubeError)
 SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
+FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
 
 
 def b64(data: bytes) -> str:
@@ -298,17 +299,20 @@ class Hub:
         """Missions où l'utilisateur a au moins le rôle de lecture, vues avec son propre jeton GitLab."""
         level = self.config["access"].get("read_level", 20)
         if not discovery.enabled(self.config):
-            rows = [{"path": name, "title": m.get("title") or name} for name, m in self.config["missions"].items()
+            rows = [{"path": name, "title": m.get("title") or name, "description": m.get("description") or "",
+                     "write": access.check(self.config, name, login["user"], write=True) is None}
+                    for name, m in self.config["missions"].items()
                     if access.check(self.config, name, login["user"], write=False) is None]
             return rows, []
         topic = self.config["discovery"]["topic"]
+        write_level = self.config["access"].get("write_level", 30)
         rows, page = [], 1
         try:
             while True:
                 batch = self.gitlab_get(f"/projects?topic={quote(topic)}&min_access_level={level}"
                                         f"&archived=false&per_page=100&page={page}", login["token"]) or []
                 rows += [{"path": p["path_with_namespace"], "title": p.get("name") or p["path_with_namespace"],
-                          "description": p.get("description") or ""}
+                          "description": p.get("description") or "", "write": can_write(p, write_level)}
                          for p in batch if discovery.in_scope(self.config, p)]
                 if len(batch) < 100:
                     break
@@ -421,32 +425,114 @@ class Hub:
         return found["user"]
 
 
-def save_label(state: dict | None) -> str:
-    """Ce qui manque à GitLab pour une session (dernier état vu par le hub)."""
+def can_write(project: dict, level: int) -> bool | None:
+    """Droit d'écriture lu dans la liste des projets GitLab (permissions) ; None si GitLab ne le dit pas."""
+    perms = project.get("permissions")
+    if not isinstance(perms, dict):
+        return None
+    return max((perms.get(k) or {}).get("access_level", 0) for k in ("project_access", "group_access")) >= level
+
+
+def when(stamp: float) -> str:
+    return time.strftime("le %d/%m à %H:%M", time.localtime(stamp))
+
+
+def save_state(state: dict | None) -> tuple[str, str]:
+    """Ce qui manque à GitLab pour une session (dernier état vu par le hub) : classe et texte."""
     if not state or "published" not in state:
-        return '<span class="muted">publication : état inconnu</span>'
+        return "muted", "Publication : état inconnu"
     if state.get("rescue"):
-        return f'<span class="err">conflit avec GitLab : travail publié sur la branche {html.escape(str(state.get("branch")))}</span>'
+        return "err", f"Conflit avec GitLab : travail publié sur la branche {state.get('branch')}"
     if state.get("error"):
-        return f'<span class="err">publication en échec : {html.escape(str(state["error"])[:120])}</span>'
-    when = time.strftime("%d/%m %H:%M", time.localtime(state["last_publish"])) if state.get("last_publish") else ""
+        return "err", f"Publication en échec : {str(state['error'])[:120]}"
     if state.get("published"):
-        return f'<span class="muted">publiée{" le " + when if when else ""}</span>'
+        return "ok", "Tout est publié" + (f" ({when(state['last_publish'])})" if state.get("last_publish") else "")
     count = state.get("unpublished") or 0
-    return f'<span class="err">{count} changement{"s" if count > 1 else ""} non publié{"s" if count > 1 else ""}</span>'
+    return "warn", f"{count} changement{'s' if count > 1 else ''} non publié{'s' if count > 1 else ''}"
 
 
-def page(title: str, body: str) -> bytes:
+ICONS = {
+    "logo": '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/>',
+    "ok": '<path d="M20 6L9 17l-5-5"/>',
+    "warn": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M12 16h.01"/>',
+    "err": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M12 16h.01"/>',
+    "muted": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/><path d="M12 17h.01"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+}
+
+
+def icon(name: str, size: int = 16) -> str:
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
+
+
+def initials(user: str) -> str:
+    parts = [p for p in re.split(r"[^A-Za-z0-9]+", user) if p]
+    return ((parts[0][0] + parts[1][0]) if len(parts) > 1 else user[:2]).upper()
+
+
+STYLE = """:root{--bg:#F6F7F9;--card:#fff;--text:#16181D;--muted:#5B6270;--line:#E2E5EA;--field:#CDD2DA;--accent:#2453A6;
+--on-accent:#fff;--ok:#1E6B45;--ok-bg:#EAF6EF;--warn:#8F4500;--warn-bg:#FFF4E5;--danger:#A3261C;--chip:#EEF0F3;--chip-ink:#4A505C}
+@media (prefers-color-scheme:dark){:root{--bg:#141518;--card:#1E2024;--text:#ECEDEF;--muted:#A4AAB4;--line:#30333A;
+--field:#4A4F58;--accent:#8AAEF0;--on-accent:#0E1A30;--ok:#7DD3A0;--ok-bg:#16301F;--warn:#F2B36B;--warn-bg:#35240F;
+--danger:#F08A80;--chip:#2A2D33;--chip-ink:#C9CDD4}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--accent)}h1,h2{margin:0;font-size:22px;line-height:1.3}p{margin:0}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--text);text-decoration:none}
+.logo{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+.me{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.me .name{font-weight:600;font-size:14px;line-height:1.2}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--chip);color:var(--chip-ink);font-weight:600;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.avatar.small{width:22px;height:22px;font-size:10px}
+main.wrap{padding-top:32px;padding-bottom:48px;display:flex;flex-direction:column;gap:40px}
+section{display:flex;flex-direction:column;gap:16px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.muted{color:var(--muted)}.small{font-size:13px}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--danger)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.title{font-weight:600;font-size:16px}
+.state{display:flex;align-items:center;gap:6px}.facts{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.badge.on{background:var(--ok-bg);color:var(--ok)}
+.tag{padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink);font-size:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}form{display:inline;margin:0}
+.btn{min-height:40px;padding:0 16px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.outline{border-color:var(--accent);color:var(--accent);font-weight:600}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--danger)}.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:12px;color:var(--muted)}
+.search input{flex:1;min-width:0;height:40px;padding:0 12px 0 38px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 14px;border:1px solid var(--field);border-radius:999px;display:inline-flex;align-items:center;color:var(--text);text-decoration:none;font-size:14px;background:var(--card)}
+.chip[aria-current]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.list{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px 20px;border-top:1px solid var(--line)}.item:first-child{border-top:0}
+.item .text{flex:999 1 360px;min-width:0;display:flex;flex-direction:column;gap:2px}.item .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.item .go{flex:1 0 auto;display:flex;justify-content:flex-end;text-align:right;max-width:100%}.item .go .small{max-width:260px}
+.who{display:flex;align-items:center;gap:6px;margin-top:4px}.empty{padding:32px 20px;text-align:center}
+.alert{border-radius:8px;padding:12px 14px;background:var(--warn-bg);color:var(--warn)}
+.center{max-width:560px;margin:64px auto;padding:0 16px}.center .card{padding:28px;gap:16px}
+.bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:var(--accent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"""
+
+
+def page(title: str, body: str, bar: str = "", home: str = "/") -> bytes:
+    """Page du hub : bandeau (marque, utilisateur) et contenu ; aucun script (CSP), styles en ligne."""
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>
-<style>body{{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1d1d1f;background:#fff}}
-h1{{font-size:1.4rem}}h2{{font-size:1.1rem;margin-top:2rem}}table{{border-collapse:collapse;width:100%}}
-td,th{{text-align:left;padding:.45rem .5rem;border-bottom:1px solid #ddd;vertical-align:top}}
-button{{font:inherit;padding:.3rem .8rem;border:1px solid #888;border-radius:6px;background:#f5f5f7;cursor:pointer}}
-.muted{{color:#666}}.err{{color:#a00}}form{{display:inline}}
-@media (prefers-color-scheme:dark){{body{{background:#1c1c1e;color:#eee}}td,th{{border-color:#444}}
-button{{background:#2c2c2e;color:#eee;border-color:#666}}.muted{{color:#aaa}}.err{{color:#f77}}}}</style>
-</head><body>{body}</body></html>""".encode("utf-8")
+<style>{STYLE}</style></head><body><header class="top"><div class="wrap">
+<a class="brand" href="{html.escape(home)}"><span class="logo">{icon("logo", 18)}</span>Missions</a>{bar}</div></header>
+{body}</body></html>""".encode("utf-8")
+
+
+def card(title: str, text: str, actions: str = "") -> str:
+    """Message seul au centre de la page (connexion, erreur, confirmation)."""
+    return (f'<main class="center"><div class="card"><h1>{title}</h1>{text}'
+            f'<div class="actions">{actions}</div></div></main>')
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -467,11 +553,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def html(self, title: str, body: str, code: int = 200, headers=()) -> None:
-        self.send(code, page(title, body), "text/html; charset=utf-8",
+    def html(self, title: str, body: str, code: int = 200, headers=(), bar: str = "") -> None:
+        self.send(code, page(title, body, bar), "text/html; charset=utf-8",
                   [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
                     + self.hub.url + " " + "https://*." + self.hub.domain + "; frame-ancestors 'none'"),
                    ("X-Frame-Options", "DENY"), *headers])
+
+    def fail(self, title: str, text: str, code: int) -> None:
+        """Erreur lisible : titre, explication, retour aux missions."""
+        self.html(title, card(html.escape(title), f'<p class="muted">{html.escape(text)}</p>',
+                              '<a class="btn primary" href="/">Retour aux missions</a>'), code)
 
     def redirect(self, location: str, headers=()) -> None:
         self.send(303, b"", headers=[("Location", location), *headers])
@@ -496,16 +587,20 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(url.query)
             login, error = self.hub.login_finish(query.get("code", [""])[0], query.get("state", [""])[0])
             if not login:
-                return self.html("Connexion", f'<p class="err">{html.escape(error)}</p><p><a href="/connexion">Se connecter</a></p>', 400)
+                return self.html("Connexion", card("Connexion impossible", f'<p class="muted">{html.escape(error)}</p>',
+                                                   '<a class="btn primary" href="/connexion">Réessayer</a>'), 400)
             value = self.hub.signer.sign("hub", {"l": login}, 3600 * self.hub.hub.get("login_hours", 8))
             return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk", value, 3600 * self.hub.hub.get("login_hours", 8)))])
         login_id, login = self.hub.who(self.headers.get("Cookie"))
         if login is None:
             if self.command == "GET" and (url.path in ("/", "") or url.path.startswith("/entrer/")):
-                return self.html("Missions", '<h1>Missions</h1><p><a href="/connexion">Se connecter avec GitLab</a></p>')
+                return self.html("Missions", card(
+                    "Vos missions", '<p class="muted">Connectez-vous avec votre compte GitLab pour retrouver vos missions '
+                    "et vos sessions. Seules les missions que GitLab vous ouvre apparaissent.</p>",
+                    '<a class="btn primary" href="/connexion">Se connecter avec GitLab</a>'))
             return self.send(401, "connexion requise\n".encode())
         if self.command == "GET" and url.path == "/":
-            return self.home(login_id, login)
+            return self.home(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/entrer/"):
             return self.enter(url.path.split("/")[2], login)
         if self.command == "POST":
@@ -540,38 +635,100 @@ class Handler(BaseHTTPRequestHandler):
         return fields
 
     # -- pages du hub -------------------------------------------------------------------------
-    def home(self, login_id: str, login: dict) -> None:
+    def home(self, login_id: str, login: dict, query: dict) -> None:
         csrf = html.escape(self.hub.signer.token("csrf", login_id))
+        search = (query.get("q") or [""])[0].strip()[:100]
+        chosen = (query.get("filtre") or [""])[0]
+        chosen = chosen if chosen in FILTERS else "toutes"
         missions, errors = self.hub.missions(login)
         try:
             sessions = self.hub.backend.all()
         except BACKEND_ERRORS as error:
-            sessions, errors = [], [*errors, f"sessions illisibles : {error}"]
-        mine = [s for s in sessions if s["owner"] == login["user"]]
-        allowed = {m["path"] for m in missions}
+            sessions, errors = [], [*errors, f"Sessions illisibles : {error}"]
+        titles = {m["path"]: m["title"] for m in missions}
+        mine = sorted((s for s in sessions if s["owner"] == login["user"]),
+                      key=lambda s: -(s.get("last_used") or s["created"]))
+        own = {s["mission"]: s for s in mine}
         others: dict[str, list[str]] = {}
         for s in sessions:
-            if s["owner"] != login["user"] and s["mission"] in allowed:
+            if s["owner"] != login["user"] and s["mission"] in titles:
                 others.setdefault(s["mission"], []).append(s["owner"])
-        rows = "".join(
-            f'<tr><td><a href="/entrer/{s["id"]}">{html.escape(s["mission"])}</a></td>'
-            f'<td class="muted">{time.strftime("%d/%m %H:%M", time.localtime(s["created"]))}</td>'
-            f'<td>{save_label(self.hub.saves.get(s["id"]))}</td>'
-            f'<td><form method="post" action="/sessions/{s["id"]}/publier"><input type="hidden" name="csrf" value="{csrf}">'
-            f'<button>Publier</button></form> '
-            f'<form method="post" action="/sessions/{s["id"]}/supprimer"><input type="hidden" name="csrf" value="{csrf}">'
-            f'<button>Supprimer</button></form></td></tr>' for s in mine) or '<tr><td class="muted" colspan="4">Aucune session ouverte.</td></tr>'
-        lines = "".join(
-            f'<tr><td><b>{html.escape(m["path"])}</b><br><span class="muted">{html.escape(m.get("description") or m["title"])}</span>'
-            + (f'<br><span class="muted">Session ouverte par {html.escape(", ".join(sorted(others[m["path"]])))}</span>' if m["path"] in others else "")
-            + f'</td><td><form method="post" action="/sessions"><input type="hidden" name="csrf" value="{csrf}">'
-            f'<input type="hidden" name="mission" value="{html.escape(m["path"])}"><button>Ouvrir</button></form></td></tr>'
-            for m in missions) or '<tr><td class="muted" colspan="2">Aucune mission ne vous est ouverte.</td></tr>'
-        problems = "".join(f'<p class="err">{html.escape(e)}</p>' for e in errors)
-        self.html("Missions", f"""<h1>Missions</h1>
-<p class="muted">Connecté : {html.escape(login["name"])} ({html.escape(login["user"])})
-<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}"><button>Se déconnecter</button></form></p>
-{problems}<h2>Vos sessions</h2><table>{rows}</table><h2>Missions</h2><table>{lines}</table>""")
+        cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf) for s in mine)
+        cards = (f'<div class="cards">{cards}</div>' if cards
+                 else '<p class="muted">Aucune session ouverte. Ouvrez une mission ci-dessous pour commencer.</p>')
+        needle = search.lower()
+        shown = [m for m in missions
+                 if (not needle or needle in f'{m["path"]} {m["title"]} {m.get("description") or ""}'.lower())
+                 and (chosen == "toutes" or (chosen == "miennes" and m["path"] in own)
+                      or (chosen == "equipe" and m["path"] in others))]
+        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf) for m in shown)
+        if not rows:
+            rows = ('<div class="empty muted">Aucune mission ne correspond à votre recherche.</div>' if missions
+                    else '<div class="empty muted">Aucune mission ne vous est ouverte dans GitLab.</div>')
+        chips = "".join(
+            f'<a class="chip" href="/?{html.escape(urlencode({"filtre": key, "q": search} if search else {"filtre": key}))}"'
+            + (' aria-current="page"' if key == chosen else "") + f'>{label}</a>' for key, label in FILTERS.items())
+        problems = "".join(f'<p class="alert">{html.escape(e)}</p>' for e in errors)
+        days = self.hub.hub.get("retention_days", 21)
+        bar = (f'<div class="me"><span class="avatar">{html.escape(initials(login["user"]))}</span>'
+               f'<span><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
+               f'{html.escape(login["user"])} · via GitLab</span></span>'
+               f'<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}">'
+               '<button class="btn">Se déconnecter</button></form></div>')
+        self.html("Missions", f"""<main class="wrap">{problems}
+<section aria-labelledby="reprendre"><div class="head"><h1 id="reprendre">Reprendre</h1>
+<p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
+{cards}</section>
+<section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions</h2></div>
+<div class="tools"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
+<label class="sr" for="q">Rechercher une mission</label>
+<input id="q" type="search" name="q" value="{html.escape(search)}" placeholder="Rechercher par nom, groupe ou description">
+<input type="hidden" name="filtre" value="{chosen}"><button class="btn">Rechercher</button></form>
+<nav class="chips" aria-label="Filtrer les missions">{chips}</nav></div>
+<div class="list">{rows}</div>
+<p class="muted small">Seules les missions que GitLab vous ouvre apparaissent ici. Ouvrir une session demande le rôle Developer sur le projet.</p>
+</section></main>""", bar=bar)
+
+    def session_card(self, s: dict, title: str | None, csrf: str) -> str:
+        sid, mission = s["id"], html.escape(s["mission"])
+        kind, text = save_state(self.hub.saves.get(sid))
+        badge = ""
+        if "awake" in s:
+            badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
+        used = s.get("last_used") or s["created"]
+        branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
+        days = self.hub.hub.get("retention_days", 21)
+        left = used + days * 86400 - time.time()
+        expiry = (f'<div class="warn">Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
+                  if left < 7 * 86400 else "")
+        return f"""<article class="card"><div class="row"><div><div class="title">{html.escape(title or s["mission"])}</div>
+<div class="muted small">{mission}</div></div>{badge}</div>
+<div class="facts"><div class="state {kind}">{icon(kind)}{html.escape(text)}</div>
+<div class="muted">Utilisée {when(used)} · branche {html.escape(branch)}</div>{expiry}</div>
+<div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer</a>
+<form method="post" action="/sessions/{sid}/publier"><input type="hidden" name="csrf" value="{csrf}"><button class="btn">Publier</button></form>
+<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}"><button class="btn ghost">Supprimer</button></form></div>
+</article>"""
+
+    def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str) -> str:
+        path = html.escape(m["path"])
+        read_only = m.get("write") is False and not session
+        if session:
+            action = f'<a class="btn primary" href="/entrer/{session["id"]}">Reprendre</a>'
+        elif read_only:
+            action = '<span class="muted small">Rôle Developer requis dans GitLab pour ouvrir une session</span>'
+        else:
+            action = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="{csrf}">'
+                      f'<input type="hidden" name="mission" value="{path}"><button class="btn outline">Ouvrir</button></form>')
+        who = ""
+        if others:
+            faces = "".join(f'<span class="avatar small" title="{html.escape(o)}">{html.escape(initials(o))}</span>' for o in others[:4])
+            label = ("Session ouverte par " if len(others) == 1 else "Sessions ouvertes par ") + ", ".join(others)
+            who = f'<div class="who muted small">{faces}<span>{html.escape(label)}</span></div>'
+        return f"""<div class="item"><div class="text"><div class="line"><span class="title">{html.escape(m["title"])}</span>
+<span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}</div>
+<div class="go">{action}</div></div>"""
 
     def open_session(self, mission: str, login: dict) -> None:
         mission = mission.strip().strip("/")
@@ -580,18 +737,18 @@ class Handler(BaseHTTPRequestHandler):
         except (PermissionError, OSError, ValueError):
             known = False
         if not known:
-            return self.html("Missions", '<p class="err">Mission inconnue.</p><p><a href="/">Retour</a></p>', 404)
+            return self.fail("Mission inconnue", "Cette mission n'existe pas ou ne vous est pas ouverte dans GitLab.", 404)
         refused = access.check(self.hub.config, mission, login["user"], write=True, action="start")
         if refused:
             audit("session_refusee", user=login["user"], mission=mission)
-            return self.html("Missions", f'<p class="err">{html.escape(refused)}</p><p><a href="/">Retour</a></p>', 403)
+            return self.fail("Accès refusé", refused, 403)
         info = self.hub.config["missions"].get(mission, {})
         try:
             record = self.hub.backend.open(mission, login["user"], secrets.token_hex(16), info.get("repo", ""),
                                            info.get("base", "main"))
         except BACKEND_ERRORS as error:
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
-            return self.html("Missions", f'<p class="err">Session non créée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
+            return self.fail("Session non créée", str(error), 503)
         audit("session_ouverte", user=login["user"], mission=mission, session=record["id"])
         self.redirect(self.hub.session_url(record["id"]) + "/_hub/entrer?ticket=" + self.hub.ticket(record["id"], login["user"]))
 
@@ -599,11 +756,11 @@ class Handler(BaseHTTPRequestHandler):
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         if not record or record["owner"] != login["user"]:
             audit("entree_refusee", user=login["user"], session=sid)
-            return self.html("Missions", '<p class="err">Session introuvable.</p><p><a href="/">Retour</a></p>', 403)
+            return self.fail("Session introuvable", "Cette session n'existe plus ou n'est pas la vôtre.", 403)
         refused = access.check(self.hub.config, record["mission"], login["user"], write=True, action="start")
         if refused:
             audit("entree_refusee", user=login["user"], session=sid, mission=record["mission"])
-            return self.html("Missions", f'<p class="err">{html.escape(refused)}</p><p><a href="/">Retour</a></p>', 403)
+            return self.fail("Accès refusé", refused, 403)
         self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"]))
 
     def own(self, sid: str, login: dict) -> dict | None:
@@ -617,8 +774,7 @@ class Handler(BaseHTTPRequestHandler):
         state = self.hub.synchro(record)
         if not state or not state.get("published"):
             why = (state or {}).get("error") or "session sans porte ou injoignable"
-            return self.html("Missions", f'<p class="err">Publication impossible : {html.escape(why)}</p>'
-                             '<p><a href="/">Retour</a></p>', 503)
+            return self.fail("Publication impossible", why, 503)
         self.redirect("/")
 
     def delete_session(self, sid: str, login: dict, confirmed: bool) -> None:
@@ -632,16 +788,22 @@ class Handler(BaseHTTPRequestHandler):
                 csrf = html.escape(self.hub.signer.token("csrf", self.hub.who(self.headers.get("Cookie"))[0] or ""))
                 why = html.escape(state.get("error") or "publication incomplète")
                 audit("suppression_a_confirmer", user=login["user"], session=sid)
-                return self.html("Missions", f"""<h1>Supprimer la session ?</h1>
-<p class="err">Le travail non publié sur GitLab sera perdu ({why}).</p>
-<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}">
-<input type="hidden" name="confirmer" value="1"><button>Supprimer quand même</button></form>
-<p><a href="/">Garder la session</a></p>""", 409)
+                branch = html.escape(self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"])
+                post = f'<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}">'
+                return self.html("Missions", card(
+                    f"Supprimer la session {html.escape(record['mission'])} ?",
+                    f'<p class="alert">Le travail non publié sur GitLab sera perdu si vous supprimez sans publier ({why}).</p>'
+                    '<p class="muted">L’espace de travail et la conversation sont effacés. Ce qui est déjà publié reste '
+                    f"sur la branche {branch}.</p>",
+                    '<a class="btn" href="/">Garder la session</a>'
+                    f'{post}<button class="btn primary">Publier puis supprimer</button></form>'
+                    f'{post}<input type="hidden" name="confirmer" value="1"><button class="btn danger">Supprimer sans publier</button></form>'),
+                    409)
         try:
             self.hub.backend.stop(sid)
         except BACKEND_ERRORS as error:
             audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
-            return self.html("Missions", f'<p class="err">Session non supprimée : {html.escape(str(error))}</p><p><a href="/">Retour</a></p>', 503)
+            return self.fail("Session non supprimée", str(error), 503)
         with self.hub.lock:
             self.hub.saves.pop(sid, None)
         audit("session_supprimee", user=login["user"], session=sid, mission=record["mission"], confirmee=confirmed)
@@ -694,8 +856,13 @@ class Handler(BaseHTTPRequestHandler):
     def unreachable(self, error: OSError) -> None:
         """Session injoignable (création ou démarrage à froid) : page qui se recharge pour le navigateur."""
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
-            body = page("Session", '<h1>La session démarre</h1><p class="muted">Cette page se recharge toute seule '
-                        "(une minute environ la première fois).</p>").replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
+            body = page("Session", card(
+                "Votre session démarre",
+                '<p class="muted">Comptez une minute environ à la création ou après une mise en veille. Cette page se '
+                "recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
+                '<div class="bar" role="progressbar" aria-label="Démarrage de la session"><span></span></div>',
+                f'<a class="btn" href="{html.escape(self.hub.url)}/">Retour aux missions</a>'),
+                home=self.hub.url + "/").replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
             return self.send(503, body, "text/html; charset=utf-8", [("Retry-After", "5")])
         self.send(502, f"session injoignable : {type(error).__name__}\n".encode())
 
