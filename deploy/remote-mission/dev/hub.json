@@ -1,0 +1,39 @@
+{
+  "missions": {
+    "demo": {
+      "title": "Mission de démonstration (dev local)",
+      "repo": "/depot/demo.git",
+      "base": "main"
+    }
+  },
+  "workdir": "/home/myskills/hub",
+  "allowed_hosts": [
+    "gitlab.localhost"
+  ],
+  "access": {
+    "provider": "gitlab",
+    "api": "http://gitlab.localhost:8929/api/v4",
+    "token_env": "GITLAB_ACCESS_TOKEN"
+  },
+  "agent": {
+    "command": ["opencode", "run", "{prompt}"]
+  },
+  "hub": {
+    "url": "http://hub.localhost:8780",
+    "sessions_domain": "sessions.localhost",
+    "secure_cookies": false,
+    "secret_env": "HUB_SECRET",
+    "gitlab": {
+      "url": "http://gitlab.localhost:8929",
+      "client_id": "hub-dev",
+      "client_secret_env": "HUB_GITLAB_SECRET"
+    },
+    "backend": {
+      "kind": "static",
+      "upstream": "http://session:8080",
+      "key_env": "SESSION_KEY"
+    },
+    "retention_days": 21,
+    "sweep_minutes": 10
+  }
+}

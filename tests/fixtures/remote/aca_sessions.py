@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -94,7 +95,8 @@ class Arm(BaseHTTPRequestHandler):
         if found and found.get("properties", {}).get("provisioningState") == "Deleting":
             STATE["deleting_gets"] -= 1
             if STATE["deleting_gets"] <= 0:
-                RESOURCES.pop(path)
+                for key in [k for k in RESOURCES if k == path or k.startswith(path + "/")]:
+                    RESOURCES.pop(key)  # étiquettes et autres sous-ressources de l'app
                 return self.reply(404, {"error": {"code": "ResourceNotFound"}})
         return self.reply(200, found) if found else self.reply(404, {"error": {"code": "ResourceNotFound"}})
 
@@ -107,6 +109,13 @@ class Arm(BaseHTTPRequestHandler):
             body["properties"] = {**body["properties"], "provisioningState": "InProgress"}
         RESOURCES[self.target()] = body
         self.reply(201, body)
+
+    def do_PATCH(self):
+        if not self.authorized():
+            return
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        RESOURCES[self.target()] = body
+        self.reply(200, body)
 
     def do_POST(self):
         if not self.authorized():
@@ -168,9 +177,11 @@ def main() -> int:
     name = aca_sessions.name_of(sid)
     app = RESOURCES.get(f"{APPS}/{name}", {})
     expect(f"nom d'app trop long : {name}", len(name) <= 32)
-    expect("partage non créé", f"{GROUP}/providers/Microsoft.Storage/storageAccounts/mskmissions/fileServices/default/shares/{name}" in RESOURCES)
-    storage = RESOURCES.get(f"{ENV_ID}/storages/{name}", {}).get("properties", {}).get("azureFile", {})
-    expect("stockage d'environnement sans la clé du compte", storage.get("accountKey") == "cle-du-compte" and storage.get("shareName") == name)
+    shares = aca_sessions.volumes_of(sid)
+    for share in shares.values():
+        expect(f"partage {share} non créé", f"{GROUP}/providers/Microsoft.Storage/storageAccounts/mskmissions/fileServices/default/shares/{share}" in RESOURCES)
+        storage = RESOURCES.get(f"{ENV_ID}/storages/{share}", {}).get("properties", {}).get("azureFile", {})
+        expect(f"stockage {share} sans la clé du compte", storage.get("accountKey") == "cle-du-compte" and storage.get("shareName") == share)
     expect("étiquettes de la session absentes", app.get("tags", {}).get("owner") == "alice" and app["tags"].get("sid") == sid
            and app["tags"].get("mission") == "archi/portail" and app["tags"].get("myskills") == "session")
     props = app.get("properties", {})
@@ -190,8 +201,17 @@ def main() -> int:
            and env.get("LITELLM_BASE_URL", {}).get("value") == "https://litellm.exemple.local/v1")
     expect("sonde de la porte absente", container.get("probes", [{}])[0].get("httpGet", {}).get("path") == "/_gate/sante")
     template = props.get("template", {})
-    expect("partage non monté", template.get("volumes", [{}])[0].get("storageName") == name
-           and template.get("scale", {}).get("maxReplicas") == 1 and app.get("location") == "francecentral")
+    volumes = {v["name"]: v for v in template.get("volumes", [])}
+    mounts = {m["volumeName"]: m["mountPath"] for m in container.get("volumeMounts", [])}
+    expect("espace et état git non montés", volumes.get("workspace", {}).get("storageName") == shares["workspace"]
+           and volumes.get("git", {}).get("storageName") == shares["git"] and mounts.get("git") == "/var/lib/myskills-git"
+           and env.get("GIT_STATE", {}).get("value") == "/var/lib/myskills-git")
+    expect("état git accessible à l'agent", "uid=0" in volumes.get("git", {}).get("mountOptions", "")
+           and "uid=10001" in volumes.get("workspace", {}).get("mountOptions", ""))
+    expect("échelle ou région", template.get("scale", {}).get("maxReplicas") == 1 and app.get("location") == "francecentral")
+    backend.touch(sid)
+    expect("dernier usage non noté", RESOURCES.get(f"{APPS}/{name}/providers/Microsoft.Resources/tags/default", {})
+           .get("properties", {}).get("tags", {}).get("last_used"))
 
     again = backend.open("archi/portail", "alice", "b" * 32, "x", "main")
     expect("session dupliquée", again["id"] == sid and f"{APPS}/{aca_sessions.name_of('b' * 32)}" not in RESOURCES)
@@ -213,23 +233,26 @@ def main() -> int:
     for worker in backend.cleanups:
         worker.join(10)
     expect("app non supprimée", f"{APPS}/{name}" not in RESOURCES)
-    expect("stockage ou partage non nettoyé", not any(name in k for k in RESOURCES))
+    expect("stockage ou partage non nettoyé", not any(sid[:30] in k for k in RESOURCES))
     expect("session arrêtée encore visible", backend.get(sid) is None)
 
-    # Contrôle des droits : bob a perdu l'écriture, alice la garde.
+    # Droits retirés : bob perd l'entrée, son espace suit la durée de conservation.
     backend.open("archi/portail", "alice", "d" * 32, "x", "main")
     backend.open("archi/portail", "bob", "e" * 32, "x", "main")
     hub_server.access.check = lambda config, mission, user, **kw: "droit retiré" if user == "bob" else None
-    import socket
-    socket.setdefaulttimeout(2)
-    expect("session révoquée supprimée sans travail poussé (porte injoignable)", hub.sweep() == 0
-           and f"{APPS}/{aca_sessions.name_of('e' * 32)}" in RESOURCES and "e" * 32 in hub.revoked)
-    hub.gate = lambda record, method, path, timeout=150: {"saved": True}
-    expect("session révoquée non arrêtée", hub.sweep() == 1)
+    expect("session révoquée supprimée tout de suite", hub.sweep() == 0
+           and f"{APPS}/{aca_sessions.name_of('e' * 32)}" in RESOURCES and "e" * 32 in hub.revoked
+           and "d" * 32 not in hub.revoked)
+
+    # Conservation : inutilisée depuis plus de 21 jours, supprimée (travail non publié compris).
+    with backend.lock:
+        backend.cache["e" * 32]["last_used"] = int(time.time()) - 22 * 86400
+    backend.loaded = time.monotonic()
+    expect("session expirée non supprimée", hub.sweep() == 1)
     for worker in backend.cleanups:
         worker.join(10)
-    expect("session de bob encore présente", f"{APPS}/{aca_sessions.name_of('e' * 32)}" not in RESOURCES
-           and f"{APPS}/{aca_sessions.name_of('d' * 32)}" in RESOURCES)
+    expect("session expirée encore présente ou session récente supprimée",
+           f"{APPS}/{aca_sessions.name_of('e' * 32)}" not in RESOURCES and f"{APPS}/{aca_sessions.name_of('d' * 32)}" in RESOURCES)
 
     STATE["next_host"] = "https://ailleurs.exemple.local"
     try:

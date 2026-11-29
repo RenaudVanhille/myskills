@@ -1,7 +1,8 @@
 # Image d'une session du hub (une app Azure Container Apps par session) : l'image des sessions
 # (Dockerfile) avec session_entry.py pour point d'entrée. La porte tourne en root pour lancer
-# OpenCode sous le compte myskills : l'agent ne lit ni la clé de la session, ni le jeton git, ni
-# l'état git (GIT_STATE, sur le disque du conteneur). Contexte de construction : la racine du dépôt.
+# OpenCode sous le compte myskills : l'agent ne lit ni la clé de la session, ni le jeton de
+# l'utilisateur, ni l'état git. WORKSPACE et GIT_STATE sont montés sur deux partages Azure Files
+# (volumes Docker en dev) : l'espace survit à l'arrêt du conteneur. Contexte : la racine du dépôt.
 #
 #   docker build -f deploy/remote-mission/Dockerfile.session \
 #     --build-arg BASE=registry.exemple.local/myskills/remote-mission:X.Y.Z \
