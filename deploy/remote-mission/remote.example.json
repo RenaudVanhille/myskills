@@ -86,7 +86,6 @@
       "environment": "msk-env",
       "storage_account": "mskmissions",
       "image": "registry.exemple.local/myskills/session:X.Y.Z",
-      "git_token_env": "SESSION_GIT_TOKEN",
       "session_env": {
         "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
         "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"

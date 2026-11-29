@@ -176,9 +176,6 @@ class AcaBackend:
         secrets = {"session-key": self.derive("session-key", sid), "opencode-password": self.derive("opencode", sid)}
         env = [{"name": "SESSION_KEY", "secretRef": "session-key"},
                {"name": "OPENCODE_SERVER_PASSWORD", "secretRef": "opencode-password"}]
-        if b.get("git_token_env"):
-            secrets["git-token"] = os.environ.get(b["git_token_env"], "")
-            env.append({"name": "GIT_TOKEN", "secretRef": "git-token"})
         for variable, source in sorted(b.get("session_secrets", {}).items()):
             ref = variable.lower().replace("_", "-")
             secrets[ref] = os.environ.get(source, "")

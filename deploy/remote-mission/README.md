@@ -137,8 +137,8 @@ de la session (OpenCode web, en lecture seule : les corrections passent par le c
 par GitLab). Deux backends : `static` (une interface déjà lancée : poste seul, tests) et `aca` (une app Azure
 Container Apps par session, créée et supprimée par le hub).
 
-- **Connexion** : application OAuth GitLab (portée `read_api`, retour `<hub.url>/oauth/callback`), avec
-  state et PKCE. Les missions affichées sont lues avec le jeton de l'utilisateur (rôle de lecture au moins).
+- **Connexion** : application OAuth GitLab (portées `read_api write_repository`, retour
+  `<hub.url>/oauth/callback`), avec state et PKCE. Les missions affichées sont lues avec le jeton de l'utilisateur (rôle de lecture au moins).
 - **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
   la page d'accueil montre qui d'autre a une session ouverte sur la mission.
 - **Entrée** : ticket à usage unique valable 60 s, échangé sur l'hôte de la session contre un cookie signé,
@@ -186,11 +186,13 @@ Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azur
 ingress interne. Le hub crée par session un partage Azure Files, le stockage de l'environnement et l'app,
 étiquetée `myskills=session`, `sid`, `owner`, `mission` : ces étiquettes font foi, le hub n'a pas d'autre état.
 La clé de la session et le mot de passe d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de
-l'app ; le jeton git (`git_token_env`, portée `write_repository`) et les secrets du LLM (`session_secrets`)
-aussi. Le jeton git est celui d'un compte de service : le limiter avec un jeton d'accès de groupe sur le
-seul groupe des missions, rôle Developer, et `main` protégée (Maintainer seulement) ; il ne pousse alors que
-sur les branches non protégées comme `session/*`. Les commits portent le nom de l'utilisateur ; les droits de
-l'utilisateur sont revérifiés toutes les `sweep_minutes`. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
+l'app, comme les secrets du LLM (`session_secrets`). Aucun jeton git partagé : chaque session pousse avec le
+jeton GitLab de son propriétaire (connexion au hub, `write_repository`). Le hub le garde en mémoire, le
+rafraîchit avant ses 2 heures tant que l'utilisateur est actif et le donne à la porte par un appel signé
+(`/_gate/jeton`, corps couvert par son empreinte) ; elle le garde dans un fichier lisible d'elle seule.
+GitLab vérifie les droits de l'utilisateur à chaque push, et commits et journal d'audit le nomment. Jeton
+expiré pendant une absence : le push attend, le travail reste sur le partage et part au retour de
+l'utilisateur. Après un redémarrage du hub (jetons en mémoire seulement), chacun se reconnecte. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
 ressources et lecture des clés du compte de stockage.
 
 Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),

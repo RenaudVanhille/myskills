@@ -4,7 +4,8 @@ Connexion OAuth (state, PKCE), missions vues avec le jeton de l'utilisateur, ouv
 droit d'écriture ou sans jeton anti-CSRF, ticket à usage unique, cookie propre à la session,
 relais (mot de passe ajouté, cookies du hub retirés dans les deux sens, flux SSE, POST), sessions
 d'un autre utilisateur inaccessibles, cookie falsifié refusé, arrêt refusé tant que le travail n'est
-pas poussé (état affiché), session arrêtée fermée.
+pas poussé (état affiché), jeton de l'utilisateur rafraîchi et donné à sa session (signé, empreinte du
+corps), session arrêtée fermée.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -30,6 +31,7 @@ sys.path.insert(0, str(HUB_SCRIPT.parent / "lib"))
 import relay  # noqa: E402
 SESSION_KEY = b"s" * 40
 GATE = {"saved": True, "error": None}
+TOKENS: list[dict] = []  # jetons reçus par la porte simulée
 OUT = Path(tempfile.mkdtemp(prefix="myskills-hub-"))
 errors: list[str] = []
 CHALLENGES: dict[str, str] = {}  # code OAuth -> défi PKCE vu par GitLab
@@ -64,7 +66,13 @@ class GitLab(BaseHTTPRequestHandler):
         verifier_ok = base64.urlsafe_b64encode(hashlib.sha256(form.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode() \
             == CHALLENGES.get(code)
         if self.path == "/oauth/token" and form.get("client_secret") == "secret-oauth" and verifier_ok:
-            return self.reply(200, {"access_token": "tok-" + code.split("-")[1]})
+            user = code.split("-")[1]
+            return self.reply(200, {"access_token": "tok-" + user, "refresh_token": "ref-" + user,
+                                    "expires_in": 60 if user == "alice" else 7200})  # alice : jeton à rafraîchir
+        if self.path == "/oauth/token" and form.get("grant_type") == "refresh_token" and form.get("client_secret") == "secret-oauth" \
+                and form.get("refresh_token", "").startswith("ref-"):
+            user = form["refresh_token"][4:]
+            return self.reply(200, {"access_token": f"tok-{user}.2", "refresh_token": "ref-" + user, "expires_in": 7200})
         return self.reply(401, {"error": "invalid_grant"})
 
     def do_GET(self):
@@ -72,7 +80,7 @@ class GitLab(BaseHTTPRequestHandler):
         path, query = unquote(url.path), parse_qs(url.query)
         bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
         if bearer.startswith("tok-"):
-            user = bearer[4:]
+            user = bearer[4:].split(".")[0]
             if path == "/api/v4/user":
                 return self.reply(200, {"username": user, "name": user.title(), "state": "active"})
             if path == "/api/v4/projects":
@@ -123,7 +131,13 @@ class Upstream(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path == "/_gate/sauver":  # porte de la session : travail poussé ou non (GATE)
+        if self.path.startswith("/_gate/jeton?h="):
+            ok = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path) \
+                and hashlib.sha256(body).hexdigest() == self.path.split("?h=")[1]
+            if ok:
+                TOKENS.append(json.loads(body))
+            body = json.dumps({"ok": ok}).encode()
+        elif self.path == "/_gate/sauver":  # porte de la session : travail poussé ou non (GATE)
             signed = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path)
             body = json.dumps({"saved": GATE["saved"] and signed, "error": GATE["error"], "rescue": False,
                                "branch": "session/alice", "last_save": None}).encode()
@@ -168,6 +182,14 @@ def request(method: str, host: str, path: str, cookie: str = "", body: str = "",
     return response.status, dict(response.getheaders()), response.headers.get_all("Set-Cookie") or [], data.decode("utf-8", "replace")
 
 
+def until(check, seconds: float = 5) -> bool:
+    for _ in range(int(seconds / 0.1)):
+        if check():
+            return True
+        time.sleep(0.1)
+    return False
+
+
 def expect(label: str, condition: bool) -> None:
     if not condition:
         errors.append(label)
@@ -185,6 +207,7 @@ def login(user: str) -> tuple[str, str]:
     status, headers, _, _ = request("GET", HUB_HOST, "/connexion")
     query = parse_qs(urlparse(headers.get("Location", "")).query)
     expect(f"{user} : connexion sans PKCE S256", query.get("code_challenge_method") == ["S256"])
+    expect(f"{user} : portée write_repository non demandée", query.get("scope") == ["read_api write_repository"])
     code = f"code-{user}"
     CHALLENGES[code] = query["code_challenge"][0]
     status, _, cookies, _ = request("GET", HUB_HOST, "/oauth/callback?" + urlencode({"code": code, "state": query["state"][0]}))
@@ -247,6 +270,8 @@ try:
            seen.get("authorization") == "Basic " + base64.b64encode(b"opencode:mot-de-passe").decode())
     expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
     expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
+    expect("jeton de l'utilisateur non rafraîchi ni donné à sa session", until(lambda: any(t.get("token") == "tok-alice.2" for t in TOKENS)))
+    expect("auteur des commits absent du jeton donné", TOKENS and TOKENS[-1].get("name") == "Alice")
     expect("relais : cookie de session posé par l'interface transmis au navigateur",
            not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
     expect("relais : POST", request("POST", session_host, "/post", alice_s, "a=1")[3] == "a=1")

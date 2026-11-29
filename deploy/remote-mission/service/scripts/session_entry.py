@@ -16,19 +16,27 @@ Lancé dans le conteneur de la session (une app Container Apps par session, cré
    Une autre session de l'environnement, qui n'a pas la clé, reçoit 401.
 4. Sauvegarde : dès que les fichiers ne bougent plus depuis QUIET_SECONDS (vérifiés toutes les
    WATCH_SECONDS), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt (SIGTERM),
-   les changements sont validés et poussés sur la branche de la session, avec le jeton GIT_TOKEN.
-   Une réponse de l'agent donne ainsi un commit, poussé peu après la fin de son écriture.
+   les changements sont validés et poussés sur la branche de la session. Une réponse de l'agent
+   donne ainsi un commit, poussé peu après la fin de son écriture.
+5. Jeton : la session pousse avec le jeton GitLab de son propriétaire, que le hub lui donne et
+   renouvelle (POST /_gate/jeton, signé, corps couvert par son empreinte) ; gardé dans GIT_TOKEN_FILE,
+   lisible de la porte seule, avec le nom et le courriel de l'auteur des commits. Tant qu'il manque,
+   la copie de la mission attend (page d'attente) ; un push qui échoue est réessayé.
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
-(défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, GIT_TOKEN,
+(défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER,
+GIT_TOKEN_FILE (GIT_STATE-jeton), GIT_TOKEN (poste seul : jeton fixe, écrit dans GIT_TOKEN_FILE),
 PORT (8080), OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode web --hostname 127.0.0.1 --port {port}),
-WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL.
+WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), RETRY_SECONDS (60), PULL_SECONDS (120),
+GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL (remplacés par l'utilisateur du jeton).
 
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
 
 import argparse
 import base64
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -47,8 +55,9 @@ sys.path.insert(0, str(HERE / "lib"))
 import relay  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
-GATE_ONLY = ("SESSION_KEY", "GIT_TOKEN", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
-HELPER = '!f() { echo username=oauth2; echo "password=$GIT_TOKEN"; }; f'
+GATE_ONLY = ("SESSION_KEY", "GIT_TOKEN", "GIT_TOKEN_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
+HELPER = '!f() { echo username=oauth2; printf "password=%s\\n" "$(cat "$MYSKILLS_TOKEN_FILE")"; }; f'
+MAX_TOKEN_BODY = 8192
 
 
 def log(event: str, **fields) -> None:
@@ -69,13 +78,30 @@ class Repo:
         self.pushed = ""              # dernier commit présent sur GitLab
         self.last_save, self.last_error = 0.0, ""
         self.lock = threading.Lock()  # sauvegarde automatique et demande du hub
+        self.token_file = Path(os.environ.get("GIT_TOKEN_FILE") or f"{state}-jeton")
+        self.author = (os.environ.get("GIT_AUTHOR_NAME", "myskills-session"),
+                       os.environ.get("GIT_AUTHOR_EMAIL", "myskills-session@localhost"))
+        self.ready = threading.Event()
+
+    def set_token(self, token: str, name: str = "", email: str = "") -> None:
+        """Jeton GitLab du propriétaire : fichier 0600 de la porte, jamais dans l'environnement de l'agent."""
+        self.token_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.token_file.with_name(self.token_file.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token)
+        os.replace(tmp, self.token_file)
+        if name and email:
+            self.author = (name, email)
 
     def run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-        env = {**os.environ, "GIT_DIR": str(self.state), "GIT_WORK_TREE": str(self.work), "GIT_TERMINAL_PROMPT": "0",
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
+        env = {**env, "GIT_DIR": str(self.state), "GIT_WORK_TREE": str(self.work), "GIT_TERMINAL_PROMPT": "0",
                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
         options = ["-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", "-c", "safe.directory=*",
                    "-c", "credential.helper="]
-        if os.environ.get("GIT_TOKEN"):
+        if self.token_file.is_file():
+            env["MYSKILLS_TOKEN_FILE"] = str(self.token_file)
             options += ["-c", f"credential.helper={HELPER}"]
         result = subprocess.run(["git", *options, *args], cwd=self.work, capture_output=True, text=True,
                                 encoding="utf-8", env=env)
@@ -158,6 +184,9 @@ class Repo:
 
     def status(self) -> dict:
         """État de la sauvegarde, pour le hub : tout est-il sur GitLab ?"""
+        if not self.ready.is_set():
+            return {"saved": False, "dirty": None, "branch": self.target, "rescue": False, "last_save": None,
+                    "error": "copie de la mission pas encore prête" + (f" ({self.last_error})" if self.last_error else "")}
         with self.lock:
             dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
             saved = not dirty and self.head() == self.pushed
@@ -195,8 +224,7 @@ class Repo:
 
     def _save(self, reason: str) -> bool:
         if self.run("status", "--porcelain", check=False).stdout.strip():
-            name = os.environ.get("GIT_AUTHOR_NAME", "myskills-session")
-            email = os.environ.get("GIT_AUTHOR_EMAIL", "myskills-session@localhost")
+            name, email = self.author
             self.run("add", "-A")
             self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m", f"session : {reason}")
         elif self.head() == self.pushed:
@@ -215,8 +243,7 @@ class Repo:
     def merge_remote(self) -> None:
         """Fusionne la branche de GitLab ; en cas de conflit, bascule sur une branche de secours."""
         self.run("fetch", "--quiet", "origin", f"+refs/heads/{self.target}:refs/remotes/origin/{self.target}")
-        name = os.environ.get("GIT_AUTHOR_NAME", "myskills-session")
-        email = os.environ.get("GIT_AUTHOR_EMAIL", "myskills-session@localhost")
+        name, email = self.author
         merged = self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "merge", "--quiet", "--no-edit",
                           f"refs/remotes/origin/{self.target}", check=False)
         if merged.returncode == 0:
@@ -264,15 +291,54 @@ class Gate(BaseHTTPRequestHandler):
         if self.path == "/_gate/etat" and self.command == "GET":
             return self.json(200, self.repo.status())
         if self.path == "/_gate/sauver" and self.command == "POST":
-            try:
-                self.repo.save("demande du hub")
-            except RuntimeError as error:
-                log("sauvegarde_echec", erreur=str(error)[:200])
+            if self.repo.ready.wait(30):
+                try:
+                    self.repo.save("demande du hub")
+                except RuntimeError as error:
+                    log("sauvegarde_echec", erreur=str(error)[:200])
             state = self.repo.status()
             return self.json(200 if state["saved"] else 503, state)
+        if self.path.startswith("/_gate/jeton?h=") and self.command == "POST":
+            return self.token()
         if self.path.startswith("/_gate/"):
             return self.json(404, {"error": "inconnu"})
+        if not self.repo.ready.is_set():
+            return self.waiting()
         relay.forward(self, self.upstream, {"Authorization": self.auth})
+
+    def token(self) -> None:
+        """Jeton du propriétaire donné par le hub : empreinte du corps signée avec le chemin."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_TOKEN_BODY:
+            return self.json(400, {"ok": False, "error": "corps attendu"})
+        body = self.rfile.read(length)
+        if not hmac.compare_digest(hashlib.sha256(body).hexdigest(), self.path.split("?h=", 1)[1]):
+            log("refus", path="/_gate/jeton")
+            return self.json(400, {"ok": False, "error": "empreinte du corps invalide"})
+        try:
+            data = json.loads(body)
+            self.repo.set_token(str(data["token"]), str(data.get("name", "")), str(data.get("email", "")))
+        except (ValueError, KeyError, TypeError, OSError):
+            return self.json(400, {"ok": False, "error": "jeton illisible"})
+        log("jeton")
+        return self.json(200, {"ok": True})
+
+    def waiting(self) -> None:
+        if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            body = ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">'
+                    '<title>Session</title></head><body style="font:15px system-ui;margin:2rem">'
+                    "<h1>La session se prépare</h1><p>Copie de la mission en cours ; cette page se recharge toute seule.</p>"
+                    "</body></html>").encode("utf-8")
+            self.send_response(503)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+        else:
+            body = "session en préparation\n".encode("utf-8")
+            self.send_response(503)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Retry-After", "3")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def json(self, code: int, data: dict) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -312,31 +378,9 @@ def serve() -> int:
         log("avertissement", message=warning)
     branch, agent = values["branch"], values["agent"]
     repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
-    try:
-        how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"))
-    except RuntimeError as error:
-        print(json.dumps({"command": "serve", "saves": 0, "errors": [f"copie de la mission : {error}"],
-                          "warnings": warnings}, ensure_ascii=False))
-        return 1
-    log("copie", branch=branch, etat=how)
-    try:
-        repo.remember()
-        if how == "restauree":
-            repo.save("reprise après redémarrage")  # restes du volume, puis fusion de la branche
-        repo.pull()
-    except (RuntimeError, OSError) as error:
-        log("sauvegarde_echec", erreur=str(error)[:200])
-    env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
-    options: dict = {}
-    if agent:
-        home = values["workspace"] / "home"
-        home.mkdir(parents=True, exist_ok=True)
-        give(values["workspace"], agent)
-        env.update(HOME=str(home), USER=agent, LOGNAME=agent)
-        options = {"user": agent, "group": agent, "extra_groups": []}
+    if os.environ.get("GIT_TOKEN"):
+        repo.set_token(os.environ["GIT_TOKEN"])
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
-    command = shlex.split(os.environ.get("OPENCODE_COMMAND", "opencode web --hostname 127.0.0.1 --port {port}").format(port=port))
-    opencode = subprocess.Popen(command, cwd=repo.work, env=env, **options)
     auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
     handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth})
@@ -344,6 +388,44 @@ def serve() -> int:
     server.daemon_threads = True
     stop = threading.Event()
     saves = [0]
+    opencode: list[subprocess.Popen] = []
+
+    def start() -> None:
+        """Copie de la mission (réessayée tant que le jeton manque ou que GitLab ne répond pas), puis OpenCode."""
+        while not stop.is_set():
+            try:
+                how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"))
+                break
+            except RuntimeError as error:
+                repo.last_error = str(error)[:300]
+                for item in sorted(repo.state.glob("*"), reverse=True) if repo.state.is_dir() else []:
+                    shutil.rmtree(item) if item.is_dir() else item.unlink()  # état git refait au prochain essai
+                log("copie_attente", erreur=repo.last_error[:200])
+                stop.wait(float(os.environ.get("PREPARE_RETRY_SECONDS", "3")))
+        else:
+            return
+        repo.last_error = ""
+        log("copie", branch=branch, etat=how)
+        repo.ready.set()
+        try:
+            repo.remember()
+            if how == "restauree":
+                repo.save("reprise après redémarrage")  # restes du volume, puis fusion de la branche
+            repo.pull()
+        except (RuntimeError, OSError) as error:
+            log("sauvegarde_echec", erreur=str(error)[:200])
+        env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
+        options: dict = {}
+        if agent:
+            home = values["workspace"] / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            give(values["workspace"], agent)
+            env.update(HOME=str(home), USER=agent, LOGNAME=agent)
+            options = {"user": agent, "group": agent, "extra_groups": []}
+        command = shlex.split(os.environ.get("OPENCODE_COMMAND", "opencode web --hostname 127.0.0.1 --port {port}").format(port=port))
+        if not stop.is_set():
+            opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
+            threading.Thread(target=autosave, daemon=True).start()
 
     def autosave() -> None:
         """Sauve quand les fichiers ne bougent plus (fin d'une réponse de l'agent), ou au plus tard après every."""
@@ -376,21 +458,25 @@ def serve() -> int:
         threading.Thread(target=server.shutdown).start()
 
     signal.signal(signal.SIGTERM, shutdown)
-    threading.Thread(target=autosave, daemon=True).start()
+    threading.Thread(target=start, daemon=True).start()
     log("prete", port=server.server_port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         stop.set()
-    opencode.terminate()
-    try:
-        opencode.wait(timeout=20)
-    except subprocess.TimeoutExpired:
-        opencode.kill()
-    try:
-        saves[0] += repo.save("arrêt de la session")
-    except RuntimeError as error:
-        errors.append(f"sauvegarde à l'arrêt : {error}")
+    for process in opencode:
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    if not repo.ready.is_set():
+        warnings.append(f"copie de la mission jamais prête : {repo.last_error or 'arrêt pendant la préparation'}")
+    else:
+        try:
+            saves[0] += repo.save("arrêt de la session")
+        except RuntimeError as error:
+            errors.append(f"sauvegarde à l'arrêt : {error}")
     print(json.dumps({"command": "serve", "saves": saves[0], "errors": errors, "warnings": warnings}, ensure_ascii=False))
     return 1 if errors else 0
 

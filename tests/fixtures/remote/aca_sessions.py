@@ -134,7 +134,7 @@ def serve(handler) -> int:
 
 ARM_PORT, ID_PORT = serve(Arm), serve(Identity)
 os.environ.update(IDENTITY_ENDPOINT=f"http://127.0.0.1:{ID_PORT}/msi/token", IDENTITY_HEADER="entete-identite",
-                  HUB_SECRET="h" * 40, SESSION_GIT_TOKEN="jeton-git", SESSION_LLM_KEY="cle-llm", MYSKILLS_ACA_POLL="0.05")
+                  HUB_SECRET="h" * 40, SESSION_LLM_KEY="cle-llm", MYSKILLS_ACA_POLL="0.05")
 CONFIG = {
     "missions": {"archi/portail": {"repo": "https://gitlab.exemple.local/archi/portail.git", "base": "main"}},
     "access": {"provider": "gitlab", "api": "http://127.0.0.1:1/api/v4"}, "allowed_hosts": ["127.0.0.1"],
@@ -142,7 +142,7 @@ CONFIG = {
             "gitlab": {"url": "http://127.0.0.1:1", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
             "backend": {"kind": "aca", "subscription": SUB, "resource_group": RG, "environment": ENVNAME,
                         "storage_account": "mskmissions", "image": "registry.exemple.local/myskills/session:1.0.0",
-                        "management_url": f"http://127.0.0.1:{ARM_PORT}", "git_token_env": "SESSION_GIT_TOKEN",
+                        "management_url": f"http://127.0.0.1:{ARM_PORT}",
                         "session_env": {"LITELLM_BASE_URL": "https://litellm.exemple.local/v1"},
                         "session_secrets": {"LITELLM_API_KEY": "SESSION_LLM_KEY"}}},
 }
@@ -153,10 +153,8 @@ def main() -> int:
     expect(f"configuration aca refusée : {errs}", errs == [])
     bad = json.loads(json.dumps(CONFIG))
     bad["hub"]["backend"]["management_url"] = "http://arm.exemple.local"
-    del bad["hub"]["backend"]["git_token_env"]
     errs = hub_server.check(bad)
     expect("ARM en http hors de la machine accepté", any("management_url" in e for e in errs))
-    expect("sessions sans jeton git acceptées", any("git_token_env" in e for e in errs))
 
     # Apps étrangères : sans étiquette, et session d'un autre environnement.
     RESOURCES[f"{APPS}/autre"] = {"name": "autre", "tags": {}, "properties": {"environmentId": ENV_ID}}
@@ -180,7 +178,7 @@ def main() -> int:
     expect("app exposée hors de l'environnement", ingress.get("external") is False and ingress.get("targetPort") == 8080)
     secrets = {s["name"]: s["value"] for s in props.get("configuration", {}).get("secrets", [])}
     expect("clé de la session non dérivée de la clé du hub", secrets.get("session-key") == hub.signer.token("session-key", sid))
-    expect("secrets de la session manquants", secrets.get("git-token") == "jeton-git" and secrets.get("litellm-api-key") == "cle-llm"
+    expect("secrets de la session manquants", "git-token" not in secrets and secrets.get("litellm-api-key") == "cle-llm"
            and len(secrets.get("opencode-password", "")) >= 32)
     container = props.get("template", {}).get("containers", [{}])[0]
     env = {e["name"]: e for e in container.get("env", [])}

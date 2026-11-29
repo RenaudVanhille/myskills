@@ -28,7 +28,8 @@ porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hu
 
 Aucun secret dans la configuration : clé de signature (hub.secret_env), secret OAuth
 (hub.gitlab.client_secret_env), clé de la porte ou mot de passe de l'interface (backend.key_env,
-backend.password_env), jeton git des sessions (backend.git_token_env) lus dans l'environnement.
+backend.password_env) lus dans l'environnement. Les sessions poussent avec le jeton GitLab de leur
+propriétaire (OAuth read_api write_repository, rafraîchi par le hub, donné à la porte par un appel signé).
 Bibliothèque standard seulement.
 
     uv run deploy/remote-mission/service/scripts/hub_server.py serve --config remote.json [--host H] [--port P]
@@ -190,6 +191,8 @@ class Hub:
         self.tickets: dict[str, dict] = {}  # ticket à usage unique -> session, utilisateur
         self.saves: dict[str, dict] = {}    # session -> dernier état de sauvegarde connu (porte)
         self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
+        self.delivered: dict[str, dict] = {}  # session -> dernier jeton GitLab donné à sa porte
+        self.active: dict[str, float] = {}    # session -> dernière requête relayée
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
@@ -221,7 +224,7 @@ class Hub:
         challenge = b64(hashlib.sha256(verifier.encode()).digest())
         return f"{self.gitlab}/oauth/authorize?" + urlencode({
             "client_id": self.hub["gitlab"]["client_id"], "redirect_uri": self.url + "/oauth/callback",
-            "response_type": "code", "scope": "read_api", "state": state,
+            "response_type": "code", "scope": "read_api write_repository", "state": state,
             "code_challenge": challenge, "code_challenge_method": "S256"})
 
     def login_finish(self, code: str, state: str) -> tuple[str | None, str]:
@@ -238,7 +241,8 @@ class Hub:
             request = urllib.request.Request(self.gitlab + "/oauth/token", data=form, method="POST",
                                              headers={"Accept": "application/json"})
             with urllib.request.urlopen(request, timeout=10) as response:
-                token = json.loads(response.read()).get("access_token", "")
+                grant = json.loads(response.read())
+            token = grant.get("access_token", "")
             user = self.gitlab_get("/user", token)
         except (OSError, ValueError, urllib.error.HTTPError) as error:
             return None, f"GitLab : {type(error).__name__}"
@@ -247,9 +251,63 @@ class Hub:
         login = secrets.token_urlsafe(24)
         with self.lock:
             self.logins[login] = {"user": user["username"].lower(), "name": user.get("name") or user["username"],
-                                  "token": token, "exp": time.time() + 3600 * self.hub.get("login_hours", 8)}
+                                  "email": user.get("commit_email") or user.get("email") or "",
+                                  "token": token, "refresh": grant.get("refresh_token", ""),
+                                  "token_exp": time.time() + float(grant.get("expires_in") or 7200),
+                                  "exp": time.time() + 3600 * self.hub.get("login_hours", 8)}
         audit("connexion", user=user["username"].lower())
         return login, ""
+
+    def user_login(self, user: str) -> dict | None:
+        """Connexion valide la plus récente de l'utilisateur, jeton GitLab rafraîchi s'il expire bientôt.
+
+        Le jeton de l'utilisateur (read_api, write_repository) sert aussi à pousser la branche de ses
+        sessions : GitLab vérifie ses droits à chaque push et l'audit le nomme.
+        """
+        with self.lock:
+            found = [(lid, l) for lid, l in self.logins.items() if l["user"] == user and l["exp"] > time.time()]
+        if not found:
+            return None
+        login_id, login = max(found, key=lambda item: item[1]["exp"])
+        if login.get("refresh") and login["token_exp"] - 900 < time.time():
+            form = urlencode({"client_id": self.hub["gitlab"]["client_id"],
+                              "client_secret": os.environ.get(self.hub["gitlab"].get("client_secret_env", "HUB_GITLAB_SECRET"), ""),
+                              "refresh_token": login["refresh"], "grant_type": "refresh_token",
+                              "redirect_uri": self.url + "/oauth/callback"}).encode()
+            try:
+                request = urllib.request.Request(self.gitlab + "/oauth/token", data=form, method="POST",
+                                                 headers={"Accept": "application/json"})
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    grant = json.loads(response.read())
+                with self.lock:
+                    login.update(token=grant["access_token"], refresh=grant.get("refresh_token", login["refresh"]),
+                                 token_exp=time.time() + float(grant.get("expires_in") or 7200))
+                audit("jeton_rafraichi", user=user)
+            except (OSError, ValueError, KeyError) as error:
+                audit("jeton_rafraichi_echec", user=user, erreur=type(error).__name__)
+        return login
+
+    def deliver(self, record: dict, force: bool = False) -> bool:
+        """Donne à la session le jeton GitLab de son propriétaire (appel signé, corps couvert par la signature)."""
+        login = self.user_login(record["owner"])
+        if not login:
+            return False
+        with self.lock:
+            last = self.delivered.get(record["id"], {})
+            if not force and last.get("token") == login["token"]:
+                self.delivered[record["id"]] = {**last, "tried": time.time()}
+                return True
+            if not force and time.time() - last.get("tried", 0) < 5:
+                return False
+            self.delivered[record["id"]] = {**last, "tried": time.time()}
+        body = json.dumps({"token": login["token"], "name": login["name"],
+                           "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}).encode()
+        state = self.gate(record, "POST", "/_gate/jeton?h=" + hashlib.sha256(body).hexdigest(), 30, body, keep=False)
+        if state and state.get("ok"):
+            with self.lock:
+                self.delivered[record["id"]] = {"token": login["token"], "tried": time.time()}
+            return True
+        return False
 
     def gitlab_get(self, path: str, token: str):
         request = urllib.request.Request(self.api + path, headers={"Authorization": f"Bearer {token}",
@@ -291,8 +349,9 @@ class Hub:
             return [], [f"GitLab : liste des missions illisible ({type(error).__name__})"]
         return sorted(rows, key=lambda r: r["path"]), []
 
-    def gate(self, record: dict, method: str, path: str, timeout: float = 150) -> dict | None:
-        """Appel signé à la porte de la session (/_gate/etat, /_gate/sauver) ; None sans porte ou injoignable."""
+    def gate(self, record: dict, method: str, path: str, timeout: float = 150, body: bytes = b"",
+             keep: bool = True) -> dict | None:
+        """Appel signé à la porte de la session (/_gate/etat, /_gate/sauver, /_gate/jeton) ; None sans porte."""
         target = self.backend.upstream(record)
         if not target.get("key"):
             return None
@@ -300,14 +359,17 @@ class Hub:
         full = (url.path.rstrip("/") + path) or "/"
         conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=timeout)
         try:
-            conn.request(method, full, headers={relay.HEADER: relay.sign(target["key"], method, full),
-                                                "Content-Length": "0"})
+            conn.request(method, full, body=body or None, headers={
+                relay.HEADER: relay.sign(target["key"], method, full), "Content-Length": str(len(body)),
+                "Content-Type": "application/json"})
             response = conn.getresponse()
             data = json.loads(response.read() or b"{}")
         except (OSError, ValueError) as error:
             data = {"saved": False, "error": f"session injoignable ({type(error).__name__})"}
         finally:
             conn.close()
+        if not keep:
+            return data if isinstance(data, dict) else None
         if not isinstance(data, dict) or "saved" not in data:
             return None
         data["checked"] = int(time.time())
@@ -317,6 +379,7 @@ class Hub:
 
     def save_before_stop(self, record: dict) -> tuple[bool, str]:
         """Le travail est-il sur GitLab ? La session n'est arrêtée qu'à cette condition."""
+        self.deliver(record, force=True)  # jeton frais pour le dernier push
         state = self.gate(record, "POST", "/_gate/sauver")
         if state is None:
             return True, ""  # interface sans porte (poste seul) : rien à vérifier
@@ -348,10 +411,23 @@ class Hub:
             stopped += 1
         return stopped
 
+    def refresh_tokens(self) -> int:
+        """Sessions utilisées depuis moins de 30 min : jeton rafraîchi et redonné avant qu'il n'expire.
+
+        Une session endormie n'est pas réveillée : elle reçoit un jeton frais à la prochaine requête,
+        et un push qui échoue entre-temps est réessayé (le travail reste sur son partage).
+        """
+        given = 0
+        for record in self.backend.all():
+            if time.time() - self.active.get(record["id"], 0) < 1800 and record["id"] not in self.revoked:
+                given += self.deliver(record)
+        return given
+
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
         while not stop.wait(every):
             try:
+                self.refresh_tokens()
                 self.sweep()
             except (aca_sessions.ArmError, OSError, ValueError, PermissionError) as error:
                 audit("controle_echec", erreur=str(error)[:200])
@@ -598,6 +674,9 @@ class Handler(BaseHTTPRequestHandler):
         self.relay(record)
 
     def relay(self, record: dict) -> None:
+        self.hub.active[record["id"]] = time.time()
+        if record["id"] not in self.hub.delivered or time.time() - self.hub.delivered[record["id"]].get("tried", 0) > 60:
+            threading.Thread(target=self.hub.deliver, args=(record,), daemon=True).start()
         known = self.hub.saves.get(record["id"], {})
         if time.time() - known.get("checked", 0) > 60:  # session éveillée : état de sauvegarde rafraîchi
             with self.hub.lock:
@@ -644,8 +723,6 @@ def check(config: dict) -> list[str]:
         arm = urlparse(backend.get("management_url", "https://management.azure.com"))
         if arm.scheme != "https" and arm.hostname not in ("localhost", "127.0.0.1"):
             errors.append("hub/backend/management_url : https attendu hors de la machine")
-        if not backend.get("git_token_env"):
-            errors.append("hub/backend/git_token_env : jeton GitLab attendu pour que les sessions poussent leur branche")
     elif backend.get("key_env") is None and not local:
         errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
     gitlab = urlparse(hub["gitlab"]["url"]).hostname

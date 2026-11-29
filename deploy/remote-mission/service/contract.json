@@ -639,11 +639,6 @@
                             }
                           }
                         },
-                        "git_token_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable du hub qui tient le jeton GitLab (write_repository) passé à chaque session pour pousser sa branche."
-                        },
                         "session_env": {
                           "type": "object",
                           "additionalProperties": {
@@ -1609,11 +1604,6 @@
                             }
                           }
                         },
-                        "git_token_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable du hub qui tient le jeton GitLab (write_repository) passé à chaque session pour pousser sa branche."
-                        },
                         "session_env": {
                           "type": "object",
                           "additionalProperties": {
@@ -1745,7 +1735,7 @@
     },
     {
       "name": "hub_server.py",
-      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth, state, PKCE), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static) ou une app Azure Container Apps interne par session (aca : partage Azure Files, secrets dérivés de la clé du hub, étiquettes qui font foi, nettoyage à l'arrêt), page d'attente pendant le démarrage ; arrêt refusé tant que le travail de la session n'est pas poussé sur GitLab, état de sauvegarde (conflit, échec) sur la page d'accueil ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes : entrée coupée tout de suite, session supprimée une fois son travail poussé ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, ARM en https, jeton git des sessions, clé de signature hors de la machine).",
+      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton rafraîchi et donné par un appel signé à la porte des sessions de l'utilisateur, qui poussent en son nom), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static) ou une app Azure Container Apps interne par session (aca : partage Azure Files, secrets dérivés de la clé du hub, étiquettes qui font foi, nettoyage à l'arrêt), page d'attente pendant le démarrage ; arrêt refusé tant que le travail de la session n'est pas poussé sur GitLab, état de sauvegarde (conflit, échec) sur la page d'accueil ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes : entrée coupée tout de suite, session supprimée une fois son travail poussé ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, ARM en https, clé de signature hors de la machine).",
       "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config remote.json [--host H] [--port P] | --schema",
       "options": {
         "serve": "lance le hub (clé de signature dans hub.secret_env) ; rapport à l'arrêt",
@@ -2363,11 +2353,6 @@
                             }
                           }
                         },
-                        "git_token_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable du hub qui tient le jeton GitLab (write_repository) passé à chaque session pour pousser sa branche."
-                        },
                         "session_env": {
                           "type": "object",
                           "additionalProperties": {
@@ -2484,10 +2469,10 @@
     },
     {
       "name": "session_entry.py",
-      "role": "Point d'entrée d'une session (conteneur créé par le hub) : copie de travail de la mission sur le volume de la session, état git séparé sur le disque du conteneur (configuration système et globale ignorées, crochets coupés), branche de la session reprise de GitLab ou créée depuis la branche de départ, fichiers du volume gardés après un redémarrage ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ni le jeton git ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401) puis relaie en flux avec le mot de passe d'OpenCode ; sauvegarde (commit, push sur la branche de la session) dès que les fichiers ne bougent plus depuis QUIET_SECONDS (fin d'une réponse de l'agent), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt (SIGTERM) ; commit non poussé réessayé ; branche modifiée dans GitLab (IDE local) : mise à jour quand rien n'est à sauver, fusion sinon, branche de secours (session/<utilisateur>-secours-<date>) en cas de conflit ; au réveil, reprise depuis le dernier commit poussé (noté sur le volume) pour ne jamais défaire un travail poussé d'ailleurs ; /_gate/etat et /_gate/sauver (signés) donnent au hub l'état de la sauvegarde.",
+      "role": "Point d'entrée d'une session (conteneur créé par le hub) : copie de travail de la mission sur le volume de la session, état git séparé sur le disque du conteneur (configuration système et globale ignorées, crochets coupés), branche de la session reprise de GitLab ou créée depuis la branche de départ, fichiers du volume gardés après un redémarrage ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ni le jeton git ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401) puis relaie en flux avec le mot de passe d'OpenCode ; sauvegarde (commit, push sur la branche de la session) dès que les fichiers ne bougent plus depuis QUIET_SECONDS (fin d'une réponse de l'agent), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt (SIGTERM) ; commit non poussé réessayé ; branche modifiée dans GitLab (IDE local) : mise à jour quand rien n'est à sauver, fusion sinon, branche de secours (session/<utilisateur>-secours-<date>) en cas de conflit ; au réveil, reprise depuis le dernier commit poussé (noté sur le volume) pour ne jamais défaire un travail poussé d'ailleurs ; /_gate/etat et /_gate/sauver (signés) donnent au hub l'état de la sauvegarde ; /_gate/jeton (signé, empreinte du corps) reçoit le jeton GitLab du propriétaire et l'auteur des commits, gardés par la porte seule ; tant que la copie n'est pas prête (jeton absent, GitLab injoignable), page d'attente et nouvel essai.",
       "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
       "options": {
-        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, GIT_TOKEN, PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS, RETRY_SECONDS, PULL_SECONDS, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL) ; rapport à l'arrêt"
+        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, GIT_TOKEN (poste seul ; sinon donné par le hub), GIT_TOKEN_FILE, PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS, RETRY_SECONDS, PULL_SECONDS, PREPARE_RETRY_SECONDS, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL) ; rapport à l'arrêt"
       },
       "exit_codes": {
         "0": "session arrêtée, travail sauvé",
