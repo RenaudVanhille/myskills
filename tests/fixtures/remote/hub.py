@@ -402,6 +402,12 @@ try:
     GATE.update(published=False, error="git push : connexion refusée")
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
     expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)
+    expect("échec de publication sans marche à suivre", "Réessayez avec Publier" in body and f"/entrer/{sid}" in body)
+    expect("accueil : échec de publication sans marche à suivre", "Réessayez avec Publier" in request("GET", HUB_HOST, "/", alice)[3])
+    GATE["error"] = "git push : HTTP 403 access denied"
+    request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
+    expect("refus de GitLab sans marche à suivre", "reconnectez-vous" in request("GET", HUB_HOST, "/", alice)[3])
+    GATE["error"] = "git push : connexion refusée"
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice, form, origin)
     expect("suppression sans avertissement malgré du travail non publié",
            status == 409 and "sera perdu" in body and "Supprimer sans publier" in body and "Publier puis supprimer" in body)

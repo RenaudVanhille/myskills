@@ -348,7 +348,8 @@ class Hub:
             response = conn.getresponse()
             data = json.loads(response.read() or b"{}")
         except (OSError, ValueError) as error:
-            data = {"ready": False, "published": False, "error": f"session injoignable ({type(error).__name__})"}
+            data = {"ready": False, "published": False, "unreachable": True,
+                    "error": f"session injoignable ({type(error).__name__})"}
         finally:
             conn.close()
         if not isinstance(data, dict) or "published" not in data:
@@ -482,8 +483,10 @@ def when(stamp: float) -> str:
     return time.strftime("le %d/%m à %H:%M", time.localtime(stamp))
 
 
-def save_state(state: dict | None) -> tuple[str, str]:
+def save_state(state: dict | None, starting: bool = False) -> tuple[str, str]:
     """Ce qui manque à GitLab pour une session (dernier état vu par le hub) : classe et texte."""
+    if starting and (not state or state.get("unreachable") or not state.get("ready")):
+        return "muted", "La session démarre : copie de la mission dès qu’elle est prête"
     if not state or "published" not in state:
         return "muted", "Publication : état inconnu"
     if state.get("rescue"):
@@ -494,6 +497,28 @@ def save_state(state: dict | None) -> tuple[str, str]:
         return "ok", "Tout est publié" + (f" ({when(state['last_publish'])})" if state.get("last_publish") else "")
     count = state.get("unpublished") or 0
     return "warn", f"{count} changement{'s' if count > 1 else ''} non publié{'s' if count > 1 else ''}"
+
+
+def remedy(state: dict | None, branch: str) -> str:
+    """Que faire, pour l'utilisateur, d'après le dernier état de la session (vide : rien à faire)."""
+    if not state or "published" not in state:
+        return "Entrez dans la session pour actualiser son état."
+    error = str(state.get("error") or "").lower()
+    if state.get("rescue"):
+        return (f"Rien n’est perdu : votre travail est sur la branche {branch}. Fusionnez-la dans GitLab (demande de "
+                "fusion), ou demandez au mainteneur de la mission.")
+    if state.get("unreachable"):
+        return ("La session est arrêtée ou redémarre. Cliquez sur Entrer pour la relancer (une minute environ), "
+                "puis sur Publier.")
+    if not error:
+        return ""
+    if any(word in error for word in ("403", "401", "authentication failed", "access denied", "permission denied", "not allowed")):
+        return ("GitLab a refusé la publication : déconnectez-vous puis reconnectez-vous, et vérifiez que vous avez "
+                "toujours le rôle Developer sur le projet de la mission.")
+    if "copie de la mission" in error:
+        return "Le dépôt de la mission n’a pas pu être copié : entrez de nouveau dans la session pour réessayer."
+    return ("Réessayez avec Publier dans quelques minutes. Si l’erreur reste, transmettez ce message à "
+            "l’administrateur des missions ; votre travail reste dans la session.")
 
 
 ICONS = {
@@ -562,7 +587,7 @@ section{display:flex;flex-direction:column;gap:16px}
 .item .text{flex:999 1 360px;min-width:0;display:flex;flex-direction:column;gap:2px}.item .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .item .go{flex:1 0 auto;display:flex;justify-content:flex-end;text-align:right;max-width:100%}.item .go .small{max-width:260px}
 .who{display:flex;align-items:center;gap:6px;margin-top:4px}.empty{padding:32px 20px;text-align:center}
-.alert{border-radius:8px;padding:12px 14px;background:var(--warn-bg);color:var(--warn)}
+.hint{margin-left:22px}.alert{border-radius:8px;padding:12px 14px;background:var(--warn-bg);color:var(--warn)}
 .center{max-width:560px;margin:64px auto;padding:0 16px}.center .card{padding:28px;gap:16px}
 .bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"""
@@ -789,7 +814,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def session_card(self, s: dict, title: str | None, csrf: str) -> str:
         sid, mission = s["id"], html.escape(s["mission"])
-        kind, text = save_state(self.hub.saves.get(sid))
+        state = self.hub.saves.get(sid)
+        kind, text = save_state(state, sid in self.hub.copying)
+        branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
+        todo = remedy(state, branch) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
+        todo = f'<div class="hint muted small">{html.escape(todo)}</div>' if todo else ""
         badge = ""
         if "awake" in s:
             badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
@@ -798,14 +827,13 @@ class Handler(BaseHTTPRequestHandler):
             stop = (f'<form method="post" action="/sessions/{sid}/arreter"><input type="hidden" name="csrf" value="{csrf}">'
                     '<button class="btn" title="Publie puis arrête la session ; l’espace est gardé">Arrêter</button></form>')
         used = s.get("last_used") or s["created"]
-        branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
         days = self.hub.hub.get("retention_days", 21)
         left = used + days * 86400 - time.time()
         expiry = (f'<div class="warn">Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
                   if left < 7 * 86400 else "")
         return f"""<article class="card"><div class="row"><div><div class="title">{html.escape(title or s["mission"])}</div>
 <div class="muted small">{mission}</div></div>{badge}</div>
-<div class="facts"><div class="state {kind}">{icon(kind)}{html.escape(text)}</div>
+<div class="facts"><div class="state {kind}">{icon(kind)}{html.escape(text)}</div>{todo}
 <div class="muted">Utilisée {when(used)} · branche {html.escape(branch)}</div>{expiry}</div>
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer</a>
 <form method="post" action="/sessions/{sid}/publier"><input type="hidden" name="csrf" value="{csrf}"><button class="btn">Publier</button></form>
@@ -876,7 +904,12 @@ class Handler(BaseHTTPRequestHandler):
         state = self.hub.synchro(record)
         if not state or not state.get("published"):
             why = (state or {}).get("error") or "session sans porte ou injoignable"
-            return self.fail("Publication impossible", why, 503)
+            branch = self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"]
+            todo = remedy(state, branch) or remedy({"published": False, "unreachable": True}, branch)
+            return self.html("Missions", card("Publication impossible", f'<p class="alert">{html.escape(why)}</p>'
+                                              f'<p>{html.escape(todo)}</p>',
+                                              f'<a class="btn primary" href="/entrer/{record["id"]}">Entrer dans la session</a>'
+                                              '<a class="btn" href="/">Retour aux missions</a>'), 503)
         self.redirect("/")
 
     def stop_session(self, sid: str, login: dict) -> None:
