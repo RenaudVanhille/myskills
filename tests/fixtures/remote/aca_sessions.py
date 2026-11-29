@@ -222,6 +222,11 @@ def main() -> int:
     backend.open("archi/portail", "alice", "d" * 32, "x", "main")
     backend.open("archi/portail", "bob", "e" * 32, "x", "main")
     hub_server.access.check = lambda config, mission, user, **kw: "droit retiré" if user == "bob" else None
+    import socket
+    socket.setdefaulttimeout(2)
+    expect("session révoquée supprimée sans travail poussé (porte injoignable)", hub.sweep() == 0
+           and f"{APPS}/{aca_sessions.name_of('e' * 32)}" in RESOURCES and "e" * 32 in hub.revoked)
+    hub.gate = lambda record, method, path, timeout=150: {"saved": True}
     expect("session révoquée non arrêtée", hub.sweep() == 1)
     for worker in backend.cleanups:
         worker.join(10)

@@ -108,6 +108,36 @@ def stop(process: subprocess.Popen) -> tuple[dict, str]:
         return {"errors": [out]}, err
 
 
+def signed(port: int, method: str, path: str) -> tuple[int, dict]:
+    status, body = request(port, method, path, relay.sign(KEY.encode(), method, path))
+    try:
+        return status, json.loads(body)
+    except ValueError:
+        return status, {}
+
+
+def tree(branch: str, origin: Path) -> str:
+    return git("--git-dir", str(origin), "ls-tree", "--name-only", branch)
+
+
+def until(check, seconds: float = 10) -> bool:
+    for _ in range(int(seconds / 0.2)):
+        if check():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def remote_commit(origin: Path, branch: str, name: str, text: str) -> None:
+    """Retouche faite dans GitLab sur la branche de la session."""
+    other = OUT / f"retouche-{name}"
+    git("clone", "--quiet", "--branch", branch, str(origin), str(other))
+    (other / name).write_text(text, encoding="utf-8")
+    git("add", "-A", cwd=other)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "retouche", cwd=other)
+    git("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=other)
+
+
 def main() -> int:
     if not hasattr(signal, "SIGKILL"):  # SIGTERM au processus fils : POSIX seulement (le conteneur est Linux)
         print(json.dumps({"errors": [], "warnings": ["contrôle POSIX ignoré sous Windows"]}))
@@ -134,7 +164,7 @@ def main() -> int:
     port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
     env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
-           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
+           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6", "RETRY_SECONDS": "0.5", "PULL_SECONDS": "0.5",
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
            "FAKE_ENV_OUT": str(OUT / "agent-env.json")}
     process = start(env)
@@ -169,6 +199,28 @@ def main() -> int:
                 break
             time.sleep(0.2)
         expect("sauvegarde à la fin de l'écriture non poussée", "note.md" in git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice"))
+        expect("état non signé lisible", request(port, "GET", "/_gate/etat")[0] == 401)
+        expect("état : travail non sauvé", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("saved") is True))
+
+        # Retouche dans GitLab sans conflit : fusionnée, puis poussée.
+        remote_commit(origin, "session/alice", "retouche.md", "faite dans GitLab\n")
+        (workspace / "mission" / "suite.md").write_text("suite\n", encoding="utf-8")
+        expect("retouche GitLab non fusionnée",
+               until(lambda: {"retouche.md", "suite.md"} <= set(tree("session/alice", origin).split())))
+        expect("fichier de la retouche absent de la copie", until(lambda: (workspace / "mission" / "retouche.md").exists()))
+
+        # GitLab injoignable : commit gardé, état non sauvé, puis poussé au retour.
+        hidden = origin.with_name("origin-cache.git")
+        origin.rename(hidden)
+        (workspace / "mission" / "panne.md").write_text("pendant la panne\n", encoding="utf-8")
+        code, answer = signed(port, "POST", "/_gate/sauver")
+        expect(f"sauvegarde impossible annoncée réussie ({code})", code == 503 and answer.get("saved") is False and answer.get("error"))
+        hidden.rename(origin)
+        expect("commit non poussé jamais réessayé", until(lambda: "panne.md" in tree("session/alice", origin)))
+        code, answer = signed(port, "POST", "/_gate/sauver")
+        expect(f"sauvegarde demandée par le hub ({code})", code == 200 and answer.get("saved") is True and not answer.get("rescue"))
+        remote_commit(origin, "session/alice", "ide.md", "poussé depuis l'IDE\n")
+        expect("session non mise à jour depuis GitLab", until(lambda: (workspace / "mission" / "ide.md").exists()))
         (workspace / "mission" / "fin.md").write_text("fin\n", encoding="utf-8")
     finally:
         result, log = stop(process)
@@ -182,14 +234,34 @@ def main() -> int:
     for item in sorted(state.rglob("*"), reverse=True):
         item.rmdir() if item.is_dir() else item.unlink()
     (workspace / "mission" / "reste.md").write_text("non sauvé\n", encoding="utf-8")
+    remote_commit(origin, "session/alice", "fin.md", "corrigé dans l'IDE\n")  # pendant que la session dort
     process = start(env)
     try:
         expect("porte non redémarrée", wait(port))
     finally:
         result, log = stop(process)
     expect("redémarrage : volume non repris", '"etat": "restauree"' in log)
+
+    # Conflit avec une retouche GitLab : rien d'écrasé, travail poussé sur une branche de secours.
+    process = start(env)
+    try:
+        expect("porte non relancée", wait(port))
+        remote_commit(origin, "session/alice", "note.md", "version GitLab\n")
+        (workspace / "mission" / "note.md").write_text("version de l'agent\n", encoding="utf-8")
+        expect("conflit : pas de branche de secours", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("rescue") is True))
+        answer = signed(port, "GET", "/_gate/etat")[1]
+        rescue = answer.get("branch", "")
+        shown = git("--git-dir", str(origin), "show", f"{rescue}:note.md") if rescue.startswith("session/alice-secours-") else ""
+        expect("conflit : travail de l'agent absent de la branche de secours", shown == "version de l'agent\n")
+        expect("conflit : retouche GitLab écrasée",
+               git("--git-dir", str(origin), "show", "session/alice:note.md") == "version GitLab\n")
+    finally:
+        stop(process)
     files = git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice")
     expect("redémarrage : fichier du volume perdu", "reste.md" in files and "fin.md" in files)
+    expect("redémarrage : travail fait dans l'IDE défait",
+           git("--git-dir", str(origin), "show", "session/alice:fin.md") == "corrigé dans l'IDE\n"
+           and (workspace / "mission" / "fin.md").read_text(encoding="utf-8") == "corrigé dans l'IDE\n")
     print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0
 

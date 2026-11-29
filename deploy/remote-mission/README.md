@@ -149,7 +149,8 @@ Container Apps par session, créée et supprimée par le hub).
   de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
   recharge toute seule.
 - **Droits retirés** : toutes les `sweep_minutes` (10 par défaut), le hub revérifie le droit d'écriture de
-  chaque propriétaire et arrête la session de celui qui l'a perdu.
+  chaque propriétaire ; pour celui qui l'a perdu, l'entrée est coupée tout de suite et la session supprimée
+  une fois son travail poussé.
 - **Formulaires** : même origine et jeton anti-CSRF. **Journal** : une ligne JSON par connexion, ouverture,
   entrée, refus, arrêt, révocation, sans contenu ni secret.
 
@@ -167,7 +168,17 @@ Container Apps par session, créée et supprimée par le hub).
   push) dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de l'agent donne un
   commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à l'arrêt, y compris quand la session s'endort sans requête
   (`min_replicas` 0) ; au réveil, les fichiers du partage sont gardés et l'état git refait depuis GitLab.
-- **Arrêt** : l'app est supprimée (120 s pour sauver), puis son stockage et son partage : la branche fait foi.
+- **Rien ne se perd** :
+  - un commit non poussé (GitLab injoignable) est réessayé jusqu'à ce qu'il passe ;
+  - la branche peut aussi avancer depuis un IDE local : la session se met à jour quand elle n'a rien à sauver,
+    fusionne sinon, et en cas de conflit pousse son travail sur `session/<utilisateur>-secours-<date>` sans
+    rien écraser (signalé sur la page d'accueil) ;
+  - au réveil, la session repart du dernier commit qu'elle a poussé (noté sur le partage) : ses fichiers, plus
+    anciens que la branche, ne défont jamais un travail poussé d'ailleurs ;
+  - règle simple pour l'utilisateur : arrêter sa session du hub avant de travailler en local, et inversement.
+- **Arrêt** : le hub demande à la session de sauver et vérifie que GitLab a son travail ; sinon il refuse
+  l'arrêt et la session reste ouverte. Puis l'app est supprimée (120 s pour une dernière sauvegarde), avec son
+  stockage et son partage : la branche fait foi.
 
 ### Backend `aca`
 
@@ -176,7 +187,10 @@ ingress interne. Le hub crée par session un partage Azure Files, le stockage de
 étiquetée `myskills=session`, `sid`, `owner`, `mission` : ces étiquettes font foi, le hub n'a pas d'autre état.
 La clé de la session et le mot de passe d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de
 l'app ; le jeton git (`git_token_env`, portée `write_repository`) et les secrets du LLM (`session_secrets`)
-aussi. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
+aussi. Le jeton git est celui d'un compte de service : le limiter avec un jeton d'accès de groupe sur le
+seul groupe des missions, rôle Developer, et `main` protégée (Maintainer seulement) ; il ne pousse alors que
+sur les branches non protégées comme `session/*`. Les commits portent le nom de l'utilisateur ; les droits de
+l'utilisateur sont revérifiés toutes les `sweep_minutes`. Le hub appelle Azure Resource Manager avec son identité managée : rôle Contributeur sur le groupe de
 ressources et lecture des clés du compte de stockage.
 
 Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),

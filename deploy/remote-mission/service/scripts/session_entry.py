@@ -31,6 +31,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -61,8 +62,13 @@ class Repo:
     les fichiers de la mission ne s'exécute quand la porte valide et pousse.
     """
 
-    def __init__(self, work: Path, state: Path):
-        self.work, self.state = work, state
+    def __init__(self, work: Path, state: Path, branch: str, agent: str = ""):
+        self.work, self.state, self.branch, self.agent = work, state, branch, agent
+        self.marker = work.parent / ".myskills-session.json"  # sur le volume : dernier commit poussé
+        self.target = branch          # branche poussée : celle de la session, ou de secours après un conflit
+        self.pushed = ""              # dernier commit présent sur GitLab
+        self.last_save, self.last_error = 0.0, ""
+        self.lock = threading.Lock()  # sauvegarde automatique et demande du hub
 
     def run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         env = {**os.environ, "GIT_DIR": str(self.state), "GIT_WORK_TREE": str(self.work), "GIT_TERMINAL_PROMPT": "0",
@@ -77,10 +83,12 @@ class Repo:
             raise RuntimeError(f"git {args[0]} : {(result.stderr or result.stdout).strip()[-300:]}")
         return result
 
-    def prepare(self, repo: str, branch: str, base: str) -> str:
+    def prepare(self, repo: str, base: str) -> str:
         """Branche de la session prête ; 'reprise', 'restauree' (fichiers du volume gardés) ou 'copie'."""
+        branch = self.branch
         self.work.mkdir(parents=True, exist_ok=True)
         if (self.state / "HEAD").is_file():
+            self.pushed = self.head()
             return "reprise"
         self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
         self.run("init", "--quiet")
@@ -89,11 +97,72 @@ class Repo:
         remote = self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}", check=False).returncode == 0
         self.run("update-ref", f"refs/heads/{branch}", f"origin/{branch}" if remote else f"origin/{base}")
         self.run("symbolic-ref", "HEAD", f"refs/heads/{branch}")
+        self.pushed = self.head()
         if any(self.work.iterdir()):
-            self.run("reset", "--quiet")  # index sur la branche, fichiers du volume gardés
+            self.restore_base()
+            self.run("reset", "--quiet")  # index sur la base des fichiers du volume, fichiers gardés
             return "restauree"
         self.run("reset", "--quiet", "--hard")
         return "copie"
+
+    def restore_base(self) -> None:
+        """Après un redémarrage, repart du dernier commit poussé par la session, pas du bout de la branche.
+
+        La branche a pu avancer entre-temps (IDE local, GitLab) : partir de son bout ferait passer
+        les fichiers du volume, plus anciens, pour des changements, et la sauvegarde suivante
+        déferait ce travail. Depuis la base, ce qui reste est sauvé puis fusionné avec la branche.
+        """
+        try:
+            mark = json.loads(self.marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        sha, target = str(mark.get("commit", "")), str(mark.get("branch", self.branch))
+        if not re.fullmatch(r"[0-9a-f]{40}", sha) or not target.startswith(self.branch):
+            return
+        if self.run("cat-file", "-e", f"{sha}^{{commit}}", check=False).returncode:
+            return
+        if target != self.branch and self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{target}",
+                                             check=False).returncode == 0:
+            self.target = target  # la session travaillait sur sa branche de secours
+        self.run("update-ref", f"refs/heads/{self.branch}", sha)
+        self.pushed = sha
+        log("base", commit=sha[:12], branch=self.target)
+
+    def remember(self) -> None:
+        tmp = self.marker.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"commit": self.pushed, "branch": self.target}), encoding="utf-8")
+        tmp.replace(self.marker)
+
+    def pull(self) -> bool:
+        """Rien à sauver et la branche a avancé dans GitLab (IDE local) : mise à jour en avance rapide."""
+        with self.lock:
+            if self.run("status", "--porcelain", check=False).stdout.strip() or self.head() != self.pushed:
+                return False
+            if self.run("fetch", "--quiet", "origin", f"+refs/heads/{self.target}:refs/remotes/origin/{self.target}",
+                        check=False).returncode:
+                return False
+            remote = f"refs/remotes/origin/{self.target}"
+            if self.run("rev-parse", remote, check=False).stdout.strip() == self.head():
+                return False
+            if self.run("merge", "--quiet", "--ff-only", remote, check=False).returncode:
+                return False  # branche divergente : la prochaine sauvegarde fusionne
+            self.pushed = self.head()
+            self.remember()
+            if self.agent:
+                give(self.work, self.agent)
+            log("mise_a_jour", branch=self.target)
+            return True
+
+    def head(self) -> str:
+        return self.run("rev-parse", "HEAD", check=False).stdout.strip()
+
+    def status(self) -> dict:
+        """État de la sauvegarde, pour le hub : tout est-il sur GitLab ?"""
+        with self.lock:
+            dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
+            saved = not dirty and self.head() == self.pushed
+            return {"saved": saved, "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
+                    "last_save": int(self.last_save) or None, "error": self.last_error or None}
 
     def changes(self) -> tuple:
         """Empreinte des fichiers changés (état, date, taille) : vide si rien à sauver."""
@@ -111,17 +180,53 @@ class Repo:
                 found.append((entry, 0, 0))
         return tuple(found)
 
-    def save(self, branch: str, reason: str) -> bool:
-        """Valide et pousse les changements ; False si rien à sauver."""
-        if not self.run("status", "--porcelain", check=False).stdout.strip():
+    def save(self, reason: str) -> bool:
+        """Valide et pousse ; False si rien à sauver. Un commit non poussé l'est à la sauvegarde suivante.
+
+        Branche modifiée dans GitLab entre-temps : sa version est fusionnée ; en cas de conflit, le
+        travail part sur une branche de secours (session/<utilisateur>-secours-<date>), rien n'est écrasé.
+        """
+        with self.lock:
+            try:
+                return self._save(reason)
+            except RuntimeError as error:
+                self.last_error = str(error)[:300]
+                raise
+
+    def _save(self, reason: str) -> bool:
+        if self.run("status", "--porcelain", check=False).stdout.strip():
+            name = os.environ.get("GIT_AUTHOR_NAME", "myskills-session")
+            email = os.environ.get("GIT_AUTHOR_EMAIL", "myskills-session@localhost")
+            self.run("add", "-A")
+            self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m", f"session : {reason}")
+        elif self.head() == self.pushed:
             return False
+        pushed = self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{self.target}", check=False)
+        if pushed.returncode and re.search(r"rejected|fetch first|non-fast-forward", pushed.stderr):
+            self.merge_remote()
+            pushed = self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{self.target}", check=False)
+        if pushed.returncode:
+            raise RuntimeError(f"git push : {pushed.stderr.strip()[-300:]}")
+        self.pushed, self.last_save, self.last_error = self.head(), time.time(), ""
+        self.remember()
+        log("sauvegarde", branch=self.target, raison=reason)
+        return True
+
+    def merge_remote(self) -> None:
+        """Fusionne la branche de GitLab ; en cas de conflit, bascule sur une branche de secours."""
+        self.run("fetch", "--quiet", "origin", f"+refs/heads/{self.target}:refs/remotes/origin/{self.target}")
         name = os.environ.get("GIT_AUTHOR_NAME", "myskills-session")
         email = os.environ.get("GIT_AUTHOR_EMAIL", "myskills-session@localhost")
-        self.run("add", "-A")
-        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m", f"session : {reason}")
-        self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
-        log("sauvegarde", branch=branch, raison=reason)
-        return True
+        merged = self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "merge", "--quiet", "--no-edit",
+                          f"refs/remotes/origin/{self.target}", check=False)
+        if merged.returncode == 0:
+            log("fusion", branch=self.target)
+        else:
+            self.run("merge", "--abort", check=False)
+            self.target = f"{self.branch}-secours-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+            log("secours", branch=self.target)
+        if self.agent:
+            give(self.work, self.agent)
 
 
 def give(path: Path, user: str) -> None:
@@ -135,6 +240,7 @@ class Gate(BaseHTTPRequestHandler):
     key: bytes = b""
     upstream = ""
     auth = ""
+    repo: "Repo | None" = None
 
     def log_message(self, *args):
         pass
@@ -155,7 +261,26 @@ class Gate(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path == "/_gate/etat" and self.command == "GET":
+            return self.json(200, self.repo.status())
+        if self.path == "/_gate/sauver" and self.command == "POST":
+            try:
+                self.repo.save("demande du hub")
+            except RuntimeError as error:
+                log("sauvegarde_echec", erreur=str(error)[:200])
+            state = self.repo.status()
+            return self.json(200 if state["saved"] else 503, state)
+        if self.path.startswith("/_gate/"):
+            return self.json(404, {"error": "inconnu"})
         relay.forward(self, self.upstream, {"Authorization": self.auth})
+
+    def json(self, code: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_any
 
@@ -186,14 +311,21 @@ def serve() -> int:
     for warning in warnings:
         log("avertissement", message=warning)
     branch, agent = values["branch"], values["agent"]
-    repo = Repo(values["workspace"] / "mission", values["state"])
+    repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
     try:
-        how = repo.prepare(os.environ["MISSION_REPO"], branch, os.environ.get("MISSION_BASE", "main"))
+        how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"))
     except RuntimeError as error:
         print(json.dumps({"command": "serve", "saves": 0, "errors": [f"copie de la mission : {error}"],
                           "warnings": warnings}, ensure_ascii=False))
         return 1
     log("copie", branch=branch, etat=how)
+    try:
+        repo.remember()
+        if how == "restauree":
+            repo.save("reprise après redémarrage")  # restes du volume, puis fusion de la branche
+        repo.pull()
+    except (RuntimeError, OSError) as error:
+        log("sauvegarde_echec", erreur=str(error)[:200])
     env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
     options: dict = {}
     if agent:
@@ -206,7 +338,7 @@ def serve() -> int:
     command = shlex.split(os.environ.get("OPENCODE_COMMAND", "opencode web --hostname 127.0.0.1 --port {port}").format(port=port))
     opencode = subprocess.Popen(command, cwd=repo.work, env=env, **options)
     auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
-    handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(),
+    handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth})
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
     server.daemon_threads = True
@@ -218,21 +350,25 @@ def serve() -> int:
         watch = float(os.environ.get("WATCH_SECONDS", "5"))
         quiet = float(os.environ.get("QUIET_SECONDS", "20"))
         every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
-        last, moved, dirty, retry = (), 0.0, 0.0, 0.0
+        pull_every = float(os.environ.get("PULL_SECONDS", "120"))
+        last, moved, dirty, retry, pulled = (), 0.0, 0.0, 0.0, time.monotonic()
         while not stop.wait(watch):
             now, mark = time.monotonic(), repo.changes()
-            if not mark:
+            if not mark and repo.head() == repo.pushed:
                 last = ()
+                if now - pulled >= pull_every:
+                    pulled = now
+                    repo.pull()
                 continue
             if mark != last:
                 last, moved, dirty = mark, now, dirty if last else now
-            if now < retry or (now - moved < quiet and now - dirty < every):
-                continue
+            if now < retry or (mark and now - moved < quiet and now - dirty < every):
+                continue  # commit non poussé (GitLab injoignable) : réessayé dès retry
             try:
-                saves[0] += repo.save(branch, "sauvegarde automatique")
+                saves[0] += repo.save("sauvegarde automatique")
                 last = ()
             except RuntimeError as error:
-                retry = now + 60
+                retry = now + float(os.environ.get("RETRY_SECONDS", "60"))
                 log("sauvegarde_echec", erreur=str(error)[:200])
 
     def shutdown(*_):
@@ -252,7 +388,7 @@ def serve() -> int:
     except subprocess.TimeoutExpired:
         opencode.kill()
     try:
-        saves[0] += repo.save(branch, "arrêt de la session")
+        saves[0] += repo.save("arrêt de la session")
     except RuntimeError as error:
         errors.append(f"sauvegarde à l'arrêt : {error}")
     print(json.dumps({"command": "serve", "saves": saves[0], "errors": errors, "warnings": warnings}, ensure_ascii=False))

@@ -3,7 +3,8 @@
 Connexion OAuth (state, PKCE), missions vues avec le jeton de l'utilisateur, ouverture refusée sans
 droit d'écriture ou sans jeton anti-CSRF, ticket à usage unique, cookie propre à la session,
 relais (mot de passe ajouté, cookies du hub retirés dans les deux sens, flux SSE, POST), sessions
-d'un autre utilisateur inaccessibles, cookie falsifié refusé, session arrêtée fermée.
+d'un autre utilisateur inaccessibles, cookie falsifié refusé, arrêt refusé tant que le travail n'est
+pas poussé (état affiché), session arrêtée fermée.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -28,6 +29,7 @@ HUB_SCRIPT = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(HUB_SCRIPT.parent / "lib"))
 import relay  # noqa: E402
 SESSION_KEY = b"s" * 40
+GATE = {"saved": True, "error": None}
 OUT = Path(tempfile.mkdtemp(prefix="myskills-hub-"))
 errors: list[str] = []
 CHALLENGES: dict[str, str] = {}  # code OAuth -> défi PKCE vu par GitLab
@@ -121,6 +123,10 @@ class Upstream(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/_gate/sauver":  # porte de la session : travail poussé ou non (GATE)
+            signed = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path)
+            body = json.dumps({"saved": GATE["saved"] and signed, "error": GATE["error"], "rescue": False,
+                               "branch": "session/alice", "last_save": None}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -275,6 +281,14 @@ try:
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
 
+    GATE.update(saved=False, error="git push : connexion refusée")
+    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, urlencode({"csrf": alice_csrf}),
+                                 {"Origin": f"http://{HUB_HOST}"})
+    expect("session arrêtée sans travail poussé", status == 409 and "connexion refusée" in body)
+    expect("session non poussée fermée", request("GET", session_host, "/echo", alice_s)[0] == 200)
+    page = request("GET", HUB_HOST, "/", alice)[3]
+    expect("échec de sauvegarde absent de la page d'accueil", "sauvegarde en échec" in page)
+    GATE.update(saved=True, error=None)
     status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, urlencode({"csrf": alice_csrf}),
                               {"Origin": f"http://{HUB_HOST}"})
     expect("arrêt de la session refusé", status == 303)
