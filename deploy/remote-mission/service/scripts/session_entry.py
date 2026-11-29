@@ -82,8 +82,10 @@ class Repo:
 
     def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
+        # GIT_OPTIONAL_LOCKS=0 : un « git status » de la sauvegarde automatique (hors verrou) ne prend pas
+        # index.lock, qui ferait échouer le « git add » d'une publication lancée au même moment.
         env.update(GIT_DIR=str(self.state), GIT_WORK_TREE=str(self.work), GIT_TERMINAL_PROMPT="0",
-                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="0")
         options = ["-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", "-c", "safe.directory=*",
                    "-c", "credential.helper="]
         if token:  # jeton de l'appel en cours seulement
