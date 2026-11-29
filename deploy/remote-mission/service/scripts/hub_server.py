@@ -252,15 +252,22 @@ class Hub:
                           "client_secret": os.environ.get(self.hub["gitlab"].get("client_secret_env", "HUB_GITLAB_SECRET"), ""),
                           "code": code, "grant_type": "authorization_code",
                           "redirect_uri": self.url + "/oauth/callback", "code_verifier": pending["verifier"]}).encode()
+        step = "jeton"
         try:
             request = urllib.request.Request(self.gitlab + "/oauth/token", data=form, method="POST",
                                              headers={"Accept": "application/json"})
             with urllib.request.urlopen(request, timeout=10) as response:
                 grant = json.loads(response.read())
             token = grant.get("access_token", "")
+            step = "utilisateur"
             user = self.gitlab_get("/user", token)
-        except (OSError, ValueError, urllib.error.HTTPError) as error:
-            return None, f"GitLab : {type(error).__name__}"
+        except urllib.error.HTTPError as error:
+            detail = error.read(300).decode("utf-8", "replace")
+            audit("connexion_echec", etape=step, code=error.code, detail=detail[:200])
+            return None, f"GitLab a refusé la connexion ({step}, code {error.code}) : recommencez"
+        except (OSError, ValueError) as error:
+            audit("connexion_echec", etape=step, erreur=type(error).__name__)
+            return None, f"GitLab injoignable ({step}, {type(error).__name__})"
         if not user or user.get("state", "active") != "active" or not user.get("username"):
             return None, "compte GitLab inactif ou illisible"
         login = secrets.token_urlsafe(24)
