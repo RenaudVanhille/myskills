@@ -362,6 +362,10 @@ def serve() -> int:
     for warning in warnings:
         log("avertissement", message=warning)
     branch, agent = values["branch"], values["agent"]
+    if agent:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
+        values["state"].mkdir(parents=True, exist_ok=True)
+        os.chown(values["state"], 0, 0)
+        values["state"].chmod(0o700)
     repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
     stop = threading.Event()

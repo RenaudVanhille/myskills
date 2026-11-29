@@ -15,9 +15,6 @@
     "api": "http://gitlab.localhost:8929/api/v4",
     "token_env": "GITLAB_ACCESS_TOKEN"
   },
-  "agent": {
-    "command": ["opencode", "run", "{prompt}"]
-  },
   "hub": {
     "url": "http://hub.localhost:8780",
     "sessions_domain": "sessions.localhost",

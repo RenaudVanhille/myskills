@@ -1,1756 +1,24 @@
 {
   "service": "remote-mission",
-  "description": "Contrat du service des missions à distance (hors des skills) : entrées, sorties, scripts, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
+  "description": "Contrat du service des missions à distance (hors des skills) : hub et porte des sessions, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
   "inputs": [
-    "remote.json : missions déclarées (dépôt GitLab auto-hébergé de chaque mission) ou découverte par topic GitLab, commande de l'agent sans terminal et ses variables (LiteLLM), hôtes autorisés, contrôle d'accès (API GitLab), jeton du service",
-    "Un message de l'utilisateur et l'identifiant de sa conversation (Open WebUI), par mission"
+    "hub.json : missions déclarées ou découvertes par topic GitLab, contrôle d'accès (API GitLab), application OAuth GitLab, backend des sessions (static, aca, kubernetes)",
+    "Navigateur de l'utilisateur connecté par GitLab"
   ],
   "outputs": [
-    "Contrôle d'accès : rôle de l'utilisateur sur le projet GitLab de la mission vérifié au début de la session, avant chaque pull et chaque push ; refus motivé dans le chat",
-    "Une branche par conversation dans le dépôt de la mission, un commit par message, poussée",
-    "La réponse de l'agent en Markdown, les PNG changés (en ligne ou liés au dépôt avec leur .drawio), l'étape en revue posée en question",
-    "Déploiement, hors du skill (deploy/remote-mission/ du dépôt myskills) : fonction Pipe d'Open WebUI, configuration d'exemple, image avec les outils de tous les skills, chart Helm (service frontal, pods de session, Open WebUI connecté par GitLab, LiteLLM hors du cluster), guide"
+    "Une session par utilisateur et par mission (OpenCode web en lecture seule), espace persistant entre deux visites",
+    "Une branche session/<utilisateur> par session dans le dépôt de la mission, publiée au nom de l'utilisateur",
+    "Déploiement, hors des skills (deploy/remote-mission/) : images, Azure Container Apps ou chart Helm (Kubernetes), dev local docker-compose, guide"
   ],
   "scripts": [
     {
-      "name": "remote_turn.py",
-      "role": "Joue un tour d'une mission à distance (déclarée dans remote.json ou découverte dans GitLab par le service) : configuration validée, droits de l'utilisateur sur le projet GitLab de la mission vérifiés au début de la session, avant chaque pull et chaque push, pas à chaque message (Developer pour ouvrir une session et pousser, Reporter pour /statut et pull, seuils réglables) (hôtes de allowed_hosts seulement, pas d'identifiant dans une URL), copie de travail de la conversation clonée ou mise à jour sur sa branche, décision de revue « valide » ou « retour : ... » passée à journal.py review sans tour de modèle quand une seule étape attend, « /statut » sans agent, « /fin » qui pousse et efface la copie de travail, session de l'agent reprise d'un message à l'autre (agent.continue_args : contexte gardé), agent lancé sans terminal ni shell (opencode run ou claude -p, sur LiteLLM) avec son jeton retiré de l'environnement et MYSKILLS_ALLOWED_HOSTS posé, commit et push de la branche, état des workflows relu (étape en revue, questions).",
-      "usage": "uv run deploy/remote-mission/service/scripts/remote_turn.py --config remote.json --mission NOM --chat ID (--message TEXTE | --message-file F | --message-env VAR) [--user COURRIEL] [--workdir DOSSIER] [--no-push] [--events EVENEMENTS.jsonl] [--job] | --schema",
-      "options": {
-        "--config": "configuration du service, validée contre le schéma d'entrée",
-        "--mission": "mission de la configuration",
-        "--chat": "identifiant de la conversation : une branche <branch_prefix><chat>",
-        "--message": "message de l'utilisateur ; « valide », « retour : ... », « /statut » et « /fin » traités sans modèle",
-        "--message-file": "message lu dans un fichier UTF-8",
-        "--no-push": "commit local seulement",
-        "--events": "événements du tour en JSON Lines (progression)",
-        "--schema": "affiche le schéma de la configuration sur une ligne",
-        "--user": "utilisateur (courriel ou nom GitLab), exigé quand access est configuré",
-        "--message-env": "message lu dans cette variable d'environnement (Job Kubernetes)",
-        "--workdir": "copies de travail (remplace workdir de la configuration)",
-        "--job": "tour lancé par le service dans un pod : événements JSON Lines sur la sortie d'erreur, images en ligne gardées, droits déjà vérifiés par le service",
-        "--file": "fichier joint, copié dans les documents de la mission (répétable)"
-      },
-      "exit_codes": {
-        "0": "tour joué, branche commitée (et poussée)",
-        "1": "configuration invalide (erreurs avec leur chemin), mission inconnue, accès refusé, git, agent ou push en échec ; le commit du tour est gardé"
-      },
-      "input": {
-        "format": "json",
-        "description": "Configuration du service (remote.json).",
-        "schema": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "title": "Configuration du service des missions à distance (remote.json)",
-          "type": "object",
-          "required": [
-            "missions",
-            "agent"
-          ],
-          "additionalProperties": false,
-          "patternProperties": {
-            "^_": {}
-          },
-          "properties": {
-            "missions": {
-              "type": "object",
-              "minProperties": 0,
-              "description": "Missions déclarées : un modèle chacune dans Open WebUI. Facultatif avec discovery (missions trouvées dans GitLab).",
-              "additionalProperties": {
-                "type": "object",
-                "required": [
-                  "repo"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "repo": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Dépôt git de la mission (GitLab auto-hébergé : https ou ssh, hôte dans allowed_hosts, sans identifiant) ou dossier local relatif à la configuration."
-                  },
-                  "base": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Branche de départ d'une nouvelle conversation (défaut : branche par défaut du dépôt)."
-                  },
-                  "folder": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Dossier de la mission dans le dépôt (défaut : .)."
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Nom du modèle dans Open WebUI."
-                  },
-                  "web": {
-                    "type": "string",
-                    "pattern": "^https?://",
-                    "description": "Adresse web du projet GitLab, pour les liens vers les schémas (/-/raw/<branche>/<chemin>)."
-                  },
-                  "project": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Chemin du projet GitLab pour les droits (groupe/projet ; défaut : tiré de l'URL du dépôt)."
-                  },
-                  "git_secret": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                    "description": "runner kubernetes : Secret du jeton git propre à cette mission (.git-credentials), au lieu de runner.git_secret."
-                  }
-                }
-              }
-            },
-            "workdir": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Copies de travail, une par conversation (défaut : clones, relatif à la configuration ; volume persistant en Kubernetes)."
-            },
-            "branch_prefix": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._/-]*$",
-              "description": "Préfixe des branches des conversations (défaut : openwebui/)."
-            },
-            "push": {
-              "type": "boolean",
-              "description": "Pousser la branche après chaque tour (défaut : true)."
-            },
-            "allowed_hosts": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$"
-              },
-              "description": "Seuls hôtes joignables : dépôts, LiteLLM ; passés à l'agent dans MYSKILLS_ALLOWED_HOSTS."
-            },
-            "inline_images_kb": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Taille maximale d'un PNG affiché en ligne dans le chat (défaut : 300)."
-            },
-            "agent": {
-              "type": "object",
-              "required": [
-                "command"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "command": {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Commande de l'agent sans terminal, sans shell : {prompt}, {prompt_file}, {folder}, {python}, {config_dir} remplacés."
-                },
-                "prompt": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Consigne du tour ({folder}, {note}, {message}) ; défaut : consigne de remote_turn.py."
-                },
-                "timeout": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Durée maximale d'un tour en secondes (défaut : 3600)."
-                },
-                "env": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "description": "Variables de l'agent (adresse de LiteLLM : LITELLM_BASE_URL pour OpenCode, ANTHROPIC_BASE_URL pour Claude Code...) ; les secrets viennent de l'environnement du pod, jamais d'ici."
-                },
-                "skip_lines": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Expressions régulières des lignes de sortie de l'agent à ne pas montrer (en-têtes, ex. OpenCode : \"^> \\\\S+ · \")."
-                },
-                "continue_args": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Arguments ajoutés quand la conversation a déjà un tour d'agent : reprise de sa session, contexte gardé (opencode et claude : [\"--continue\"])."
-                }
-              }
-            },
-            "git": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "email": {
-                  "type": "string",
-                  "minLength": 3
-                }
-              },
-              "description": "Auteur des commits des tours."
-            },
-            "server": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "host": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Adresse d'écoute (défaut : 127.0.0.1 ; 0.0.0.0 dans un pod)."
-                },
-                "port": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 65535
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Variable du jeton du service (défaut : MYSKILLS_REMOTE_TOKEN)."
-                },
-                "max_jobs": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Tours en parallèle (défaut : 4)."
-                },
-                "max_upload_mb": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Taille maximale d'un fichier joint dans le chat (défaut : 50 Mo)."
-                }
-              }
-            },
-            "access": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Contrôle d'accès par mission : rôle de l'utilisateur d'Open WebUI sur le projet GitLab de la mission (sans cette section, toute personne qui voit le modèle joue des tours).",
-              "properties": {
-                "provider": {
-                  "enum": [
-                    "gitlab",
-                    "file"
-                  ],
-                  "description": "gitlab (défaut) : API GitLab, groupes hérités compris ; file : table locale."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "gitlab : API de l'instance (https://gitlab.../api/v4), hôte dans allowed_hosts."
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "gitlab : variable du jeton read_api du service (défaut : GITLAB_ACCESS_TOKEN)."
-                },
-                "file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "file : JSON {mission: {utilisateur ou *: niveau}}, relatif à la configuration."
-                },
-                "read_level": {
-                  "enum": [
-                    10,
-                    15,
-                    20,
-                    30,
-                    40,
-                    50
-                  ],
-                  "description": "Rôle minimal pour /statut (défaut : 20, Reporter)."
-                },
-                "write_level": {
-                  "enum": [
-                    10,
-                    15,
-                    20,
-                    30,
-                    40,
-                    50
-                  ],
-                  "description": "Rôle minimal pour un tour d'agent (défaut : 30, Developer)."
-                },
-                "cache_seconds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "Durée de mémoire des droits lus (défaut : 300)."
-                }
-              }
-            },
-            "runner": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Où se joue la conversation : local (défaut, dans le processus du service) ou kubernetes (un pod par conversation, vivant tant qu'elle est active, rechargé depuis son volume au retour de l'utilisateur).",
-              "properties": {
-                "kind": {
-                  "enum": [
-                    "local",
-                    "kubernetes"
-                  ]
-                },
-                "image": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "kubernetes : image du pod des tours (celle du service)."
-                },
-                "namespace": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Namespace des Jobs (défaut : celui du service)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API du cluster (défaut : https://kubernetes.default.svc)."
-                },
-                "token_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Jeton du compte de service (défaut : celui monté dans le pod)."
-                },
-                "ca_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Autorité de l'API (défaut : celle montée dans le pod)."
-                },
-                "secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des variables du pod de session : clé LiteLLM (LITELLM_API_KEY pour OpenCode, ANTHROPIC_AUTH_TOKEN pour Claude Code) et GITLAB_ACCESS_TOKEN (défaut : myskills-session)."
-                },
-                "git_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret du jeton git (.git-credentials) par défaut (défaut : myskills-git)."
-                },
-                "config_map": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "ConfigMap de remote.json (défaut : myskills-remote)."
-                },
-                "config_path": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote.json dans le pod (défaut : /etc/myskills/remote.json)."
-                },
-                "script": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote_server.py dans l'image."
-                },
-                "resources": {
-                  "type": "object",
-                  "description": "Ressources du conteneur (requests, limits)."
-                },
-                "tools": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Outils dont les skills sont copiés dans le HOME de la session au démarrage du pod (install.py sync --tools, défaut : claude)."
-                },
-                "ca_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des certificats (*.crt) d'une autorité interne (GitLab, LiteLLM hors du cluster), ajoutés à ceux de l'image dans les pods de session (git, Python, Node)."
-                },
-                "models": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Fichier des modèles par outil et par niveau, alias de LiteLLM (install.py sync --models ; ex. /etc/myskills/models.json de la ConfigMap)."
-                },
-                "idle_minutes": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "description": "Arrêt du pod après ce temps sans message (défaut : 120) ; le volume garde la session."
-                },
-                "session_size": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Taille du volume de session : copie de travail et contexte de l'agent (défaut : 5Gi)."
-                },
-                "storage_class": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Classe de stockage des volumes de session (défaut : celle du cluster)."
-                },
-                "retention_days": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Volume de session sans pod effacé après ce délai (défaut : 14) ; le travail reste sur la branche."
-                },
-                "startup_seconds": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Attente maximale du pod prêt (défaut : 300)."
-                }
-              }
-            },
-            "discovery": {
-              "type": "object",
-              "required": [
-                "topic"
-              ],
-              "additionalProperties": false,
-              "description": "Missions découvertes dans GitLab (fournisseur d'accès gitlab exigé) : un seul modèle « Missions » dans Open WebUI, /missions liste celles ouvertes à l'utilisateur, /mission groupe/projet lie la conversation.",
-              "properties": {
-                "topic": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Topic GitLab des projets missions (ex. myskills-mission)."
-                },
-                "group": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
-                },
-                "folder": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Dossier de la mission dans chaque dépôt (défaut : .)."
-                },
-                "title": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Nom du modèle dans Open WebUI (défaut : Missions myskills)."
-                },
-                "cache_seconds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "Durée de mémoire de la liste des missions (défaut : 300)."
-                }
-              }
-            },
-            "merge_requests": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Merge request de la branche d'une conversation ouverte par le service frontal quand le travail est prêt (la fusion reste faite dans GitLab). Jeton : celui de la connexion GitLab de l'utilisateur (Open WebUI, portée api), sinon token_env.",
-              "properties": {
-                "on": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "minItems": 1,
-                  "items": {
-                    "enum": [
-                      "fin",
-                      "workflow"
-                    ]
-                  },
-                  "description": "fin : à « /fin » ; workflow : toutes les étapes validées ou sautées (défaut : les deux)."
-                },
-                "target": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Branche cible (défaut : base de la mission, sinon branche par défaut du projet)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API GitLab (défaut : access.api), hôte dans allowed_hosts."
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Jeton de secours du service (portée api) quand l'utilisateur n'en transmet pas (défaut : GITLAB_MR_TOKEN) ; retiré de l'environnement de l'agent."
-                },
-                "labels": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "draft": {
-                  "type": "boolean",
-                  "description": "Merge request en brouillon (Draft:)."
-                }
-              }
-            },
-            "hub": {
-              "type": "object",
-              "required": [
-                "url",
-                "sessions_domain",
-                "gitlab",
-                "backend"
-              ],
-              "additionalProperties": false,
-              "description": "Hub des missions (hub_server.py) : page d'accueil, connexion GitLab, sessions réservées à leur propriétaire, relais vers l'interface de session.",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "pattern": "^https?://[^/@]+$",
-                  "description": "Adresse du hub, sans chemin (https hors de la machine)."
-                },
-                "sessions_domain": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                  "description": "Domaine des sessions : chaque session a l'hôte s-<identifiant>.<domaine> (DNS et certificat wildcard), hors du domaine du hub."
-                },
-                "secret_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Variable de la clé de signature des cookies, 32 caractères au moins (défaut : HUB_SECRET)."
-                },
-                "secure_cookies": {
-                  "type": "boolean",
-                  "description": "Cookies Secure et préfixe __Host- (défaut : true ; false seulement en local, http)."
-                },
-                "login_hours": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 24,
-                  "description": "Durée d'une connexion au hub (défaut : 8)."
-                },
-                "session_cookie_minutes": {
-                  "type": "integer",
-                  "minimum": 5,
-                  "maximum": 480,
-                  "description": "Durée du cookie d'une session ; à son expiration, le hub revérifie les droits GitLab (défaut : 60)."
-                },
-                "gitlab": {
-                  "type": "object",
-                  "required": [
-                    "url",
-                    "client_id"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Application OAuth GitLab (portée read_api, retour <url>/oauth/callback).",
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "pattern": "^https?://[^/@]+$",
-                      "description": "Adresse de GitLab, hôte dans allowed_hosts."
-                    },
-                    "client_id": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Identifiant de l'application OAuth."
-                    },
-                    "client_secret_env": {
-                      "type": "string",
-                      "pattern": "^[A-Z_][A-Z0-9_]*$",
-                      "description": "Variable du secret de l'application OAuth (défaut : HUB_GITLAB_SECRET)."
-                    }
-                  }
-                },
-                "backend": {
-                  "description": "Où tournent les sessions. static ou aca.",
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "upstream"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "static"
-                          ],
-                          "description": "static : une interface déjà lancée (poste seul, dev, tests)."
-                        },
-                        "upstream": {
-                          "type": "string",
-                          "pattern": "^http://[^/@]+(/.*)?$",
-                          "description": "Adresse interne de l'interface de session (OpenCode web)."
-                        },
-                        "password_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable du mot de passe de l'interface (OPENCODE_SERVER_PASSWORD), ajouté par le hub, jamais vu du navigateur."
-                        },
-                        "key_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable de la clé de signature partagée avec la porte de la session (session_entry.py), 32 caractères au moins."
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "subscription",
-                        "resource_group",
-                        "environment",
-                        "storage_account",
-                        "image"
-                      ],
-                      "additionalProperties": false,
-                      "description": "aca : une app Azure Container Apps par session, créée et supprimée par le hub (lib/aca_sessions.py).",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "aca"
-                          ]
-                        },
-                        "subscription": {
-                          "type": "string",
-                          "pattern": "^[0-9a-fA-F-]{36}$",
-                          "description": "Abonnement Azure."
-                        },
-                        "resource_group": {
-                          "type": "string",
-                          "pattern": "^[-\\w.()]{1,90}$",
-                          "description": "Groupe de ressources des sessions."
-                        },
-                        "environment": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,59}$",
-                          "description": "Environnement Container Apps (en VNet, sortie filtrée)."
-                        },
-                        "storage_account": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9]{3,24}$",
-                          "description": "Compte de stockage des partages Azure Files de session."
-                        },
-                        "image": {
-                          "type": "string",
-                          "minLength": 3,
-                          "description": "Image de session (Dockerfile.session), version épinglée."
-                        },
-                        "management_url": {
-                          "type": "string",
-                          "pattern": "^https?://[^/@]+$",
-                          "description": "Azure Resource Manager (défaut : https://management.azure.com) ; http seulement sur la machine (tests)."
-                        },
-                        "identity_client_id": {
-                          "type": "string",
-                          "description": "Identité managée du hub, si elle est affectée par l'utilisateur."
-                        },
-                        "registry": {
-                          "type": "object",
-                          "required": [
-                            "server",
-                            "identity"
-                          ],
-                          "additionalProperties": false,
-                          "description": "Registre privé de l'image, tiré avec une identité managée affectée aux sessions.",
-                          "properties": {
-                            "server": {
-                              "type": "string"
-                            },
-                            "identity": {
-                              "type": "string",
-                              "description": "Identifiant de ressource de l'identité."
-                            }
-                          }
-                        },
-                        "session_env": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
-                        },
-                        "session_secrets": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "pattern": "^[A-Z_][A-Z0-9_]*$"
-                          },
-                          "description": "Secrets des sessions : variable de la session -> variable du hub qui tient la valeur (clé du LLM...)."
-                        },
-                        "branch_prefix": {
-                          "type": "string",
-                          "pattern": "^[\\w./-]+/$",
-                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
-                        },
-                        "agent_user": {
-                          "type": "string",
-                          "pattern": "^[a-z_][a-z0-9_-]*$",
-                          "description": "Compte de l'agent dans la session (défaut : myskills)."
-                        },
-                        "cpu": {
-                          "type": "number",
-                          "minimum": 0.25,
-                          "description": "vCPU par session (défaut : 1)."
-                        },
-                        "memory": {
-                          "type": "string",
-                          "pattern": "^[0-9.]+Gi$",
-                          "description": "Mémoire par session (défaut : 2Gi)."
-                        },
-                        "min_replicas": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "description": "0 (défaut) : la session s'endort sans requête et sauve son travail."
-                        },
-                        "share_gib": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "description": "Taille du partage de session en Gio (défaut : 5)."
-                        },
-                        "workload_profile": {
-                          "type": "string",
-                          "description": "Profil de charge (défaut : Consumption)."
-                        },
-                        "mount_options": {
-                          "type": "string",
-                          "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
-                        }
-                      }
-                    }
-                  ]
-                },
-                "sweep_minutes": {
-                  "type": "number",
-                  "minimum": 1,
-                  "description": "Contrôle périodique (défaut : 10 min) : droits GitLab des propriétaires (entrée coupée si le droit d'écriture est retiré) et sessions expirées."
-                },
-                "retention_days": {
-                  "type": "number",
-                  "minimum": 1,
-                  "description": "Espace d'une session supprimé après ce nombre de jours sans usage, travail non publié compris (défaut : 21)."
-                }
-              }
-            }
-          }
-        }
-      },
-      "report": {
-        "format": "json",
-        "description": "Un objet par tour : réponse, porte de revue, fichiers changés, images, commit.",
-        "schema": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "type": "object",
-          "required": [
-            "mission",
-            "chat",
-            "user",
-            "branch",
-            "folder",
-            "mode",
-            "answer",
-            "shortcut",
-            "gate",
-            "questions",
-            "workflows",
-            "changed",
-            "images",
-            "commit",
-            "pushed",
-            "resumed",
-            "seconds",
-            "errors",
-            "warnings"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "mission": {
-              "type": "string"
-            },
-            "chat": {
-              "type": "string"
-            },
-            "branch": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "folder": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "mode": {
-              "enum": [
-                "agent",
-                "statut",
-                "fin"
-              ]
-            },
-            "answer": {
-              "type": "string",
-              "description": "Réponse de l'agent en Markdown, sans son rapport final."
-            },
-            "shortcut": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "type": "object",
-                  "required": [
-                    "stage",
-                    "decision",
-                    "folder"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "stage": {
-                      "type": "string"
-                    },
-                    "decision": {
-                      "enum": [
-                        "valide",
-                        "retour"
-                      ]
-                    },
-                    "folder": {
-                      "type": "string"
-                    }
-                  }
-                }
-              ],
-              "description": "Décision de revue passée à journal.py review sans tour de modèle."
-            },
-            "gate": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "type": "object",
-                  "required": [
-                    "folder",
-                    "stages"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "folder": {
-                      "type": "string"
-                    },
-                    "stages": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  }
-                }
-              ],
-              "description": "Étapes en revue après le tour : la question posée à l'utilisateur."
-            },
-            "questions": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "workflows": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "folder",
-                  "workflow",
-                  "current",
-                  "stages"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "folder": {
-                    "type": "string"
-                  },
-                  "workflow": {
-                    "type": "string"
-                  },
-                  "current": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "stages": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            },
-            "changed": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "images": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": [
-                  "path",
-                  "url",
-                  "source",
-                  "data"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "path": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "source": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "data": {
-                    "type": [
-                      "string",
-                      "boolean",
-                      "null"
-                    ]
-                  }
-                }
-              }
-            },
-            "commit": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "pushed": {
-              "type": "boolean"
-            },
-            "seconds": {
-              "type": "number",
-              "minimum": 0
-            },
-            "errors": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "warnings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "user": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "resumed": {
-              "type": "boolean",
-              "description": "L'agent a repris la session de la conversation (contexte des messages précédents)."
-            },
-            "merge_request": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "description": "Merge request ouverte ou retrouvée après le tour (service frontal).",
-              "properties": {
-                "url": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "iid": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ]
-                },
-                "created": {
-                  "type": "boolean"
-                },
-                "reason": {
-                  "type": "string"
-                }
-              }
-            },
-            "uploaded": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Fichiers joints ajoutés aux documents de la mission (chemins relatifs)."
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "remote_server.py",
-      "role": "Service HTTP (bibliothèque standard) entre Open WebUI et les tours ; missions déclarées (un modèle chacune) ou découvertes dans GitLab par leur topic (un modèle « Missions » : /missions liste celles ouvertes à l'utilisateur selon son rôle, /mission groupe/projet lie la conversation, liaison gardée après un redémarrage) ; chaque message lance remote_turn en arrière-plan, dans le service ou, avec runner kubernetes, dans le pod de session de la conversation (créé au premier message, retrouvé ensuite, arrêté après inactivité, rechargé depuis son volume avec le contexte de l'agent au retour de l'utilisateur, effacé par « /fin » ou après runner.retention_days), le pipe suit sa progression par appels longs et se raccroche au tour en cours, un tour à la fois par conversation, dernier rapport non lu rendu au message suivant ; droits vérifiés au démarrage ou au rechargement de la session, jeton Bearer obligatoire hors de la machine, utilisateur transmis par le pipe (en-tête X-Myskills-User) et conversation réservée à celui qui l'a ouverte. check valide la configuration ; probe joue un message de bout en bout par la fonction Pipe d'Open WebUI (--pipe : deploy/remote-mission/openwebui_pipe.py du dépôt) sur un port local, pour tester sans Open WebUI.",
-      "usage": "uv run deploy/remote-mission/service/scripts/remote_server.py serve|check|probe --config remote.json [--host H] [--port P] [--workdir DOSSIER] [--session MISSION:CONVERSATION] [--idle-minutes N] [--mission NOM --pipe openwebui_pipe.py] [--chat ID] [--message M] [--user COURRIEL] | --schema",
-      "options": {
-        "serve": "lance le service (jeton dans server.token_env) ; rapport à l'arrêt (SIGTERM, ou inactivité avec --idle-minutes)",
-        "check": "valide la configuration et ses hôtes",
-        "probe": "démarre le service sur un port local, joue --message (défaut : /statut) par le pipe, rend son texte",
-        "--config": "configuration (schéma de remote_turn.py)",
-        "--host": "adresse d'écoute (défaut : server.host, sinon 127.0.0.1)",
-        "--port": "port (défaut : server.port, sinon 8765)",
-        "--mission": "probe : mission",
-        "--chat": "probe : conversation (défaut : probe)",
-        "--message": "probe : message",
-        "--schema": "affiche le schéma de la configuration sur une ligne",
-        "--user": "probe : utilisateur Open WebUI (courriel), pour le contrôle d'accès",
-        "--pipe": "probe : fonction Pipe d'Open WebUI, obligatoire (deploy/remote-mission/openwebui_pipe.py du dépôt myskills : hors du skill)",
-        "--workdir": "serve : copies de travail (remplace workdir)",
-        "--session": "serve : pod de session, ne sert que cette conversation (droits vérifiés par le service frontal)",
-        "--idle-minutes": "serve : s'arrête après ce temps sans message (pod de session)"
-      },
-      "exit_codes": {
-        "0": "service arrêté proprement, configuration valide ou sonde réussie",
-        "1": "configuration invalide, jeton absent hors de la machine, ou sonde en échec"
-      },
-      "input": {
-        "format": "json",
-        "description": "Même configuration que remote_turn.py.",
-        "schema": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "title": "Configuration du service des missions à distance (remote.json)",
-          "type": "object",
-          "required": [
-            "missions",
-            "agent"
-          ],
-          "additionalProperties": false,
-          "patternProperties": {
-            "^_": {}
-          },
-          "properties": {
-            "missions": {
-              "type": "object",
-              "minProperties": 0,
-              "description": "Missions déclarées : un modèle chacune dans Open WebUI. Facultatif avec discovery (missions trouvées dans GitLab).",
-              "additionalProperties": {
-                "type": "object",
-                "required": [
-                  "repo"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "repo": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Dépôt git de la mission (GitLab auto-hébergé : https ou ssh, hôte dans allowed_hosts, sans identifiant) ou dossier local relatif à la configuration."
-                  },
-                  "base": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Branche de départ d'une nouvelle conversation (défaut : branche par défaut du dépôt)."
-                  },
-                  "folder": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Dossier de la mission dans le dépôt (défaut : .)."
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Nom du modèle dans Open WebUI."
-                  },
-                  "web": {
-                    "type": "string",
-                    "pattern": "^https?://",
-                    "description": "Adresse web du projet GitLab, pour les liens vers les schémas (/-/raw/<branche>/<chemin>)."
-                  },
-                  "project": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Chemin du projet GitLab pour les droits (groupe/projet ; défaut : tiré de l'URL du dépôt)."
-                  },
-                  "git_secret": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                    "description": "runner kubernetes : Secret du jeton git propre à cette mission (.git-credentials), au lieu de runner.git_secret."
-                  }
-                }
-              }
-            },
-            "workdir": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Copies de travail, une par conversation (défaut : clones, relatif à la configuration ; volume persistant en Kubernetes)."
-            },
-            "branch_prefix": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._/-]*$",
-              "description": "Préfixe des branches des conversations (défaut : openwebui/)."
-            },
-            "push": {
-              "type": "boolean",
-              "description": "Pousser la branche après chaque tour (défaut : true)."
-            },
-            "allowed_hosts": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$"
-              },
-              "description": "Seuls hôtes joignables : dépôts, LiteLLM ; passés à l'agent dans MYSKILLS_ALLOWED_HOSTS."
-            },
-            "inline_images_kb": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Taille maximale d'un PNG affiché en ligne dans le chat (défaut : 300)."
-            },
-            "agent": {
-              "type": "object",
-              "required": [
-                "command"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "command": {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Commande de l'agent sans terminal, sans shell : {prompt}, {prompt_file}, {folder}, {python}, {config_dir} remplacés."
-                },
-                "prompt": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Consigne du tour ({folder}, {note}, {message}) ; défaut : consigne de remote_turn.py."
-                },
-                "timeout": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Durée maximale d'un tour en secondes (défaut : 3600)."
-                },
-                "env": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "description": "Variables de l'agent (adresse de LiteLLM : LITELLM_BASE_URL pour OpenCode, ANTHROPIC_BASE_URL pour Claude Code...) ; les secrets viennent de l'environnement du pod, jamais d'ici."
-                },
-                "skip_lines": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Expressions régulières des lignes de sortie de l'agent à ne pas montrer (en-têtes, ex. OpenCode : \"^> \\\\S+ · \")."
-                },
-                "continue_args": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Arguments ajoutés quand la conversation a déjà un tour d'agent : reprise de sa session, contexte gardé (opencode et claude : [\"--continue\"])."
-                }
-              }
-            },
-            "git": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "email": {
-                  "type": "string",
-                  "minLength": 3
-                }
-              },
-              "description": "Auteur des commits des tours."
-            },
-            "server": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "host": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Adresse d'écoute (défaut : 127.0.0.1 ; 0.0.0.0 dans un pod)."
-                },
-                "port": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 65535
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Variable du jeton du service (défaut : MYSKILLS_REMOTE_TOKEN)."
-                },
-                "max_jobs": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Tours en parallèle (défaut : 4)."
-                },
-                "max_upload_mb": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Taille maximale d'un fichier joint dans le chat (défaut : 50 Mo)."
-                }
-              }
-            },
-            "access": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Contrôle d'accès par mission : rôle de l'utilisateur d'Open WebUI sur le projet GitLab de la mission (sans cette section, toute personne qui voit le modèle joue des tours).",
-              "properties": {
-                "provider": {
-                  "enum": [
-                    "gitlab",
-                    "file"
-                  ],
-                  "description": "gitlab (défaut) : API GitLab, groupes hérités compris ; file : table locale."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "gitlab : API de l'instance (https://gitlab.../api/v4), hôte dans allowed_hosts."
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "gitlab : variable du jeton read_api du service (défaut : GITLAB_ACCESS_TOKEN)."
-                },
-                "file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "file : JSON {mission: {utilisateur ou *: niveau}}, relatif à la configuration."
-                },
-                "read_level": {
-                  "enum": [
-                    10,
-                    15,
-                    20,
-                    30,
-                    40,
-                    50
-                  ],
-                  "description": "Rôle minimal pour /statut (défaut : 20, Reporter)."
-                },
-                "write_level": {
-                  "enum": [
-                    10,
-                    15,
-                    20,
-                    30,
-                    40,
-                    50
-                  ],
-                  "description": "Rôle minimal pour un tour d'agent (défaut : 30, Developer)."
-                },
-                "cache_seconds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "Durée de mémoire des droits lus (défaut : 300)."
-                }
-              }
-            },
-            "runner": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Où se joue la conversation : local (défaut, dans le processus du service) ou kubernetes (un pod par conversation, vivant tant qu'elle est active, rechargé depuis son volume au retour de l'utilisateur).",
-              "properties": {
-                "kind": {
-                  "enum": [
-                    "local",
-                    "kubernetes"
-                  ]
-                },
-                "image": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "kubernetes : image du pod des tours (celle du service)."
-                },
-                "namespace": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Namespace des Jobs (défaut : celui du service)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API du cluster (défaut : https://kubernetes.default.svc)."
-                },
-                "token_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Jeton du compte de service (défaut : celui monté dans le pod)."
-                },
-                "ca_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Autorité de l'API (défaut : celle montée dans le pod)."
-                },
-                "secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des variables du pod de session : clé LiteLLM (LITELLM_API_KEY pour OpenCode, ANTHROPIC_AUTH_TOKEN pour Claude Code) et GITLAB_ACCESS_TOKEN (défaut : myskills-session)."
-                },
-                "git_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret du jeton git (.git-credentials) par défaut (défaut : myskills-git)."
-                },
-                "config_map": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "ConfigMap de remote.json (défaut : myskills-remote)."
-                },
-                "config_path": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote.json dans le pod (défaut : /etc/myskills/remote.json)."
-                },
-                "script": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote_server.py dans l'image."
-                },
-                "resources": {
-                  "type": "object",
-                  "description": "Ressources du conteneur (requests, limits)."
-                },
-                "tools": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Outils dont les skills sont copiés dans le HOME de la session au démarrage du pod (install.py sync --tools, défaut : claude)."
-                },
-                "ca_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des certificats (*.crt) d'une autorité interne (GitLab, LiteLLM hors du cluster), ajoutés à ceux de l'image dans les pods de session (git, Python, Node)."
-                },
-                "models": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Fichier des modèles par outil et par niveau, alias de LiteLLM (install.py sync --models ; ex. /etc/myskills/models.json de la ConfigMap)."
-                },
-                "idle_minutes": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "description": "Arrêt du pod après ce temps sans message (défaut : 120) ; le volume garde la session."
-                },
-                "session_size": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Taille du volume de session : copie de travail et contexte de l'agent (défaut : 5Gi)."
-                },
-                "storage_class": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Classe de stockage des volumes de session (défaut : celle du cluster)."
-                },
-                "retention_days": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Volume de session sans pod effacé après ce délai (défaut : 14) ; le travail reste sur la branche."
-                },
-                "startup_seconds": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Attente maximale du pod prêt (défaut : 300)."
-                }
-              }
-            },
-            "discovery": {
-              "type": "object",
-              "required": [
-                "topic"
-              ],
-              "additionalProperties": false,
-              "description": "Missions découvertes dans GitLab (fournisseur d'accès gitlab exigé) : un seul modèle « Missions » dans Open WebUI, /missions liste celles ouvertes à l'utilisateur, /mission groupe/projet lie la conversation.",
-              "properties": {
-                "topic": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Topic GitLab des projets missions (ex. myskills-mission)."
-                },
-                "group": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
-                },
-                "folder": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Dossier de la mission dans chaque dépôt (défaut : .)."
-                },
-                "title": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Nom du modèle dans Open WebUI (défaut : Missions myskills)."
-                },
-                "cache_seconds": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "description": "Durée de mémoire de la liste des missions (défaut : 300)."
-                }
-              }
-            },
-            "merge_requests": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Merge request de la branche d'une conversation ouverte par le service frontal quand le travail est prêt (la fusion reste faite dans GitLab). Jeton : celui de la connexion GitLab de l'utilisateur (Open WebUI, portée api), sinon token_env.",
-              "properties": {
-                "on": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "minItems": 1,
-                  "items": {
-                    "enum": [
-                      "fin",
-                      "workflow"
-                    ]
-                  },
-                  "description": "fin : à « /fin » ; workflow : toutes les étapes validées ou sautées (défaut : les deux)."
-                },
-                "target": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Branche cible (défaut : base de la mission, sinon branche par défaut du projet)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API GitLab (défaut : access.api), hôte dans allowed_hosts."
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Jeton de secours du service (portée api) quand l'utilisateur n'en transmet pas (défaut : GITLAB_MR_TOKEN) ; retiré de l'environnement de l'agent."
-                },
-                "labels": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "draft": {
-                  "type": "boolean",
-                  "description": "Merge request en brouillon (Draft:)."
-                }
-              }
-            },
-            "hub": {
-              "type": "object",
-              "required": [
-                "url",
-                "sessions_domain",
-                "gitlab",
-                "backend"
-              ],
-              "additionalProperties": false,
-              "description": "Hub des missions (hub_server.py) : page d'accueil, connexion GitLab, sessions réservées à leur propriétaire, relais vers l'interface de session.",
-              "properties": {
-                "url": {
-                  "type": "string",
-                  "pattern": "^https?://[^/@]+$",
-                  "description": "Adresse du hub, sans chemin (https hors de la machine)."
-                },
-                "sessions_domain": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                  "description": "Domaine des sessions : chaque session a l'hôte s-<identifiant>.<domaine> (DNS et certificat wildcard), hors du domaine du hub."
-                },
-                "secret_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Variable de la clé de signature des cookies, 32 caractères au moins (défaut : HUB_SECRET)."
-                },
-                "secure_cookies": {
-                  "type": "boolean",
-                  "description": "Cookies Secure et préfixe __Host- (défaut : true ; false seulement en local, http)."
-                },
-                "login_hours": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 24,
-                  "description": "Durée d'une connexion au hub (défaut : 8)."
-                },
-                "session_cookie_minutes": {
-                  "type": "integer",
-                  "minimum": 5,
-                  "maximum": 480,
-                  "description": "Durée du cookie d'une session ; à son expiration, le hub revérifie les droits GitLab (défaut : 60)."
-                },
-                "gitlab": {
-                  "type": "object",
-                  "required": [
-                    "url",
-                    "client_id"
-                  ],
-                  "additionalProperties": false,
-                  "description": "Application OAuth GitLab (portée read_api, retour <url>/oauth/callback).",
-                  "properties": {
-                    "url": {
-                      "type": "string",
-                      "pattern": "^https?://[^/@]+$",
-                      "description": "Adresse de GitLab, hôte dans allowed_hosts."
-                    },
-                    "client_id": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Identifiant de l'application OAuth."
-                    },
-                    "client_secret_env": {
-                      "type": "string",
-                      "pattern": "^[A-Z_][A-Z0-9_]*$",
-                      "description": "Variable du secret de l'application OAuth (défaut : HUB_GITLAB_SECRET)."
-                    }
-                  }
-                },
-                "backend": {
-                  "description": "Où tournent les sessions. static ou aca.",
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "upstream"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "static"
-                          ],
-                          "description": "static : une interface déjà lancée (poste seul, dev, tests)."
-                        },
-                        "upstream": {
-                          "type": "string",
-                          "pattern": "^http://[^/@]+(/.*)?$",
-                          "description": "Adresse interne de l'interface de session (OpenCode web)."
-                        },
-                        "password_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable du mot de passe de l'interface (OPENCODE_SERVER_PASSWORD), ajouté par le hub, jamais vu du navigateur."
-                        },
-                        "key_env": {
-                          "type": "string",
-                          "pattern": "^[A-Z_][A-Z0-9_]*$",
-                          "description": "Variable de la clé de signature partagée avec la porte de la session (session_entry.py), 32 caractères au moins."
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "subscription",
-                        "resource_group",
-                        "environment",
-                        "storage_account",
-                        "image"
-                      ],
-                      "additionalProperties": false,
-                      "description": "aca : une app Azure Container Apps par session, créée et supprimée par le hub (lib/aca_sessions.py).",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "aca"
-                          ]
-                        },
-                        "subscription": {
-                          "type": "string",
-                          "pattern": "^[0-9a-fA-F-]{36}$",
-                          "description": "Abonnement Azure."
-                        },
-                        "resource_group": {
-                          "type": "string",
-                          "pattern": "^[-\\w.()]{1,90}$",
-                          "description": "Groupe de ressources des sessions."
-                        },
-                        "environment": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,59}$",
-                          "description": "Environnement Container Apps (en VNet, sortie filtrée)."
-                        },
-                        "storage_account": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9]{3,24}$",
-                          "description": "Compte de stockage des partages Azure Files de session."
-                        },
-                        "image": {
-                          "type": "string",
-                          "minLength": 3,
-                          "description": "Image de session (Dockerfile.session), version épinglée."
-                        },
-                        "management_url": {
-                          "type": "string",
-                          "pattern": "^https?://[^/@]+$",
-                          "description": "Azure Resource Manager (défaut : https://management.azure.com) ; http seulement sur la machine (tests)."
-                        },
-                        "identity_client_id": {
-                          "type": "string",
-                          "description": "Identité managée du hub, si elle est affectée par l'utilisateur."
-                        },
-                        "registry": {
-                          "type": "object",
-                          "required": [
-                            "server",
-                            "identity"
-                          ],
-                          "additionalProperties": false,
-                          "description": "Registre privé de l'image, tiré avec une identité managée affectée aux sessions.",
-                          "properties": {
-                            "server": {
-                              "type": "string"
-                            },
-                            "identity": {
-                              "type": "string",
-                              "description": "Identifiant de ressource de l'identité."
-                            }
-                          }
-                        },
-                        "session_env": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
-                        },
-                        "session_secrets": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "pattern": "^[A-Z_][A-Z0-9_]*$"
-                          },
-                          "description": "Secrets des sessions : variable de la session -> variable du hub qui tient la valeur (clé du LLM...)."
-                        },
-                        "branch_prefix": {
-                          "type": "string",
-                          "pattern": "^[\\w./-]+/$",
-                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
-                        },
-                        "agent_user": {
-                          "type": "string",
-                          "pattern": "^[a-z_][a-z0-9_-]*$",
-                          "description": "Compte de l'agent dans la session (défaut : myskills)."
-                        },
-                        "cpu": {
-                          "type": "number",
-                          "minimum": 0.25,
-                          "description": "vCPU par session (défaut : 1)."
-                        },
-                        "memory": {
-                          "type": "string",
-                          "pattern": "^[0-9.]+Gi$",
-                          "description": "Mémoire par session (défaut : 2Gi)."
-                        },
-                        "min_replicas": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "description": "0 (défaut) : la session s'endort sans requête et sauve son travail."
-                        },
-                        "share_gib": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "description": "Taille du partage de session en Gio (défaut : 5)."
-                        },
-                        "workload_profile": {
-                          "type": "string",
-                          "description": "Profil de charge (défaut : Consumption)."
-                        },
-                        "mount_options": {
-                          "type": "string",
-                          "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
-                        }
-                      }
-                    }
-                  ]
-                },
-                "sweep_minutes": {
-                  "type": "number",
-                  "minimum": 1,
-                  "description": "Contrôle périodique (défaut : 10 min) : droits GitLab des propriétaires (entrée coupée si le droit d'écriture est retiré) et sessions expirées."
-                },
-                "retention_days": {
-                  "type": "number",
-                  "minimum": 1,
-                  "description": "Espace d'une session supprimé après ce nombre de jours sans usage, travail non publié compris (défaut : 21)."
-                }
-              }
-            }
-          }
-        }
-      },
-      "report": {
-        "format": "json",
-        "description": "Un objet : commande, adresse, nombre de missions et de tours, texte du pipe (probe).",
-        "schema": {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "type": "object",
-          "required": [
-            "command",
-            "url",
-            "missions",
-            "turns",
-            "output",
-            "errors",
-            "warnings"
-          ],
-          "additionalProperties": false,
-          "properties": {
-            "command": {
-              "enum": [
-                "serve",
-                "check",
-                "probe",
-                ""
-              ]
-            },
-            "url": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "missions": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "turns": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "output": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "probe : texte rendu par le pipe Open WebUI (fin)."
-            },
-            "errors": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "warnings": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      }
-    },
-    {
       "name": "hub_server.py",
-      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static) ou une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, ARM en https, clé de signature hors de la machine).",
-      "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config remote.json [--host H] [--port P] | --schema",
+      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static), une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API d'Azure ou du cluster en https, clé de signature hors de la machine).",
+      "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config hub.json [--host H] [--port P] | --schema",
       "options": {
         "serve": "lance le hub (clé de signature dans hub.secret_env) ; rapport à l'arrêt",
         "check": "valide la configuration du hub",
-        "--config": "configuration (schéma de remote_turn.py, section hub)",
+        "--config": "configuration du hub (hub.json), schéma ci-dessous",
         "--host": "adresse d'écoute (défaut : 127.0.0.1)",
         "--port": "port (défaut : 8780)",
         "--schema": "affiche le schéma de la configuration sur une ligne"
@@ -1761,14 +29,14 @@
       },
       "input": {
         "format": "json",
-        "description": "Même configuration que remote_turn.py, section hub obligatoire.",
+        "description": "Configuration du hub (hub.json).",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "title": "Configuration du service des missions à distance (remote.json)",
+          "title": "Configuration du hub des missions (hub.json)",
           "type": "object",
           "required": [
-            "missions",
-            "agent"
+            "access",
+            "hub"
           ],
           "additionalProperties": false,
           "patternProperties": {
@@ -1778,7 +46,7 @@
             "missions": {
               "type": "object",
               "minProperties": 0,
-              "description": "Missions déclarées : un modèle chacune dans Open WebUI. Facultatif avec discovery (missions trouvées dans GitLab).",
+              "description": "Missions déclarées. Facultatif avec discovery (missions trouvées dans GitLab).",
               "additionalProperties": {
                 "type": "object",
                 "required": [
@@ -1789,37 +57,22 @@
                   "repo": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Dépôt git de la mission (GitLab auto-hébergé : https ou ssh, hôte dans allowed_hosts, sans identifiant) ou dossier local relatif à la configuration."
+                    "description": "Dépôt git de la mission (GitLab : https ou ssh, hôte dans allowed_hosts, sans identifiant) ou dossier local relatif à la configuration (dev)."
                   },
                   "base": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Branche de départ d'une nouvelle conversation (défaut : branche par défaut du dépôt)."
-                  },
-                  "folder": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Dossier de la mission dans le dépôt (défaut : .)."
+                    "description": "Branche de départ d'une nouvelle session (défaut : main)."
                   },
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Nom du modèle dans Open WebUI."
-                  },
-                  "web": {
-                    "type": "string",
-                    "pattern": "^https?://",
-                    "description": "Adresse web du projet GitLab, pour les liens vers les schémas (/-/raw/<branche>/<chemin>)."
+                    "description": "Nom affiché sur la page d'accueil du hub."
                   },
                   "project": {
                     "type": "string",
                     "minLength": 1,
                     "description": "Chemin du projet GitLab pour les droits (groupe/projet ; défaut : tiré de l'URL du dépôt)."
-                  },
-                  "git_secret": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                    "description": "runner kubernetes : Secret du jeton git propre à cette mission (.git-credentials), au lieu de runner.git_secret."
                   }
                 }
               }
@@ -1827,16 +80,7 @@
             "workdir": {
               "type": "string",
               "minLength": 1,
-              "description": "Copies de travail, une par conversation (défaut : clones, relatif à la configuration ; volume persistant en Kubernetes)."
-            },
-            "branch_prefix": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._/-]*$",
-              "description": "Préfixe des branches des conversations (défaut : openwebui/)."
-            },
-            "push": {
-              "type": "boolean",
-              "description": "Pousser la branche après chaque tour (défaut : true)."
+              "description": "Dossier d'état du hub en backend static (défaut : clones, relatif à la configuration)."
             },
             "allowed_hosts": {
               "type": "array",
@@ -1844,136 +88,28 @@
                 "type": "string",
                 "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$"
               },
-              "description": "Seuls hôtes joignables : dépôts, LiteLLM ; passés à l'agent dans MYSKILLS_ALLOWED_HOSTS."
-            },
-            "inline_images_kb": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Taille maximale d'un PNG affiché en ligne dans le chat (défaut : 300)."
-            },
-            "agent": {
-              "type": "object",
-              "required": [
-                "command"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "command": {
-                  "type": "array",
-                  "minItems": 1,
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Commande de l'agent sans terminal, sans shell : {prompt}, {prompt_file}, {folder}, {python}, {config_dir} remplacés."
-                },
-                "prompt": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Consigne du tour ({folder}, {note}, {message}) ; défaut : consigne de remote_turn.py."
-                },
-                "timeout": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Durée maximale d'un tour en secondes (défaut : 3600)."
-                },
-                "env": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "description": "Variables de l'agent (adresse de LiteLLM : LITELLM_BASE_URL pour OpenCode, ANTHROPIC_BASE_URL pour Claude Code...) ; les secrets viennent de l'environnement du pod, jamais d'ici."
-                },
-                "skip_lines": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Expressions régulières des lignes de sortie de l'agent à ne pas montrer (en-têtes, ex. OpenCode : \"^> \\\\S+ · \")."
-                },
-                "continue_args": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": "Arguments ajoutés quand la conversation a déjà un tour d'agent : reprise de sa session, contexte gardé (opencode et claude : [\"--continue\"])."
-                }
-              }
-            },
-            "git": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "email": {
-                  "type": "string",
-                  "minLength": 3
-                }
-              },
-              "description": "Auteur des commits des tours."
-            },
-            "server": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "host": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Adresse d'écoute (défaut : 127.0.0.1 ; 0.0.0.0 dans un pod)."
-                },
-                "port": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 65535
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Variable du jeton du service (défaut : MYSKILLS_REMOTE_TOKEN)."
-                },
-                "max_jobs": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Tours en parallèle (défaut : 4)."
-                },
-                "max_upload_mb": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Taille maximale d'un fichier joint dans le chat (défaut : 50 Mo)."
-                }
-              }
+              "description": "Seuls hôtes joignables : GitLab (API, dépôts des missions)."
             },
             "access": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Contrôle d'accès par mission : rôle de l'utilisateur d'Open WebUI sur le projet GitLab de la mission (sans cette section, toute personne qui voit le modèle joue des tours).",
+              "description": "Contrôle d'accès : rôle de l'utilisateur connecté sur le projet GitLab de la mission, groupes hérités compris.",
               "properties": {
                 "provider": {
                   "enum": [
-                    "gitlab",
-                    "file"
+                    "gitlab"
                   ],
-                  "description": "gitlab (défaut) : API GitLab, groupes hérités compris ; file : table locale."
+                  "description": "gitlab (seul fournisseur)."
                 },
                 "api": {
                   "type": "string",
                   "pattern": "^https?://",
-                  "description": "gitlab : API de l'instance (https://gitlab.../api/v4), hôte dans allowed_hosts."
+                  "description": "API de l'instance GitLab (https://gitlab.../api/v4), hôte dans allowed_hosts."
                 },
                 "token_env": {
                   "type": "string",
                   "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "gitlab : variable du jeton read_api du service (défaut : GITLAB_ACCESS_TOKEN)."
-                },
-                "file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "file : JSON {mission: {utilisateur ou *: niveau}}, relatif à la configuration."
+                  "description": "Variable du jeton read_api du hub, pour lire les droits (défaut : GITLAB_ACCESS_TOKEN)."
                 },
                 "read_level": {
                   "enum": [
@@ -1984,7 +120,7 @@
                     40,
                     50
                   ],
-                  "description": "Rôle minimal pour /statut (défaut : 20, Reporter)."
+                  "description": "Rôle minimal pour voir une mission (défaut : 20, Reporter)."
                 },
                 "write_level": {
                   "enum": [
@@ -1995,121 +131,17 @@
                     40,
                     50
                   ],
-                  "description": "Rôle minimal pour un tour d'agent (défaut : 30, Developer)."
+                  "description": "Rôle minimal pour ouvrir une session (défaut : 30, Developer)."
                 },
                 "cache_seconds": {
                   "type": "integer",
                   "minimum": 0,
                   "description": "Durée de mémoire des droits lus (défaut : 300)."
                 }
-              }
-            },
-            "runner": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Où se joue la conversation : local (défaut, dans le processus du service) ou kubernetes (un pod par conversation, vivant tant qu'elle est active, rechargé depuis son volume au retour de l'utilisateur).",
-              "properties": {
-                "kind": {
-                  "enum": [
-                    "local",
-                    "kubernetes"
-                  ]
-                },
-                "image": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "kubernetes : image du pod des tours (celle du service)."
-                },
-                "namespace": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Namespace des Jobs (défaut : celui du service)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API du cluster (défaut : https://kubernetes.default.svc)."
-                },
-                "token_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Jeton du compte de service (défaut : celui monté dans le pod)."
-                },
-                "ca_file": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Autorité de l'API (défaut : celle montée dans le pod)."
-                },
-                "secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des variables du pod de session : clé LiteLLM (LITELLM_API_KEY pour OpenCode, ANTHROPIC_AUTH_TOKEN pour Claude Code) et GITLAB_ACCESS_TOKEN (défaut : myskills-session)."
-                },
-                "git_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret du jeton git (.git-credentials) par défaut (défaut : myskills-git)."
-                },
-                "config_map": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "ConfigMap de remote.json (défaut : myskills-remote)."
-                },
-                "config_path": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote.json dans le pod (défaut : /etc/myskills/remote.json)."
-                },
-                "script": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Chemin de remote_server.py dans l'image."
-                },
-                "resources": {
-                  "type": "object",
-                  "description": "Ressources du conteneur (requests, limits)."
-                },
-                "tools": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Outils dont les skills sont copiés dans le HOME de la session au démarrage du pod (install.py sync --tools, défaut : claude)."
-                },
-                "ca_secret": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Secret des certificats (*.crt) d'une autorité interne (GitLab, LiteLLM hors du cluster), ajoutés à ceux de l'image dans les pods de session (git, Python, Node)."
-                },
-                "models": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Fichier des modèles par outil et par niveau, alias de LiteLLM (install.py sync --models ; ex. /etc/myskills/models.json de la ConfigMap)."
-                },
-                "idle_minutes": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "description": "Arrêt du pod après ce temps sans message (défaut : 120) ; le volume garde la session."
-                },
-                "session_size": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Taille du volume de session : copie de travail et contexte de l'agent (défaut : 5Gi)."
-                },
-                "storage_class": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Classe de stockage des volumes de session (défaut : celle du cluster)."
-                },
-                "retention_days": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "Volume de session sans pod effacé après ce délai (défaut : 14) ; le travail reste sur la branche."
-                },
-                "startup_seconds": {
-                  "type": "integer",
-                  "minimum": 10,
-                  "description": "Attente maximale du pod prêt (défaut : 300)."
-                }
-              }
+              },
+              "required": [
+                "api"
+              ]
             },
             "discovery": {
               "type": "object",
@@ -2117,7 +149,7 @@
                 "topic"
               ],
               "additionalProperties": false,
-              "description": "Missions découvertes dans GitLab (fournisseur d'accès gitlab exigé) : un seul modèle « Missions » dans Open WebUI, /missions liste celles ouvertes à l'utilisateur, /mission groupe/projet lie la conversation.",
+              "description": "Missions découvertes dans GitLab : projets qui portent le topic, listés avec le jeton de l'utilisateur.",
               "properties": {
                 "topic": {
                   "type": "string",
@@ -2129,65 +161,10 @@
                   "minLength": 1,
                   "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
                 },
-                "folder": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Dossier de la mission dans chaque dépôt (défaut : .)."
-                },
-                "title": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Nom du modèle dans Open WebUI (défaut : Missions myskills)."
-                },
                 "cache_seconds": {
                   "type": "integer",
                   "minimum": 0,
                   "description": "Durée de mémoire de la liste des missions (défaut : 300)."
-                }
-              }
-            },
-            "merge_requests": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Merge request de la branche d'une conversation ouverte par le service frontal quand le travail est prêt (la fusion reste faite dans GitLab). Jeton : celui de la connexion GitLab de l'utilisateur (Open WebUI, portée api), sinon token_env.",
-              "properties": {
-                "on": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "minItems": 1,
-                  "items": {
-                    "enum": [
-                      "fin",
-                      "workflow"
-                    ]
-                  },
-                  "description": "fin : à « /fin » ; workflow : toutes les étapes validées ou sautées (défaut : les deux)."
-                },
-                "target": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Branche cible (défaut : base de la mission, sinon branche par défaut du projet)."
-                },
-                "api": {
-                  "type": "string",
-                  "pattern": "^https?://",
-                  "description": "API GitLab (défaut : access.api), hôte dans allowed_hosts."
-                },
-                "token_env": {
-                  "type": "string",
-                  "pattern": "^[A-Z_][A-Z0-9_]*$",
-                  "description": "Jeton de secours du service (portée api) quand l'utilisateur n'en transmet pas (défaut : GITLAB_MR_TOKEN) ; retiré de l'environnement de l'agent."
-                },
-                "labels": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "draft": {
-                  "type": "boolean",
-                  "description": "Merge request en brouillon (Draft:)."
                 }
               }
             },
@@ -2240,7 +217,7 @@
                     "client_id"
                   ],
                   "additionalProperties": false,
-                  "description": "Application OAuth GitLab (portée read_api, retour <url>/oauth/callback).",
+                  "description": "Application OAuth GitLab (portées read_api write_repository, retour <url>/oauth/callback).",
                   "properties": {
                     "url": {
                       "type": "string",
@@ -2260,7 +237,7 @@
                   }
                 },
                 "backend": {
-                  "description": "Où tournent les sessions. static ou aca.",
+                  "description": "Où tournent les sessions : static (dev, tests), aca (Azure Container Apps) ou kubernetes.",
                   "anyOf": [
                     {
                       "type": "object",
@@ -2334,7 +311,7 @@
                         "image": {
                           "type": "string",
                           "minLength": 3,
-                          "description": "Image de session (Dockerfile.session), version épinglée."
+                          "description": "Image de session (Dockerfile), version épinglée."
                         },
                         "management_url": {
                           "type": "string",
@@ -2415,6 +392,122 @@
                         "mount_options": {
                           "type": "string",
                           "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "image"
+                      ],
+                      "additionalProperties": false,
+                      "description": "kubernetes : un Deployment par session (Secret, deux PVC, Service interne), créé, endormi et supprimé par le hub (lib/k8s_sessions.py).",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "kubernetes"
+                          ]
+                        },
+                        "image": {
+                          "type": "string",
+                          "minLength": 3,
+                          "description": "Image de session (Dockerfile), version épinglée."
+                        },
+                        "session_env": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
+                        },
+                        "branch_prefix": {
+                          "type": "string",
+                          "pattern": "^[\\w./-]+/$",
+                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
+                        },
+                        "agent_user": {
+                          "type": "string",
+                          "pattern": "^[a-z_][a-z0-9_-]*$",
+                          "description": "Compte de l'agent dans la session (défaut : myskills)."
+                        },
+                        "namespace": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                          "description": "Namespace des sessions (défaut : celui du hub)."
+                        },
+                        "api": {
+                          "type": "string",
+                          "pattern": "^https?://[^/@]+$",
+                          "description": "API du cluster (défaut : https://kubernetes.default.svc) ; http seulement sur la machine (tests)."
+                        },
+                        "token_file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Jeton du compte de service du hub (défaut : celui monté dans le pod)."
+                        },
+                        "ca_file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Autorité de l'API du cluster (défaut : celle montée dans le pod)."
+                        },
+                        "session_secret": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "Secret des sessions (clé du LLM...), chargé en variables."
+                        },
+                        "ca_secret": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "Secret d'une autorité interne (*.crt) ajoutée aux autorités de la session (GitLab, LiteLLM)."
+                        },
+                        "storage_class": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Classe de stockage des volumes (chiffrés au repos)."
+                        },
+                        "size": {
+                          "type": "string",
+                          "pattern": "^[0-9]+(Mi|Gi|Ti)$",
+                          "description": "Taille de l'espace de la session (défaut : 5Gi)."
+                        },
+                        "git_size": {
+                          "type": "string",
+                          "pattern": "^[0-9]+(Mi|Gi|Ti)$",
+                          "description": "Taille du volume de l'état git (défaut : 1Gi)."
+                        },
+                        "resources": {
+                          "type": "object",
+                          "description": "Ressources du conteneur de session (défaut : 250m et 1Gi demandés, 4Gi au plus)."
+                        },
+                        "idle_minutes": {
+                          "type": "number",
+                          "minimum": 5,
+                          "description": "Session endormie (réplique à 0) après ce temps sans requête (défaut : 60) ; réveillée à la suivante."
+                        },
+                        "image_pull_secrets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Secrets de tirage de l'image."
+                        },
+                        "node_selector": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "tolerations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "config_map": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "ConfigMap monté en lecture seule sur /etc/myskills dans les sessions (opencode.json, models.json)."
                         }
                       }
                     }

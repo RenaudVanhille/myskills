@@ -4,19 +4,19 @@ metadata:
   name: {{ include "myskills.name" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 ---
-# Le service ne gère que les pods et volumes des sessions, dans son namespace.
+# Le hub ne gère que les sessions, dans son namespace : Deployment, Service, Secret et volumes de chacune.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ include "myskills.name" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create, get, list, patch, delete]
   - apiGroups: [""]
-    resources: [pods]
-    verbs: [create, get, list, delete]
-  - apiGroups: [""]
-    resources: [persistentvolumeclaims]
-    verbs: [create, get, list, delete, patch]
+    resources: [services, secrets, persistentvolumeclaims]
+    verbs: [create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -34,7 +34,7 @@ roleRef:
 {{- with .Values.sessions.quota }}
 {{- if .enabled }}
 ---
-# Plafond des sessions ouvertes en même temps dans le namespace.
+# Plafond des sessions éveillées en même temps dans le namespace, et des volumes gardés.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -42,8 +42,8 @@ metadata:
   labels: {{- include "myskills.labels" $ | nindent 4 }}
 spec:
   hard:
-    pods: {{ add .maxSessions .nodes 3 | quote }}
-    persistentvolumeclaims: {{ mul .maxSessions 5 | quote }}
+    pods: {{ add .maxSessions .nodes 2 | quote }}
+    persistentvolumeclaims: {{ .maxVolumes | quote }}
     requests.storage: {{ .storage }}
     limits.memory: {{ .memory }}
 {{- end }}

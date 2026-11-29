@@ -1,34 +1,49 @@
-# Valeurs du chart myskills-remote. Aucun secret ici : ils sont dans des Secrets créés à part
-# (voir le README de deploy/remote-mission), le chart ne fait que les nommer.
+# Valeurs du chart myskills-remote : le hub des missions et ses sessions sur Kubernetes. Aucun secret
+# ici : ils sont dans des Secrets créés à part (voir le README de deploy/remote-mission), le chart ne
+# fait que les nommer.
 
-# Deux images construites depuis le dépôt : celle des sessions (Dockerfile : outils de tous les skills,
-# lourde) et celle du service frontal (Dockerfile.service : Python et les scripts, légère).
+# Deux images construites depuis le dépôt : celle des sessions (Dockerfile : outils de tous les skills
+# et porte de la session, lourde) et celle du hub (Dockerfile.service : Python et les scripts, légère).
 image:
-  repository: registry.exemple.local/myskills/remote-mission
-  tag: "0.1.0"
+  repository: registry.exemple.local/myskills/session
+  tag: "0.2.0"
   pullPolicy: IfNotPresent
-serviceImage:
-  repository: registry.exemple.local/myskills/remote-service
-  tag: "0.1.0"
+hubImage:
+  repository: registry.exemple.local/myskills/hub
+  tag: "0.2.0"
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# GitLab : missions, droits par mission (rôle sur le projet), connexion à Open WebUI.
+# GitLab : missions (projets portant le topic), droits par mission, connexion au hub (application OAuth).
 gitlab:
   url: https://gitlab.exemple.local
-  # Adresses de GitLab pour les NetworkPolicy (blocs IP, ou namespace s'il tourne dans le cluster).
+  # Adresses de GitLab pour les NetworkPolicy (blocs IP).
   cidrs: [10.0.0.10/32]
-  # Missions : projets GitLab qui portent ce topic (dans ce groupe s'il est donné).
   discovery:
     topic: myskills-mission
     group: ""
-    title: Missions myskills
-  readLevel: 20    # Reporter : /statut, pull
-  writeLevel: 30   # Developer : ouvrir une session, pousser
-  branchPrefix: openwebui/
-  commitAuthor:
-    name: myskills-remote
-    email: myskills-remote@exemple.local
+  readLevel: 20    # Reporter : voir la mission
+  writeLevel: 30   # Developer : ouvrir une session
+  # Application OAuth (portées read_api write_repository, retour https://<hub.host>/oauth/callback).
+  oauthClientId: identifiant-application-oauth
+
+# Hub : seul point exposé. Les sessions ont chacune leur hôte s-<id>.<sessionsDomain>, relayé par le hub
+# (DNS et certificat wildcard *.<sessionsDomain>, hors du domaine du hub).
+hub:
+  host: missions.exemple.local
+  sessionsDomain: sessions.exemple.local
+  loginHours: 8
+  sessionCookieMinutes: 60
+  sweepMinutes: 10
+  retentionDays: 21   # espace d'une session supprimé après ce temps sans usage, publié ou non
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  ingress:
+    className: nginx
+    tlsSecret: missions-tls          # certificat de hub.host
+    sessionsTlsSecret: sessions-tls  # certificat wildcard *.<sessionsDomain>
+    annotations: {}
 
 # LiteLLM hors du cluster : joint par HTTPS (sortie du cluster), clé virtuelle propre aux sessions.
 litellm:
@@ -50,8 +65,7 @@ llm:
 # Azure AI Foundry (llm.provider: foundry) : https://<resource>.services.ai.azure.com/anthropic.
 foundry:
   resource: ""        # nom de la ressource Foundry
-  # Adresses de Foundry pour la NetworkPolicy des sessions : point de terminaison privé (Private Endpoint)
-  # ou passerelle de sortie ; les adresses publiques d'Azure changent.
+  # Adresses de Foundry pour la NetworkPolicy des sessions : point de terminaison privé ou passerelle de sortie.
   cidrs: []
   port: 443
   # Noms des déploiements Foundry, par niveau des agents de myskills.
@@ -65,52 +79,29 @@ caSecret: ""
 
 # Secrets créés à part (noms).
 secrets:
-  service: myskills-remote    # MYSKILLS_REMOTE_TOKEN, GITLAB_ACCESS_TOKEN (read_api)
-  session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY), GITLAB_ACCESS_TOKEN
-  git: myskills-git           # .git-credentials (write_repository)
+  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api)
+  session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
 
-# Merge request de la branche d'une conversation, ouverte par le service quand le travail est prêt :
-# à « /fin » et quand toutes les étapes des workflows sont validées. Ouverte au nom de l'utilisateur avec
-# le jeton de sa connexion GitLab (Open WebUI, portée api ajoutée à OAUTH_SCOPES) ; à défaut, GITLAB_MR_TOKEN
-# du Secret secrets.service s'il existe. La fusion reste faite dans GitLab.
-mergeRequests:
-  enabled: true
-  triggers: [fin, workflow]   # « on » serait lu comme un booléen par YAML
-  target: ""      # défaut : branche par défaut du projet de la mission
-  labels: []
-  draft: false
-
-# Agent lancé à chaque message : OpenCode (défaut) ou Claude Code (image construite avec CLAUDE_CODE_VERSION).
-agent:
-  kind: opencode   # opencode | claude
-  timeout: 5400
-
-service:
-  port: 8765
-  maxJobs: 4
-  resources:
-    requests: {cpu: 50m, memory: 128Mi}
-    limits: {memory: 256Mi}
-
-# Un pod par conversation, avec son volume (copie de travail, contexte de l'agent).
+# Une session par utilisateur et par mission : Deployment, Service, Secret et deux volumes (espace, état git).
 sessions:
-  idleMinutes: 120
-  retentionDays: 14
+  idleMinutes: 60     # endormie (réplique à 0) après ce temps sans requête, réveillée à la suivante
   size: 5Gi
-  storageClass: ""
+  gitSize: 1Gi
+  storageClass: ""    # classe chiffrée au repos de préférence
   resources:
     requests: {cpu: 250m, memory: 1Gi}
     limits: {memory: 4Gi}
-  # Plafond du namespace : sessions ouvertes en même temps (+ service, Open WebUI, préchargement).
+  # Plafond du namespace : sessions éveillées en même temps (+ hub, préchargement).
   quota:
     enabled: true
     maxSessions: 20
-    nodes: 10        # nœuds du cluster : un pod de préchargement par nœud compte dans le quota
-    storage: 500Gi
+    maxVolumes: 200   # deux volumes par session gardée (21 jours), éveillée ou non
+    nodes: 10         # nœuds du cluster : un pod de préchargement par nœud compte dans le quota
+    storage: 1Ti
     memory: 84Gi
 
-# Image des sessions préchargée sur chaque nœud (DaemonSet) : le premier message d'une session ne
-# télécharge pas plusieurs Go. Relancé à chaque changement de image.tag.
+# Image des sessions préchargée sur chaque nœud (DaemonSet) : l'ouverture d'une session ne télécharge
+# pas plusieurs Go. Relancé à chaque changement de image.tag.
 prepull:
   enabled: true
   pauseImage: registry.k8s.io/pause:3.10
@@ -118,41 +109,11 @@ prepull:
   tolerations: []
 
 kubernetes:
-  # Adresse de l'API du cluster pour la NetworkPolicy du service (kubectl get endpoints kubernetes).
+  # Adresse de l'API du cluster pour la NetworkPolicy du hub (kubectl get endpoints kubernetes).
   apiCidrs: [10.0.0.1/32]
   apiPorts: [443, 6443]
 
 networkPolicy:
   enabled: true
-  # Contrôleur d'Ingress (entrée d'Open WebUI).
+  # Contrôleur d'Ingress (entrée du hub).
   ingressNamespace: ingress-nginx
-
-openWebui:
-  enabled: true
-  image:
-    repository: ghcr.io/open-webui/open-webui
-    tag: v0.13.3   # version épinglée : relire chart/files/openwebui_install.py avant de la changer
-  url: https://chat.exemple.local
-  name: Missions
-  # Secret : WEBUI_SECRET_KEY, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET (application GitLab).
-  secret: open-webui
-  # Groupes GitLab (revendication groups) : qui entre, qui administre (import du pipe).
-  allowedGroups: [myskills/utilisateurs, myskills/admins]
-  adminGroups: [myskills/admins]
-  # Pipe myskills installé, activé et réglé (SERVER_URL, TOKEN) par Open WebUI lui-même au démarrage, puis
-  # resynchronisé toutes les syncSeconds depuis le service : rien à importer à la main.
-  pipe:
-    install: true
-    syncSeconds: 600
-  persistence:
-    size: 5Gi
-    storageClass: ""
-  resources:
-    requests: {cpu: 250m, memory: 1Gi}
-    limits: {memory: 2Gi}
-  ingress:
-    enabled: true
-    className: nginx
-    host: chat.exemple.local
-    tlsSecret: open-webui-tls
-    annotations: {}

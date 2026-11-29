@@ -146,7 +146,7 @@ os.environ.update(IDENTITY_ENDPOINT=f"http://127.0.0.1:{ID_PORT}/msi/token", IDE
                   HUB_SECRET="h" * 40, SESSION_LLM_KEY="cle-llm", MYSKILLS_ACA_POLL="0.05")
 CONFIG = {
     "missions": {"archi/portail": {"repo": "https://gitlab.exemple.local/archi/portail.git", "base": "main"}},
-    "access": {"provider": "gitlab", "api": "http://127.0.0.1:1/api/v4"}, "allowed_hosts": ["127.0.0.1"],
+    "access": {"provider": "gitlab", "api": "http://127.0.0.1:1/api/v4"}, "allowed_hosts": ["127.0.0.1", "gitlab.exemple.local"],
     "hub": {"url": "http://hub.localhost:8780", "sessions_domain": "sessions.localhost", "secure_cookies": False,
             "gitlab": {"url": "http://127.0.0.1:1", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
             "backend": {"kind": "aca", "subscription": SUB, "resource_group": RG, "environment": ENVNAME,
@@ -158,11 +158,11 @@ CONFIG = {
 
 
 def main() -> int:
-    errs = hub_server.check(CONFIG)
+    errs = hub_server.check(CONFIG, OUT)
     expect(f"configuration aca refusée : {errs}", errs == [])
     bad = json.loads(json.dumps(CONFIG))
     bad["hub"]["backend"]["management_url"] = "http://arm.exemple.local"
-    errs = hub_server.check(bad)
+    errs = hub_server.check(bad, OUT)
     expect("ARM en http hors de la machine accepté", any("management_url" in e for e in errs))
 
     # Apps étrangères : sans étiquette, et session d'un autre environnement.
