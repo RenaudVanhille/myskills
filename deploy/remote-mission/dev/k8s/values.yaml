@@ -13,6 +13,8 @@ hubImage:
 gitlab:
   url: http://gitlab.localhost:8929   # même adresse pour le navigateur (port-forward) et le hub (relais)
   oauthClientId: hub-dev
+  creation:
+    groups: [archi, avant-vente]   # « Nouvelle mission » ; jeton de groupe simulé (demarrer.sh)
 
 extraAllowedHosts: [gitlab-simule]          # dépôts des missions servis par le GitLab simulé du cluster
 

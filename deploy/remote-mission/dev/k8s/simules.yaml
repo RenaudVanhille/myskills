@@ -1,5 +1,5 @@
 # Dev Kubernetes : services simulés à côté du hub (jamais en production), appliqué par demarrer.sh.
-#   gitlab-simule (8929) : connexion OAuth, API (missions par topic, droits), dépôts des missions en HTTP ;
+#   gitlab-simule (8929) : connexion OAuth, API (missions par topic, droits, création), dépôts en HTTP ;
 #   llm-simule (4000)    : API compatible OpenAI (tient lieu de LiteLLM), aucun crédit.
 # Les sessions, elles, sont créées par le hub à l'ouverture (un Deployment et deux PVC chacune).
 # Les dépôts nus des missions (volume « depots ») sont créés au premier démarrage avec mission.py,
@@ -62,6 +62,9 @@ spec:
             - {name: DEV_GIT_URL, value: "http://gitlab-simule:8929"}
             - name: GITLAB_ACCESS_TOKEN
               valueFrom: {secretKeyRef: {name: myskills-hub, key: GITLAB_ACCESS_TOKEN}}
+            - name: DEV_CREATE_TOKEN   # jeton de groupe du hub : création des missions (« Nouvelle mission »)
+              valueFrom: {secretKeyRef: {name: myskills-hub, key: GITLAB_CREATE_TOKEN}}
+            - {name: DEV_GROUPS, value: "archi,avant-vente"}
           ports: [{containerPort: 8929}]
           volumeMounts:
             - {name: depots, mountPath: /depots}

@@ -11,7 +11,9 @@ Avec DEV_DEPOTS (dossier de dépôts nus groupe/projet.git), il tient aussi lieu
 missions, comme le hub les voit en production : projets portant le topic DEV_TOPIC (défaut
 myskills-mission), listés et lus par l'API, dépôts servis en HTTP (git http-backend) avec le jeton
 OAuth de l'utilisateur, adresse de clonage DEV_GIT_URL/groupe/projet.git (dev Kubernetes). Sinon
-les dépôts sont servis à part (chemins locaux dans dev/hub.json). Bibliothèque standard et git.
+les dépôts sont servis à part (chemins locaux dans dev/hub.json). Il accepte alors aussi la création
+d'une mission par le hub avec le jeton de groupe DEV_CREATE_TOKEN, dans les groupes DEV_GROUPS
+(défaut archi,avant-vente) : projet, commit du squelette, membre, suppression. Bibliothèque standard et git.
 
     python gitlab_simule.py --port 8929
 """
@@ -23,8 +25,11 @@ import html
 import json
 import os
 import secrets
+import shutil
 import subprocess
+import tempfile
 import threading
+import zlib
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
@@ -36,6 +41,9 @@ SERVICE_TOKEN = os.environ.get("GITLAB_ACCESS_TOKEN", "jeton-service-dev")
 DEPOTS = Path(os.environ["DEV_DEPOTS"]) if os.environ.get("DEV_DEPOTS") else None
 GIT_URL = os.environ.get("DEV_GIT_URL", "http://gitlab.localhost:8929").rstrip("/")
 TOPIC = os.environ.get("DEV_TOPIC", "myskills-mission")
+CREATE_TOKEN = os.environ.get("DEV_CREATE_TOKEN", "")
+GROUPS = [g.strip() for g in os.environ.get("DEV_GROUPS", "archi,avant-vente").split(",") if g.strip()]
+META = "myskills-projet.json"   # nom, description et membres d'un projet, dans son dépôt nu
 CODES: dict[str, dict] = {}   # code OAuth -> utilisateur, défi PKCE
 TOKENS: dict[str, str] = {}   # jeton OAuth -> utilisateur
 LOCK = threading.Lock()
@@ -45,19 +53,43 @@ def level(user: str) -> int:
     return 20 if user == "lecteur" else LEVEL
 
 
-def projects(user_level: int) -> list[dict]:
-    """Missions : dépôts nus de DEV_DEPOTS, sous la forme que renvoie l'API GitLab."""
+def ident(path: str) -> int:
+    return zlib.crc32(path.encode()) & 0x7FFFFFFF   # stable d'un redémarrage à l'autre
+
+
+def meta(repo: Path) -> dict:
+    try:
+        return json.loads((repo / META).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def projects(user: str | None = None) -> list[dict]:
+    """Missions : dépôts nus de DEV_DEPOTS, sous la forme que renvoie l'API GitLab (droits de user)."""
     if not DEPOTS:
         return []
     found = []
     for repo in sorted(DEPOTS.rglob("*.git")):
-        path = repo.relative_to(DEPOTS).as_posix()[:-4]
-        found.append({"id": len(found) + 1, "path_with_namespace": path, "name": path.rsplit("/", 1)[-1],
-                      "description": f"Mission de démonstration {path}", "topics": [TOPIC], "archived": False,
-                      "default_branch": "main", "http_url_to_repo": f"{GIT_URL}/{path}.git",
-                      "web_url": f"{GIT_URL}/{path}",
+        path, info = repo.relative_to(DEPOTS).as_posix()[:-4], meta(repo)
+        user_level = member(info, user) if user else 50
+        found.append({"id": ident(path), "path_with_namespace": path, "name": info.get("name") or path.rsplit("/", 1)[-1],
+                      "description": info.get("description", f"Mission de démonstration {path}"), "topics": [TOPIC],
+                      "archived": False, "default_branch": "main", "http_url_to_repo": f"{GIT_URL}/{path}.git",
+                      "web_url": f"{GIT_URL}/{path}", "_repo": repo,
                       "permissions": {"project_access": {"access_level": user_level}, "group_access": None}})
     return found
+
+
+def member(info: dict, user: str) -> int:
+    return max(level(user), int(info.get("members", {}).get(user, 0)))
+
+
+def project(key: str, user: str | None = None) -> dict | None:
+    return next((p for p in projects(user) if key in (p["path_with_namespace"], str(p["id"]))), None)
+
+
+def public(found: dict) -> dict:
+    return {k: v for k, v in found.items() if not k.startswith("_")}
 
 
 class GitLab(BaseHTTPRequestHandler):
@@ -82,6 +114,8 @@ class GitLab(BaseHTTPRequestHandler):
         if url.path == "/oauth/choisir":
             return self.choose(query)
         bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+        if CREATE_TOKEN and DEPOTS and self.headers.get("PRIVATE-TOKEN") == CREATE_TOKEN:
+            return self.create("GET", url.path, {})
         if url.path == "/api/v4/user" and bearer in TOKENS:
             user = TOKENS[bearer]
             return self.reply(200, {"username": user, "name": user.title(), "email": f"{user}@exemple.local",
@@ -91,17 +125,21 @@ class GitLab(BaseHTTPRequestHandler):
         if url.path == "/api/v4/users":
             name = query.get("username", "")
             return self.reply(200, [{"id": USERS.index(name) + 1, "username": name}] if name in USERS else [])
-        if url.path.startswith("/api/v4/projects/") and "/members/all/" in url.path:
+        if "/members/all/" in url.path:   # projet ou groupe, rôle hérité compris
             uid = int(url.path.rsplit("/", 1)[1])
             user = USERS[uid - 1] if 0 < uid <= len(USERS) else ""
-            return self.reply(200, {"access_level": 20 if user == "lecteur" else LEVEL}) if user else self.reply(404, {})
-        user_level = level(TOKENS[bearer]) if bearer in TOKENS else 50
+            if not user:
+                return self.reply(404, {})
+            found = project(unquote(url.path.split("/")[4])) if url.path.startswith("/api/v4/projects/") else None
+            return self.reply(200, {"access_level": member(meta(found["_repo"]), user) if found else level(user)})
+        user = TOKENS.get(bearer)
         if url.path == "/api/v4/projects":
-            return self.reply(200, projects(user_level) if user_level >= int(query.get("min_access_level", 0)) else [])
+            least = int(query.get("min_access_level", 0))
+            return self.reply(200, [public(p) for p in projects(user)
+                                    if p["permissions"]["project_access"]["access_level"] >= least])
         if url.path.startswith("/api/v4/projects/"):
-            name = unquote(url.path.removeprefix("/api/v4/projects/"))
-            found = [p for p in projects(user_level) if p["path_with_namespace"] == name]
-            return self.reply(200, found[0]) if found else self.reply(404, {"message": "404 Project Not Found"})
+            found = project(unquote(url.path.removeprefix("/api/v4/projects/")), user)
+            return self.reply(200, public(found)) if found else self.reply(404, {"message": "404 Project Not Found"})
         return self.reply(404, {"message": "404 Not Found"})
 
     def authorize(self, query: dict) -> None:
@@ -172,9 +210,82 @@ class GitLab(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def create(self, method: str, path: str, body: dict) -> None:
+        """Création d'une mission par le hub, avec le seul jeton de groupe (DEV_CREATE_TOKEN)."""
+        if method == "GET" and path.startswith("/api/v4/groups/"):
+            group = unquote(path.removeprefix("/api/v4/groups/"))
+            return self.reply(200, {"id": ident(group), "full_path": group}) if group in GROUPS else self.reply(404, {})
+        if method == "POST" and path == "/api/v4/projects":
+            group = next((g for g in GROUPS if ident(g) == body.get("namespace_id")), None)
+            name = str(body.get("path", ""))
+            if not group or not name or "/" in name or name.startswith("."):
+                return self.reply(400, {"message": "groupe ou chemin invalide"})
+            repo = DEPOTS / group / f"{name}.git"
+            if repo.exists():
+                return self.reply(400, {"message": {"path": ["has already been taken"]}})
+            repo.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(repo)], check=True)
+            (repo / META).write_text(json.dumps({"name": body.get("name"), "description": body.get("description", ""),
+                                                 "members": {}}), encoding="utf-8")
+            return self.reply(201, public(project(f"{group}/{name}")))
+        found = project(unquote(path.split("/")[4])) if path.startswith("/api/v4/projects/") else None
+        if not found:
+            return self.reply(404, {"message": "404 Project Not Found"})
+        repo = found["_repo"]
+        if method == "POST" and path.endswith("/repository/commits"):
+            return self.commit(repo, body)
+        if method == "POST" and path.endswith("/members"):
+            info = meta(repo)
+            uid = int(body.get("user_id", 0))
+            if not 0 < uid <= len(USERS):
+                return self.reply(404, {"message": "404 User Not Found"})
+            info.setdefault("members", {})[USERS[uid - 1]] = int(body.get("access_level", 30))
+            (repo / META).write_text(json.dumps(info), encoding="utf-8")
+            return self.reply(201, {"id": uid, "access_level": body.get("access_level")})
+        if method == "GET" and "/members/all/" in path:
+            uid = int(path.rsplit("/", 1)[1])
+            return self.reply(200, {"access_level": member(meta(repo), USERS[uid - 1])}) if 0 < uid <= len(USERS) else self.reply(404, {})
+        if method == "DELETE" and path.count("/") == 4:
+            shutil.rmtree(repo)
+            return self.reply(202, {"message": "202 Accepted"})
+        return self.reply(404, {"message": "404 Not Found"})
+
+    def commit(self, repo: Path, body: dict) -> None:
+        """Commit des fichiers (actions create, base64) sur la branche, sans copie de travail."""
+        env = {**os.environ, "GIT_DIR": str(repo), "GIT_AUTHOR_NAME": "Hub des missions", "GIT_AUTHOR_EMAIL": "hub@exemple.local",
+               "GIT_COMMITTER_NAME": "Hub des missions", "GIT_COMMITTER_EMAIL": "hub@exemple.local"}
+        with tempfile.TemporaryDirectory() as tmp:
+            env["GIT_INDEX_FILE"] = str(Path(tmp) / "index")
+            for action in body.get("actions", []):
+                name = str(action.get("file_path", ""))
+                if action.get("action") != "create" or not name or name.startswith("/") or ".." in name.split("/"):
+                    return self.reply(400, {"message": f"action refusée : {name}"})
+                data = base64.b64decode(action["content"]) if action.get("encoding") == "base64" else action["content"].encode()
+                blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=data, env=env,
+                                      capture_output=True, check=True).stdout.decode().strip()
+                subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"100644,{blob},{name}"], env=env, check=True)
+            tree = subprocess.run(["git", "write-tree"], env=env, capture_output=True, check=True, text=True).stdout.strip()
+            sha = subprocess.run(["git", "commit-tree", tree, "-m", body.get("commit_message", "commit")], env=env,
+                                 capture_output=True, check=True, text=True).stdout.strip()
+            subprocess.run(["git", "update-ref", f"refs/heads/{body.get('branch', 'main')}", sha], env=env, check=True)
+        self.reply(201, {"id": sha})
+
+    def do_DELETE(self):
+        if CREATE_TOKEN and DEPOTS and self.headers.get("PRIVATE-TOKEN") == CREATE_TOKEN:
+            return self.create("DELETE", urlparse(self.path).path, {})
+        self.reply(401, {"message": "401 Unauthorized"})
+
     def do_POST(self):
         if DEPOTS and ".git/" in urlparse(self.path).path:
             return self.git(self.body())
+        if urlparse(self.path).path.startswith("/api/v4/"):
+            if not (CREATE_TOKEN and DEPOTS and self.headers.get("PRIVATE-TOKEN") == CREATE_TOKEN):
+                return self.reply(401, {"message": "401 Unauthorized"})
+            try:
+                body = json.loads(self.body() or b"{}")
+            except ValueError:
+                return self.reply(400, {"message": "JSON attendu"})
+            return self.create("POST", urlparse(self.path).path, body)
         form = {k: v[0] for k, v in parse_qs(self.body().decode()).items()}
         if urlparse(self.path).path != "/oauth/token" or form.get("grant_type") != "authorization_code":
             return self.reply(400, {"error": "unsupported_grant_type"})

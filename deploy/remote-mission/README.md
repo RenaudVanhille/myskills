@@ -253,10 +253,20 @@ compris, lu avec le jeton `read_api` du hub (`access`).
 | Ouvrir une session, y entrer | Developer (30, `write_level`) |
 | Toutes les `sweep_minutes` | Developer : sinon l'entrée est coupée |
 | Publier | les droits de l'utilisateur, vérifiés par GitLab au push (son jeton) |
+| Créer une mission (`creation`) | Developer (30, `creation.level`) sur un groupe de `creation.groups` |
 
 Missions : déclarées dans `missions`, ou découvertes par topic GitLab (`discovery`, dans un groupe si
 `group` est donné). Protéger `main` : les sessions ne poussent que sur `session/<utilisateur>` (ou une
 branche de secours) ; la fusion se fait dans GitLab, par une personne.
+
+**Nouvelle mission** (`creation`, avec `discovery`) : le bouton de l'accueil ouvre un formulaire (nom,
+groupe, nature, description). Le hub revérifie le rôle de l'utilisateur sur le groupe, crée le projet
+privé avec le topic des missions, y enregistre le squelette (`mission.py init`, skill
+`mission-workspace`) en un commit sur `main`, fait de l'utilisateur un Maintainer, puis ouvre sa
+session ; un échec en route supprime le projet. Il crée avec un **jeton de groupe**
+(`GITLAB_CREATE_TOKEN`, portée `api`, rôle Maintainer, créé sur le groupe des missions seulement) :
+le jeton OAuth de l'utilisateur garde sa portée étroite, et le hub ne peut rien créer hors de ce
+groupe. Chaque création ou refus est journalisé (`mission_creee`, `creation_refusee`).
 
 ## Installer sur Kubernetes
 
@@ -272,6 +282,7 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
      --from-literal=HUB_SECRET="$(openssl rand -hex 32)" \
      --from-literal=HUB_GITLAB_SECRET="<secret de l'application OAuth>" \
      --from-literal=GITLAB_ACCESS_TOKEN="<jeton read_api d'un compte de service>"
+     # facultatif, « Nouvelle mission » : --from-literal=GITLAB_CREATE_TOKEN="<jeton du groupe des missions, api>"
    kubectl -n myskills create secret generic myskills-session \
      --from-literal=LITELLM_API_KEY="<clé virtuelle LiteLLM>"
    # llm.provider: foundry : ANTHROPIC_FOUNDRY_API_KEY="<clé de la ressource>" à la place de LITELLM_API_KEY
@@ -281,7 +292,7 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
    ```
 
 3. **Valeurs** (`values.yaml` du chart, à copier) : `image`, `hubImage`, `gitlab.url`, `gitlab.cidrs`,
-   `gitlab.discovery`, `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
+   `gitlab.discovery`, `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
    `litellm.*` (ou `llm.provider: foundry` et `foundry.*`), `sessions.storageClass`,
    `kubernetes.apiCidrs` (`kubectl get endpoints kubernetes`).
 4. **Installation** :

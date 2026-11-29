@@ -65,6 +65,8 @@ if ! kubectl -n "$NS" get secret myskills-hub > /dev/null 2>&1; then
     --from-literal=HUB_GITLAB_SECRET=secret-oauth-dev \
     --from-literal=GITLAB_ACCESS_TOKEN=jeton-service-dev
 fi
+kubectl -n "$NS" patch secret myskills-hub --type merge \
+  -p '{"stringData":{"GITLAB_CREATE_TOKEN":"jeton-creation-dev"}}' > /dev/null   # « Nouvelle mission »
 kubectl -n "$NS" create secret generic myskills-session --from-literal=LITELLM_API_KEY=cle-simulee \
   --dry-run=client -o yaml | kubectl apply -f -
 

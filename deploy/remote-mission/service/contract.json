@@ -524,6 +524,39 @@
                   "description": "Espace d'une session supprimé après ce nombre de jours sans usage, travail non publié compris (défaut : 21)."
                 }
               }
+            },
+            "creation": {
+              "type": "object",
+              "required": [
+                "groups"
+              ],
+              "additionalProperties": false,
+              "description": "Nouvelle mission depuis le hub : projet créé dans un des groupes avec un jeton de groupe (portée api), l'utilisateur en devient Maintainer. Demande discovery.",
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$"
+                  },
+                  "description": "Groupes GitLab où créer les missions (dans discovery.group s'il est donné)."
+                },
+                "token_env": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "description": "Variable du jeton de groupe (portée api, rôle Maintainer sur ces groupes seulement ; défaut : GITLAB_CREATE_TOKEN)."
+                },
+                "level": {
+                  "enum": [
+                    30,
+                    40,
+                    50
+                  ],
+                  "description": "Rôle minimal de l'utilisateur sur le groupe pour créer une mission (défaut : 30, Developer)."
+                }
+              }
             }
           }
         }

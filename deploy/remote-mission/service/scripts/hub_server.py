@@ -14,6 +14,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     GET  /connexion             vers GitLab (OAuth, state, PKCE)
     GET  /oauth/callback        retour de GitLab : cookie du hub
     POST /deconnexion           oublie la connexion
+    GET  /missions/nouvelle     formulaire de nouvelle mission (creation : groupes où l'utilisateur a le rôle requis)
+    POST /missions              crée le projet GitLab, le squelette, l'utilisateur Maintainer, puis ouvre la session
     POST /sessions              mission=groupe/projet : ouvre (ou reprend) la session, puis y entre
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
     POST /sessions/ID/publier   publie le travail de la session sur sa branche GitLab
@@ -65,6 +67,7 @@ sys.path.insert(0, str(HERE / "lib"))
 sys.path.insert(2, str(HERE.parents[3] / "shared" / "scripts"))
 import access  # noqa: E402
 import aca_sessions  # noqa: E402
+import creation  # noqa: E402
 import relay  # noqa: E402
 import discovery  # noqa: E402
 import k8s_sessions  # noqa: E402
@@ -500,6 +503,7 @@ ICONS = {
     "err": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M12 16h.01"/>',
     "muted": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/><path d="M12 17h.01"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
 }
 
 
@@ -544,7 +548,9 @@ section{display:flex;flex-direction:column;gap:16px}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn.outline{border-color:var(--accent);color:var(--accent);font-weight:600}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--danger)}.btn.danger{border-color:var(--danger);color:var(--danger)}
-.btn:focus-visible,.chip:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fields{display:flex;flex-direction:column;gap:6px}.fields label{font-weight:600;font-size:14px;margin-top:8px}
+.fields input,.fields select,.fields textarea{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:12px;color:var(--muted)}
 .search input{flex:1;min-width:0;height:40px;padding:0 12px 0 38px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
@@ -648,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.home(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/entrer/"):
             return self.enter(url.path.split("/")[2], login)
+        if self.command == "GET" and url.path == "/missions/nouvelle":
+            return self.new_mission(login_id, login)
         if self.command == "POST":
             form = self.form(login_id)
             if form is None:
@@ -659,6 +667,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk", "", 0))])
             if url.path == "/sessions":
                 return self.open_session(form.get("mission", ""), login)
+            if url.path == "/missions":
+                return self.create_mission(login_id, login, form)
             parts = url.path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
                 return self.publish_session(parts[1], login)
@@ -717,6 +727,9 @@ class Handler(BaseHTTPRequestHandler):
             + (' aria-current="page"' if key == chosen else "") + f'>{label}</a>' for key, label in FILTERS.items())
         problems = "".join(f'<p class="alert">{html.escape(e)}</p>' for e in errors)
         days = self.hub.hub.get("retention_days", 21)
+        new = ""
+        if creation.enabled(self.hub.config) and creation.groups_for(self.hub.config, login["user"]):
+            new = f'<a class="btn primary" href="/missions/nouvelle">{icon("plus")}Nouvelle mission</a>'
         bar = (f'<div class="me"><span class="avatar">{html.escape(initials(login["user"]))}</span>'
                f'<span><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
                f'{html.escape(login["user"])} · via GitLab</span></span>'
@@ -726,7 +739,7 @@ class Handler(BaseHTTPRequestHandler):
 <section aria-labelledby="reprendre"><div class="head"><h1 id="reprendre">Reprendre</h1>
 <p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
 {cards}</section>
-<section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions</h2></div>
+<section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions</h2>{new}</div>
 <div class="tools"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
 <label class="sr" for="q">Rechercher une mission</label>
 <input id="q" type="search" name="q" value="{html.escape(search)}" placeholder="Rechercher par nom, groupe ou description">
@@ -735,6 +748,44 @@ class Handler(BaseHTTPRequestHandler):
 <div class="list">{rows}</div>
 <p class="muted small">Seules les missions que GitLab vous ouvre apparaissent ici. Ouvrir une session demande le rôle Developer sur le projet.</p>
 </section></main>""", bar=bar)
+
+    def new_mission(self, login_id: str, login: dict, values: dict | None = None, problem: str = "",
+                    code: int = 200) -> None:
+        if not creation.enabled(self.hub.config):
+            return self.send(404, "inconnu\n".encode())
+        groups = creation.groups_for(self.hub.config, login["user"])
+        if not groups:
+            need = access.LEVELS.get(self.hub.config["creation"].get("level", 30))
+            return self.fail("Nouvelle mission", f"Créer une mission demande le rôle {need} sur un groupe des missions dans GitLab.", 403)
+        values = values or {}
+        csrf = html.escape(self.hub.signer.token("csrf", login_id))
+        options = "".join(f'<option value="{html.escape(g)}"{" selected" if values.get("groupe") == g else ""}>{html.escape(g)}</option>'
+                          for g in groups)
+        natures = "".join(f'<option value="{k}"{" selected" if values.get("nature") == k else ""}>{html.escape(v)}</option>'
+                          for k, v in creation.NATURES.items())
+        alert = f'<p class="alert">{html.escape(problem)}</p>' if problem else ""
+        self.html("Nouvelle mission", card("Nouvelle mission", f"""{alert}<form class="fields" method="post" action="/missions" id="nouvelle">
+<input type="hidden" name="csrf" value="{csrf}">
+<label for="titre">Nom</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(values.get("titre", ""))}"
+ placeholder="Ex. Portail sinistres">
+<label for="groupe">Groupe GitLab</label><select id="groupe" name="groupe">{options}</select>
+<label for="nature">Nature</label><select id="nature" name="nature">{natures}</select>
+<label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3">{html.escape(values.get("description", ""))}</textarea>
+</form><p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.</p>""",
+            '<a class="btn" href="/">Annuler</a><button class="btn primary" form="nouvelle">Créer et ouvrir</button>'), code)
+
+    def create_mission(self, login_id: str, login: dict, form: dict) -> None:
+        if not creation.enabled(self.hub.config):
+            return self.send(404, "inconnu\n".encode())
+        values = {k: form.get(k, "") for k in ("titre", "groupe", "nature", "description")}
+        try:
+            path = creation.create(self.hub.config, login["user"], values["groupe"], values["titre"], values["nature"],
+                                   values["description"])
+        except creation.CreationError as error:
+            audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
+            return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
+        audit("mission_creee", user=login["user"], mission=path, nature=values["nature"])
+        self.open_session(path, login)
 
     def session_card(self, s: dict, title: str | None, csrf: str) -> str:
         sid, mission = s["id"], html.escape(s["mission"])
@@ -978,6 +1029,13 @@ def check(config: dict, base: Path) -> list[str]:
             errors.append(f"hub/backend/{'management_url' if backend['kind'] == 'aca' else 'api'} : https attendu hors de la machine")
     elif backend.get("key_env") is None and not local:
         errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
+    if config.get("creation"):
+        if not config.get("discovery"):
+            errors.append("creation : discovery attendu (la mission créée est trouvée par son topic)")
+        scope = (config.get("discovery") or {}).get("group", "").strip("/")
+        for group in config["creation"]["groups"]:
+            if scope and group.strip("/") != scope and not group.startswith(scope + "/"):
+                errors.append(f"creation/groups : « {group} » hors du groupe de discovery « {scope} »")
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")

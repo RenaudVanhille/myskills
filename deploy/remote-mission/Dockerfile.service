@@ -6,8 +6,10 @@
 FROM python:3.12-slim
 
 RUN useradd --create-home --uid 10001 myskills
-# Hub et bibliothèques partagées : bibliothèque standard seule.
-COPY --chown=myskills shared/scripts /opt/myskills/shared/scripts
+# Hub et bibliothèques partagées : bibliothèque standard seule. Skills et fichiers partagés : squelette
+# d'une nouvelle mission (mission.py init, skill mission-workspace), en lecture seule.
+COPY shared /opt/myskills/shared
+COPY skills /opt/myskills/skills
 COPY --chown=myskills deploy/remote-mission/service /opt/myskills/deploy/remote-mission/service
 USER myskills
 ENV PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8

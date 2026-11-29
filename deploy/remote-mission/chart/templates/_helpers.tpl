@@ -32,7 +32,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
 {{- if $v.caSecret }}{{ $_ := set $backend "ca_secret" $v.caSecret }}{{ end -}}
 {{- if $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (list) }}{{ range $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (append $backend.image_pull_secrets .name) }}{{ end }}{{ end -}}
-{{- toPrettyJson (dict
+{{- $config := (dict
       "missions" (dict)
       "discovery" $discovery
       "allowed_hosts" (concat (list (include "myskills.host" $v.gitlab.url)) ($v.extraAllowedHosts | default list))
@@ -46,7 +46,9 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
         "sweep_minutes" $v.hub.sweepMinutes
         "retention_days" $v.hub.retentionDays
         "gitlab" (dict "url" $gitlab "client_id" $v.gitlab.oauthClientId)
-        "backend" $backend)) }}
+        "backend" $backend)) -}}
+{{- if $v.gitlab.creation.groups }}{{ $_ := set $config "creation" (dict "groups" $v.gitlab.creation.groups "token_env" "GITLAB_CREATE_TOKEN" "level" $v.gitlab.creation.level) }}{{ end -}}
+{{- toPrettyJson $config }}
 {{- end }}
 
 {{/* Configuration d'OpenCode : un seul fournisseur (LiteLLM ou Azure AI Foundry), rien ne se télécharge, shell limité. */}}

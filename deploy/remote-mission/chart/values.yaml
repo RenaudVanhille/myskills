@@ -24,6 +24,12 @@ gitlab:
     group: ""
   readLevel: 20    # Reporter : voir la mission
   writeLevel: 30   # Developer : ouvrir une session
+  # Nouvelle mission depuis le hub : groupes où créer les projets (vide : désactivé). Le hub crée avec un
+  # jeton de groupe GITLAB_CREATE_TOKEN (secret secrets.hub ; portée api, rôle Maintainer sur ces seuls
+  # groupes) ; l'utilisateur doit y avoir le rôle level et devient Maintainer du projet créé.
+  creation:
+    groups: []
+    level: 30      # Developer
   # Application OAuth (portées read_api write_repository, retour https://<hub.host>/oauth/callback).
   oauthClientId: identifiant-application-oauth
 
@@ -88,7 +94,7 @@ extraAllowedHosts: []
 
 # Secrets créés à part (noms).
 secrets:
-  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api)
+  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api), GITLAB_CREATE_TOKEN (facultatif)
   session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
 
 # Une session par utilisateur et par mission : Deployment, Service, Secret et deux volumes (espace, état git).

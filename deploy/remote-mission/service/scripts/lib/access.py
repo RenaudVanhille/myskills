@@ -59,12 +59,32 @@ def gitlab_level(access: dict, project: str, user: str) -> int:
     if len(users or []) != 1:
         raise PermissionError(f"utilisateur « {user} » introuvable dans GitLab (courriel public, ou jeton "
                               "administrateur pour les courriels privés)")
-    code, member = _get(f"{api}/projects/{quote(project, safe='')}/members/all/{users[0]['id']}", token)
+    return member_level(api, token, f"projects/{quote(project, safe='')}", users[0]["id"], project)
+
+
+def member_level(api: str, token: str, scope: str, uid: int, label: str) -> int:
+    """Rôle d'un utilisateur sur un projet ou un groupe (scope : projects/<id>, groups/<id>), hérité compris."""
+    code, member = _get(f"{api}/{scope}/members/all/{uid}", token)
     if code == 404:
         return 0
     if code != 200:
-        raise PermissionError(f"GitLab : droits sur {project}, code {code}")
+        raise PermissionError(f"GitLab : droits sur {label}, code {code}")
     return int(member.get("access_level", 0))
+
+
+def user_id(access: dict, user: str) -> int:
+    """Identifiant GitLab d'un nom d'utilisateur (jeton de service)."""
+    token = os.environ.get(access.get("token_env", "GITLAB_ACCESS_TOKEN"), "")
+    code, users = _get(f"{access['api'].rstrip('/')}/users?username={quote(user)}", token)
+    if code != 200 or len(users or []) != 1:
+        raise PermissionError(f"utilisateur « {user} » introuvable dans GitLab")
+    return int(users[0]["id"])
+
+
+def group_level(access: dict, group: str, user: str) -> int:
+    """Rôle de l'utilisateur sur un groupe GitLab (création de missions)."""
+    token = os.environ.get(access.get("token_env", "GITLAB_ACCESS_TOKEN"), "")
+    return member_level(access["api"].rstrip("/"), token, f"groups/{quote(group, safe='')}", user_id(access, user), group)
 
 
 def level(config: dict, name: str, user: str) -> int:

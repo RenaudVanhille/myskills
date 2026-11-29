@@ -5,7 +5,9 @@ droit d'écriture ou sans jeton anti-CSRF, ticket à usage unique, cookie propre
 relais (mot de passe ajouté, cookies du hub retirés dans les deux sens, flux SSE, POST), sessions
 d'un autre utilisateur inaccessibles, cookie falsifié refusé, synchro à l'entrée avec le jeton de l'utilisateur
 (signée, empreinte du corps), publication, suppression avertie puis confirmée si du travail n'est pas
-publié (état affiché), session supprimée fermée.
+publié (état affiché), session supprimée fermée ; nouvelle mission (jeton de groupe, rôle Developer
+sur le groupe, projet privé avec topic et squelette, utilisateur Maintainer, échec sans projet laissé,
+doublon signalé), arrêt de session refusé sans veille possible.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -40,6 +42,8 @@ LEVELS = {"alice": 30, "bob": 30, "carol": 20}
 PROJECTS = {"archi/portail": {"path_with_namespace": "archi/portail", "name": "Portail", "description": "Portail sinistres",
                               "http_url_to_repo": "http://127.0.0.1/archi/portail.git", "web_url": "http://127.0.0.1/archi/portail",
                               "default_branch": "main", "topics": ["myskills-mission"]}}
+CREATED: dict[int, dict] = {}  # projets créés par le hub (jeton de création) : chemin, fichiers, membres
+FAIL = {"commit": False}
 
 
 def free_port() -> int:
@@ -60,8 +64,49 @@ class GitLab(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def api(self, method: str, path: str, body: dict) -> None:
+        """Création de mission, avec le seul jeton de création (jeton de groupe)."""
+        if self.headers.get("PRIVATE-TOKEN") != "jeton-creation":
+            return self.reply(401, {"message": "401 Unauthorized"})
+        if method == "GET" and path == "/api/v4/groups/archi":
+            return self.reply(200, {"id": 50, "full_path": "archi"})
+        if method == "POST" and path == "/api/v4/projects":
+            full = "archi/" + body["path"]
+            if body.get("namespace_id") != 50 or body.get("visibility") != "private":
+                return self.reply(400, {"message": "groupe ou visibilité"})
+            if full in PROJECTS:
+                return self.reply(400, {"message": {"path": ["has already been taken"]}})
+            pid = 100 + len(CREATED)
+            CREATED[pid] = {"path": full, "files": {}, "members": {}, "body": body}
+            PROJECTS[full] = {"id": pid, "path_with_namespace": full, "name": body["name"], "description": body.get("description", ""),
+                              "http_url_to_repo": f"http://127.0.0.1/{full}.git", "web_url": f"http://127.0.0.1/{full}",
+                              "default_branch": "main", "topics": body.get("topics", [])}
+            return self.reply(201, PROJECTS[full])
+        parts = path.split("/")
+        pid = int(parts[4]) if len(parts) > 4 and parts[4].isdigit() else 0
+        if pid not in CREATED:
+            return self.reply(404, {"message": "404 Project Not Found"})
+        if method == "POST" and path.endswith("/repository/commits"):
+            if FAIL["commit"]:
+                return self.reply(500, {"message": "panne"})
+            CREATED[pid]["files"] = {a["file_path"]: base64.b64decode(a["content"]) for a in body["actions"]}
+            return self.reply(201, {"id": "c0ffee"})
+        if method == "POST" and path.endswith("/members"):
+            CREATED[pid]["members"][body["user_id"]] = body["access_level"]
+            return self.reply(201, {})
+        if method == "DELETE" and len(parts) == 5:
+            PROJECTS.pop(CREATED.pop(pid)["path"], None)
+            return self.reply(202, {})
+        return self.reply(404, {"message": "404"})
+
+    def do_DELETE(self):
+        self.api("DELETE", urlparse(self.path).path, {})
+
     def do_POST(self):
-        form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
+        raw = self.rfile.read(int(self.headers["Content-Length"] or 0))
+        if self.path.startswith("/api/v4/"):
+            return self.api("POST", urlparse(self.path).path, json.loads(raw or b"{}"))
+        form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
         code = form.get("code", "")
         verifier_ok = base64.urlsafe_b64encode(hashlib.sha256(form.get("code_verifier", "").encode()).digest()).rstrip(b"=").decode() \
             == CHALLENGES.get(code)
@@ -74,6 +119,8 @@ class GitLab(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path, query = unquote(url.path), parse_qs(url.query)
         bearer = (self.headers.get("Authorization") or "").removeprefix("Bearer ")
+        if self.headers.get("PRIVATE-TOKEN") == "jeton-creation":
+            return self.api("GET", path, {})
         if bearer.startswith("tok-"):
             user = bearer[4:].split(".")[0]
             if path == "/api/v4/user":
@@ -152,6 +199,7 @@ HUB_HOST = f"hub.localhost:{PORT}"
 CONFIG = {
     "missions": {}, "workdir": str(OUT / "travail"), "allowed_hosts": ["127.0.0.1"],
     "discovery": {"topic": "myskills-mission"},
+    "creation": {"groups": ["archi"]},
     "access": {"provider": "gitlab", "api": f"http://127.0.0.1:{GITLAB}/api/v4", "token_env": "GITLAB_ACCESS_TOKEN"},
     "hub": {"url": f"http://{HUB_HOST}", "sessions_domain": "sessions.localhost", "secure_cookies": False,
             "gitlab": {"url": f"http://127.0.0.1:{GITLAB}", "client_id": "hub", "client_secret_env": "HUB_GITLAB_SECRET"},
@@ -160,6 +208,7 @@ CONFIG = {
 }
 (OUT / "hub.json").write_text(json.dumps(CONFIG), encoding="utf-8")
 ENV = {**os.environ, "HUB_SECRET": "k" * 40, "HUB_GITLAB_SECRET": "secret-oauth", "GITLAB_ACCESS_TOKEN": "jeton-lecture",
+       "GITLAB_CREATE_TOKEN": "jeton-creation",
        "OPENCODE_SERVER_PASSWORD": "mot-de-passe", "SESSION_KEY": SESSION_KEY.decode()}
 
 
@@ -307,6 +356,38 @@ try:
     page = request("GET", HUB_HOST, "/?filtre=equipe&q=portail", bob)[3]
     expect("filtre « où d'autres travaillent » sans la mission d'alice", "archi/portail" in page and 'aria-current="page">Où' in page)
     expect("carol (Reporter) ouvre une session", open_session(carol, carol_csrf)[0] == 403)
+
+    # Nouvelle mission : jeton de groupe côté hub, rôle Developer sur le groupe exigé, utilisateur Maintainer.
+    post = {"Origin": f"http://{HUB_HOST}"}
+    expect("carol (Reporter) : bouton Nouvelle mission", "/missions/nouvelle" not in request("GET", HUB_HOST, "/", carol)[3])
+    expect("carol (Reporter) : formulaire de création ouvert", request("GET", HUB_HOST, "/missions/nouvelle", carol)[0] == 403)
+    created = urlencode({"csrf": carol_csrf, "titre": "Mission de carol", "groupe": "archi", "nature": "revue"})
+    expect("carol (Reporter) : mission créée", request("POST", HUB_HOST, "/missions", carol, created, post)[0] == 403
+           and "archi/mission-de-carol" not in PROJECTS)
+    expect("alice : bouton Nouvelle mission absent", "/missions/nouvelle" in request("GET", HUB_HOST, "/", alice)[3])
+    status, _, _, page = request("GET", HUB_HOST, "/missions/nouvelle", alice)
+    expect("alice : formulaire de création", status == 200 and 'value="archi"' in page and 'value="avant-vente"' in page)
+    form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "revue", "description": "Revue du portail"}
+    expect("création sans jeton anti-CSRF", request("POST", HUB_HOST, "/missions", alice,
+                                                    urlencode({**form, "csrf": ""}), post)[0] == 403)
+    expect("nom invalide accepté", request("POST", HUB_HOST, "/missions", alice, urlencode({**form, "titre": "x"}), post)[0] == 400)
+    expect("groupe hors création accepté", request("POST", HUB_HOST, "/missions", alice,
+                                                   urlencode({**form, "groupe": "autre"}), post)[0] == 400)
+    FAIL["commit"] = True
+    status, _, _, page = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
+    FAIL["commit"] = False
+    expect("échec du squelette : projet laissé à moitié", status == 400 and "archi/sinistres-ete-2027" not in PROJECTS and not CREATED)
+    status, headers, _, _ = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
+    made = next(iter(CREATED.values()), {})
+    expect(f"mission non créée ni ouverte ({status})", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
+    expect("projet créé sans le topic ou public", made.get("path") == "archi/sinistres-ete-2027"
+           and made["body"].get("topics") == ["myskills-mission"] and made["body"].get("visibility") == "private")
+    expect("squelette de mission absent", "mission.json" in made.get("files", {})
+           and json.loads(made["files"]["mission.json"]).get("nature") == "revue")
+    expect("alice non Maintainer du projet créé", made.get("members") == {USERS["alice"]: 40})
+    expect("mission créée absente de l'accueil", "archi/sinistres-ete-2027" in request("GET", HUB_HOST, "/", alice)[3])
+    status, _, _, page = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
+    expect("mission en double non signalée", status == 400 and "existe déjà" in page)
 
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
