@@ -14,13 +14,15 @@ Lancé dans le conteneur de la session (une app Container Apps par session, cré
 3. La porte écoute sur PORT : toute requête sans signature valide du hub (clé SESSION_KEY,
    lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté.
    Une autre session de l'environnement, qui n'a pas la clé, reçoit 401.
-4. Sauvegarde : toutes les AUTOSAVE_SECONDS et à l'arrêt (SIGTERM), les changements sont
-   validés et poussés sur la branche de la session, avec le jeton GIT_TOKEN.
+4. Sauvegarde : dès que les fichiers ne bougent plus depuis QUIET_SECONDS (vérifiés toutes les
+   WATCH_SECONDS), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt (SIGTERM),
+   les changements sont validés et poussés sur la branche de la session, avec le jeton GIT_TOKEN.
+   Une réponse de l'agent donne ainsi un commit, poussé peu après la fin de son écriture.
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, GIT_TOKEN,
 PORT (8080), OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode web --hostname 127.0.0.1 --port {port}),
-AUTOSAVE_SECONDS (300), GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL.
+WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL.
 
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
@@ -92,6 +94,22 @@ class Repo:
             return "restauree"
         self.run("reset", "--quiet", "--hard")
         return "copie"
+
+    def changes(self) -> tuple:
+        """Empreinte des fichiers changés (état, date, taille) : vide si rien à sauver."""
+        out = self.run("status", "--porcelain=v1", "-z", "--untracked-files=all", check=False).stdout
+        found, parts = [], iter(out.split("\0"))
+        for entry in parts:
+            if len(entry) < 4:
+                continue
+            if entry[0] in "RC":
+                next(parts, None)  # chemin d'origine d'un renommage
+            try:
+                info = (self.work / entry[3:]).stat()
+                found.append((entry, info.st_mtime_ns, info.st_size))
+            except OSError:
+                found.append((entry, 0, 0))
+        return tuple(found)
 
     def save(self, branch: str, reason: str) -> bool:
         """Valide et pousse les changements ; False si rien à sauver."""
@@ -196,11 +214,25 @@ def serve() -> int:
     saves = [0]
 
     def autosave() -> None:
+        """Sauve quand les fichiers ne bougent plus (fin d'une réponse de l'agent), ou au plus tard après every."""
+        watch = float(os.environ.get("WATCH_SECONDS", "5"))
+        quiet = float(os.environ.get("QUIET_SECONDS", "20"))
         every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
-        while not stop.wait(every):
+        last, moved, dirty, retry = (), 0.0, 0.0, 0.0
+        while not stop.wait(watch):
+            now, mark = time.monotonic(), repo.changes()
+            if not mark:
+                last = ()
+                continue
+            if mark != last:
+                last, moved, dirty = mark, now, dirty if last else now
+            if now < retry or (now - moved < quiet and now - dirty < every):
+                continue
             try:
                 saves[0] += repo.save(branch, "sauvegarde automatique")
+                last = ()
             except RuntimeError as error:
+                retry = now + 60
                 log("sauvegarde_echec", erreur=str(error)[:200])
 
     def shutdown(*_):

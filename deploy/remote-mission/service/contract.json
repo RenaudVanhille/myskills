@@ -2484,10 +2484,10 @@
     },
     {
       "name": "session_entry.py",
-      "role": "Point d'entrée d'une session (conteneur créé par le hub) : copie de travail de la mission sur le volume de la session, état git séparé sur le disque du conteneur (configuration système et globale ignorées, crochets coupés), branche de la session reprise de GitLab ou créée depuis la branche de départ, fichiers du volume gardés après un redémarrage ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ni le jeton git ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401) puis relaie en flux avec le mot de passe d'OpenCode ; sauvegarde (commit, push sur la branche de la session) toutes les AUTOSAVE_SECONDS et à l'arrêt (SIGTERM).",
+      "role": "Point d'entrée d'une session (conteneur créé par le hub) : copie de travail de la mission sur le volume de la session, état git séparé sur le disque du conteneur (configuration système et globale ignorées, crochets coupés), branche de la session reprise de GitLab ou créée depuis la branche de départ, fichiers du volume gardés après un redémarrage ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ni le jeton git ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401) puis relaie en flux avec le mot de passe d'OpenCode ; sauvegarde (commit, push sur la branche de la session) dès que les fichiers ne bougent plus depuis QUIET_SECONDS (fin d'une réponse de l'agent), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt (SIGTERM).",
       "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
       "options": {
-        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, GIT_TOKEN, PORT, OPENCODE_PORT, OPENCODE_COMMAND, AUTOSAVE_SECONDS, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL) ; rapport à l'arrêt"
+        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, GIT_TOKEN, PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL) ; rapport à l'arrêt"
       },
       "exit_codes": {
         "0": "session arrêtée, travail sauvé",

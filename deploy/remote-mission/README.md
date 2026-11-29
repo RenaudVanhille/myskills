@@ -164,7 +164,8 @@ Container Apps par session, créée et supprimée par le hub).
   écrit ne s'exécute quand elle valide et pousse.
 - **Travail** : fichiers de la mission et conversation d'OpenCode sur le partage Azure Files de la session,
   branche `session/<utilisateur>` reprise de GitLab ou créée depuis la branche de départ. Sauvegarde (commit,
-  push) toutes les `AUTOSAVE_SECONDS` et à l'arrêt, y compris quand la session s'endort sans requête
+  push) dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de l'agent donne un
+  commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à l'arrêt, y compris quand la session s'endort sans requête
   (`min_replicas` 0) ; au réveil, les fichiers du partage sont gardés et l'état git refait depuis GitLab.
 - **Arrêt** : l'app est supprimée (120 s pour sauver), puis son stockage et son partage : la branche fait foi.
 
