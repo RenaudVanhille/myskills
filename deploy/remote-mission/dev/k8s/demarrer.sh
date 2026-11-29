@@ -35,6 +35,14 @@ case "$CONTEXT" in
   *) echo "contexte kubectl « $CONTEXT » : pas un cluster local connu, arrêt (NS=... et contexte local attendus)" >&2; exit 1 ;;
 esac
 
+if ! kubectl get namespace default > /dev/null 2>&1; then
+  echo "cluster « $CONTEXT » injoignable ou certificat refusé :" >&2
+  kubectl get namespace default 2>&1 | tail -1 >&2
+  echo "- proxy d'entreprise : export NO_PROXY=127.0.0.1,localhost,kubernetes.docker.internal" >&2
+  echo "- kubeconfig périmé (cluster réinitialisé) : redémarrer le cluster local, qui réécrit ~/.kube/config" >&2
+  exit 1
+fi
+
 echo "1/4 images (la première construction de l'image des sessions est longue)"
 docker build -q -t myskills/session:dev -f "$ROOT/deploy/remote-mission/Dockerfile" "$ROOT"
 docker build -q -t myskills/hub:dev -f "$ROOT/deploy/remote-mission/Dockerfile.service" "$ROOT"
