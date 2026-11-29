@@ -20,6 +20,9 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.hub.hostAliases }}
+      hostAliases: {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -50,6 +53,9 @@ spec:
             {{- if .Values.caSecret }}
             - {name: ca-bundle, mountPath: /ca, readOnly: true}
             {{- end }}
+        {{- with .Values.hub.extraContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       volumes:
         - name: config
           configMap: {name: {{ include "myskills.name" . }}-config}
@@ -70,6 +76,7 @@ spec:
   ports:
     - port: 80
       targetPort: 8780
+{{- if .Values.hub.ingress.enabled }}
 ---
 # Le hub reçoit l'hôte du hub et tous les hôtes de session (wildcard) : il vérifie chaque requête
 # (cookie lié à la session et à l'utilisateur) avant de la relayer, signée, vers la session.
@@ -100,3 +107,4 @@ spec:
                 name: {{ include "myskills.name" $ }}
                 port: {number: 80}
     {{- end }}
+{{- end }}

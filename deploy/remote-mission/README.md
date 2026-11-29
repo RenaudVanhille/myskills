@@ -12,7 +12,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `Dockerfile` | image des sessions : outils de tous les skills, OpenCode, porte de la session (lourde) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy |
-| `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé |
+| `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 
 ## Fonctionnement
@@ -169,6 +169,31 @@ redémarrage de la session.
 Variantes : un vrai LiteLLM (`LITELLM_BASE_URL`, `LITELLM_API_KEY` dans `.env`) ou Azure AI Foundry
 (`LLM_PROVIDER=foundry`, `FOUNDRY_RESOURCE`, `ANTHROPIC_FOUNDRY_API_KEY` ; OpenCode prend alors
 `opencode.foundry.json` et `models.foundry.json`).
+
+## Dev local sur Kubernetes (`dev/k8s/`)
+
+Le compose n'a qu'une session (backend `static`). Pour les vraies sessions (un pod et deux volumes par
+session, mise en veille, suppression, plusieurs comptes et missions), le chart s'installe sur un
+cluster local (Docker Desktop, Rancher Desktop, kind, k3d, minikube) avec `dev/k8s/values.yaml` :
+
+```bash
+bash deploy/remote-mission/dev/k8s/demarrer.sh            # images, secrets, simulés, chart, port-forward
+bash deploy/remote-mission/dev/k8s/demarrer.sh --relier   # port-forward seulement (après un redémarrage)
+bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
+```
+
+Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
+
+- `simules.yaml` : GitLab simulé (connexion, API, missions `archi/demo` et `avant-vente/ao-demo` en
+  dépôts nus servis en HTTP avec le jeton de l'utilisateur, créés au premier démarrage par l'image des
+  sessions) et LLM simulé, dans l'espace de noms `missions`.
+- Le navigateur et le hub joignent le GitLab simulé à la même adresse, `gitlab.localhost:8929` : le
+  navigateur par le port-forward du pod du hub, le hub par un alias d'hôte vers 127.0.0.1, et un
+  relais (`relais_tcp.py`, conteneur ajouté au pod du hub) vers le service `simules`.
+- `values.yaml` : http et cookies non Secure, ni Ingress, ni NetworkPolicy, ni quota ; veille après
+  5 minutes (`sessions.idleMinutes`) pour la voir : `kubectl -n missions get deploy -w` montre la
+  réplique passer à 0, puis à 1 à la requête suivante.
+- Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
 
 ## Images
 

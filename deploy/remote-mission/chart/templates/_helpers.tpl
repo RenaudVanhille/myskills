@@ -35,10 +35,11 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- toPrettyJson (dict
       "missions" (dict)
       "discovery" $discovery
-      "allowed_hosts" (list (include "myskills.host" $v.gitlab.url))
+      "allowed_hosts" (concat (list (include "myskills.host" $v.gitlab.url)) ($v.extraAllowedHosts | default list))
       "access" (dict "provider" "gitlab" "api" (printf "%s/api/v4" $gitlab) "token_env" "GITLAB_ACCESS_TOKEN" "read_level" $v.gitlab.readLevel "write_level" $v.gitlab.writeLevel)
       "hub" (dict
-        "url" (printf "https://%s" $v.hub.host)
+        "url" ($v.hub.url | default (printf "https://%s" $v.hub.host))
+        "secure_cookies" (ne $v.hub.secureCookies false)
         "sessions_domain" $v.hub.sessionsDomain
         "login_hours" $v.hub.loginHours
         "session_cookie_minutes" $v.hub.sessionCookieMinutes

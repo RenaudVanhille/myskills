@@ -32,6 +32,8 @@ gitlab:
 hub:
   host: missions.exemple.local
   sessionsDomain: sessions.exemple.local
+  url: ""               # défaut https://<host> ; http://hub.localhost:8780 seulement en dev local
+  secureCookies: true   # cookies __Host- et Secure ; false seulement en dev local (http)
   loginHours: 8
   sessionCookieMinutes: 60
   sweepMinutes: 10
@@ -40,10 +42,14 @@ hub:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}
   ingress:
+    enabled: true
     className: nginx
     tlsSecret: missions-tls          # certificat de hub.host
     sessionsTlsSecret: sessions-tls  # certificat wildcard *.<sessionsDomain>
     annotations: {}
+  # Dev local seulement (dev/k8s) : alias d'hôtes et conteneurs ajoutés au pod du hub.
+  hostAliases: []
+  extraContainers: []
 
 # LiteLLM hors du cluster : joint par HTTPS (sortie du cluster), clé virtuelle propre aux sessions.
 litellm:
@@ -76,6 +82,9 @@ foundry:
 
 # Autorité interne (GitLab ou LiteLLM avec un certificat interne) : Secret avec un ou plusieurs *.crt.
 caSecret: ""
+
+# Hôtes de dépôts autorisés en plus de celui de GitLab (dev local : GitLab simulé dans le cluster).
+extraAllowedHosts: []
 
 # Secrets créés à part (noms).
 secrets:

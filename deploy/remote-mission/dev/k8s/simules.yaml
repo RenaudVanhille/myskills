@@ -1,0 +1,86 @@
+# Dev Kubernetes : services simulés à côté du hub (jamais en production), appliqué par demarrer.sh.
+#   gitlab (8929) : connexion OAuth, API (missions par topic, droits), dépôts des missions en HTTP ;
+#   llm (4000)    : API compatible OpenAI, aucun crédit.
+# Les dépôts nus des missions (volume « depots ») sont créés au premier démarrage avec mission.py,
+# par l'image des sessions : archi/demo et avant-vente/ao-demo.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: simules-depots
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simules
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: simules}
+  template:
+    metadata:
+      labels: {app: simules}
+    spec:
+      initContainers:
+        - name: missions
+          image: myskills/session:dev
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              for m in archi/demo:architecture avant-vente/ao-demo:avant-vente; do
+                path=${m%%:*}; nature=${m##*:}
+                if [ ! -d "/depots/$path.git" ]; then
+                  tmp=$(mktemp -d)
+                  uv run --quiet /opt/myskills/skills/mission-workspace/scripts/mission.py init "$tmp/m" \
+                    --nature "$nature" --name "Démo $nature" > /dev/null
+                  git -C "$tmp/m" branch -M main
+                  mkdir -p "/depots/$(dirname "$path")"
+                  git clone --quiet --bare "$tmp/m" "/depots/$path.git"
+                  rm -rf "$tmp"
+                  echo "mission créée : $path"
+                fi
+              done
+              chown -R 10002 /depots
+          volumeMounts:
+            - {name: depots, mountPath: /depots}
+      containers:
+        - name: gitlab
+          image: myskills/dev-simules:dev
+          imagePullPolicy: IfNotPresent
+          command: [python, /app/gitlab_simule.py, --port, "8929"]
+          env:
+            - {name: DEV_USERS, value: "dev,alice,bob,lecteur"}
+            - {name: HUB_URL, value: "http://hub.localhost:8780"}
+            - {name: DEV_DEPOTS, value: /depots}
+            - {name: DEV_GIT_URL, value: "http://simules:8929"}
+            - name: GITLAB_ACCESS_TOKEN
+              valueFrom: {secretKeyRef: {name: myskills-hub, key: GITLAB_ACCESS_TOKEN}}
+          ports: [{containerPort: 8929}]
+          volumeMounts:
+            - {name: depots, mountPath: /depots}
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}
+        - name: llm
+          image: myskills/dev-simules:dev
+          imagePullPolicy: IfNotPresent
+          command: [python, /app/llm_simule.py, --port, "4000"]
+          ports: [{containerPort: 4000}]
+          resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+      volumes:
+        - name: depots
+          persistentVolumeClaim: {claimName: simules-depots}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: simules
+spec:
+  selector: {app: simules}
+  ports:
+    - {name: gitlab, port: 8929, targetPort: 8929}
+    - {name: llm, port: 4000, targetPort: 4000}
