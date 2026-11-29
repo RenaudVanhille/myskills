@@ -9,6 +9,7 @@ redémarrage sans état git : fichiers du volume gardés puis poussés.
 Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
 
+import hashlib
 import http.client
 import json
 import os
@@ -164,7 +165,7 @@ def main() -> int:
     port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
     env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
-           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6", "RETRY_SECONDS": "0.5", "PULL_SECONDS": "0.5",
+           "OPENCODE_PORT": str(free_port()), "GIT_TOKEN": "jeton-git", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6", "RETRY_SECONDS": "0.5", "PULL_SECONDS": "0.5", "PREPARE_RETRY_SECONDS": "0.3",
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
            "FAKE_ENV_OUT": str(OUT / "agent-env.json")}
     process = start(env)
@@ -221,12 +222,27 @@ def main() -> int:
         expect(f"sauvegarde demandée par le hub ({code})", code == 200 and answer.get("saved") is True and not answer.get("rescue"))
         remote_commit(origin, "session/alice", "ide.md", "poussé depuis l'IDE\n")
         expect("session non mise à jour depuis GitLab", until(lambda: (workspace / "mission" / "ide.md").exists()))
+        # Jeton du propriétaire donné par le hub : signé, corps couvert par son empreinte.
+        body = json.dumps({"token": "jeton-alice", "name": "Alice Martin", "email": "alice@exemple.local"})
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        expect("jeton non signé accepté", request(port, "POST", f"/_gate/jeton?h={digest}", None, body)[0] == 401)
+        wrong = "/_gate/jeton?h=" + "0" * 64
+        expect("jeton à empreinte fausse accepté",
+               request(port, "POST", wrong, relay.sign(KEY.encode(), "POST", wrong), body)[0] == 400)
+        path = f"/_gate/jeton?h={digest}"
+        expect("jeton signé refusé", request(port, "POST", path, relay.sign(KEY.encode(), "POST", path), body)[0] == 200)
+        token_file = Path(f"{state}-jeton")
+        expect("jeton non gardé par la porte seule", token_file.read_text(encoding="utf-8") == "jeton-alice"
+               and token_file.stat().st_mode & 0o077 == 0)
         (workspace / "mission" / "fin.md").write_text("fin\n", encoding="utf-8")
     finally:
         result, log = stop(process)
     expect(f"arrêt en erreur : {result.get('errors')}", result.get("errors") == [] and result.get("saves", 0) >= 1)
     files = git("--git-dir", str(origin), "ls-tree", "--name-only", "session/alice")
     expect("sauvegarde à l'arrêt non poussée", "fin.md" in files and "mission.json" in files)
+    expect("commit non signé du nom de l'utilisateur du jeton",
+           git("--git-dir", str(origin), "log", "-1", "--format=%an <%ae>", "session/alice").strip()
+           == "Alice Martin <alice@exemple.local>")
     expect("branche de départ modifiée", "note.md" not in git("--git-dir", str(origin), "ls-tree", "--name-only", "main"))
     expect("journal sans secret", KEY not in log and "jeton-git" not in log and "mdp-opencode" not in log)
 
@@ -235,9 +251,16 @@ def main() -> int:
         item.rmdir() if item.is_dir() else item.unlink()
     (workspace / "mission" / "reste.md").write_text("non sauvé\n", encoding="utf-8")
     remote_commit(origin, "session/alice", "fin.md", "corrigé dans l'IDE\n")  # pendant que la session dort
+    hidden = origin.with_name("origin-cache.git")
+    origin.rename(hidden)  # GitLab injoignable (ou jeton absent) au réveil
     process = start(env)
     try:
         expect("porte non redémarrée", wait(port))
+        expect("session non prête relayée", request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api"))[0] == 503)
+        answer = signed(port, "GET", "/_gate/etat")[1]
+        expect("session non prête annoncée sauvée", answer.get("saved") is False and "pas encore prête" in str(answer.get("error")))
+        hidden.rename(origin)
+        expect("copie non réessayée", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("saved") is True))
     finally:
         result, log = stop(process)
     expect("redémarrage : volume non repris", '"etat": "restauree"' in log)
