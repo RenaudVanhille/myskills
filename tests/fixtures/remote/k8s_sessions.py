@@ -189,6 +189,16 @@ def main() -> int:
     backend.upstream(asleep)
     expect("session non réveillée", resource("deployments", name)["spec"]["replicas"] == 1)
 
+    # Pod pas encore prêt à l'entrée : synchro répétée jusqu'à la copie (sinon la session attend sans fin).
+    answers = [{"ready": False, "error": "session injoignable (ConnectionRefusedError)"}, {"ready": False}, {"ready": True}]
+    calls: list[str] = []
+    hub.synchro = lambda rec, publish=True: (calls.append(rec["id"]), answers[len(calls) - 1])[1]
+    state = hub.prepare({"id": sid}, pause=0)
+    expect("copie non relancée tant que la session n'est pas prête", len(calls) == 3 and state.get("ready") is True)
+    hub.copying.add(sid)
+    expect("copie lancée deux fois en même temps", hub.prepare({"id": sid}, pause=0) is None and len(calls) == 3)
+    hub.copying.discard(sid)
+
     # Autorité interne : conteneur d'initialisation et variables des autorités.
     ca = json.loads(json.dumps(CONFIG))
     ca["hub"]["backend"]["ca_secret"] = "autorite-interne"

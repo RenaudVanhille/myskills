@@ -206,6 +206,7 @@ class Hub:
         self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
         self.used: dict[str, float] = {}      # session -> dernier usage noté
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
+        self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.started = time.time()
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
@@ -368,6 +369,30 @@ class Hub:
             audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
                   session=record["id"], erreur=(state.get("error") or "")[:200] or None)
         return state
+
+    def prepare(self, record: dict, seconds: float = 300, pause: float = 3) -> dict | None:
+        """Synchro répétée tant que la session n'est pas prête : pod ou app encore en démarrage à l'entrée,
+        ou réveillé après une veille. Sans elle, la session attendrait sans fin le jeton de la copie."""
+        with self.lock:
+            if record["id"] in self.copying:
+                return None
+            self.copying.add(record["id"])
+        try:
+            end = time.monotonic() + seconds
+            while True:
+                state = self.synchro(record)
+                if state is None or state.get("ready") or time.monotonic() > end:
+                    return state
+                time.sleep(pause)
+        finally:
+            with self.lock:
+                self.copying.discard(record["id"])
+
+    def refresh(self, record: dict) -> None:
+        """État de sauvegarde rafraîchi ; session pas encore copiée : copie relancée."""
+        state = self.gate(record, "GET", "/_gate/etat", 10)
+        if not state or not state.get("ready"):
+            self.prepare(record)
 
     def sweep(self) -> int:
         """Droits retirés : entrée coupée tout de suite. Sessions inutilisées depuis retention_days : supprimées.
@@ -824,7 +849,7 @@ class Handler(BaseHTTPRequestHandler):
             minutes = self.hub.hub.get("session_cookie_minutes", 60)
             value = self.hub.signer.sign("session", {"s": sid, "u": user}, 60 * minutes)
             audit("entree", user=user, session=sid, mission=record["mission"])
-            threading.Thread(target=self.hub.synchro, args=(record,), daemon=True).start()  # copie ou publication
+            threading.Thread(target=self.hub.prepare, args=(record,), daemon=True).start()  # copie ou publication
             return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
         if sid in self.hub.revoked:
@@ -844,7 +869,7 @@ class Handler(BaseHTTPRequestHandler):
         if time.time() - known.get("checked", 0) > 60:  # session éveillée : état de sauvegarde rafraîchi
             with self.hub.lock:
                 self.hub.saves.setdefault(record["id"], {})["checked"] = int(time.time())
-            threading.Thread(target=self.hub.gate, args=(record, "GET", "/_gate/etat", 10), daemon=True).start()
+            threading.Thread(target=self.hub.refresh, args=(record,), daemon=True).start()
         target = self.hub.backend.upstream(record)
         headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", "")}
         if target.get("password"):
