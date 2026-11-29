@@ -313,6 +313,11 @@ try:
 
     form, origin = urlencode({"csrf": alice_csrf}), {"Origin": f"http://{HUB_HOST}"}
     expect("publication refusée", request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)[0] == 303)
+    expect("arrêt proposé sans veille possible (backend static)",
+           "/arreter" not in request("GET", HUB_HOST, "/", alice)[3]
+           and request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, form, origin)[0] == 404)
+    expect("arrêt de la session d'un autre", request("POST", HUB_HOST, f"/sessions/{sid}/arreter", bob,
+                                                      urlencode({"csrf": bob_csrf}), origin)[0] == 403)
     GATE.update(published=False, error="git push : connexion refusée")
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
     expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)

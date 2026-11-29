@@ -118,7 +118,8 @@ Déploiement alternatif, sur un cluster existant. Par session, dans le namespace
 et un Service interne ; le Deployment, étiqueté `app=myskills-session` et annoté (propriétaire,
 mission, dates), fait foi. Kubernetes ne met pas un Deployment à zéro tout seul : le hub endort une
 session sans requête depuis `idle_minutes` (60) et la réveille à la requête suivante, derrière la page
-d'attente. Le pod de session n'a ni jeton de compte de service ni élévation de privilèges ; la porte
+d'attente. L'utilisateur peut aussi l'arrêter lui-même (bouton « Arrêter » de l'accueil) : le hub
+publie son travail, met la réplique à zéro et garde l'espace. Le pod de session n'a ni jeton de compte de service ni élévation de privilèges ; la porte
 tourne en root avec les seules capacités utiles (changer de compte, donner l'espace à l'agent).
 NetworkPolicy : une session n'est joignable que par le hub, et ne sort que vers GitLab et les modèles.
 Le compte de service du hub crée et supprime Deployments, Services, Secrets et PVC du namespace, sans

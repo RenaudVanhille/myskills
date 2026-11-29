@@ -7,7 +7,7 @@ pas de jeton de compte de service, sonde de la porte, branche propre à l'utilis
 chargé) et Service interne ; session reprise au lieu d'être dupliquée, retrouvée par ses étiquettes
 après un redémarrage du hub ; dernier usage noté ; autorité interne ajoutée par un conteneur
 d'initialisation ; mise en veille d'une session sans requête depuis idle_minutes par le contrôle
-périodique, réveil à la requête suivante ; suppression de toutes les ressources ; échec à la création
+périodique ou à la demande de l'utilisateur (publication d'abord), réveil à la requête suivante ; suppression de toutes les ressources ; échec à la création
 sans rien laisser ; API en http hors de la machine refusée.
 
 Usage : python k8s_sessions.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -188,6 +188,18 @@ def main() -> int:
     expect("veille non lue", asleep and asleep["awake"] is False)
     backend.upstream(asleep)
     expect("session non réveillée", resource("deployments", name)["spec"]["replicas"] == 1)
+
+    # Arrêt demandé par l'utilisateur : publication tentée d'abord, puis réplique à 0 ; réveil à l'entrée.
+    published: list[str] = []
+    synchro = hub.synchro
+    hub.synchro = lambda rec, publish=True: (published.append(rec["id"]), {"ready": True, "published": True})[1]
+    hub.pause(backend.get(sid), "alice")
+    hub.synchro = synchro
+    expect("arrêt sans publication", published == [sid])
+    expect("session non arrêtée", resource("deployments", name)["spec"]["replicas"] == 0 and backend.get(sid)["awake"] is False)
+    expect("espace supprimé à l'arrêt", resource("persistentvolumeclaims", k8s_sessions.volumes_of(sid)["workspace"]) != {})
+    backend.upstream(backend.get(sid))
+    expect("session arrêtée non relancée", resource("deployments", name)["spec"]["replicas"] == 1)
 
     # Pod pas encore prêt à l'entrée : synchro répétée jusqu'à la copie (sinon la session attend sans fin).
     answers = [{"ready": False, "error": "session injoignable (ConnectionRefusedError)"}, {"ready": False}, {"ready": True}]

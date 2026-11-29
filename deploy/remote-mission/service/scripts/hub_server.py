@@ -17,6 +17,7 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions              mission=groupe/projet : ouvre (ou reprend) la session, puis y entre
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
     POST /sessions/ID/publier   publie le travail de la session sur sa branche GitLab
+    POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
@@ -428,6 +429,15 @@ class Hub:
                 audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
 
+    def pause(self, record: dict, user: str) -> dict | None:
+        """Arrêt demandé par l'utilisateur : publication tentée, puis réplique à 0 (backends qui savent
+        mettre en veille). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
+        state = self.synchro(record)
+        self.backend.sleep(record["id"])
+        self.seen.pop(record["id"], None)
+        audit("session_arretee", user=user, session=record["id"], publiee=bool(state and state.get("published")))
+        return state
+
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
         while not stop.wait(every):
@@ -652,6 +662,8 @@ class Handler(BaseHTTPRequestHandler):
             parts = url.path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
                 return self.publish_session(parts[1], login)
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "arreter":
+                return self.stop_session(parts[1], login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
                 return self.delete_session(parts[1], login, form.get("confirmer") == "1")
         return self.send(404, "inconnu\n".encode())
@@ -730,6 +742,10 @@ class Handler(BaseHTTPRequestHandler):
         badge = ""
         if "awake" in s:
             badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
+        stop = ""
+        if s.get("awake") and hasattr(self.hub.backend, "sleep"):  # ACA : mise à zéro par la plateforme
+            stop = (f'<form method="post" action="/sessions/{sid}/arreter"><input type="hidden" name="csrf" value="{csrf}">'
+                    '<button class="btn" title="Publie puis arrête la session ; l’espace est gardé">Arrêter</button></form>')
         used = s.get("last_used") or s["created"]
         branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
         days = self.hub.hub.get("retention_days", 21)
@@ -742,7 +758,7 @@ class Handler(BaseHTTPRequestHandler):
 <div class="muted">Utilisée {when(used)} · branche {html.escape(branch)}</div>{expiry}</div>
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer</a>
 <form method="post" action="/sessions/{sid}/publier"><input type="hidden" name="csrf" value="{csrf}"><button class="btn">Publier</button></form>
-<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}"><button class="btn ghost">Supprimer</button></form></div>
+{stop}<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}"><button class="btn ghost">Supprimer</button></form></div>
 </article>"""
 
     def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str) -> str:
@@ -810,6 +826,17 @@ class Handler(BaseHTTPRequestHandler):
         if not state or not state.get("published"):
             why = (state or {}).get("error") or "session sans porte ou injoignable"
             return self.fail("Publication impossible", why, 503)
+        self.redirect("/")
+
+    def stop_session(self, sid: str, login: dict) -> None:
+        record = self.own(sid, login)
+        if not record or not hasattr(self.hub.backend, "sleep"):
+            return self.send(403 if not record else 404, "session introuvable ou arrêt non pris en charge\n".encode())
+        try:
+            self.hub.pause(record, login["user"])
+        except BACKEND_ERRORS as error:
+            audit("arret_echec", user=login["user"], session=sid, erreur=str(error)[:200])
+            return self.fail("Session non arrêtée", str(error), 503)
         self.redirect("/")
 
     def delete_session(self, sid: str, login: dict, confirmed: bool) -> None:
