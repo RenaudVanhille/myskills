@@ -806,6 +806,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = creation.create(self.hub.config, login["user"], values["groupe"], values["titre"], values["nature"],
                                    values["description"])
+        except (OSError, ValueError, KeyError) as error:  # imprévu : page d'erreur plutôt que connexion coupée
+            audit("creation_echec", user=login["user"], groupe=values["groupe"][:100], erreur=repr(error)[:200])
+            return self.new_mission(login_id, login, values, f"Mission non créée : erreur inattendue ({type(error).__name__}). "
+                                    "Réessayez ; si elle revient, transmettez-la à l’administrateur des missions.", 500)
         except creation.CreationError as error:
             audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)

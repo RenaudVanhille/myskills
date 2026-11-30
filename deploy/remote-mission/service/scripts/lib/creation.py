@@ -87,6 +87,13 @@ def _call(config: dict, method: str, path: str, body: dict | None = None) -> tup
 
 def skeleton(nature: str, title: str) -> list[dict]:
     """Fichiers du squelette de mission (mission.py init --no-git), en actions de commit GitLab."""
+    try:
+        return _skeleton(nature, title)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise CreationError(f"squelette de mission impossible ({type(error).__name__} : {error})"[:300]) from error
+
+
+def _skeleton(nature: str, title: str) -> list[dict]:
     with tempfile.TemporaryDirectory(prefix="myskills-creation-") as tmp:
         folder = Path(tmp) / "mission"
         done = subprocess.run([sys.executable, str(MISSION_PY), "init", str(folder), "--nature", nature,

@@ -50,6 +50,7 @@ spec:
           resources: {{- toYaml .Values.hub.resources | nindent 12 }}
           volumeMounts:
             - {name: config, mountPath: /etc/myskills, readOnly: true}
+            - {name: tmp, mountPath: /tmp}   # racine en lecture seule : squelette d'une nouvelle mission
             {{- if .Values.caSecret }}
             - {name: ca-bundle, mountPath: /ca, readOnly: true}
             {{- end }}
@@ -57,6 +58,8 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
         - name: config
           configMap: {name: {{ include "myskills.name" . }}-config}
         {{- if .Values.caSecret }}
