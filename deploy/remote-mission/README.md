@@ -174,7 +174,8 @@ Variantes : un vrai LiteLLM (`LITELLM_BASE_URL`, `LITELLM_API_KEY` dans `.env`) 
 ## Dev local sur Kubernetes (`dev/k8s/`)
 
 Le compose n'a qu'une session (backend `static`). Pour les vraies sessions (un pod et deux volumes par
-session, mise en veille, suppression, plusieurs comptes et missions), le chart s'installe sur un
+session, mise en veille et bouton « Arrêter », suppression, plusieurs comptes et missions, « Nouvelle
+mission »), le chart s'installe sur un
 cluster local (Docker Desktop, Rancher Desktop, kind, k3d, minikube) avec `dev/k8s/values.yaml` :
 
 ```bash
