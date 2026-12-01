@@ -54,6 +54,15 @@ flowchart LR
   du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
   de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
   recharge toute seule.
+- **Aperçu et dépôt** : deux boutons ajoutés en haut d'OpenCode par la porte ouvrent la page des
+  fichiers de la mission (`/_myskills/fichiers`, onglet à part). Aperçu : Markdown mis en forme (propriétés,
+  callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; lecture seule,
+  contenu assaini (DOMPurify, Mermaid en mode strict, CSP sans script tiers), fichiers et dossiers cachés
+  et liens symboliques exclus. Déposer : glisser-déposer vers le dossier des documents de la mission
+  (`documents` de mission.json), fichier nouveau seulement (jamais d'écrasement), extensions de
+  documents, images, audio et vidéo, `UPLOAD_MAX_MB` (50 Mo) ; la page donne la phrase à écrire à
+  l'agent. Bibliothèques (marked, DOMPurify, Mermaid) épinglées dans l'image (`VIEWER_LIBS`), lues par
+  la porte au démarrage, comme ses pages : l'agent ne peut pas les modifier.
 - **Publier** : bouton de la page d'accueil, et à chaque entrée. Le hub appelle la porte
   (`POST /_gate/synchro`, signé, corps couvert par son empreinte) avec le jeton GitLab de l'utilisateur, son
   nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal

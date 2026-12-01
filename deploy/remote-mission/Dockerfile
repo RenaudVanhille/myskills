@@ -19,6 +19,10 @@ ARG CLAUDE_CODE_VERSION=""
 ARG LIKEC4_VERSION=latest
 ARG MD2PPTX_REPO=""
 ARG MD2PPTX_REF=main
+# Aperçu des fichiers de la mission dans la session (Markdown, schémas Mermaid), servi par la porte.
+ARG MARKED_VERSION=18.2.0
+ARG DOMPURIFY_VERSION=3.4.17
+ARG MERMAID_VERSION=12.3.0
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
@@ -88,9 +92,19 @@ ENV UV_OFFLINE=1 \
 
 USER root
 RUN mkdir -p /var/lib/myskills-git /workspace && chmod 700 /var/lib/myskills-git
+# Bibliothèques de l'aperçu (fichiers seuls, sans dépendances ; empreintes du registre vérifiées par npm pack),
+# et code de la porte à root : l'agent (myskills) ne peut changer ni la porte ni les pages qu'elle sert.
+RUN mkdir -p /opt/myskills-viewer /tmp/viewer && cd /tmp/viewer \
+    && npm pack --silent "marked@${MARKED_VERSION}" "dompurify@${DOMPURIFY_VERSION}" "mermaid@${MERMAID_VERSION}" \
+    && tar -xzOf "marked-${MARKED_VERSION}.tgz" package/lib/marked.umd.js > /opt/myskills-viewer/marked.umd.js \
+    && tar -xzOf "dompurify-${DOMPURIFY_VERSION}.tgz" package/dist/purify.min.js > /opt/myskills-viewer/purify.min.js \
+    && tar -xzOf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js > /opt/myskills-viewer/mermaid.min.js \
+    && cd / && rm -rf /tmp/viewer && chmod 644 /opt/myskills-viewer/* \
+    && chown -R root:root /opt/myskills/deploy && chmod -R go-w /opt/myskills/deploy
 ENV WORKSPACE=/workspace \
     GIT_STATE=/var/lib/myskills-git \
     AGENT_USER=myskills \
+    VIEWER_LIBS=/opt/myskills-viewer \
     PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]

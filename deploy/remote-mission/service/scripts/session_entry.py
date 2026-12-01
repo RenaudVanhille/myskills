@@ -28,12 +28,17 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent
    KICKOFF_AGENT (orientation) : démarrage d'une mission créée depuis le hub (formulaire passé par la
    première synchro, kickoff) ou reprise d'une mission existante (mission.json). Une fois par session.
+7. Fichiers : /_myskills/fichiers montre les fichiers de la mission (Markdown mis en forme, schémas
+   Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
+   mission (fichier nouveau seulement, extensions de documents, UPLOAD_MAX_MB). Deux boutons, Aperçu
+   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js).
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
 OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode web --hostname 127.0.0.1 --port {port}),
 WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
-copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models).
+copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
+VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50).
 
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
@@ -55,17 +60,39 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import relay  # noqa: E402
+from fichiers import Files, FilesError  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
 HELPER = '!f() { echo username=oauth2; echo "password=$MYSKILLS_TOKEN"; }; f'
 MAX_BODY = 8192
+STATIC = HERE.parent / "static"
+LIBS = {"marked.js": "marked.umd.js", "purify.js": "purify.min.js", "mermaid.js": "mermaid.min.js"}
+KINDS = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
+BAR = b'<script src="/_myskills/static/barre.js" defer></script>'
+PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "media-src 'self'; frame-src 'self'; connect-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'")
+
+
+def load_assets() -> dict:
+    """Pages et scripts des fichiers de la mission, lus une fois au démarrage (root) : l'agent ne peut pas les changer.
+
+    Bibliothèques d'aperçu (marked, DOMPurify, Mermaid) depuis VIEWER_LIBS, versions épinglées dans l'image."""
+    assets = {}
+    for path in STATIC.glob("*.*"):
+        assets[path.name] = (path.read_bytes(), KINDS.get(path.suffix, "application/octet-stream"))
+    libs = Path(os.environ.get("VIEWER_LIBS", "/opt/myskills-viewer"))
+    for name, source in LIBS.items():
+        if (libs / source).is_file():
+            assets[name] = ((libs / source).read_bytes(), KINDS[".js"])
+    return assets
 
 
 def log(event: str, **fields) -> None:
@@ -305,6 +332,8 @@ class Gate(BaseHTTPRequestHandler):
     repo: "Repo | None" = None
     start = None  # copie puis lancement d'OpenCode, au premier jeton reçu
     kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
+    assets: dict = {}
+    upload_max = 50 * 1024 * 1024
 
     def log_message(self, *args):
         pass
@@ -325,6 +354,8 @@ class Gate(BaseHTTPRequestHandler):
             return self.waiting()
         if self.command == "GET" and self.path == "/_myskills/entree.js":
             return self.raw(200, ENTRY_JS.encode(), "text/javascript; charset=utf-8")
+        if self.path.startswith("/_myskills/"):
+            return self.mission_files()
         if self.command == "GET" and self.path == "/" and "text/html" in (self.headers.get("Accept") or ""):
             chat = self.last_chat()
             if chat:  # entrée : dernière conversation, fichiers visibles
@@ -334,7 +365,79 @@ class Gate(BaseHTTPRequestHandler):
                 return self.raw(200, page.encode(), "text/html; charset=utf-8",
                                 [("Content-Security-Policy", "default-src 'none'; script-src 'self'"),
                                  ("Cache-Control", "no-store")])
+        if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            return self.opencode_page()
         relay.forward(self, self.upstream, {"Authorization": self.auth})
+
+    def mission_files(self) -> None:
+        """Fichiers de la mission : page, scripts, arborescence, contenu (lecture seule) et dépôt de documents."""
+        path, _, query = self.path.partition("?")
+        files = Files(self.repo.work, self.repo.agent)
+        args = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+        try:
+            if self.command == "GET" and path == "/_myskills/fichiers":
+                body, kind = self.assets["fichiers.html"]
+                return self.raw(200, body, kind, [("Content-Security-Policy", PAGE_CSP), ("Cache-Control", "no-store")])
+            if self.command == "GET" and path.startswith("/_myskills/static/") and path[18:] in self.assets:
+                body, kind = self.assets[path[18:]]
+                return self.raw(200, body, kind, [("Cache-Control", "private, max-age=300")])
+            if self.command == "GET" and path == "/_myskills/api/arbre":
+                return self.json(200, {"files": files.tree(), "documents": files.documents(), "mission": self.mission_name(),
+                                       "max_mb": self.upload_max // (1024 * 1024),
+                                       "preview": all(name in self.assets for name in LIBS)})
+            if self.command == "GET" and path == "/_myskills/api/fichier":
+                body, kind, headers = files.read(args.get("f", ""))
+                return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])
+            if self.command == "PUT" and path == "/_myskills/api/depot":
+                return self.upload(files, args)
+        except FilesError as error:
+            return self.json(error.code, {"error": str(error)})
+        except OSError as error:
+            log("fichiers_echec", erreur=type(error).__name__)
+            return self.json(500, {"error": f"lecture ou écriture impossible ({type(error).__name__})"})
+        return self.json(404, {"error": "inconnu"})
+
+    def upload(self, files: Files, args: dict) -> None:
+        """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
+        origin = self.headers.get("Origin")
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        if self.headers.get("X-Myskills-Depot") != "1" or (origin and urllib.parse.urlparse(origin).netloc != host):
+            return self.json(403, {"error": "dépôt refusé : envoyez les fichiers depuis la page de la mission"})
+        if self.headers.get("Transfer-Encoding"):
+            return self.json(411, {"error": "taille du fichier attendue"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > self.upload_max:
+            self.close_connection = True
+        path = files.store(args.get("nom", ""), args.get("dossier", ""), self.rfile, length, self.upload_max)
+        log("depot", taille=length)
+        return self.json(201, {"path": path})
+
+    def mission_name(self) -> str:
+        try:
+            mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
+            return str(mission.get("name") or "")[:120] if isinstance(mission, dict) else ""
+        except (OSError, ValueError):
+            return ""
+
+    def opencode_page(self) -> None:
+        """Page d'OpenCode chargée par le navigateur : relayée, boutons de myskills ajoutés avant </head>."""
+        sent = {k: v for k, v in self.headers.items() if k.lower() not in relay.HOP | {"accept-encoding", "host"}}
+        sent["Authorization"] = self.auth
+        target = urllib.parse.urlparse(self.upstream)
+        conn = http.client.HTTPConnection(target.hostname, target.port, timeout=120)
+        try:
+            conn.request("GET", self.path, headers=sent)
+            response = conn.getresponse()
+            body = response.read()
+        except OSError as error:
+            conn.close()
+            return self.json(502, {"error": f"OpenCode injoignable : {type(error).__name__}"})
+        conn.close()
+        if response.status == 200 and (response.getheader("Content-Type") or "").startswith("text/html"):
+            body = body.replace(b"</head>", BAR + b"</head>", 1)
+        headers = [(k, v) for k, v in response.getheaders()
+                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type"}]
+        self.raw(response.status, body, response.getheader("Content-Type") or "application/octet-stream", headers)
 
     def synchro(self) -> None:
         """Jeton de l'utilisateur pour cet appel : copie la première fois, sinon publication."""
@@ -579,7 +682,9 @@ def serve() -> int:
 
     handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth,
-                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff)})
+                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff),
+                                          "assets": load_assets(),
+                                          "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
     server.daemon_threads = True
 

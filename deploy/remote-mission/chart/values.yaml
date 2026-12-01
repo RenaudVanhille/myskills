@@ -52,7 +52,10 @@ hub:
     className: nginx
     tlsSecret: missions-tls          # certificat de hub.host
     sessionsTlsSecret: sessions-tls  # certificat wildcard *.<sessionsDomain>
-    annotations: {}
+    # Dépôt de documents dans une session : 50 Mo par fichier (UPLOAD_MAX_MB de la session), relayés en flux.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "60m"
+      nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
   # Dev local seulement (dev/k8s) : alias d'hôtes et conteneurs ajoutés au pod du hub.
   hostAliases: []
   extraContainers: []

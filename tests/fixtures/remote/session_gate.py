@@ -54,6 +54,10 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps([{"id": "ses_autre", "directory": "/ailleurs", "time": {"updated": 9}}]
                               + ([{"id": "ses_demarrage", "directory": os.getcwd(), "time": {"updated": 5}}] if started else [])).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
+            body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
         if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
             Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
         self.answer()
@@ -102,6 +106,62 @@ def request(port: int, method: str, path: str, signature: str | None = None, bod
     data = response.read().decode("utf-8", "replace")
     conn.close()
     return response.status, data
+
+
+def call(port: int, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> tuple[int, dict, bytes]:
+    """Requête signée comme par le hub, en-têtes libres ; (code, en-têtes, corps)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    conn.request(method, path, body=body or None, headers={relay.HEADER: relay.sign(KEY.encode(), method, path), **(headers or {})})
+    response = conn.getresponse()
+    data = response.read()
+    conn.close()
+    return response.status, {k.lower(): v for k, v in response.getheaders()}, data
+
+
+def upload(port: int, name: str, data: bytes, headers: dict | None = None) -> tuple[int, dict]:
+    from urllib.parse import quote
+    code, _, body = call(port, "PUT", "/_myskills/api/depot?nom=" + quote(name), data,
+                         {"X-Myskills-Depot": "1", "Content-Type": "application/octet-stream", **(headers or {})})
+    try:
+        return code, json.loads(body)
+    except ValueError:
+        return code, {}
+
+
+def check_files(port: int, mission: Path) -> None:
+    """Fichiers de la mission : page et boutons, arborescence sans caché ni lien, lecture bornée, dépôt de documents."""
+    code, headers, page = call(port, "GET", "/_myskills/fichiers", headers={"Accept": "text/html"})
+    expect(f"fichiers : page absente ({code})", code == 200 and b"/_myskills/static/fichiers.js" in page
+           and "script-src 'self'" in headers.get("content-security-policy", ""))
+    code, _, script = call(port, "GET", "/_myskills/static/fichiers.js")
+    expect("fichiers : script absent", code == 200 and b"DOMPurify" in script)
+    expect("fichiers : fichier statique hors liste servi", call(port, "GET", "/_myskills/static/../session_entry.py")[0] == 404)
+    code, _, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
+    expect("OpenCode : boutons Aperçu et Déposer non ajoutés", code == 200 and b"/_myskills/static/barre.js" in page)
+    (mission / ".cache-agent").write_text("caché\n", encoding="utf-8")
+    (mission / "lien").symlink_to("/etc/hostname")
+    code, _, body = call(port, "GET", "/_myskills/api/arbre")
+    listed = [f["p"] for f in json.loads(body).get("files", [])] if code == 200 else []
+    expect(f"fichiers : arborescence absente ({code})", "mission.json" in listed and json.loads(body).get("documents") == "documents")
+    expect("fichiers : caché ou lien listé", ".cache-agent" not in listed and "lien" not in listed)
+    code, headers, body = call(port, "GET", "/_myskills/api/fichier?f=mission.json")
+    expect("fichiers : lecture refusée ou interprétée", code == 200 and b"portail" in body
+           and headers.get("content-type", "").startswith("text/plain") and "sandbox" in headers.get("content-security-policy", ""))
+    for bad, want in (("../git-state/HEAD", 400), (".cache-agent", 400), ("lien", 403), ("/etc/hostname", 400), ("absent.md", 404)):
+        expect(f"fichiers : lecture de {bad} non refusée", call(port, "GET", "/_myskills/api/fichier?f=" + bad)[0] == want)
+    (mission / ".cache-agent").unlink()
+    (mission / "lien").unlink()
+    expect("dépôt sans en-tête de la page accepté", call(port, "PUT", "/_myskills/api/depot?nom=a.pdf", b"x")[0] == 403)
+    expect("dépôt d'une autre origine accepté", upload(port, "a.pdf", b"x", {"Origin": "https://ailleurs.exemple"})[0] == 403)
+    code, answer = upload(port, "Cahier des charges.pdf", b"%PDF-1.4 contenu")
+    expect(f"dépôt refusé ({code} {answer})", code == 201 and answer.get("path") == "documents/Cahier des charges.pdf"
+           and (mission / "documents" / "Cahier des charges.pdf").read_bytes() == b"%PDF-1.4 contenu")
+    code, answer = upload(port, "../../Cahier des charges.pdf", b"autre version")
+    expect("dépôt : fichier existant écrasé ou chemin suivi", code == 201 and answer.get("path") == "documents/Cahier des charges (2).pdf"
+           and (mission / "documents" / "Cahier des charges.pdf").read_bytes() == b"%PDF-1.4 contenu")
+    expect("dépôt d'un exécutable accepté", upload(port, "outil.exe", b"MZ")[0] == 415)
+    expect("dépôt trop gros accepté", upload(port, "gros.pdf", b"x" * (1024 * 1024 + 1))[0] == 413)
+    expect("dépôt vide accepté", upload(port, "vide.pdf", b"")[0] == 400)
 
 
 def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict]:
@@ -199,7 +259,7 @@ def main() -> int:
     port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
     env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
-           "OPENCODE_PORT": str(free_port()), "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
+           "OPENCODE_PORT": str(free_port()), "UPLOAD_MAX_MB": "1", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
            "FAKE_ENV_OUT": str(OUT / "agent-env.json"), "FAKE_CALLS": str(OUT / "opencode-calls.jsonl")}
     mission = workspace / "mission"
@@ -247,6 +307,7 @@ def main() -> int:
         expect("mot de passe d'OpenCode absent", seen.get("authorization", "").startswith("Basic ")
                and seen["authorization"] != "Basic ")
         expect("signature transmise à OpenCode", seen.get("signature") is None)
+        check_files(port, mission)
 
         expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
         agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))

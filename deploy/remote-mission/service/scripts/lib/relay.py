@@ -39,6 +39,19 @@ def verify(key: bytes, value: str | None, method: str, path: str, now: float | N
     return hmac.compare_digest(mac, _mac(key, stamp, method, path))
 
 
+class Body:
+    """Corps de requête lu en flux, borné à Content-Length (la connexion du navigateur reste ouverte)."""
+
+    def __init__(self, stream, length: int):
+        self.stream, self.left = stream, length
+
+    def read(self, size: int = -1) -> bytes:
+        size = self.left if size is None or size < 0 else min(size, self.left)
+        data = self.stream.read(size) if size else b""
+        self.left -= len(data)
+        return data
+
+
 def forward(handler, upstream: str, headers: dict, keep_cookie=lambda name: True,
             keep_set_cookie=lambda value: True, timeout: float = 3600) -> None:
     """Relaie la requête de handler (BaseHTTPRequestHandler) vers upstream, réponse en flux (SSE compris).
@@ -50,19 +63,23 @@ def forward(handler, upstream: str, headers: dict, keep_cookie=lambda name: True
     if handler.headers.get("Transfer-Encoding"):
         return _plain(handler, 411, "corps de requête à longueur connue attendu\n")
     length = int(handler.headers.get("Content-Length") or 0)
-    body = handler.rfile.read(length) if length else None
+    body = Body(handler.rfile, length) if length else None  # en flux : un dépôt de document ne tient pas en mémoire
     sent = {k: v for k, v in handler.headers.items() if k.lower() not in HOP}
     cookies = [c.strip() for c in (handler.headers.get("Cookie") or "").split(";")
                if c.strip() and keep_cookie(c.strip().split("=", 1)[0])]
     if cookies:
         sent["Cookie"] = "; ".join(cookies)
     sent.update(headers)
+    if length:
+        sent["Content-Length"] = str(length)
     conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=timeout)
     try:
         conn.request(handler.command, (target.path.rstrip("/") + handler.path) or "/", body=body, headers=sent)
         response = conn.getresponse()
     except OSError as error:
         conn.close()
+        if body is not None and body.left:
+            handler.close_connection = True  # corps non lu : la connexion du navigateur ne peut pas resservir
         if hasattr(handler, "unreachable"):  # page d'attente du hub
             return handler.unreachable(error)
         return _plain(handler, 502, f"session injoignable : {type(error).__name__}\n")

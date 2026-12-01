@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fichiers de la mission</title>
+<link rel="stylesheet" href="/_myskills/static/fichiers.css">
+<script src="/_myskills/static/marked.js" defer></script>
+<script src="/_myskills/static/purify.js" defer></script>
+<script src="/_myskills/static/mermaid.js" defer></script>
+<script src="/_myskills/static/fichiers.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg></span>
+    <span><span class="name" id="mission">Mission</span><span class="sub">Fichiers · lecture seule</span></span></div>
+  <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <label class="sr" for="filtre">Filtrer les fichiers</label><input id="filtre" type="search" placeholder="Filtrer les fichiers" autocomplete="off"></div>
+  <button class="btn primary" id="ouvrir-depot" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/></svg>Déposer des documents</button>
+</header>
+<div class="layout">
+  <nav class="tree" id="arbre" aria-label="Fichiers de la mission"><p class="muted pad">Chargement…</p></nav>
+  <main class="view" id="vue">
+    <div class="empty"><h1>Choisissez un fichier</h1><p class="muted">Les notes Markdown s’affichent mises en forme, avec leurs schémas Mermaid, leurs images et leurs liens.</p></div>
+  </main>
+</div>
+<dialog id="depot" aria-labelledby="depot-titre">
+  <form method="dialog" class="dlg-head"><h2 id="depot-titre">Déposer des documents</h2><button class="btn icon" aria-label="Fermer">✕</button></form>
+  <p class="muted small" id="depot-dest">Les fichiers vont dans le dossier des documents de la mission.</p>
+  <label class="drop" id="zone" for="choix">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/></svg>
+    <strong>Glissez vos fichiers ici</strong><span class="muted small">ou cliquez pour les choisir · PDF, Office, images, texte, audio, vidéo</span>
+    <input id="choix" type="file" multiple class="sr">
+  </label>
+  <ul class="uploads" id="envois"></ul>
+  <div class="tell" id="dire" hidden><p class="small"><strong>Pour que l’agent les prenne en compte</strong>, écrivez-lui dans la conversation :</p>
+    <div class="say"><code id="phrase"></code><button class="btn small" id="copier" type="button">Copier</button></div></div>
+</dialog>
+</body>
+</html>
