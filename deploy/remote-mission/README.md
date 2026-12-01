@@ -261,17 +261,24 @@ génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `ses
   (`LITELLM_API_KEY`). Seules les sessions l'appellent ; côté LiteLLM, n'admettre que l'adresse de
   sortie du cluster ou de l'environnement, aucun callback de journalisation en ligne,
   `store_prompts_in_spend_logs: false`.
-- **Télémétrie LiteLLM facultative** (désactivée par défaut) : `litellm.telemetry.enabled: true` dans le
-  chart, ou `hub.backend.telemetry: {"litellm": true}` dans `hub.json`. Le hub pose `LLM_TELEMETRY` à la
-  création de chaque session ; la porte ajoute alors trois en-têtes au fournisseur LiteLLM d'une copie de
-  `opencode.json` (hors de l'espace, en lecture seule pour l'agent, `lib/telemetrie.py`) :
-  `x-litellm-session-id` (identifiant de la session), `x-litellm-tags` (`myskills`, `mission:<chemin>` et
-  `tags`) et `x-litellm-spend-logs-metadata` (session, mission, utilisateur). LiteLLM les range dans ses
-  journaux de dépenses : coût et usage par mission, par session, par personne. Seulement des métadonnées,
-  envoyées avec les appels existants : aucun contenu en plus, aucun nouveau flux, aucune règle réseau à
-  ouvrir. L'utilisateur est un pseudonyme stable tiré de la clé du hub (`user: pseudonyme`, défaut), le
-  login GitLab (`identifiant`) ou rien (`aucun`). Une session déjà créée garde son réglage jusqu'à sa
-  suppression. Sans effet avec Foundry. En dev local : `LLM_TELEMETRY` dans `.env` (format : `lib/telemetrie.py`).
+- **Télémétrie LiteLLM facultative** (tout désactivé par défaut, vers la passerelle LiteLLM des sessions
+  seulement : même hôte que les appels de modèle, aucun nouveau flux ni règle réseau ; sans effet avec
+  Foundry). Le hub pose `LLM_TELEMETRY` à la création de chaque session ; la porte en tire une copie de
+  `opencode.json` (hors de l'espace, en lecture seule pour l'agent, `lib/telemetrie.py`). Une session
+  déjà créée garde son réglage jusqu'à sa suppression. En dev local : `LLM_TELEMETRY` dans `.env`.
+  - **Métadonnées** (`litellm.telemetry.enabled` dans le chart, `hub.backend.telemetry.litellm` dans
+    `hub.json`) : trois en-têtes sur chaque appel, `x-litellm-session-id`, `x-litellm-tags` (`myskills`,
+    `mission:<chemin>`, `tags`) et `x-litellm-spend-logs-metadata` (session, mission, utilisateur), rangés
+    dans les journaux de dépenses : coût et usage par mission, session, personne. Aucun contenu en plus.
+    Utilisateur : pseudonyme stable tiré de la clé du hub (`user: pseudonyme`, défaut), login GitLab
+    (`identifiant`) ou rien (`aucun`).
+  - **Traces [LiteLLM Lens](https://docs.litellm.ai/docs/proxy/lens)** (`litellm.telemetry.lens`,
+    `hub.backend.telemetry.lens`) : le plugin OpenCode de Lens (`litellm-lens-opencode`, MIT, épinglé par
+    commit dans l'image, `LENS_PLUGIN_COMMIT`) envoie une trace par tour à `LITELLM_BASE_URL/v1/traces`
+    avec la clé des sessions (jamais écrite dans un fichier) : prompt, réponse, appels de modèle (jetons,
+    coût facturé par la passerelle) et d'outils. **La trace contient le contenu des tours** (fichiers de la
+    mission lus, sorties de commandes, jusqu'à `lensMaxContent` caractères par élément), gardé par Lens :
+    à n'activer que si Lens est hébergé et protégé comme LiteLLM. Lens doit être activé sur la passerelle.
 - **Azure AI Foundry** (`llm.provider: foundry` dans le chart) : API Anthropic de la ressource
   (`https://<ressource>.services.ai.azure.com/anthropic`), clé `ANTHROPIC_FOUNDRY_API_KEY` dans le Secret
   des sessions, noms des déploiements par niveau (`claude-haiku-5-5`, `claude-sonnet-5-5`,

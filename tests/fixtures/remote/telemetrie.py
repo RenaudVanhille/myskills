@@ -5,7 +5,8 @@ LiteLLM (session, étiquettes, métadonnées) ajoutés au seul fournisseur LiteL
 configuration, hors de l'espace et en lecture seule, l'original intact ; utilisateur pseudonymisé
 par défaut (stable, sans l'identifiant), en clair ou absent sur demande ; étiquette invalide
 écartée ; configuration Foundry (sans LiteLLM) laissée telle quelle avec un avertissement ;
-variable retirée de l'environnement de l'agent.
+variable retirée de l'environnement de l'agent ; traces Lens : plugin de l'image ajouté avec l'adresse
+de LiteLLM et la clé des sessions en variable seulement, refusées sans plugin ou vers LiteLLM en http.
 
 Usage : python telemetrie.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -85,6 +86,27 @@ def main() -> int:
         rest = {k: v for k, v in config.get("providers", {}).get("litellm", {}).items() if k != "headers"}
         expect("reste de la configuration changé", rest == json.loads(before)["providers"]["litellm"]
                and config.get("policies") == json.loads(before)["policies"])
+
+        # Traces Lens : plugin de l'image ajouté, adresse de LiteLLM, clé des sessions par variable seulement.
+        plugin = out / "lens"
+        plugin.mkdir()
+        (plugin / "index.js").write_text("export default {}\n", encoding="utf-8")
+        lens_only = telemetrie.session_env({"telemetry": {"lens": True, "lens_max_content": 5000}}, "archi/demo", "alice", sid, derive)
+        expect("Lens seul : métadonnées envoyées", "metadata" not in json.loads(lens_only[telemetrie.VARIABLE]))
+        env = {"OPENCODE_CONFIG": str(original), telemetrie.VARIABLE: lens_only[telemetrie.VARIABLE], "LENS_PLUGIN": str(plugin),
+               "LITELLM_BASE_URL": "https://litellm.exemple.local/v1", "LITELLM_API_KEY": "cle-des-sessions"}
+        session_entry.apply_telemetry(env, generated)
+        config = json.loads(Path(env["OPENCODE_CONFIG"]).read_text(encoding="utf-8"))
+        plugins = config.get("plugins") or [{}]
+        expect("plugin Lens absent ou mal réglé", plugins[-1].get("package") == str(plugin)
+               and plugins[-1].get("options") == {"url": "https://litellm.exemple.local/v1", "maxContentLength": 5000})
+        expect("en-têtes envoyés avec Lens seul", "headers" not in config["providers"]["litellm"])
+        expect("clé Lens absente de l'environnement", env.get("LITELLM_LENS_OPENCODE_API_KEY") == "cle-des-sessions")
+        expect("clé écrite dans la configuration", "cle-des-sessions" not in Path(env["OPENCODE_CONFIG"]).read_text(encoding="utf-8"))
+        copy, warnings = telemetrie.opencode_config(json.loads(before), lens_only[telemetrie.VARIABLE], "", "https://litellm.exemple.local/v1")
+        expect("Lens sans plugin accepté", copy is None and any("plugin absent" in w for w in warnings))
+        copy, warnings = telemetrie.opencode_config(json.loads(before), lens_only[telemetrie.VARIABLE], str(plugin), "http://litellm.exemple.local/v1")
+        expect("Lens vers LiteLLM en http hors de la machine accepté", copy is None and any("https" in w for w in warnings))
 
         foundry = REMOTE / "dev" / "opencode.foundry.json"
         copy, warnings = telemetrie.opencode_config(json.loads(foundry.read_text(encoding="utf-8")), values[telemetrie.VARIABLE])

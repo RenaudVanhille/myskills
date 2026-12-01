@@ -71,12 +71,17 @@ litellm:
     simple: claude-haiku
     moyen: claude-sonnet
     complexe: claude-opus
-  # Télémétrie facultative (désactivée par défaut) : chaque appel des sessions à LiteLLM porte des
-  # métadonnées de suivi en en-têtes (x-litellm-session-id, x-litellm-tags, x-litellm-spend-logs-metadata :
-  # session, mission, utilisateur), rangées dans les journaux de dépenses de LiteLLM. Aucun contenu en plus,
-  # aucun nouveau flux. Sans effet avec llm.provider: foundry.
+  # Télémétrie facultative (désactivée par défaut), vers LiteLLM seul (aucun nouveau flux), sans effet avec
+  # llm.provider: foundry.
+  # - enabled : chaque appel à LiteLLM porte des métadonnées de suivi en en-têtes (x-litellm-session-id,
+  #   x-litellm-tags, x-litellm-spend-logs-metadata : session, mission, utilisateur). Aucun contenu en plus.
+  # - lens : traces LiteLLM Lens (plugin OpenCode de l'image), une par tour, envoyées à litellm.url/v1/traces.
+  #   ATTENTION : elles contiennent prompts, réponses et entrées/sorties des outils (fichiers de la mission),
+  #   gardés par Lens. Lens doit être activé sur la passerelle LiteLLM.
   telemetry:
     enabled: false
+    lens: false
+    lensMaxContent: 200000   # caractères gardés par prompt, réponse ou résultat d'outil
     user: pseudonyme   # pseudonyme (stable, tiré de la clé du hub) | identifiant (login GitLab) | aucun
     tags: []           # étiquettes ajoutées à myskills et mission:<chemin>, ex. [equipe:archi]
 

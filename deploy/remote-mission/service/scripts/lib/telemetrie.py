@@ -1,14 +1,18 @@
-"""Télémétrie LLM facultative des sessions : métadonnées de suivi envoyées à LiteLLM en en-têtes.
+"""Télémétrie LLM facultative des sessions : métadonnées en en-têtes et traces LiteLLM Lens, vers LiteLLM seul.
 
-Désactivée par défaut. Activée par hub.backend.telemetry.litellm, elle ne porte que des métadonnées
-(session, mission, utilisateur pseudonymisé par défaut, étiquettes fixes), jamais le contenu de la
-mission en plus de ce que l'agent envoie déjà au LLM, et ne crée aucun flux : les en-têtes partent
-avec les appels qu'OpenCode fait déjà à LiteLLM. LiteLLM les range dans ses journaux de dépenses
-(x-litellm-session-id, x-litellm-tags, x-litellm-spend-logs-metadata) et ses rappels éventuels.
+Désactivée par défaut, réglée par hub.backend.telemetry :
+
+- litellm : métadonnées de suivi (session, mission, utilisateur pseudonymisé par défaut, étiquettes)
+  en en-têtes des appels qu'OpenCode fait déjà à LiteLLM (x-litellm-session-id, x-litellm-tags,
+  x-litellm-spend-logs-metadata), rangées dans les journaux de dépenses. Aucun contenu en plus.
+- lens : plugin OpenCode de LiteLLM Lens (litellm-lens-opencode, MIT, épinglé dans l'image) qui
+  envoie chaque tour en trace : prompt, réponse, appels de modèle et d'outils AVEC LEUR CONTENU
+  (fichiers lus, sorties de commandes). Envoyé à la passerelle LiteLLM des sessions seulement
+  (LITELLM_BASE_URL, même hôte que les appels de modèle : aucun nouveau flux), avec la clé des sessions.
 
 Côté hub : session_env() donne la variable LLM_TELEMETRY de la session (JSON). Côté session :
-opencode_config() ajoute les en-têtes au fournisseur LiteLLM d'une copie de la configuration
-d'OpenCode ; la configuration d'origine n'est pas modifiée.
+opencode_config() ajoute en-têtes et plugin à une copie de la configuration d'OpenCode ; la
+configuration d'origine n'est pas modifiée.
 """
 
 import json
@@ -17,6 +21,7 @@ import re
 VARIABLE = "LLM_TELEMETRY"
 PROVIDER = "litellm"
 TAG = re.compile(r"^[\w.:/@-]{1,80}$")
+LENS_MAX = 200_000
 
 
 def user_label(mode: str, user: str, derive) -> str | None:
@@ -29,16 +34,20 @@ def user_label(mode: str, user: str, derive) -> str | None:
 
 
 def session_env(backend: dict, mission: str, user: str, sid: str, derive) -> dict:
-    """Variable LLM_TELEMETRY de la session, ou rien si la télémétrie n'est pas activée."""
+    """Variable LLM_TELEMETRY de la session, ou rien si aucune télémétrie n'est activée."""
     options = backend.get("telemetry") or {}
-    if not options.get("litellm"):
+    if not options.get("litellm") and not options.get("lens"):
         return {}
-    metadata = {"service": "myskills", "mission": mission, "session": sid}
-    label = user_label(options.get("user", "pseudonyme"), user, derive)
-    if label:
-        metadata["utilisateur"] = label
-    tags = ["myskills", f"mission:{mission}", *options.get("tags", [])]
-    spec = {"session_id": sid, "tags": [t for t in tags if TAG.match(t)], "metadata": metadata}
+    spec: dict = {}
+    if options.get("litellm"):
+        metadata = {"service": "myskills", "mission": mission, "session": sid}
+        label = user_label(options.get("user", "pseudonyme"), user, derive)
+        if label:
+            metadata["utilisateur"] = label
+        tags = ["myskills", f"mission:{mission}", *options.get("tags", [])]
+        spec.update(session_id=sid, tags=[t for t in tags if TAG.match(t)], metadata=metadata)
+    if options.get("lens"):
+        spec["lens"] = {"max_content": int(options.get("lens_max_content", LENS_MAX))}
     return {VARIABLE: json.dumps(spec, ensure_ascii=True, separators=(",", ":"))}
 
 
@@ -57,9 +66,10 @@ def headers(spec: dict) -> dict:
     return out
 
 
-def opencode_config(config: dict, raw: str) -> tuple[dict | None, list[str]]:
-    """Copie de la configuration d'OpenCode avec les en-têtes au fournisseur LiteLLM : (configuration, avertissements).
+def opencode_config(config: dict, raw: str, lens_plugin: str = "", gateway: str = "") -> tuple[dict | None, list[str]]:
+    """Copie de la configuration d'OpenCode avec en-têtes et plugin Lens : (configuration, avertissements).
 
+    lens_plugin : dossier du plugin dans l'image (vide : absent) ; gateway : adresse de LiteLLM des sessions.
     None si rien n'est à changer (variable absente ou illisible, pas de fournisseur LiteLLM)."""
     if not raw:
         return None, []
@@ -70,10 +80,24 @@ def opencode_config(config: dict, raw: str) -> tuple[dict | None, list[str]]:
     provider = (config.get("providers") or {}).get(PROVIDER)
     if not isinstance(spec, dict) or not isinstance(provider, dict):
         return None, [f"{VARIABLE} ignorée : pas de fournisseur « {PROVIDER} » dans la configuration d'OpenCode"]
+    copy, warnings, changed = json.loads(json.dumps(config)), [], False
     extra = headers(spec)
-    if not extra:
-        return None, [f"{VARIABLE} sans métadonnée valable : télémétrie désactivée"]
-    copy = json.loads(json.dumps(config))
-    target = copy["providers"][PROVIDER]
-    target["headers"] = {**(target.get("headers") or {}), **extra}
-    return copy, []
+    if extra:
+        target = copy["providers"][PROVIDER]
+        target["headers"] = {**(target.get("headers") or {}), **extra}
+        changed = True
+    lens = spec.get("lens")
+    if isinstance(lens, dict):
+        if not lens_plugin:
+            warnings.append("traces Lens demandées mais plugin absent de l'image (LENS_PLUGIN) : non envoyées")
+        elif not gateway.startswith(("https://", "http://127.0.0.1", "http://localhost", "http://llm-simule")):
+            warnings.append("traces Lens demandées sans adresse LiteLLM sûre (LITELLM_BASE_URL en https) : non envoyées")
+        else:
+            limit = lens.get("max_content")
+            plugin = {"package": lens_plugin, "options": {
+                "url": gateway, "maxContentLength": limit if isinstance(limit, int) and limit > 0 else LENS_MAX}}
+            copy["plugins"] = [p for p in copy.get("plugins") or [] if p.get("package") != lens_plugin] + [plugin]
+            changed = True
+    if not changed and not warnings:
+        warnings.append(f"{VARIABLE} sans réglage valable : télémétrie désactivée")
+    return (copy if changed else None), warnings

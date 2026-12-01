@@ -39,6 +39,7 @@
       },
       "telemetry": {
         "litellm": false,
+        "lens": false,
         "user": "pseudonyme"
       }
     },

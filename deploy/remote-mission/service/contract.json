@@ -396,11 +396,11 @@
                         "telemetry": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Télémétrie LLM facultative (désactivée par défaut) : métadonnées de suivi (session, mission, utilisateur) envoyées à LiteLLM en en-têtes avec les appels existants (lib/telemetrie.py), jamais de contenu ni de nouveau flux.",
+                          "description": "Télémétrie LLM facultative (désactivée par défaut), vers la passerelle LiteLLM des sessions seulement (lib/telemetrie.py) : métadonnées en en-têtes (litellm) et/ou traces LiteLLM Lens avec le contenu des tours (lens).",
                           "properties": {
                             "litellm": {
                               "type": "boolean",
-                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata ajoutés au fournisseur LiteLLM des sessions (défaut : false)."
+                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata (session, mission, utilisateur) sur les appels existants ; aucun contenu en plus (défaut : false)."
                             },
                             "user": {
                               "enum": [
@@ -418,6 +418,16 @@
                                 "pattern": "^[\\w.:/@-]{1,80}$"
                               },
                               "description": "Étiquettes ajoutées à myskills et mission:<chemin> (équipe, centre de coût...)."
+                            },
+                            "lens": {
+                              "type": "boolean",
+                              "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
+                            },
+                            "lens_max_content": {
+                              "type": "integer",
+                              "minimum": 1000,
+                              "maximum": 1000000,
+                              "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
                             }
                           }
                         }
@@ -540,11 +550,11 @@
                         "telemetry": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Télémétrie LLM facultative (désactivée par défaut) : métadonnées de suivi (session, mission, utilisateur) envoyées à LiteLLM en en-têtes avec les appels existants (lib/telemetrie.py), jamais de contenu ni de nouveau flux.",
+                          "description": "Télémétrie LLM facultative (désactivée par défaut), vers la passerelle LiteLLM des sessions seulement (lib/telemetrie.py) : métadonnées en en-têtes (litellm) et/ou traces LiteLLM Lens avec le contenu des tours (lens).",
                           "properties": {
                             "litellm": {
                               "type": "boolean",
-                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata ajoutés au fournisseur LiteLLM des sessions (défaut : false)."
+                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata (session, mission, utilisateur) sur les appels existants ; aucun contenu en plus (défaut : false)."
                             },
                             "user": {
                               "enum": [
@@ -562,6 +572,16 @@
                                 "pattern": "^[\\w.:/@-]{1,80}$"
                               },
                               "description": "Étiquettes ajoutées à myskills et mission:<chemin> (équipe, centre de coût...)."
+                            },
+                            "lens": {
+                              "type": "boolean",
+                              "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
+                            },
+                            "lens_max_content": {
+                              "type": "integer",
+                              "minimum": 1000,
+                              "maximum": 1000000,
+                              "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
                             }
                           }
                         }

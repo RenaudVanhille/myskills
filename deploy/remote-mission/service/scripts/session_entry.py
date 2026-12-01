@@ -42,7 +42,8 @@ OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --po
 WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
 copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
 VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50), LLM_TELEMETRY
-(facultative, posée par le hub : métadonnées de suivi ajoutées en en-têtes au fournisseur LiteLLM, lib/telemetrie.py).
+(facultative, posée par le hub : en-têtes de suivi et traces LiteLLM Lens vers LiteLLM, lib/telemetrie.py),
+LENS_PLUGIN (/opt/litellm-lens-opencode).
 
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
@@ -605,7 +606,8 @@ def listening(port: int, process: subprocess.Popen, seconds: float = 60) -> bool
 
 def apply_telemetry(env: dict, folder: Path) -> None:
     """Télémétrie LiteLLM facultative (LLM_TELEMETRY, posée par le hub) : copie de la configuration d'OpenCode
-    avec les en-têtes de suivi, hors de l'espace et en lecture seule pour l'agent. Sans la variable, rien ne change."""
+    avec les en-têtes de suivi et le plugin Lens (LENS_PLUGIN), hors de l'espace et en lecture seule pour l'agent.
+    Sans la variable, rien ne change."""
     raw = env.pop(telemetrie.VARIABLE, "")
     if not raw:
         return
@@ -618,16 +620,21 @@ def apply_telemetry(env: dict, folder: Path) -> None:
     if not isinstance(config, dict):
         log("avertissement", message="télémétrie désactivée : OPENCODE_CONFIG absent")
         return
-    copy, warnings = telemetrie.opencode_config(config, raw)
+    plugin = env.get("LENS_PLUGIN", "/opt/litellm-lens-opencode")
+    plugin = plugin if plugin and Path(plugin, "index.js").is_file() else ""
+    copy, warnings = telemetrie.opencode_config(config, raw, plugin, env.get("LITELLM_BASE_URL", ""))
     for warning in warnings:
         log("avertissement", message=warning)
     if copy is None:
         return
+    if copy.get("plugins") != config.get("plugins"):  # traces Lens : clé des sessions, jamais écrite dans le fichier
+        env["LITELLM_LENS_OPENCODE_API_KEY"] = env.get("LITELLM_API_KEY", "")
     target = folder / "opencode.json"
     target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
     target.chmod(0o644)
     env["OPENCODE_CONFIG"] = str(target)
-    log("telemetrie", fournisseur=telemetrie.PROVIDER, entetes=sorted(copy["providers"][telemetrie.PROVIDER]["headers"]))
+    log("telemetrie", fournisseur=telemetrie.PROVIDER, entetes=sorted(copy["providers"][telemetrie.PROVIDER].get("headers") or {}),
+        lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
 
 
 def install_skills(env: dict, options: dict) -> None:
