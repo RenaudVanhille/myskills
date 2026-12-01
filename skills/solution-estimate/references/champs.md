@@ -2,9 +2,10 @@
 
 Détail de chaque champ de `chiffrage.json` (`estimate_build.py --schema` en donne la forme).
 
-- **Lots** : un lot par composant de l'option à construire ou à modifier,
-  plus les lots transverses (cadrage, tests, déploiement, reprise de
-  données, conduite du changement) ; `phase` parmi cadrage, conception,
+- **Tâches** (`work`, appelées lots dans les messages du script) : une par
+  composant de l'option à construire ou à modifier, plus les transverses
+  (cadrage, tests, déploiement, reprise de données, conduite du
+  changement) ; `phase` est leur activité, parmi cadrage, conception,
   realisation, integration, tests, deploiement, migration,
   conduite-changement, pilotage. `component` reprend l'identifiant du
   composant dans `options.json` ; `refs` ajoute les exigences que le lot
@@ -75,3 +76,12 @@ Détail de chaque champ de `chiffrage.json` (`estimate_build.py --schema` en don
   l'outillage IA. Le poste se déduit de la phase et du composant ; `post`
   sur un lot le force. Les étapes (`path`, reprises des parcours UJ de
   spec-pack) dessinent le workflow de `journeys_view.py`.
+- **Phases de livraison** (facultatives, à la demande de l'utilisateur) :
+  `releases` cite `phases.json` de `phases_build.py` (requirements-catalog).
+  Une tâche va à sa phase (`release`), sinon aux phases de ses exigences (de
+  la tâche et de son composant), au prorata du nombre d'exigences ; une tâche
+  sans exigence (cadrage, recette, mise en production) est partagée, comme le
+  pilotage, la provision et le coût IA, au prorata de la charge propre de
+  chaque phase. La somme des phases redonne la réalisation de chaque
+  hypothèse (`<nom>.phases.json`, section « Par phase de livraison ») ; une
+  phase sans tâche propre est signalée.

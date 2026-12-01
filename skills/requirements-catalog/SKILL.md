@@ -15,14 +15,16 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 
 - **Niveau** : moyen (modèle standard).
 - **Entrées** : Documents en Markdown (sortie de doc-to-markdown) dans un dossier sources ; Description JSON des exigences : title, sources, requirements (id repris des documents ou EF-001 / SECU-01, PERF-01... par catégorie, nature, title, text, priority, category ou domain, metric, sources avec citation, questions, status), ignored, glossary (terme, définition, synonymes).
-- **Sorties** : <nom>.md : catalogue pour la revue (exigences fonctionnelles, non fonctionnelles, questions, exigences déduites, retirées, phrases écartées, glossaire avec les exigences qui emploient chaque terme) ; chaque source est un lien Markdown vers le document, à la section de la ligne citée ; <nom>.csv : même catalogue pour un tableur (séparateur ;, UTF-8 avec BOM) ; ecarts-exigences.md : écart entre le catalogue validé et sa copie de travail d'une évolution (req_diff.py).
+- **Sorties** : <nom>.md : catalogue pour la revue (exigences fonctionnelles, non fonctionnelles, questions, exigences déduites, retirées, phrases écartées, glossaire avec les exigences qui emploient chaque terme) ; chaque source est un lien Markdown vers le document, à la section de la ligne citée ; <nom>.csv : même catalogue pour un tableur (séparateur ;, UTF-8 avec BOM) ; ecarts-exigences.md : écart entre le catalogue validé et sa copie de travail d'une évolution (req_diff.py) ; phases.md (phases_build.py, facultatif) : phases de livraison, objectif, date cible et exigences de chaque phase ; phases.json en est la description, reprise par le chiffrage et le planning.
 - **`req_build.py`** : Vérifie chaque citation dans son document et en donne la ligne, repère les phrases des sources reprises par aucune exigence (phrases normatives par la regex ; avec --candidates et son tri par un modèle léger, les phrases qu'il tient pour des exigences), signale une exigence renumérotée alors que sa source porte un identifiant, doublons, exigences non mesurables et dimensions de volumétrie absentes (utilisateurs, pic, débit, données, croissance, conservation), puis écrit le catalogue en Markdown et en CSV ; avec --draft, écrit d'abord le brouillon de la description (une exigence par phrase normative des sources, citation exacte, identifiant du document, nature, catégorie, priorité et mesure déduites) que le modèle trie. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **`req_diff.py`** : Compare le catalogue validé et sa copie de travail d'une évolution : exigences ajoutées, retirées (absentes ou sorties du périmètre retenu) et modifiées champ par champ (texte, priorité, mesure, catégorie, nature, domaine, titre), exigence ajoutée sans source signalée ; avec --domains, contextes bornés qui portent chaque exigence changée et exigence ajoutée sans contexte ; avec --start, copie la référence dans la copie de travail ; les deux catalogues sont validés contre le schéma de req_build.py. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`phases_build.py`** : Phases de livraison facultatives (Phase 1, Phase 2...) : avec --draft, brouillon d'une phase par priorité depuis le catalogue ; valide phases.json et le catalogue (schéma de req_build.py), contrôle chaque exigence (connue, du périmètre, dans une seule phase), qu'aucune exigence retenue n'est sans phase, l'ordre des dates cibles et les indispensables repoussés, puis écrit phases.md (synthèse par phase et détail). Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système.
 - **Dépend de** `domain-design` (`domain_build.py`, facultatif : sans lui, avertissement) : req_diff.py --domains : valider domaines.json contre son schéma.
 - **Passe la main** au skill `doc-to-markdown` : les documents ne sont pas encore en Markdown.
 - **Passe la main** au skill `architecture-options` : le catalogue est validé : proposer des architectures.
 - **Passe la main** au skill `decision-log` : noter les choix (exigence déduite, phrase écartée, priorité) et soumettre le catalogue à la revue.
+- **Passe la main** au skill `solution-estimate` : les phases sont validées : chiffrer par phase (releases de chiffrage.json).
 
 ## 1. Lire les sources
 
@@ -150,3 +152,16 @@ retirer). Puis `uv run scripts/req_build.py exigences.json` et `uv run
 scripts/req_diff.py ../exigences.json exigences.json --out
 ecarts-exigences.md` (avec `--domains ../domaines.json`, les contextes
 touchés).
+
+## 5. Phases de livraison (seulement si l'utilisateur le demande)
+
+Pour livrer le périmètre en Phase 1, Phase 2... :
+`uv run scripts/phases_build.py phases.json --draft` écrit une phase par
+priorité (`PH1` indispensable, `PH2` importante, `PH3` souhaitable).
+Renommez, donnez l'objectif (`goal`) et la date cible (`target`) si elle
+est connue, déplacez ou redécoupez les exigences avec l'utilisateur, puis
+`uv run scripts/phases_build.py phases.json` : zéro erreur (exigence
+inconnue, en double ou du périmètre sans phase). Il écrit `phases.md`. Les
+identifiants `PH1`... sont repris par le chiffrage (`releases` de
+`solution-estimate`) ; dans un workflow avec vault, une note `phase` par
+phase regroupe ses exigences.

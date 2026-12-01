@@ -89,7 +89,7 @@ def render_scenarios(spec: dict, found: dict) -> list[str]:
         out.append(row("Budget", lambda i: ("dépassé : " + ", ".join(i["budget_over"])) if i["budget_over"] else "tenu"))
     phases = [p for p in PHASES if any(line["phase"] == p for line in found["lines"] if line["type"] == "lot")]
     out += ["", "### Facteurs appliqués à la charge sans IA", "",
-            "| Phase | " + " | ".join(i["name"] for i in items[1:]) + " |", "| --- |" + " --- |" * (len(items) - 1)]
+            "| Activité | " + " | ".join(i["name"] for i in items[1:]) + " |", "| --- |" + " --- |" * (len(items) - 1)]
     out += [f"| {PHASES[p]} | " + " | ".join(num(i["scenario"]["factors"].get(p, 1)) for i in items[1:]) + " |"
             for p in phases]
     for label, key, fmt in (("Incertitude sur le gain (écart type relatif)", "gain_uncertainty", num),
@@ -145,8 +145,8 @@ def render_md(spec: dict, option: dict, status: str, found: dict, providers: dic
     out += render_scenarios(spec, found)
     out += estimate_ai.markdown(found["ai_cost"]) if found.get("ai_cost") else []
     tasks = [line for line in found["lines"] if line["type"] == "lot"]
-    out += ["## Réalisation par lot", "",
-            "| Lot | Phase | Composant | Exigences | Profil | Mini | Probable | Maxi | Espérés | Coût |",
+    out += ["## Réalisation par tâche", "",
+            "| Tâche | Activité | Composant | Exigences | Profil | Mini | Probable | Maxi | Espérés | Coût |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for line in tasks:
         out.append(f"| {line['id']} {cell(line['name'])} | {PHASES[line['phase']]} | {line['component']} | "
@@ -165,7 +165,7 @@ def render_md(spec: dict, option: dict, status: str, found: dict, providers: dic
         for target in (by_phase[line["phase"]], by_profile[line["profile"]]):
             target[0] += line["days"]
             target[1] += line["cost"]
-    out += ["### Par phase", "", "| Phase | Jours | Coût |", "| --- | --- | --- |"]
+    out += ["### Par activité", "", "| Activité | Jours | Coût |", "| --- | --- | --- |"]
     out += [f"| {PHASES[k]} | {days(v[0])} | {money(v[1], cur)} |" for k, v in
             sorted(by_phase.items(), key=lambda kv: list(PHASES).index(kv[0]))]
     out += ["", "### Par profil", "", "| Profil | Taux journalier | Jours | Coût |", "| --- | --- | --- | --- |"]
@@ -219,7 +219,7 @@ def render_md(spec: dict, option: dict, status: str, found: dict, providers: dic
     return "\n".join(out)
 
 
-CSV_HEAD = ["type", "id", "libellé", "phase", "composant", "profil", "mini", "probable", "maxi", "jours",
+CSV_HEAD = ["type", "id", "libellé", "activité", "composant", "profil", "mini", "probable", "maxi", "jours",
             "taux", "par an", "ponctuel", "coût réalisation", "exigences", "base", "hébergeur"]
 
 
@@ -267,7 +267,7 @@ def render_charges(spec: dict, option: dict, status: str, found: dict) -> str:
         out.append(f"Maintenance et exploitation : {days(ch['run_days_per_year'])} j par an sans IA "
                    f"({hrs(ch['run_days_per_year'], per_day)} h).")
     out += ["", "## Détail par tâche", "",
-            "| Tâche | Phase | Composant | Complexité | Profil | Mini | Probable | Maxi | Jours | Heures | "
+            "| Tâche | Activité | Composant | Complexité | Profil | Mini | Probable | Maxi | Jours | Heures | "
             + " | ".join(f"{n} (j)" for n in names) + " |", "| --- " * (10 + len(names)) + "|"]
     for row in charge_rows(found):
         if row["type"] == "adoption":
@@ -282,7 +282,7 @@ def render_charges(spec: dict, option: dict, status: str, found: dict) -> str:
     if any(setup):
         out.append("| Adoption de l'IA : outillage, garde-fous, formation |  |  |  |  |  |  |  |  |  | "
                    + " | ".join(days(v) for v in setup[1:]) + " |")
-    for label, key in (("Par phase", "phase"), ("Par profil", "profile")):
+    for label, key in (("Par activité", "phase"), ("Par profil", "profile")):
         groups: dict[str, list[float]] = {}
         for row in charge_rows(found):
             if row["type"] != "adoption":
@@ -317,7 +317,7 @@ def charge_rows(found: dict) -> list[dict]:
     return rows
 
 
-CHARGE_HEAD = ["type", "id", "tâche", "phase", "composant", "complexité", "profil", "mini", "probable", "maxi",
+CHARGE_HEAD = ["type", "id", "tâche", "activité", "composant", "complexité", "profil", "mini", "probable", "maxi",
                "jours", "heures"]
 
 
@@ -343,7 +343,7 @@ def verify_charges(path: Path, found: dict) -> list[str]:
     return errors
 
 
-SCENARIO_HEAD = ["hypothèse", "type", "id", "libellé", "phase", "profil", "facteur", "jours", "taux",
+SCENARIO_HEAD = ["hypothèse", "type", "id", "libellé", "activité", "profil", "facteur", "jours", "taux",
                  "coût réalisation", "par an"]
 
 

@@ -1,7 +1,7 @@
 {
   "name": "avant-vente",
   "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines facultatif, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
+  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le POS du SI (plan d'occupation des sols : JSON ou CSV d'urbanization-map, ou note avec son tableau), s'il n'est ni dans documents/ ni dans le vault ; sans POS, l'hypothèse se note au journal à l'étape architectures"
@@ -10,7 +10,8 @@
     "requirements": "donnees/exigences.json",
     "options": "donnees/options.json",
     "decision": "donnees/decision.json",
-    "adr": "adr-architecture.md"
+    "adr": "adr-architecture.md",
+    "phases": "donnees/phases.json"
   },
   "stages": [
     {
@@ -225,6 +226,39 @@
       "after": [
         "exigences"
       ]
+    },
+    {
+      "id": "phases",
+      "phase": "cadrage",
+      "label": "Phases de livraison",
+      "level": "moyen",
+      "after": [
+        "exigences"
+      ],
+      "facultative": true,
+      "skills": [
+        "requirements-catalog"
+      ],
+      "inputs": [
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "donnees/phases.json",
+        "phases.md"
+      ],
+      "checks": [
+        "requirements-catalog : phases_build.py donnees/phases.json --draft, puis phases_build.py donnees/phases.json : zéro erreur (exigence inconnue, en double ou du périmètre sans phase)"
+      ],
+      "run": [
+        {
+          "skill": "requirements-catalog",
+          "script": "phases_build.py",
+          "args": [
+            "donnees/phases.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, faite seulement si l'utilisateur demande de livrer en phases ou en lots (Phase 1, Phase 2, MVP puis compléments, tranches) ; sinon la sauter (skip, avec ses mots : la demande qui n'en parle pas) sans poser la question. Le brouillon fait une phase par priorité (indispensable, importante, souhaitable) ; le reprendre avec l'utilisateur : nom et objectif de chaque phase, date cible si elle est connue (dépouillement : dates de démarrage et de remise), exigences déplacées. Une exigence indispensable repoussée se note au journal avec sa raison. Les phases sont reprises par le chiffrage (réalisation par phase) et par la mémoire du vault (une note phase par phase)."
     },
     {
       "id": "architectures",
@@ -575,7 +609,7 @@
       "checks": [
         "api-contract : api_build.py api/api.json (s'il manque : --draft --requirements donnees/exigences.json --options donnees/options.json --option <retenue>, puis complété), puis api_breakdown.py api/api.json --out donnees/decoupage-back (--abaques si fournis) ; ajustements dans donnees/decoupage-back.lots.json avec leur raison (note)"
       ],
-      "instructions": "Étape facultative, proposée dans la même question que le chiffrage : faite si l'utilisateur veut le chiffrage, sautée avec lui. Elle passe à backend-estimator (niveau moyen), lancé en parallèle des autres étapes prêtes, avec le dossier, l'option retenue et les chemins de api_build.py et api_breakdown.py ; api/api.json de l'étape schémas est repris s'il existe, jamais réécrit. Le chiffrage reprend ses lots (--lots donnees/decoupage-back.lots.json) sans refaire le découpage."
+      "instructions": "Étape facultative, proposée dans la même question que le chiffrage : faite si l'utilisateur veut le chiffrage, sautée avec lui. Elle passe à backend-estimator (niveau moyen), lancé en parallèle des autres étapes prêtes, avec le dossier, l'option retenue et les chemins de api_build.py et api_breakdown.py ; api/api.json de l'étape schémas est repris s'il existe, jamais réécrit. Le chiffrage reprend ses lots (--lots donnees/decoupage-back.lots.json) sans refaire le découpage. Avant le découpage, la grille de chiffrage est rappelée et confirmée comme à l'étape chiffrage (estimate_build.py donnees/chiffrage.json --grid, même question que les taux, l'horizon et le budget) : elle n'est pas redemandée au chiffrage."
     },
     {
       "id": "chiffrage",
@@ -585,7 +619,8 @@
       "after": [
         "schemas",
         "maquettes",
-        "backend"
+        "backend",
+        "phases"
       ],
       "facultative": true,
       "skills": [
@@ -598,7 +633,8 @@
         "donnees/exigences.json",
         "donnees/options.json",
         "donnees/decision.json",
-        "donnees/dimensionnement.json"
+        "donnees/dimensionnement.json",
+        "donnees/phases.json"
       ],
       "deliverables": [
         "donnees/chiffrage.json",
@@ -612,7 +648,8 @@
         "donnees/dimensionnement-option.json",
         "dimensionnement-option.md",
         "donnees/dimensionnement-option.result.json",
-        "donnees/dimensionnement-option.couts.json"
+        "donnees/dimensionnement-option.couts.json",
+        "donnees/chiffrage.phases.json"
       ],
       "checks": [
         "capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)",
@@ -644,7 +681,7 @@
           "vault": true
         }
       ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Demander une seule fois les taux journaliers, l'horizon et le budget ; sans réponse, chaque valeur prise est une hypothèse notée au journal. Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal."
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal."
     },
     {
       "id": "conformite",

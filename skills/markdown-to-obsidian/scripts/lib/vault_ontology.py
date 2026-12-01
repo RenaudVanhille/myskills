@@ -157,6 +157,10 @@ def check_meta(onto: dict, data: dict, generated: bool | None = None) -> tuple[l
     kind = data.get("type")
     types = onto["types"]
     if kind not in types:
+        renamed = next((t for t, spec in types.items() if spec.get("former", {}).get("type") == kind), None)
+        if renamed:
+            return [f"type : « {kind} » est l'ancien nom du type « {renamed} » ; mettez le vault à niveau "
+                    "(mission.py upgrade --apply)"], warnings
         known = ", ".join(types)
         close = [t for t in types if isinstance(kind, str) and (t.startswith(kind[:4]) or kind in t)]
         hint = f" ; vouliez-vous « {close[0]} » ?" if close else ""
@@ -944,6 +948,81 @@ def write_base(onto: dict, vault: Path, folder: str, notes: dict[str, tuple[dict
     if not path.is_file() or path.read_text(encoding="utf-8") != text:
         save(path, text)
     return f"{folder}/{BASE}"
+
+
+def migrate(onto: dict, vault: Path, write: bool = True) -> dict:
+    """Notes écrites sous l'ancien nom d'un type (champ former de l'ontologie : lot -> tache) remises au nom
+    d'aujourd'hui : type, tag type/<type>, propriétés et facettes renommées, note déplacée de l'ancien
+    sous-dossier dans le nouveau, liens qui la visent suivis, Tableaux.base refaits. « Mes notes » restent dans
+    la note. write faux : compte seulement. À appeler sous vault_lock."""
+    vault = Path(vault)
+    formers = {spec["former"]["type"]: (kind, spec) for kind, spec in onto["types"].items() if spec.get("former")}
+    found = {"notes": 0, "moved": 0, "links": 0, "bases": 0}
+    if not formers or not vault.is_dir():
+        return found
+    prefix = onto["tags"]["type_prefix"]
+    moved: dict[str, str] = {}
+    for path in sorted(vault.rglob("*.md")):
+        rel = path.relative_to(vault)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        data, body, _ = parse(text)
+        if not data or data.get("type") not in formers:
+            continue
+        old_kind = data["type"]
+        kind, spec = formers[old_kind]
+        renames = spec["former"].get("properties", {})
+        fresh = {}
+        for key, value in data.items():
+            fresh[renames.get(key, key)] = value
+        fresh["type"] = kind
+        tags = []
+        for tag in fresh.get("tags") or []:
+            tag = str(tag)
+            if tag == f"{prefix}/{old_kind}":
+                tag = f"{prefix}/{kind}"
+            head, _, rest = tag.partition("/")
+            tags.append(f"{renames[head]}/{rest}" if rest and head in renames else tag)
+        if "tags" in fresh:
+            fresh["tags"] = list(dict.fromkeys(tags))
+        found["notes"] += 1
+        parts = list(rel.parts)
+        old_folder, new_folder = spec["former"].get("folder"), spec.get("folder")
+        if old_folder and new_folder and old_folder in parts[:-1]:
+            parts[len(parts) - 2 - parts[:-1][::-1].index(old_folder)] = new_folder
+        target = vault.joinpath(*parts)
+        if target != path:
+            found["moved"] += 1
+            moved[rel.with_suffix("").as_posix()] = Path(*parts).with_suffix("").as_posix()
+        if write:
+            save(target, render(fresh) + body)
+            if target != path:
+                path.unlink()
+                for parent in path.parents:
+                    if parent == vault or any(parent.iterdir()):
+                        break
+                    parent.rmdir()
+    if moved:
+        pattern = re.compile("(" + "|".join(re.escape(k) for k in sorted(moved, key=len, reverse=True))
+                             + r')(?=[\]|#".]|$)', re.M)
+        for path in sorted(p for p in vault.rglob("*") if p.suffix in (".md", ".canvas", ".base") and p.is_file()):
+            if any(part.startswith(".") for part in path.relative_to(vault).parts):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            new = pattern.sub(lambda m: moved[m.group(1)], text)
+            if new != text:
+                found["links"] += 1
+                if write:
+                    save(path, new)
+    for base in sorted(vault.rglob(BASE)):
+        folder = base.parent.relative_to(vault).as_posix()
+        text = base.read_text(encoding="utf-8", errors="replace")
+        if folder != "." and text.startswith(BASE_MARK) and any(f"{prefix}/{old}" in text for old in formers):
+            found["bases"] += 1
+            if write:
+                write_base(onto, vault, folder)
+    return found
 
 
 def with_hub(text: str, lines: list[str]) -> str:

@@ -609,7 +609,8 @@
                 "git",
                 "before",
                 "summary",
-                "tidy"
+                "tidy",
+                "types"
               ],
               "additionalProperties": false,
               "properties": {
@@ -800,6 +801,31 @@
                         "null"
                       ],
                       "description": "--apply : dossier .historique/rangement-DATE/ où ils sont rangés ; null à blanc ou sans rien à ranger."
+                    }
+                  }
+                },
+                "types": {
+                  "type": "object",
+                  "description": "Notes du vault écrites sous l'ancien nom d'un type (champ former de l'ontologie : lot devenu tache) : à renommer (à blanc) ou renommées (--apply), déplacées, notes aux liens suivis, Tableaux.base refaits.",
+                  "required": [
+                    "notes",
+                    "moved",
+                    "links",
+                    "bases"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "notes": {
+                      "type": "integer"
+                    },
+                    "moved": {
+                      "type": "integer"
+                    },
+                    "links": {
+                      "type": "integer"
+                    },
+                    "bases": {
+                      "type": "integer"
                     }
                   }
                 }

@@ -1,0 +1,10 @@
+{
+  "title": "Phases de livraison du portail de sinistres",
+  "requirements": "../workflow/exigences.json",
+  "releases": [
+    {"id": "PH1", "name": "Déclaration en ligne", "goal": "Déclarer un sinistre en ligne et le transmettre au gestionnaire, en sécurité.", "target": "2027-06-30",
+     "refs": ["EF-001", "EF-003", "ENF-001", "ENF-003", "ENF-004", "SEC-01"]},
+    {"id": "PH2", "name": "Suivi et exploitation", "goal": "Suivre son dossier, avec la disponibilité et les journaux attendus.", "target": "2027-12-15",
+     "refs": ["EF-002", "ENF-002", "ENF-005", "SEC-02"]}
+  ]
+}

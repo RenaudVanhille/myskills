@@ -95,6 +95,7 @@ from estimate_checks import (  # noqa: E402
 )
 import estimate_ai  # noqa: E402
 import estimate_journeys  # noqa: E402
+import estimate_phases  # noqa: E402
 from estimate_common import BUILD_PHASES, PHASES, days, hint, plain  # noqa: E402
 from estimate_render import (  # noqa: E402
     charge_csv,
@@ -306,6 +307,8 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
                       f"{DEFAULTS['contingency']} %, run {DEFAULTS['run']} % de la réalisation."}
     if lines:
         spec["infra"] = lines
+    if from_data(base, "phases.json").is_file():  # phases de livraison demandées (phases_build.py)
+        spec["releases"] = "phases.json"
     budget, refs = {}, []
     for r in catalog:
         if r.get("category") != "cout":
@@ -729,14 +732,16 @@ def scenarios(spec: dict, found: dict, profile, errors: list[str], warnings: lis
     return results
 
 
-def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict, md: Path,
+def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict, phases: dict | None, md: Path,
                 errors: list[str], warnings: list[str] | None = None) -> dict | None:
-    """Notes typées du chiffrage : chiffrage (évalue l'option), un lot par tâche (porte sur ses exigences)."""
+    """Notes typées du chiffrage : chiffrage (évalue l'option), une note par tâche (porte sur ses exigences,
+    livrée dans ses phases)."""
     notes = vault_ontology.Notes(vault, "solution-estimate")
     base = vault_ontology.safe_folder(folder)
     title = vault_ontology.safe_name(spec["title"], "chiffrage")
     rel = f"{base}/Chiffrages/{title}"
-    lots_dir, cleanup = vault_ontology.folders_of(base, "Lots", title)
+    lots_dir, cleanup = vault_ontology.folders_of(base, notes.onto["types"]["tache"]["folder"], title)
+    cleanup += vault_ontology.folders_of(base, notes.onto["types"]["tache"]["former"]["folder"], title)[1]
     totals, currency = found["totals"], spec.get("currency", "€")
     option_rel = f"{base}/Options/Option {option['id']}"
     lots: dict[str, dict] = {}
@@ -753,19 +758,26 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
 
     def cost(value) -> str:
         return f"{v.number(round(value))} {currency}"
+    in_phase = {t["id"]: [(f"{base}/Phases/{v.safe_name(p['id'])}", f"{p['id']} {p['name']}")
+                          for p in (phases or {}).get("phases", []) if any(x["id"] == t["id"] for x in p["tasks"])]
+                for t in spec["work"]}
     for lot in lots.values():
         exigences = [(f"{base}/Exigences/{r}", r) for r in lot["refs"]]
+        livre = [(rel, alias) for rel, alias in in_phase.get(lot["id"], []) if notes.exists(rel)]
         body = [f"# {lot['id']} {lot['name']}", "", up, "",
-                f"Charge : **{days(lot['days'])}** (espérance), phase {v.label(onto, lot['phase'])}, "
+                f"Charge : **{days(lot['days'])}** (espérance), activité {PHASES[lot['phase']].lower()}, "
                 f"complexité {v.label(onto, lot['complexity'])}."]
+        if livre:
+            body += ["", "Livrée dans : " + ", ".join(v.link(rel, alias) for rel, alias in livre) + "."]
         if lot["refs"]:
             body += ["", "## Exigences", ""] + [
                 f"- {v.link(f'{base}/Exigences/{r}', notes.title(f'{base}/Exigences/{r}', r))}"
                 if notes.exists(f"{base}/Exigences/{r}") else f"- {r}" for r in lot["refs"]]
-        notes.add(f"{lots_dir}/{v.safe_name(lot['id'])}", "lot",
-                  {"id": lot["id"], "charge": round(lot["days"], 1), "phase": lot["phase"],
+        notes.add(f"{lots_dir}/{v.safe_name(lot['id'])}", "tache",
+                  {"id": lot["id"], "charge": round(lot["days"], 1), "activite": lot["phase"],
                    "composant": lot["component"] or None, "complexite": lot["complexity"]},
-                  {"porte-sur": exigences or [(option_rel, f"Option {option['id']}")], "issu-de": (rel, title)}, body)
+                  {"porte-sur": exigences or [(option_rel, f"Option {option['id']}")], "issu-de": (rel, title),
+                   "livre-dans": livre}, body)
     priced = spec.get("rates") is not None
     budget = "non-fixe" if not totals["budget"] else ("depasse" if totals["budget"]["over"] else "respecte")
     host = (totals["hosting"] or {}).get("provider")
@@ -783,9 +795,16 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
             f"De {v.number(totals['build']['days_low'])} à {days(totals['build']['days_high'])}, "
             "sans taux journalier."])
     detail = notes.attach(f"{base}/Rapports/{v.folder_key(title)}/{md.name}", md) if md.is_file() else f"`{md.name}`"
-    body += [f"Chiffrage complet : {detail}.", "", "## Lots", ""]
+    body += [f"Chiffrage complet : {detail}.", "", "## Tâches", ""]
     body += [f"- {v.link(f'{lots_dir}/{v.safe_name(i)}', i + ' ' + lots[i]['name'])} : "
              f"{days(lots[i]['days'])}" for i in lots]
+    if phases:
+        unit = (lambda x: cost(x["cost"])) if priced else (lambda x: days(x["days"]))
+        body += ["", "## Phases de livraison", ""]
+        for item in phases["phases"]:
+            target = f"{base}/Phases/{v.safe_name(item['id'])}"
+            name = f"{item['id']} {item['name']}"
+            body.append(f"- {v.link(target, name) if notes.exists(target) else name} : {unit(item['scenarios'][0])}")
     body += ["", "## Hypothèses de production", ""] + [
         f"- {s['name']} : {cost(s['tco']['total'])} sur {years}, réalisation {cost(s['build']['cost'])}, "
         f"{days(s['build']['days'])}" if priced
@@ -801,6 +820,47 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
     notes.add(rel, "chiffrage", props, {"evalue": [(option_rel, f"Option {option['id']}")]}, body)
     result = notes.write(errors, cleanup=cleanup, warnings=warnings)
     return {**result, "folder": base} if result else None
+
+
+def grid(path: Path, explicit: Path | None) -> dict:
+    """Grille de chiffrage en vigueur, à rappeler à l'utilisateur avant le chiffrage : abaques donnés
+    (utilisateur, mission, --abaques) ou valeurs par défaut, postes attendus, hypothèses IA et grille des
+    jetons, et ce que la description donne déjà (taux, horizon, budget). Ne chiffre rien."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    abaques, files, invalid = workspace.abaques([path], explicit)
+    errors += invalid
+    _, rule_files, invalid = workspace.rules("chiffrage", EXPECTED, [path])
+    errors += invalid
+    sections = {k: k in abaques for k in ("backend", "frontend", "challenge")}
+
+    def checked(file: Path) -> str | None:
+        try:
+            return json.loads(file.read_text(encoding="utf-8")).get("checked")
+        except (OSError, ValueError):
+            return None
+    spec = None
+    if path.is_file():
+        spec, invalid = read_spec(path, __file__)
+        errors += invalid
+    given = {"rates": sorted((spec or {}).get("rates") or {}) or None, "horizon": (spec or {}).get("horizon"),
+             "budget": bool((spec or {}).get("budget")), "hours_per_day": (spec or {}).get("hours_per_day", 7)}
+    defaults = [k for k, v in sections.items() if not v]
+    summary = (f"Abaques : {', '.join(Path(f).name for f in files)}" + (f" ({abaques['basis']})" if abaques.get("basis")
+                                                                        else " (origine non dite : basis)")
+               if files else "Aucun abaque donné : seuils et charges par défaut du skill, non étalonnés")
+    if files and defaults:
+        summary += f" ; par défaut pour : {', '.join(defaults)}"
+    summary += (f". Taux : {', '.join(given['rates'])}" if given["rates"] else ". Sans taux journaliers (charges seules)")
+    summary += f" ; horizon {given['horizon']} ans" if given["horizon"] else " ; horizon non donné"
+    summary += " ; budget donné." if given["budget"] else " ; budget non donné."
+    if not files:
+        warnings.append("aucun abaque : demander à l'utilisateur sa grille de chiffrage (~/.myskills/abaques.json, "
+                        "references.abaques de mission.json ou --abaques), sinon valeurs par défaut à calibrer")
+    return {"input": str(path), "grid": {
+        "abaques": {"files": files, "basis": abaques.get("basis"), "sections": sections},
+        "rules": rule_files, "hypotheses_ia": checked(SCENARIOS), "tokens_ia": checked(AI_GRID),
+        "description": given, "summary": summary}, "errors": errors, "warnings": warnings}
 
 
 def main() -> int:
@@ -820,6 +880,9 @@ def main() -> int:
     parser.add_argument("--frontend", type=Path, help="avec --draft : comme --lots, lots de ui_breakdown.py")
     parser.add_argument("--abaques", type=Path, help="abaques propres (seuils des points à challenger), après ceux "
                                                      "de l'utilisateur et de la mission")
+    parser.add_argument("--grid", action="store_true",
+                        help="grille de chiffrage en vigueur (abaques, postes attendus, hypothèses IA, taux, horizon, "
+                             "budget), à rappeler à l'utilisateur avant le chiffrage ; ne chiffre rien")
     schema_option(parser)
     args = parser.parse_args()
     if args.schema:
@@ -827,6 +890,10 @@ def main() -> int:
         return 0
     if not args.spec:
         parser.error("description JSON attendue")
+    if args.grid:
+        report = grid(args.spec, args.abaques)
+        print(json.dumps(report, ensure_ascii=False))
+        return 1 if report["errors"] else 0
     # Postes attendus : règles livrées, de l'utilisateur et de la mission.
     rules, _, invalid = workspace.rules("chiffrage", EXPECTED, [args.spec])
     if invalid:
@@ -885,12 +952,19 @@ def main() -> int:
                    "challenge": {k: v for k, v in found["challenge"].items() if k not in ("limits", "abaques")},
                    "abaques": sources})
     report["analogy"] = analogy(args.spec, spec, errors, warnings)
+    # Phases de livraison (releases) : réalisation répartie par phase, somme contrôlée par hypothèse.
+    phases = estimate_phases.allocate(spec, found, estimate_phases.load(base, spec, load_json, errors, warnings),
+                                      option, errors, warnings)
+    if phases:
+        report["phases"] = [{"id": p["id"], **{k: p["scenarios"][0][k] for k in ("days", "cost", "share")}}
+                            for p in phases["phases"]]
     # Coût par parcours utilisateur (journeys) : postes répartis, somme contrôlée par hypothèse.
     view = estimate_journeys.allocate(spec, found, option, _Refs(spec, catalog, option, errors).refs, errors, warnings)
     if errors:
         print(json.dumps(report, ensure_ascii=False))
         return 1
-    section = "\n".join(estimate_journeys.markdown(view)) + "\n" if view else ""
+    section = ("\n".join(estimate_phases.markdown(phases)) + "\n" if phases else "") \
+        + ("\n".join(estimate_journeys.markdown(view)) + "\n" if view else "")
     if view:
         report["journeys"] = {"count": len(view["journeys"]), "spread": view["spread"],
                               "items": [{"id": j["id"], **{k: j["scenarios"][0][k] for k in ("days", "cost", "share")}}
@@ -909,7 +983,7 @@ def main() -> int:
     if priced:
         with open(md, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(render_md(spec, option, status, found, providers).replace(
-                "## Réalisation par lot", section + "## Réalisation par lot", 1))
+                "## Réalisation par tâche", section + "## Réalisation par tâche", 1))
         with open(table, "w", encoding="utf-8-sig", newline="") as handle:
             csv.writer(handle, delimiter=";").writerows(csv_rows(found))
         with open(hypo, "w", encoding="utf-8-sig", newline="") as handle:
@@ -930,6 +1004,10 @@ def main() -> int:
             json.dump(ai, handle, ensure_ascii=False, indent=2)
         errors += estimate_ai.verify(ai_file)
         report["outputs"].append(str(ai_file))
+    if phases:
+        phase_file = out_dir / f"{stem}.phases.json"
+        errors += estimate_phases.write(phase_file, phases)
+        report["outputs"].append(str(phase_file))
     if view:
         trip = out_dir / f"{stem}.parcours.json"
         with open(trip, "w", encoding="utf-8", newline="\n") as handle:
@@ -937,7 +1015,7 @@ def main() -> int:
         errors += estimate_journeys.verify(trip)
         report["outputs"].append(str(trip))
     if args.vault and not errors:
-        report["vault"] = write_vault(args.vault, args.folder, spec, option, found,
+        report["vault"] = write_vault(args.vault, args.folder, spec, option, found, phases,
                                       md if report["mode"] == "chiffrage" else charge_md, errors, report["warnings"])
     print(json.dumps(report, ensure_ascii=False))
     return 1 if errors else 0
