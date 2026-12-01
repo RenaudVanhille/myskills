@@ -11,7 +11,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `aca` et `kubernetes` (`lib/`), `contract.json` |
 | `Dockerfile` | image des sessions : outils de tous les skills, OpenCode, porte de la session (lourde) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
-| `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy |
+| `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 

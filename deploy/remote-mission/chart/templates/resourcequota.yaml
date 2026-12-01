@@ -1,0 +1,16 @@
+{{- with .Values.sessions.quota }}
+{{- if .enabled }}
+# Plafond des sessions éveillées en même temps dans le namespace, et des volumes gardés.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "myskills.name" $ }}-sessions
+  labels: {{- include "myskills.labels" $ | nindent 4 }}
+spec:
+  hard:
+    pods: {{ add .maxSessions .nodes 2 | quote }}
+    persistentvolumeclaims: {{ .maxVolumes | quote }}
+    requests.storage: {{ .storage }}
+    limits.memory: {{ .memory }}
+{{- end }}
+{{- end }}

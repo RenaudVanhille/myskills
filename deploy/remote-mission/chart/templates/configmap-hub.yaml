@@ -1,0 +1,9 @@
+# Configuration du hub.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "myskills.name" . }}-config
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+data:
+  hub.json: |
+    {{- include "myskills.hubJson" . | nindent 4 }}

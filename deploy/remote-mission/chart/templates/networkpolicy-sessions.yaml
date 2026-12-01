@@ -1,35 +1,4 @@
 {{- if .Values.networkPolicy.enabled }}
-# Hub : entrée depuis le contrôleur d'Ingress ; sortie vers DNS, l'API du cluster, GitLab et les sessions.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "myskills.name" . }}
-  labels: {{- include "myskills.labels" . | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
-  policyTypes: [Ingress, Egress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels: {kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}}
-      ports: [{port: 8780}]
-  egress:
-    {{- include "myskills.dnsEgress" . | nindent 4 }}
-    - to:
-        {{- range .Values.kubernetes.apiCidrs }}
-        - ipBlock: {cidr: {{ . }}}
-        {{- end }}
-      ports:
-        {{- range .Values.kubernetes.apiPorts }}
-        - port: {{ . }}
-        {{- end }}
-    {{- include "myskills.gitlabEgress" . | nindent 4 }}
-    - to:
-        - podSelector:
-            matchLabels: {app: myskills-session}
-      ports: [{port: 8080}]
----
 # Sessions : entrée depuis le hub seulement (une session ne joint pas une autre) ; sortie vers DNS,
 # GitLab et les modèles (LiteLLM ou Foundry).
 apiVersion: networking.k8s.io/v1

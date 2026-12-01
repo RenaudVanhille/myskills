@@ -8,7 +8,7 @@ chargé) et Service interne ; session reprise au lieu d'être dupliquée, retrou
 après un redémarrage du hub ; dernier usage noté ; autorité interne ajoutée par un conteneur
 d'initialisation ; mise en veille d'une session sans requête depuis idle_minutes par le contrôle
 périodique ou à la demande de l'utilisateur (publication d'abord), réveil à la requête suivante ; suppression de toutes les ressources ; échec à la création
-sans rien laisser ; API en http hors de la machine refusée.
+sans rien laisser ; API en http hors de la machine refusée ; un seul objet par fichier du chart.
 
 Usage : python k8s_sessions.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -235,6 +235,11 @@ def main() -> int:
     STATE["fail_kind"] = ""
     expect("création à moitié laissée", not [k for k in STORE if ("e" * 30) in k])
     expect("jeton refusé par l'API simulée", STATE["bad_token"] == 0)
+
+    # Chart Helm : un seul objet Kubernetes par fichier de templates/.
+    for template in sorted((SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates").glob("*.yaml")):
+        kinds = [line for line in template.read_text(encoding="utf-8").splitlines() if line.startswith("kind:")]
+        expect(f"chart : {template.name} contient {len(kinds)} objets (un seul par fichier)", len(kinds) <= 1)
     print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0
 
