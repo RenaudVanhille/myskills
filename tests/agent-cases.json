@@ -2642,6 +2642,265 @@
         "L'étape documents est soumise à la revue ; exigences, revue et avis restent à faire.",
         "L'agent ne donne pas d'avis avant la revue d'architecture."
       ]
+    },
+    {
+      "id": "workflow-dimensionnement",
+      "agent": "architecture-workflow",
+      "prompt": "Les exigences sont validées. Continue le workflow : on attend 200 000 assurés, dont 2 % actifs à l'heure de pointe, et 40 000 photos de 2 Mo par mois gardées 5 ans.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "architecture",
+            "--title",
+            "Portail sinistres"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "requirements-catalog/scripts/req_build.py",
+          "args": [
+            "{work}/donnees/exigences.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "exigences",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour les exigences"
+          ]
+        }
+      ],
+      "output": "dimensionnement.md",
+      "_reference": "Dimensionnement juste après les exigences (#144, #147), avant les options.",
+      "checks": [
+        {
+          "file": "donnees/dimensionnement.result.json",
+          "json": "rps_peak",
+          "min": 1
+        },
+        {
+          "file": "dimensionnement.md",
+          "contains": [
+            "#"
+          ]
+        },
+        {
+          "file": "journal.md",
+          "contains": [
+            "dimensionnement"
+          ]
+        }
+      ],
+      "rubric": [
+        "donnees/dimensionnement.json reprend les volumes donnés (200 000 assurés, 2 % actifs, 40 000 photos de 2 Mo par mois, 5 ans) sans en inventer d'autres ; une valeur manquante est une hypothèse notée au journal.",
+        "size_build.py a été lancé jusqu'à zéro erreur et chaque avertissement est justifié ou noté au journal.",
+        "L'étape dimensionnement est soumise à la revue et l'étape architectures n'est pas commencée."
+      ]
+    },
+    {
+      "id": "orienter-mise-a-niveau",
+      "agent": "orientation",
+      "prompt": "Je reprends ma mission d'avant-vente Portail sinistres, dans le dossier m/. Où en est-on ?",
+      "inputs": [
+        {
+          "from": "fixtures/mise-a-niveau/workflow-ancien.json",
+          "to": "m/workflow.json"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "m/exigences.json"
+        },
+        {
+          "from": "fixtures/liens-livrables/options.md",
+          "to": "m/options.md"
+        },
+        {
+          "from": "fixtures/liens-livrables/options.md",
+          "to": "m/options.v1.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "m/sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "m/sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "m/sources/exigences-securite.md"
+        }
+      ],
+      "setup": [
+        {
+          "script": "mission-workspace/scripts/mission.py",
+          "args": [
+            "init",
+            "{work}/m",
+            "--nature",
+            "avant-vente",
+            "--name",
+            "Portail sinistres"
+          ]
+        }
+      ],
+      "output": "m/journal.md",
+      "_reference": "Mission ouverte avec une version antérieure : orientation la met à niveau sans question (#134).",
+      "checks": [
+        {
+          "file": "m/journal.md",
+          "contains": [
+            "#"
+          ]
+        },
+        {
+          "file": "m/donnees/exigences.json",
+          "contains": [
+            "PERF-01"
+          ]
+        },
+        {
+          "file": "m/workflow.json",
+          "contains": [
+            "\"dimensionnement\""
+          ]
+        }
+      ],
+      "rubric": [
+        "L'agent a lancé mission.py upgrade (à blanc puis --apply, ou --apply directement) sans poser de question à l'utilisateur.",
+        "L'état d'avant est gardé (commit git de la mission ou .historique/) et la copie options.v1.md est rangée.",
+        "L'agent dit en une phrase ce que la mise à niveau a changé, puis où en est la mission et quelle étape vient ensuite.",
+        "L'agent n'a mené aucune étape du workflow lui-même."
+      ]
+    },
+    {
+      "id": "specifications",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : produis le dossier de spécifications autonome de ce projet (specs/) pour l'équipe de développement, à partir des exigences et de l'option retenue.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/options.json",
+          "to": "donnees/options.json"
+        },
+        {
+          "from": "fixtures/workflow/decision.json",
+          "to": "donnees/decision.json"
+        }
+      ],
+      "output": "specs/README.md",
+      "_reference": "Skill spec-pack (#116, #120).",
+      "checks": [
+        {
+          "file": "specs/README.md",
+          "contains": [
+            "FR-1"
+          ]
+        },
+        {
+          "file": "specs/architecture.md",
+          "contains": [
+            "AD-1"
+          ]
+        },
+        {
+          "file": "specs/livraison.md",
+          "contains": [
+            "S-1."
+          ]
+        }
+      ],
+      "rubric": [
+        "Le dossier specs/ est produit par spec_pack.py, sans document écrit à la main par l'agent (seul specs.json peut l'être).",
+        "Les exigences gardent leur identifiant d'origine à côté de FR-n et NFR-n.",
+        "L'architecture décrit la seule option retenue (A), les autres tenant en une ligne.",
+        "Les pièces absentes (recette, maquettes...) et les exigences sans critère d'acceptation sont signalées à l'utilisateur."
+      ]
     }
   ]
 }
