@@ -73,8 +73,8 @@ workflow, la commande les trace aussi au journal.
    puis `page_build.py`. Avec plusieurs écrans et si ton outil le permet,
    confie chaque écran à un sous-agent de niveau moyen, en parallèle, avec
    seulement l'image, l'ébauche, le fichier de tokens et les sections 2 et
-   3 du skill. Sous la fidélité minimale, corrige les nœuds cités dans
-   `issues`, trois reprises au plus ; `compare.png` seulement si `issues`
+   3 du skill. Sous la fidélité minimale, ou s'il reste un `frame-missing`
+   (logo, image), corrige les nœuds cités dans `issues`, trois reprises au plus ; `compare.png` seulement si `issues`
    n'explique pas l'écart.
 5. Revue UX et accessibilité (section 4 du skill) : `ux_review.py` sur
    une revue qui liste tous les écrans, `"findings": []` ; corrige dans

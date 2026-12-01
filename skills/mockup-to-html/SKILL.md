@@ -99,7 +99,9 @@ la maquette présents ; `positions` : place et taille des textes ;
 d'abord, chacun rattaché au nœud de la description (`body/2/children/0`),
 en px CSS, avec le token proche :
 
-- `score` d'au moins 0,85 : livrez ;
+- `score` d'au moins 0,85 et aucun `frame-missing` : livrez ; un
+  élément absent (logo, image) se reprend quel que soit le score, avec le
+  `crop` que donne l'écart ;
 - en dessous : corrigez les nœuds cités dans `issues` (padding, taille,
   hauteur, texte manquant ou inventé) et relancez, trois reprises au plus,
   puis livrez en disant ce qui reste. Un écart que le vocabulaire ne sait
