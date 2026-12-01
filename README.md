@@ -475,7 +475,7 @@ sur `main` ; on ne les modifie jamais à la main (AGENTS.md, section 9).
 | `shared/scripts/workspace.py`, `model_store.py`, `shared/providers.json` | Sources uniques copiées par `build.py` dans un seul skill porteur (`mission-workspace`, `check-prerequisites`, `cloud-architecture`) ; les autres skills les chargent par `skill_paths` (`requires`) |
 | `shared/references/style.md` | Charte graphique, copiée dans les skills listés dans `shared/targets.txt` (règles communes et section du format) |
 | `shared/schemas/` | JSON Schema des contrats, du message de passage et du rapport final des agents |
-| `CATALOG.md`, `catalog.json` | Contrats de tous les agents et skills, générés |
+| `CATALOG.md`, `catalog.json` | Contrats de tous les agents et skills, générés ; `catalog.json` indexe les skills (rôle des scripts, dépendances) et renvoie à leur `contract.json` |
 | `scripts/build.py` | Régénère les fichiers générés ; à lancer avant chaque commit (`uv run scripts/build.py`) |
 | `scripts/check_commit.py` | Vérifie un titre de PR ou un message de commit (Conventional Commits), lu par release-please |
 | `release-please-config.json`, `.release-please-manifest.json` | Release automatisée : sections du journal, fichiers dont la version monte, version publiée |
