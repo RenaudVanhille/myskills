@@ -317,12 +317,16 @@
               "properties": {
                 "renamed": {
                   "type": "object",
-                  "additionalProperties": {"type": "string"},
+                  "additionalProperties": {
+                    "type": "string"
+                  },
                   "description": "Exigences non fonctionnelles renumérotées par catégorie (ENF-004 -> SECU-01) : catalogue ouvert avant les préfixes de catégorie ; fichiers du workflow, journal et notes du vault suivent, empreintes recalculées ; un identifiant cité par les sources est gardé. Vide : rien à renommer."
                 },
                 "moved": {
                   "type": "array",
-                  "items": {"type": "string"},
+                  "items": {
+                    "type": "string"
+                  },
                   "description": "Fichiers machine de la racine (JSON, CSV, Mermaid, SQL, YAML) rangés dans donnees/ : workflow ouvert avant ce rangement, définition qui le suit ; chemins de workflow.json mis à jour."
                 },
                 "noise": {
@@ -462,7 +466,9 @@
             },
             "todo": {
               "type": "array",
-              "items": {"type": "string"},
+              "items": {
+                "type": "string"
+              },
               "description": "status seulement : ce qui fait avancer le workflow maintenant, avec les libellés des étapes (« **À vous** : relire et valider « Catalogue des exigences » », « **Agent** : démarrer … »), celles de l'utilisateur d'abord."
             }
           }
@@ -671,10 +677,30 @@
                   "description": "Soumission d'une étape déjà relue : exigences, options ou éléments ajoutés, retirés, modifiés et fichiers changés depuis la version relue ; montrés en tête de la note de revue du vault.",
                   "additionalProperties": false,
                   "properties": {
-                    "added": {"type": "array", "items": {"type": "string"}},
-                    "removed": {"type": "array", "items": {"type": "string"}},
-                    "modified": {"type": "array", "items": {"type": "string"}},
-                    "files": {"type": "array", "items": {"type": "string"}}
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "removed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "modified": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 }
               }
@@ -889,6 +915,11 @@
                       "type": "string",
                       "minLength": 1,
                       "description": "ADR en Markdown"
+                    },
+                    "phases": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "phases de livraison (phases_build.py de requirements-catalog), facultatif : une note phase par phase, si le fichier existe"
                     }
                   }
                 }
@@ -1550,6 +1581,12 @@
       "skill": "mission-workspace",
       "script": "lib/workspace.py",
       "why": "espace de travail de la mission (mission.json, vault et dossiers par défaut)"
+    },
+    {
+      "skill": "requirements-catalog",
+      "script": "phases_build.py",
+      "why": "vault_sync.py : valider phases.json (clé de mémoire phases) avant d'écrire les notes phase",
+      "optional": true
     }
   ],
   "vault": {
@@ -1562,7 +1599,8 @@
       "document",
       "option-architecture",
       "decision",
-      "adr"
+      "adr",
+      "phase"
     ]
   },
   "handoffs": [

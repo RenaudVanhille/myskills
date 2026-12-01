@@ -1,0 +1,7 @@
+{
+  "requirements": "../workflow/exigences.json",
+  "releases": [
+    {"id": "PH1", "name": "Déclaration", "target": "2027-12-31", "refs": ["EF-001", "EF-0003", "ENF-001"]},
+    {"id": "PH2", "name": "Suivi", "target": "2027-06-30", "refs": ["EF-001", "EF-002"]}
+  ]
+}

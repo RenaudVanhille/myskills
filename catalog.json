@@ -8672,6 +8672,11 @@
                           "type": "string",
                           "minLength": 1,
                           "description": "ADR en Markdown"
+                        },
+                        "phases": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "phases de livraison (phases_build.py de requirements-catalog), facultatif : une note phase par phase, si le fichier existe"
                         }
                       }
                     }
@@ -9333,6 +9338,12 @@
           "skill": "mission-workspace",
           "script": "lib/workspace.py",
           "why": "espace de travail de la mission (mission.json, vault et dossiers par défaut)"
+        },
+        {
+          "skill": "requirements-catalog",
+          "script": "phases_build.py",
+          "why": "vault_sync.py : valider phases.json (clé de mémoire phases) avant d'écrire les notes phase",
+          "optional": true
         }
       ],
       "vault": {
@@ -9345,7 +9356,8 @@
           "document",
           "option-architecture",
           "decision",
-          "adr"
+          "adr",
+          "phase"
         ]
       },
       "handoffs": [
@@ -15232,7 +15244,8 @@
                     "git",
                     "before",
                     "summary",
-                    "tidy"
+                    "tidy",
+                    "types"
                   ],
                   "additionalProperties": false,
                   "properties": {
@@ -15423,6 +15436,31 @@
                             "null"
                           ],
                           "description": "--apply : dossier .historique/rangement-DATE/ où ils sont rangés ; null à blanc ou sans rien à ranger."
+                        }
+                      }
+                    },
+                    "types": {
+                      "type": "object",
+                      "description": "Notes du vault écrites sous l'ancien nom d'un type (champ former de l'ontologie : lot devenu tache) : à renommer (à blanc) ou renommées (--apply), déplacées, notes aux liens suivis, Tableaux.base refaits.",
+                      "required": [
+                        "notes",
+                        "moved",
+                        "links",
+                        "bases"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        },
+                        "links": {
+                          "type": "integer"
+                        },
+                        "bases": {
+                          "type": "integer"
                         }
                       }
                     }
@@ -18169,7 +18207,8 @@
       "outputs": [
         "<nom>.md : catalogue pour la revue (exigences fonctionnelles, non fonctionnelles, questions, exigences déduites, retirées, phrases écartées, glossaire avec les exigences qui emploient chaque terme) ; chaque source est un lien Markdown vers le document, à la section de la ligne citée",
         "<nom>.csv : même catalogue pour un tableur (séparateur ;, UTF-8 avec BOM)",
-        "ecarts-exigences.md : écart entre le catalogue validé et sa copie de travail d'une évolution (req_diff.py)"
+        "ecarts-exigences.md : écart entre le catalogue validé et sa copie de travail d'une évolution (req_diff.py)",
+        "phases.md (phases_build.py, facultatif) : phases de livraison, objectif, date cible et exigences de chaque phase ; phases.json en est la description, reprise par le chiffrage et le planning"
       ],
       "scripts": [
         {
@@ -19050,6 +19089,170 @@
               }
             }
           }
+        },
+        {
+          "name": "phases_build.py",
+          "role": "Phases de livraison facultatives (Phase 1, Phase 2...) : avec --draft, brouillon d'une phase par priorité depuis le catalogue ; valide phases.json et le catalogue (schéma de req_build.py), contrôle chaque exigence (connue, du périmètre, dans une seule phase), qu'aucune exigence retenue n'est sans phase, l'ordre des dates cibles et les indispensables repoussés, puis écrit phases.md (synthèse par phase et détail).",
+          "usage": "uv run scripts/phases_build.py phases.json [--out phases.md] | phases.json --draft [--requirements exigences.json] | --schema",
+          "options": {
+            "phases.json": "phases de livraison (identifiants PH1, PH2... repris par le chiffrage et le planning)",
+            "--draft": "écrit le brouillon de phases.json (une phase par priorité), jamais par-dessus un fichier existant",
+            "--requirements": "avec --draft : catalogue d'exigences, relatif à phases.json (défaut exigences.json)",
+            "--out": "Markdown produit (défaut : phases.md, à la racine du workflow si phases.json est dans donnees/)",
+            "--schema": "affiche le schéma JSON de phases.json sur une ligne, puis s'arrête"
+          },
+          "input": {
+            "format": "json",
+            "description": "Phases de livraison (phases.json) : identifiant, nom, objectif, date cible et exigences de chaque phase, validées avant tout travail ; le catalogue cité (requirements) est validé contre le schéma de req_build.py.",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "required": [
+                "requirements",
+                "releases"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "requirements": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "catalogue d'exigences (exigences.json de req_build.py), relatif à phases.json"
+                },
+                "releases": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "phases de livraison, dans l'ordre de livraison",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^_": {}
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "refs"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$",
+                        "description": "identifiant de la phase (PH1, PH2...), repris par le chiffrage (work.release) et le planning"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "goal": {
+                        "type": "string",
+                        "description": "objectif de la phase, en une phrase"
+                      },
+                      "target": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "date cible de livraison, facultative"
+                      },
+                      "refs": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                        },
+                        "description": "exigences livrées par la phase"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "report": {
+            "format": "json",
+            "description": "Phases (exigences par phase), exigences du périmètre et rangées, fichier écrit, erreurs et avertissements.",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "input",
+                "draft",
+                "output",
+                "phases",
+                "requirements",
+                "assigned",
+                "errors",
+                "warnings"
+              ],
+              "properties": {
+                "input": {
+                  "type": "string"
+                },
+                "draft": {
+                  "type": "boolean"
+                },
+                "output": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phases": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name",
+                      "requirements"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "requirements": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "requirements": {
+                  "type": "integer",
+                  "description": "exigences du périmètre (retenues, pas hors périmètre)"
+                },
+                "assigned": {
+                  "type": "integer",
+                  "description": "exigences rangées dans une phase"
+                },
+                "errors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "exit_codes": {
+            "0": "phases valides (phases.md écrit) ou brouillon écrit",
+            "1": "description ou catalogue invalide, exigence inconnue, en double ou du périmètre sans phase"
+          }
         }
       ],
       "requires": [
@@ -19075,6 +19278,11 @@
           "to": "decision-log",
           "kind": "skill",
           "when": "noter les choix (exigence déduite, phrase écartée, priorité) et soumettre le catalogue à la revue"
+        },
+        {
+          "to": "solution-estimate",
+          "kind": "skill",
+          "when": "les phases sont validées : chiffrer par phase (releases de chiffrage.json)"
         }
       ],
       "description": "Extrait des documents d'un projet (cahier des charges, comptes rendus, spécifications convertis en Markdown) le catalogue des exigences fonctionnelles et non fonctionnelles, avec identifiants stables, priorité, mesure et citation de la source vérifiée par script, puis l'exporte en Markdown et CSV. À utiliser pour recenser, tracer ou exporter les exigences d'un projet.",
@@ -19086,7 +19294,7 @@
       "inputs": [
         "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
         "Options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation",
-        "Description JSON du chiffrage : title, context, requirements, architecture, option, currency, horizon, hosting (provider, qualifications, refs), providers, rates (facultatif), hours_per_day, work (id, name, phase, component, refs, effort, complexity, ai), overheads, contingency, infra (id, name, component, environment, kind, provider, quantity, unit_cost, period, basis), run, scenarios (avec-ia, ia-natif : factors, gain_uncertainty, setup_percent, tooling_per_day, run_factor, contingency, basis), ai_cost (tokens_per_day, phases, complexity, levels, models, prices, mix, exchange_rate, measured, basis), budget (dont ai), assumptions, exclusions",
+        "Description JSON du chiffrage : title, context, requirements, architecture, option, currency, horizon, hosting (provider, qualifications, refs), providers, rates (facultatif), hours_per_day, work (id, name, phase : activité, component, refs, effort, complexity, ai, release : phase de livraison), overheads, contingency, infra (id, name, component, environment, kind, provider, quantity, unit_cost, period, basis), run, scenarios (avec-ia, ia-natif : factors, gain_uncertainty, setup_percent, tooling_per_day, run_factor, contingency, basis), ai_cost (tokens_per_day, phases, complexity, levels, models, prices, mix, exchange_rate, measured, basis), budget (dont ai), releases (phases.json de phases_build.py, facultatif), assumptions, exclusions",
         "Catalogue des hébergeurs (shared/providers.json, commun aux skills cloud : AWS, Azure, Google Cloud, OVHcloud, Cloud Temple, Outscale, S3NS, Bleu, NumSpot, Scaleway, interne ; juridiction, qualifications SecNumCloud, HDS), complété par un catalogue propre au projet",
         "Hypothèses de production par défaut (references/hypotheses-ia.json : facteurs par phase, incertitude, adoption, outillage IA, run, avec leurs sources), lues par le script",
         "Grille du coût IA du développement (references/jetons-ia.json, versionnée et datée : millions de jetons par jour de l'équipe en fourchette, poids des phases et des complexités, part de chaque niveau de travail, modèle par niveau, tarifs par modèle, mélange entrée, cache, sortie mesuré sur le dépôt, taux de change), lue par le script, jamais de tarif en ligne",
@@ -19100,13 +19308,14 @@
         "<nom>.hypotheses.csv : lignes de chaque hypothèse de production (sans IA, avec IA, IA natif : lots avec leur facteur, adoption, pilotage, outillage IA, run), relu par le script",
         "<nom>.charges.md et <nom>.charges.csv : plan de charge sans montant (chaque tâche avec sa complexité, ses jours et ses heures, sans IA, avec IA et IA natif ; par phase et par profil ; coût IA du développement en jetons et en dollars), relu par le script ; seuls produits sans rates",
         "<nom>.ia.json : coût IA du développement (jetons des agents et assistants, en dollars et dans la devise : médiane et fourchette P10-P90 à 80 %, par hypothèse et par lot, fiabilité des hypothèses, confiance de tenir le budget IA), relu par le script ; repris par spec-pack dans livraison.md",
-        "<nom>.parcours.json (avec journeys) : coût par parcours, hypothèse et poste, avec références, relu par le script, aussi en section du chiffrage ; parcours.md (journeys_view.py) : workflow, coût et points d'attention par parcours, pour la restitution"
+        "<nom>.parcours.json (avec journeys) : coût par parcours, hypothèse et poste, avec références, relu par le script, aussi en section du chiffrage ; parcours.md (journeys_view.py) : workflow, coût et points d'attention par parcours, pour la restitution",
+        "<nom>.phases.json (avec releases) : réalisation par phase de livraison et par hypothèse, tâches de chaque phase, relu par le script, aussi en section du chiffrage et du plan de charge ; repris par le planning (transition-roadmap)"
       ],
       "scripts": [
         {
           "name": "estimate_build.py",
-          "role": "Vérifie profils, composants de l'option (options.json), exigences (exigences.json) et hébergeur de chaque ligne d'infrastructure (catalogue, qualifications SecNumCloud, HDS...) ; calcule charge espérée par lot (trois points), fourchette P10-P90, pilotage, provision, infrastructure, run et coût total, pour trois hypothèses de production (sans IA, avec IA, dev IA natif) et le coût IA du développement (jetons : médiane et P10-P90 par hypothèse et par lot, fiabilité, budget IA) ; signale exigences sans lot, composants non chiffrés, postes attendus absents (règles de complétude), estimations incertaines, budget dépassé, écarts aux missions analogues ; applique le réemploi déclaré et relève les points à challenger (seuils des abaques, sinon par défaut) ; avec journeys, répartit la réalisation par parcours utilisateur et par poste, avec ses références, postes partagés au prorata, somme contrôlée ; écrit chiffrage, CSV, plan de charge sans montant (seul sans taux), <nom>.ia.json et <nom>.parcours.json, puis les relit. Avec --draft : brouillon de la description (lots par composant, transverses, valeurs usuelles, budget, infrastructure de cloud-cost, lots des experts --lots, transverses par ratio) ; le modèle n'écrit que les charges.",
-          "usage": "uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] | --schema",
+          "role": "Vérifie profils, composants de l'option (options.json), exigences (exigences.json) et hébergeur de chaque ligne d'infrastructure (catalogue, qualifications SecNumCloud, HDS...) ; calcule charge espérée par lot (trois points), fourchette P10-P90, pilotage, provision, infrastructure, run et coût total, pour trois hypothèses de production (sans IA, avec IA, dev IA natif) et le coût IA du développement (jetons : médiane et P10-P90 par hypothèse et par lot, fiabilité, budget IA) ; signale exigences sans lot, composants non chiffrés, postes attendus absents (règles de complétude), estimations incertaines, budget dépassé, écarts aux missions analogues ; applique le réemploi déclaré et relève les points à challenger (seuils des abaques, sinon par défaut) ; avec journeys, répartit la réalisation par parcours utilisateur et par poste, avec ses références, postes partagés au prorata, somme contrôlée ; avec releases (phases de livraison), répartit la réalisation par phase (phase de la tâche, sinon celles de ses exigences ; tâches partagées, pilotage, provision et IA au prorata), somme contrôlée ; écrit chiffrage, CSV, plan de charge sans montant (seul sans taux), <nom>.ia.json et <nom>.parcours.json, puis les relit. Avec --grid : la grille de chiffrage en vigueur, à rappeler avant le chiffrage. Avec --draft : brouillon de la description (lots par composant, transverses, valeurs usuelles, budget, infrastructure de cloud-cost, lots des experts --lots, transverses par ratio) ; le modèle n'écrit que les charges.",
+          "usage": "uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] | chiffrage.json --grid [--abaques ABAQUES.json] | --schema",
           "options": {
             "chiffrage.json": "description du chiffrage ; requirements, architecture et providers sont relatifs à ce fichier",
             "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
@@ -19118,7 +19327,8 @@
             "--folder": "dossier des notes dans le vault, celui du workflow (Workflows/<titre>) ; avec --vault",
             "--lots": "avec --draft : lots d'un expert au format des lots (work), répétable : frontend de ui_breakdown.py (mockup-to-html), backend d'api_breakdown.py (api-contract) ; ils remplacent le lot global de chaque composant qu'ils couvrent, leurs réemplois (reuse.from) suivent la renumérotation",
             "--frontend": "avec --draft : comme --lots (lots frontend de ui_breakdown.py), gardé pour les appels existants",
-            "--abaques": "abaques propres (shared/schemas/abaques.schema.json, section challenge : seuils des points à challenger), après ceux de l'utilisateur (~/.myskills/abaques.json ou MYSKILLS_ABAQUES) et de la mission (references.abaques)"
+            "--abaques": "abaques propres (shared/schemas/abaques.schema.json, section challenge : seuils des points à challenger), après ceux de l'utilisateur (~/.myskills/abaques.json ou MYSKILLS_ABAQUES) et de la mission (references.abaques)",
+            "--grid": "grille de chiffrage en vigueur (abaques lus ou valeurs par défaut, postes attendus, dates des hypothèses IA et des jetons, taux, horizon, budget de chiffrage.json s'il existe) en une phrase (summary), à rappeler et faire confirmer à l'utilisateur avant le chiffrage ; ne chiffre rien"
           },
           "input": {
             "format": "json",
@@ -19346,6 +19556,11 @@
                           "transverse"
                         ],
                         "description": "Poste du lot dans le coût par parcours (défaut : tiré de la phase et du composant)."
+                      },
+                      "release": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$",
+                        "description": "Phase de livraison de la tâche (identifiant de releases) ; sans elle, déduite de ses exigences, sinon tâche partagée au prorata."
                       }
                     }
                   }
@@ -19893,6 +20108,11 @@
                       }
                     }
                   }
+                },
+                "releases": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Phases de livraison facultatives (phases.json de phases_build.py, requirements-catalog), relatif à la description : réalisation répartie par phase (PH1, PH2...)."
                 }
               },
               "$defs": {
@@ -21269,6 +21489,34 @@
                           }
                         }
                       }
+                    },
+                    "phases": {
+                      "type": "array",
+                      "description": "Avec releases : réalisation par phase de livraison dans l'hypothèse sans IA (jours, coût, part) ; somme des phases contrôlée pour chaque hypothèse.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "days",
+                          "cost",
+                          "share"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "days": {
+                            "type": "number"
+                          },
+                          "cost": {
+                            "type": "number"
+                          },
+                          "share": {
+                            "type": "number"
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -21725,6 +21973,34 @@
                           }
                         }
                       }
+                    },
+                    "phases": {
+                      "type": "array",
+                      "description": "Avec releases : réalisation par phase de livraison dans l'hypothèse sans IA (jours, coût, part) ; somme des phases contrôlée pour chaque hypothèse.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "days",
+                          "cost",
+                          "share"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "days": {
+                            "type": "number"
+                          },
+                          "cost": {
+                            "type": "number"
+                          },
+                          "share": {
+                            "type": "number"
+                          }
+                        }
+                      }
                     }
                   }
                 },
@@ -21852,6 +22128,139 @@
                           }
                         }
                       ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "--grid : grille de chiffrage en vigueur, rien n'est chiffré.",
+                  "required": [
+                    "input",
+                    "grid",
+                    "errors",
+                    "warnings"
+                  ],
+                  "properties": {
+                    "input": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "grid": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "abaques",
+                        "rules",
+                        "hypotheses_ia",
+                        "tokens_ia",
+                        "description",
+                        "summary"
+                      ],
+                      "properties": {
+                        "abaques": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "files",
+                            "basis",
+                            "sections"
+                          ],
+                          "properties": {
+                            "files": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "abaques lus (utilisateur, mission, --abaques) ; vide : valeurs par défaut"
+                            },
+                            "basis": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "origine des abaques donnée par leur auteur"
+                            },
+                            "sections": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "boolean"
+                              },
+                              "description": "section donnée (true) ou valeur par défaut (false) : backend, frontend, challenge"
+                            }
+                          }
+                        },
+                        "rules": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "fichiers des postes attendus lus"
+                        },
+                        "hypotheses_ia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "date de vérification de references/hypotheses-ia.json"
+                        },
+                        "tokens_ia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "date de vérification de references/jetons-ia.json"
+                        },
+                        "description": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "rates",
+                            "horizon",
+                            "budget",
+                            "hours_per_day"
+                          ],
+                          "properties": {
+                            "rates": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "horizon": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "budget": {
+                              "type": "boolean"
+                            },
+                            "hours_per_day": {
+                              "type": "number"
+                            }
+                          },
+                          "description": "ce que chiffrage.json donne déjà, s'il existe"
+                        },
+                        "summary": {
+                          "type": "string",
+                          "description": "la grille en une phrase, à rappeler à l'utilisateur"
+                        }
+                      }
                     }
                   }
                 }
@@ -22272,6 +22681,12 @@
           "script": "export.py",
           "why": "journeys_view.py --export : rendre le workflow de chaque parcours en image dans le même appel",
           "optional": true
+        },
+        {
+          "skill": "requirements-catalog",
+          "script": "phases_build.py",
+          "why": "valider phases.json (releases) contre son schéma",
+          "optional": true
         }
       ],
       "handoffs": [
@@ -22294,7 +22709,7 @@
       "vault": {
         "writes": [
           "chiffrage",
-          "lot"
+          "tache"
         ],
         "reads": true
       },

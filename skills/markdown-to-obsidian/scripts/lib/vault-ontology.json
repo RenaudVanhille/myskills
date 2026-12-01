@@ -243,18 +243,30 @@
       },
       "facets": ["budget"]
     },
-    "lot": {
-      "label": "Lot",
-      "description": "Lot de travail d'un chiffrage, estimé à trois points.",
-      "folder": "Lots", "color": "#eab308",
+    "tache": {
+      "label": "Tâche",
+      "description": "Tâche de travail d'un chiffrage, estimée à trois points ; son activité (cadrage, réalisation, tests...) et la phase de livraison qui la porte.",
+      "folder": "Tâches", "color": "#eab308",
+      "former": {"type": "lot", "folder": "Lots", "properties": {"phase": "activite"}},
       "required": ["id", "charge"],
       "properties": {
         "charge": {"type": "number", "description": "Charge en jours (espérance)."},
-        "phase": {"type": "string"},
+        "activite": {"type": "string", "description": "Nature du travail : cadrage, conception, realisation, integration, tests, deploiement, migration, conduite-changement, pilotage."},
         "composant": {"type": "string"},
         "complexite": {"enum": ["faible", "moyenne", "elevee", "tres-elevee"]}
       },
-      "views": [{"name": "Lots", "columns": ["charge", "phase", "composant", "complexite"], "sort": ["phase"]}]
+      "views": [{"name": "Tâches", "columns": ["charge", "activite", "livre-dans", "composant", "complexite"], "sort": ["activite"]}]
+    },
+    "phase": {
+      "label": "Phase",
+      "description": "Phase de livraison (Phase 1, Phase 2...) : objectif, date cible et exigences livrées (phases_build.py de requirements-catalog).",
+      "folder": "Phases", "color": "#0d9488",
+      "required": ["id", "ordre"],
+      "properties": {
+        "ordre": {"type": "integer", "minimum": 1, "description": "Rang de livraison (1 pour la première phase)."},
+        "cible": {"type": "string", "description": "Date cible de livraison (AAAA-MM-JJ)."}
+      },
+      "views": [{"name": "Phases", "columns": ["ordre", "cible", "regroupe"], "sort": ["ordre"]}]
     },
     "decoupage-domaines": {
       "label": "Découpage en domaines",
@@ -295,8 +307,10 @@
     "exigences": {"label": "répond aux exigences", "from": ["adr"], "to": ["exigence"], "many": true},
     "extrait-de": {"label": "extrait du document", "from": ["exigence", "terme"], "to": ["document"], "many": true},
     "evalue": {"label": "évalue", "from": ["revue-architecture", "revue-well-architected", "modele-menaces", "chiffrage"], "to": ["option-architecture", "adr"], "many": true, "hub": true},
-    "porte-sur": {"label": "porte sur", "from": ["constat", "risque", "menace", "lot", "traitement"], "to": ["exigence", "option-architecture", "application", "adr", "traitement"], "many": true, "hub": true},
-    "issu-de": {"label": "issu de", "from": ["constat", "risque", "menace", "lot"], "to": ["revue-architecture", "revue-well-architected", "modele-menaces", "chiffrage"], "many": false},
+    "porte-sur": {"label": "porte sur", "from": ["constat", "risque", "menace", "tache", "traitement"], "to": ["exigence", "option-architecture", "application", "adr", "traitement"], "many": true, "hub": true},
+    "issu-de": {"label": "issu de", "from": ["constat", "risque", "menace", "tache"], "to": ["revue-architecture", "revue-well-architected", "modele-menaces", "chiffrage"], "many": false},
+    "regroupe": {"label": "livre l'exigence", "from": ["phase"], "to": ["exigence"], "many": true, "hub": true},
+    "livre-dans": {"label": "livrée dans la phase", "from": ["tache"], "to": ["phase"], "many": true},
     "attenue-par": {"label": "atténué par", "from": ["risque", "menace"], "to": ["decision", "adr"], "many": true},
     "workflows": {"label": "mène le workflow", "from": ["mission"], "to": ["workflow"], "many": true},
     "remplace": {"label": "remplace", "from": ["adr", "application"], "to": ["adr", "application"], "many": true, "same_type": true},
