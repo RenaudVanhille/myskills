@@ -1,5 +1,37 @@
 # Journal des versions
 
+## [3.1.0](https://github.com/RenaudVanhille/myskills/compare/v3.0.0...v3.1.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **remote-mission:** backend aca sans git_token_env ; /_gate/jeton remplacé par /_gate/synchro ; hub.retention_days ajouté.
+
+### Ajouts
+
+* **avant-vente:** phases de livraison jusqu'au chiffrage, grille rappelée, planning de réalisation ([#156](https://github.com/RenaudVanhille/myskills/issues/156)) ([ae0c0fe](https://github.com/RenaudVanhille/myskills/commit/ae0c0fe22ec6299effb43551a5097a5ee610cba4))
+* **remote-mission:** missions à distance, hub GitLab et sessions sur Container Apps ou Kubernetes ([#143](https://github.com/RenaudVanhille/myskills/issues/143)) ([c5e0d59](https://github.com/RenaudVanhille/myskills/commit/c5e0d5934971b84d19405c2429b9f39ba671fa60))
+* **remote-mission:** télémétrie LiteLLM facultative par session (en-têtes, traces Lens) ([#163](https://github.com/RenaudVanhille/myskills/issues/163)) ([9862b95](https://github.com/RenaudVanhille/myskills/commit/9862b95ad1012d959b8ebd2eec7fc8cbaa1104fd))
+
+
+### Corrections
+
+* **architecture-options:** ADR, traçabilité et schémas hors de donnees/, cas d'agent préparés en test ([#158](https://github.com/RenaudVanhille/myskills/issues/158)) ([b47c62d](https://github.com/RenaudVanhille/myskills/commit/b47c62d7a568ba079fd08f7bbea3d17b96bc11f1))
+* **decision-log:** étapes des workflows listées zone par zone, numéros dans l'ordre du schéma ([#154](https://github.com/RenaudVanhille/myskills/issues/154)) ([731e9f1](https://github.com/RenaudVanhille/myskills/commit/731e9f1ba9fb276622e5658e5c823acd90ae2da4))
+* **mockup-to-html:** logo ou image absent du rendu signalé quel que soit le score de fidélité ([#162](https://github.com/RenaudVanhille/myskills/issues/162)) ([a47ef37](https://github.com/RenaudVanhille/myskills/commit/a47ef37abbb7ef268564237d26be647bfe3a9841))
+* **remote-mission:** configuration OpenCode de la mission ignorée dans les sessions ([#164](https://github.com/RenaudVanhille/myskills/issues/164)) ([9862b95](https://github.com/RenaudVanhille/myskills/commit/9862b95ad1012d959b8ebd2eec7fc8cbaa1104fd))
+
+
+### Coût et performances
+
+* **decision-log:** champs d'une définition et détail des retours sortis du SKILL.md ([#166](https://github.com/RenaudVanhille/myskills/issues/166)) ([e247897](https://github.com/RenaudVanhille/myskills/commit/e247897ebfab25dfabc2f014fb0c2ba2d0f965e8))
+* revue et chiffrage d'architecture et agent ui-designer au niveau moyen ([#157](https://github.com/RenaudVanhille/myskills/issues/157)) ([592c8cc](https://github.com/RenaudVanhille/myskills/commit/592c8cca45e3e132139fac048112e24e95c73118))
+
+
+### Remaniements
+
+* catalog.json allégé en index des skills, contrats complets laissés dans contract.json ([9862b95](https://github.com/RenaudVanhille/myskills/commit/9862b95ad1012d959b8ebd2eec7fc8cbaa1104fd))
+
 ## [3.0.0](https://github.com/RenaudVanhille/myskills/compare/v2.5.0...v3.0.0) (2026-11-27)
 
 
