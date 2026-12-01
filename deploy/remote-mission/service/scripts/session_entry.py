@@ -41,7 +41,9 @@ Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH,
 OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
 WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
 copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
-VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50).
+VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50), LLM_TELEMETRY
+(facultative, posée par le hub : en-têtes de suivi et traces LiteLLM Lens vers LiteLLM, lib/telemetrie.py),
+LENS_PLUGIN (/opt/litellm-lens-opencode).
 
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
@@ -62,6 +64,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -73,6 +76,7 @@ sys.path.insert(0, str(HERE / "lib"))
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
+import telemetrie  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
@@ -600,6 +604,39 @@ def listening(port: int, process: subprocess.Popen, seconds: float = 60) -> bool
     return False
 
 
+def apply_telemetry(env: dict, folder: Path) -> None:
+    """Télémétrie LiteLLM facultative (LLM_TELEMETRY, posée par le hub) : copie de la configuration d'OpenCode
+    avec les en-têtes de suivi et le plugin Lens (LENS_PLUGIN), hors de l'espace et en lecture seule pour l'agent.
+    Sans la variable, rien ne change."""
+    raw = env.pop(telemetrie.VARIABLE, "")
+    if not raw:
+        return
+    source = env.get("OPENCODE_CONFIG", "")
+    try:
+        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
+    except (OSError, ValueError) as error:
+        log("avertissement", message=f"télémétrie désactivée, OPENCODE_CONFIG illisible : {error}"[:200])
+        return
+    if not isinstance(config, dict):
+        log("avertissement", message="télémétrie désactivée : OPENCODE_CONFIG absent")
+        return
+    plugin = env.get("LENS_PLUGIN", "/opt/litellm-lens-opencode")
+    plugin = plugin if plugin and Path(plugin, "index.js").is_file() else ""
+    copy, warnings = telemetrie.opencode_config(config, raw, plugin, env.get("LITELLM_BASE_URL", ""))
+    for warning in warnings:
+        log("avertissement", message=warning)
+    if copy is None:
+        return
+    if copy.get("plugins") != config.get("plugins"):  # traces Lens : clé des sessions, jamais écrite dans le fichier
+        env["LITELLM_LENS_OPENCODE_API_KEY"] = env.get("LITELLM_API_KEY", "")
+    target = folder / "opencode.json"
+    target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
+    target.chmod(0o644)
+    env["OPENCODE_CONFIG"] = str(target)
+    log("telemetrie", fournisseur=telemetrie.PROVIDER, entetes=sorted(copy["providers"][telemetrie.PROVIDER].get("headers") or {}),
+        lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
+
+
 def install_skills(env: dict, options: dict) -> None:
     """Skills et agents de myskills copiés pour OpenCode dans le HOME de l'agent (SKILLS_SOURCE, à chaque démarrage)."""
     source = Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills"))
@@ -635,6 +672,8 @@ def serve() -> int:
     commits = [0]
     opencode: list[subprocess.Popen] = []
     starting = threading.Lock()
+    generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))  # configuration d'OpenCode générée, supprimée à l'arrêt
+    generated.chmod(0o755)
     auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
 
     def autocommit() -> None:
@@ -711,6 +750,7 @@ def serve() -> int:
                 env.update(HOME=str(home), USER=agent, LOGNAME=agent)
                 options = {"user": agent, "group": agent, "extra_groups": []}
             install_skills(env, options)
+            apply_telemetry(env, generated)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
             opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
@@ -749,6 +789,7 @@ def serve() -> int:
             process.wait(timeout=20)
         except subprocess.TimeoutExpired:
             process.kill()
+    shutil.rmtree(generated, ignore_errors=True)
     try:
         commits[0] += repo.commit("arrêt de la session")
     except RuntimeError as error:

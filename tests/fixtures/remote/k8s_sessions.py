@@ -157,6 +157,7 @@ def main() -> int:
     expect("Secrets non chargés", [s["secretRef"]["name"] for s in container.get("envFrom", [])] == [name, "myskills-session"])
     expect("branche ou agent", env.get("MISSION_BRANCH") == "session/alice" and env.get("AGENT_USER") == "myskills"
            and env.get("LITELLM_BASE_URL") == "https://litellm.exemple.local/v1")
+    expect("télémétrie LLM active sans être demandée", "LLM_TELEMETRY" not in env)
     expect("volumes non montés", {m["mountPath"] for m in container.get("volumeMounts", [])} == {"/workspace", "/var/lib/myskills-git"})
     expect("sonde de la porte absente", container.get("readinessProbe", {}).get("httpGet", {}).get("path") == "/_gate/sante")
     expect("propriétaire non noté", deployment["metadata"]["annotations"].get("myskills/owner") == "alice")

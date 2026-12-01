@@ -36,6 +36,11 @@
       },
       "session_secrets": {
         "LITELLM_API_KEY": "SESSION_LLM_KEY"
+      },
+      "telemetry": {
+        "litellm": false,
+        "lens": false,
+        "user": "pseudonyme"
       }
     },
     "sweep_minutes": 10,

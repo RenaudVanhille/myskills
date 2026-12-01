@@ -22,6 +22,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import telemetrie
+
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 CACHE_SECONDS = 30
 REFRESH_SECONDS = 5
@@ -158,7 +160,8 @@ class KubeBackend:
                                                       "metadata": {"name": claim, "labels": labels}, "spec": spec}))
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
                   "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills"),
-                  **b.get("session_env", {})}
+                  **b.get("session_env", {}),
+                  **telemetrie.session_env(b, mission, user, sid, self.derive)}
         env = [{"name": k, "value": str(v)} for k, v in values.items()]
         mounts = [{"name": "workspace", "mountPath": "/workspace"}, {"name": "git", "mountPath": "/var/lib/myskills-git"}]
         pod_volumes = [{"name": "workspace", "persistentVolumeClaim": {"claimName": volumes["workspace"]}},
