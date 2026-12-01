@@ -81,21 +81,10 @@ en choisir ou en écrire un. Étapes en parallèle, retour sur une étape
 validée et mission : `references/moteur.md`, à lire quand le cas se
 présente.
 
-Chaque motif de `deliverables` doit correspondre à au moins un fichier à la
-soumission ; ceux d'`optional` sont soumis s'ils existent.
-
-Par défaut, une étape dépend de la précédente. `after` donne la liste des
-étapes dont elle dépend vraiment, toutes placées avant elle (`[]` : aucune) :
-dans `architecture`, revue et chiffrage dépendent des schémas et non l'une
-de l'autre, et le dossier attend les deux. Quand `ready` donne plusieurs
-étapes, elles se mènent en parallèle (`references/moteur.md`) ; les
-commandes d'un même dossier attendent leur tour (verrou `workflow.lock`).
-`phase` (lecture, cadrage, solutioning, chiffrage, restitution) range l'étape
-dans sa zone du schéma d'avancement ; les étapes se listent zone par zone (leurs
-numéros se suivent) et `after` ne vise pas une zone placée après.
-La définition est
-copiée dans `workflow.json` : la modifier ensuite ne change pas un workflow
-commencé.
+Par défaut, une étape dépend de la précédente ; `after` donne celles dont
+elle dépend vraiment, et quand `ready` en donne plusieurs, elles se mènent
+en parallèle. Champs d'une définition (`deliverables`, `optional`, `after`,
+`phase`) : `references/workflows.md`.
 
 ## 3. Règles
 
@@ -103,14 +92,10 @@ commencé.
   l'utilisateur, et mettez ses mots dans `--text`. Une validation n'est
   jamais déduite d'un silence.
 - **Retour** : `review --decision retour` remet l'étape à reprendre, elle
-  seule. À sa nouvelle validation, chaque étape commencée qui en dépend
-  compare ses entrées (fichiers des étapes amont qu'elle lit, champ `inputs`
-  de la définition) à celles de son démarrage : seules celles dont une
-  entrée a changé sont remises à reprendre (entrées « invalidation »,
-  `impacts.redo`) ; les autres restent validées et leurs livrables ne sont
-  pas réécrits (`impacts.kept`). Un retour sur le modèle de données ne
-  touche donc pas aux schémas cloud. Il vaut aussi pour une étape déjà
-  validée : c'est la seule façon de revenir en arrière.
+  seule, même déjà validée : c'est la seule façon de revenir en arrière. À
+  sa nouvelle validation, seules les étapes dont une entrée a changé sont
+  remises à reprendre (`impacts.redo`) ; les autres restent validées
+  (`impacts.kept`). Déroulé : `references/moteur.md`.
 - **Choix tracés** : notez avec `log` chaque décision prise sans
   l'utilisateur (outil choisi, exigence déduite, phrase écartée, note
   attribuée, hypothèse), en une phrase, avec sa justification (`--why`) et

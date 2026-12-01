@@ -26,3 +26,21 @@ de même forme (`--schema` : `$defs.definition`) :
    "optional": ["annexes/*.md"], "checks": ["doc-to-markdown : validate.py analyse.md"],
    "instructions": "Une phrase de consigne."}]}
 ```
+
+## Champs d'une étape
+
+Chaque motif de `deliverables` doit correspondre à au moins un fichier à la
+soumission ; ceux d'`optional` sont soumis s'ils existent.
+
+Par défaut, une étape dépend de la précédente. `after` donne la liste des
+étapes dont elle dépend vraiment, toutes placées avant elle (`[]` : aucune) :
+dans `architecture`, revue et chiffrage dépendent des schémas et non l'une
+de l'autre, et le dossier attend les deux. Quand `ready` donne plusieurs
+étapes, elles se mènent en parallèle (`references/moteur.md`) ; les
+commandes d'un même dossier attendent leur tour (verrou `workflow.lock`).
+`phase` (lecture, cadrage, solutioning, chiffrage, restitution) range l'étape
+dans sa zone du schéma d'avancement ; les étapes se listent zone par zone (leurs
+numéros se suivent) et `after` ne vise pas une zone placée après.
+La définition est
+copiée dans `workflow.json` : la modifier ensuite ne change pas un workflow
+commencé.
