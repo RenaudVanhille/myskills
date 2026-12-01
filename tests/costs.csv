@@ -691,3 +691,24 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-11-16T22:46:12,apres-restitution-lisible,aa6b0f8,workflow-restitution,architecture-workflow,agent,True,10,0.2034,17,51777,275333,4640,0,41,1.0,sonnet=0.203,
 2026-11-16T22:46:12,apres-restitution-lisible,aa6b0f8,workflow-restitution,architecture-workflow,agent,True,14,0.2378,21,57811,399867,5329,0,45,1.0,sonnet=0.238,
 2026-11-16T22:46:12,apres-restitution-lisible,aa6b0f8,workflow-restitution,architecture-workflow,agent,True,12,0.2137,21,50426,370034,5063,0,45,1.0,sonnet=0.214,
+2026-12-01T18:59:05,rejeu-audit,47253ad,orienter,orientation,agent,True,1,0.138,4,1320,45145,305,1,2,1.0,haiku=0.012 sonnet=0.126,myskills:architecture-workflow=1
+2026-12-01T18:59:05,rejeu-audit,47253ad,migration-evaluation,architecture-workflow,agent,True,6,0.5753,12,38700,132023,2440,1,102,1.0,opus=0.441 sonnet=0.134,myskills:architecture-workflow=1
+2026-12-01T18:59:05,rejeu-audit,47253ad,migration-feuille-de-route,architecture-workflow,agent,True,12,0.171,22,42886,289494,3481,0,35,1.0,sonnet=0.171,
+2026-12-01T18:59:05,rejeu-audit,47253ad,migration-exploitation,architecture-workflow,agent,True,14,0.2124,25,41386,434527,6543,0,57,1.0,sonnet=0.212,
+2026-12-01T18:59:05,rejeu-audit,47253ad,dossier-architecture,architecture-workflow,agent,True,12,0.1515,17,36569,302365,2979,0,30,1.0,sonnet=0.151,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/documents,architecture-workflow,agent,True,11,0.1335,17,32771,286143,2292,0,25,,sonnet=0.133,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/exigences,architecture-workflow,agent,True,11,0.1773,21,36683,362473,4928,0,55,,sonnet=0.177,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/dimensionnement+domaines,architecture-workflow,agent,True,15,0.1941,29,27746,583534,6637,0,63,,sonnet=0.194,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/architectures,architecture-workflow,agent,True,1,1.1346,4,2701,40245,1364,1,11,,opus=1.021 sonnet=0.113,general-purpose=1
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/schemas,architecture-workflow,agent,True,11,0.1356,19,27510,357224,3105,0,73,,sonnet=0.136,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/revue+chiffrage,architecture-workflow,agent,True,10,0.7148,17,19827,289822,4476,2,138,,sonnet=0.715,myskills:architecture-reviewer=1 myskills:solution-estimator=1
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/dossier,architecture-workflow,agent,True,12,0.1297,22,21099,386805,3820,0,35,,sonnet=0.130,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture/fin,architecture-workflow,agent,True,6,0.0557,11,9999,160915,1457,0,17,,sonnet=0.056,
+2026-12-01T18:59:05,rejeu-audit,47253ad,bout-en-bout-architecture,architecture-workflow,agent,True,77,2.6753,140,178336,2467161,28079,3,417,1.0,opus=1.021 sonnet=1.654,
+2026-12-01T18:59:05,rejeu-audit,47253ad,chiffrage-frontend,ui-designer,agent,True,8,0.13,11,35332,182387,2341,0,25,1.0,sonnet=0.130,
+2026-12-01T18:59:05,rejeu-audit,47253ad,maquettes-html,ui-designer,agent,True,20,0.2442,29,41821,630372,7652,0,75,1.0,sonnet=0.244,
+2026-12-01T18:59:05,rejeu-audit,47253ad,workflow-domaines,architecture-workflow,agent,True,14,0.2315,21,44214,407900,8011,0,69,1.0,sonnet=0.231,
+2026-12-01T18:59:05,rejeu-audit,47253ad,workflow-cadrage,architecture-workflow,agent,True,18,0.2128,27,45101,502156,4974,0,46,1.0,sonnet=0.213,
+2026-12-01T18:59:05,rejeu-audit,47253ad,workflow-dimensionnement,architecture-workflow,agent,True,9,0.1293,13,30890,233874,2866,0,41,1.0,sonnet=0.129,
+2026-12-01T18:59:05,rejeu-audit,47253ad,orienter-mise-a-niveau,orientation,agent,True,21,0.0144,27,39073,573131,7620,0,46,1.0,haiku=0.014,
+2026-12-01T18:59:05,rejeu-audit,47253ad,specifications,architecture-workflow,agent,True,6,0.0891,10,25655,105971,1432,0,17,1.0,sonnet=0.089,

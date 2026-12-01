@@ -1747,17 +1747,17 @@
           ]
         },
         {
-          "file": "exigences.json",
+          "file": "donnees/exigences.json",
           "json": "requirements",
           "min": 8
         },
         {
-          "file": "options.json",
+          "file": "donnees/options.json",
           "json": "options",
           "min": 2
         },
         {
-          "file": "decision.json"
+          "file": "donnees/decision.json"
         },
         {
           "file": "adr-architecture.md"
@@ -1766,12 +1766,12 @@
           "file": "schemas/architectures.drawio"
         },
         {
-          "file": "revue.json",
+          "file": "donnees/revue.json",
           "json": "scenarios",
           "min": 3
         },
         {
-          "file": "chiffrage.json",
+          "file": "donnees/chiffrage.json",
           "json": "work",
           "min": 5
         },
@@ -1837,17 +1837,17 @@
           "min": 1
         },
         {
-          "file": "exigences.json",
+          "file": "donnees/exigences.json",
           "json": "requirements",
           "min": 12
         },
         {
-          "file": "options.json",
+          "file": "donnees/options.json",
           "json": "options",
           "min": 2
         },
         {
-          "file": "decision.json"
+          "file": "donnees/decision.json"
         },
         {
           "file": "schemas/architectures.drawio"
@@ -1858,7 +1858,7 @@
           "min": 12
         },
         {
-          "file": "chiffrage.json",
+          "file": "donnees/chiffrage.json",
           "json": "work",
           "min": 9
         },
@@ -1871,7 +1871,7 @@
           "matches": "reprise|migration"
         },
         {
-          "file": "revue.json",
+          "file": "donnees/revue.json",
           "json": "risks",
           "min": 1
         },
@@ -2269,7 +2269,7 @@
           ]
         },
         {
-          "file": "domaines.styles.json",
+          "file": "donnees/domaines.styles.json",
           "contains": [
             "\"microservices\""
           ]
@@ -2356,7 +2356,7 @@
           ]
         },
         {
-          "file": "exigences.json",
+          "file": "donnees/exigences.json",
           "json": "requirements",
           "min": 5
         }
