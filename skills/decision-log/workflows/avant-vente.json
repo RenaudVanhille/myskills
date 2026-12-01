@@ -389,45 +389,6 @@
       "instructions": "donnees/decision.json reprend le choix fait par l'utilisateur à la revue précédente : option, by, ses mots dans why, date, refs. options_build.py --decision n'écrit que l'ADR et la traçabilité de l'option retenue : donnees/options.json et options.md validés ne changent pas. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer, un modèle de menaces à architecture-reviewer."
     },
     {
-      "id": "conformite",
-      "phase": "restitution",
-      "label": "Matrice de conformité",
-      "level": "moyen",
-      "after": [
-        "schemas"
-      ],
-      "facultative": true,
-      "skills": [
-        "tender-response"
-      ],
-      "inputs": [
-        "donnees/exigences.json",
-        "donnees/options.json",
-        "donnees/decision.json"
-      ],
-      "deliverables": [
-        "donnees/conformite.json",
-        "conformite.md",
-        "conformite.xlsx"
-      ],
-      "optional": [
-        "donnees/conformite.csv"
-      ],
-      "checks": [
-        "tender-response : compliance_build.py donnees/conformite.json --draft, puis compliance_build.py donnees/conformite.json : une réponse par exigence retenue, chaque réponse partielle ou non conforme justifiée"
-      ],
-      "run": [
-        {
-          "skill": "tender-response",
-          "script": "compliance_build.py",
-          "args": [
-            "donnees/conformite.json"
-          ]
-        }
-      ],
-      "instructions": "Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal."
-    },
-    {
       "id": "maquettes",
       "phase": "solutioning",
       "label": "Maquettes d'écrans, revue UX et lots frontend",
@@ -501,6 +462,87 @@
         }
       ],
       "instructions": "Étape facultative, proposée quand le dossier de consultation contient des maquettes d'écrans (images de documents/ ou extraites dans sources/attachments/) : l'utilisateur dit s'il la veut. Mêmes règles que le workflow maquettes : descriptions dans pages/, jamais de HTML à la main ; constats UX retenus avec l'utilisateur ; donnees/decoupage.lots.json repris par le chiffrage (--lots)."
+    },
+    {
+      "id": "revue",
+      "phase": "solutioning",
+      "label": "Revue d'architecture",
+      "level": "moyen",
+      "after": [
+        "schemas"
+      ],
+      "facultative": true,
+      "skills": [
+        "architecture-review",
+        "threat-model",
+        "well-architected-review"
+      ],
+      "agent": "architecture-reviewer",
+      "inputs": [
+        "donnees/options.json",
+        "donnees/exigences.json",
+        "donnees/decision.json",
+        "adr-architecture.md",
+        "schemas/option-*.cloud.json"
+      ],
+      "deliverables": [
+        "donnees/revue.json",
+        "revue.md"
+      ],
+      "optional": [
+        "schemas/option-*.threats.md"
+      ],
+      "checks": [
+        "architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (avis calculé ; constat de gravité haute traité ou accepté avec la raison de l'utilisateur)",
+        "si l'option retenue est cloud et que l'utilisateur veut les menaces : threat-model : stride.py schemas/option-<id>.cloud.json, avec --vault <vault> --folder <dossier> --option <id> si le workflow a un vault"
+      ],
+      "run": [
+        {
+          "skill": "architecture-review",
+          "script": "arch_review.py",
+          "args": [
+            "donnees/revue.json"
+          ],
+          "vault": true
+        }
+      ],
+      "instructions": "Étape facultative, proposée après la décision : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json reprend l'option retenue (source vers donnees/options.json et son id), les exigences et l'ADR ; les scénarios de qualité, risques et compromis demandent du jugement et passent à architecture-reviewer, lancé au niveau de l'étape (moyen) sur le brouillon arch_review.py donnees/revue.json --draft (scénarios tirés des exigences de qualité), qui rend donnees/revue.json ; il ne remonte au niveau complexe que s'il bute. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. La revue Well-Architected de l'option est celle de l'étape architectures (schemas/option-<id>.wa.md, validé) : la lire telle quelle, sans relancer wa_check.py sur la description (il réécrirait ce livrable validé et bloquerait les étapes suivantes)."
+    },
+    {
+      "id": "exploitation",
+      "phase": "solutioning",
+      "label": "Dossier d'exploitation",
+      "level": "moyen",
+      "after": [
+        "schemas"
+      ],
+      "facultative": true,
+      "skills": [
+        "operations-dossier"
+      ],
+      "inputs": [
+        "donnees/options.json",
+        "donnees/decision.json",
+        "donnees/ao.json",
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "donnees/exploitation.json",
+        "exploitation.md"
+      ],
+      "checks": [
+        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)"
+      ],
+      "run": [
+        {
+          "skill": "operations-dossier",
+          "script": "ops_build.py",
+          "args": [
+            "donnees/exploitation.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md."
     },
     {
       "id": "backend",
@@ -605,85 +647,43 @@
       "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Demander une seule fois les taux journaliers, l'horizon et le budget ; sans réponse, chaque valeur prise est une hypothèse notée au journal. Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal."
     },
     {
-      "id": "revue",
-      "phase": "solutioning",
-      "label": "Revue d'architecture",
+      "id": "conformite",
+      "phase": "restitution",
+      "label": "Matrice de conformité",
       "level": "moyen",
       "after": [
         "schemas"
       ],
       "facultative": true,
       "skills": [
-        "architecture-review",
-        "threat-model",
-        "well-architected-review"
+        "tender-response"
       ],
-      "agent": "architecture-reviewer",
       "inputs": [
-        "donnees/options.json",
         "donnees/exigences.json",
-        "donnees/decision.json",
-        "adr-architecture.md",
-        "schemas/option-*.cloud.json"
+        "donnees/options.json",
+        "donnees/decision.json"
       ],
       "deliverables": [
-        "donnees/revue.json",
-        "revue.md"
+        "donnees/conformite.json",
+        "conformite.md",
+        "conformite.xlsx"
       ],
       "optional": [
-        "schemas/option-*.threats.md"
+        "donnees/conformite.csv"
       ],
       "checks": [
-        "architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (avis calculé ; constat de gravité haute traité ou accepté avec la raison de l'utilisateur)",
-        "si l'option retenue est cloud et que l'utilisateur veut les menaces : threat-model : stride.py schemas/option-<id>.cloud.json, avec --vault <vault> --folder <dossier> --option <id> si le workflow a un vault"
+        "tender-response : compliance_build.py donnees/conformite.json --draft, puis compliance_build.py donnees/conformite.json : une réponse par exigence retenue, chaque réponse partielle ou non conforme justifiée"
       ],
       "run": [
         {
-          "skill": "architecture-review",
-          "script": "arch_review.py",
+          "skill": "tender-response",
+          "script": "compliance_build.py",
           "args": [
-            "donnees/revue.json"
-          ],
-          "vault": true
-        }
-      ],
-      "instructions": "Étape facultative, proposée après la décision : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json reprend l'option retenue (source vers donnees/options.json et son id), les exigences et l'ADR ; les scénarios de qualité, risques et compromis demandent du jugement et passent à architecture-reviewer, lancé au niveau de l'étape (moyen) sur le brouillon arch_review.py donnees/revue.json --draft (scénarios tirés des exigences de qualité), qui rend donnees/revue.json ; il ne remonte au niveau complexe que s'il bute. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. La revue Well-Architected de l'option est celle de l'étape architectures (schemas/option-<id>.wa.md, validé) : la lire telle quelle, sans relancer wa_check.py sur la description (il réécrirait ce livrable validé et bloquerait les étapes suivantes)."
-    },
-    {
-      "id": "exploitation",
-      "phase": "solutioning",
-      "label": "Dossier d'exploitation",
-      "level": "moyen",
-      "after": [
-        "schemas"
-      ],
-      "facultative": true,
-      "skills": [
-        "operations-dossier"
-      ],
-      "inputs": [
-        "donnees/options.json",
-        "donnees/decision.json",
-        "donnees/ao.json",
-        "donnees/exigences.json"
-      ],
-      "deliverables": [
-        "donnees/exploitation.json",
-        "exploitation.md"
-      ],
-      "checks": [
-        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)"
-      ],
-      "run": [
-        {
-          "skill": "operations-dossier",
-          "script": "ops_build.py",
-          "args": [
-            "donnees/exploitation.json"
+            "donnees/conformite.json"
           ]
         }
       ],
-      "instructions": "Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md."
+      "instructions": "Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal."
     },
     {
       "id": "registre",

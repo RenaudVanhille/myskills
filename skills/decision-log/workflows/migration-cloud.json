@@ -135,56 +135,6 @@
       "instructions": "Décrire la cible des applications migrées avec l'hébergeur de donnees/migration.json : services cibles (target_service), réseau, identité, sauvegardes. Un constat Well-Architected de gravité haute se corrige ou s'accepte avec la raison de l'utilisateur."
     },
     {
-      "id": "chiffrage",
-      "phase": "chiffrage",
-      "label": "Chiffrage de la migration",
-      "level": "complexe",
-      "facultative": true,
-      "skills": [
-        "solution-estimate",
-        "cloud-cost"
-      ],
-      "agent": "solution-estimator",
-      "inputs": [
-        "donnees/migration.json",
-        "schemas/cible.json",
-        "donnees/exigences.json"
-      ],
-      "deliverables": [
-        "donnees/chiffrage.json",
-        "chiffrage.md"
-      ],
-      "optional": [
-        "donnees/chiffrage.csv",
-        "donnees/couts.json",
-        "couts.md",
-        "donnees/couts.csv"
-      ],
-      "checks": [
-        "cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)",
-        "solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault"
-      ],
-      "run": [
-        {
-          "skill": "cloud-cost",
-          "script": "cost_build.py",
-          "args": [
-            "donnees/couts.json"
-          ],
-          "if": "donnees/couts.json"
-        },
-        {
-          "skill": "solution-estimate",
-          "script": "estimate_build.py",
-          "args": [
-            "donnees/chiffrage.json"
-          ],
-          "vault": true
-        }
-      ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Un lot par vague ; les efforts S à XL de donnees/migration.json servent de base aux estimations à trois points."
-    },
-    {
       "id": "exploitation",
       "phase": "solutioning",
       "label": "Dossier d'exploitation",
@@ -257,6 +207,59 @@
         }
       ],
       "instructions": "Reprendre les vagues (waves.file : donnees/migration.waves.json) et ajouter les chantiers transverses : cadrage, socle, sécurité et AIPD, formation, décommissionnement, jalons. Échéance d'une exigence dans deadline. Une échéance dépassée se présente à la revue avec le chemin critique ; chaque durée prise sans source se note au journal comme hypothèse."
+    },
+    {
+      "id": "chiffrage",
+      "phase": "chiffrage",
+      "label": "Chiffrage de la migration",
+      "level": "complexe",
+      "after": [
+        "cible"
+      ],
+      "facultative": true,
+      "skills": [
+        "solution-estimate",
+        "cloud-cost"
+      ],
+      "agent": "solution-estimator",
+      "inputs": [
+        "donnees/migration.json",
+        "schemas/cible.json",
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "donnees/chiffrage.json",
+        "chiffrage.md"
+      ],
+      "optional": [
+        "donnees/chiffrage.csv",
+        "donnees/couts.json",
+        "couts.md",
+        "donnees/couts.csv"
+      ],
+      "checks": [
+        "cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)",
+        "solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault"
+      ],
+      "run": [
+        {
+          "skill": "cloud-cost",
+          "script": "cost_build.py",
+          "args": [
+            "donnees/couts.json"
+          ],
+          "if": "donnees/couts.json"
+        },
+        {
+          "skill": "solution-estimate",
+          "script": "estimate_build.py",
+          "args": [
+            "donnees/chiffrage.json"
+          ],
+          "vault": true
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Un lot par vague ; les efforts S à XL de donnees/migration.json servent de base aux estimations à trois points."
     },
     {
       "id": "dossier",

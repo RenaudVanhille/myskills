@@ -130,12 +130,12 @@
     "domaines (facultative)",
     "architectures",
     "schemas",
-    "conformite (facultative)",
     "maquettes (facultative)",
-    "backend (facultative)",
-    "chiffrage (facultative)",
     "revue (facultative)",
     "exploitation (facultative)",
+    "backend (facultative)",
+    "chiffrage (facultative)",
+    "conformite (facultative)",
     "registre",
     "memoire (facultative)",
     "soutenance (facultative)"
@@ -143,7 +143,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Matrice de conformité tender-response Maquettes d'écrans, revue UX et lots frontend Découpage et lots backend Chiffrage de l'option retenue Revue d'architecture Dossier d'exploitation operations-dossier Hypothèses, exclusions et questions tender-response decision-log Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Hypothèses, exclusions et questions tender-response decision-log Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
   },
   {
    "name": "cadrage",
@@ -177,13 +177,13 @@
    "description": "Du code d'infrastructure (Terraform, docker-compose, Kubernetes) au schéma cloud relu, puis au modèle de menaces STRIDE et à la revue Well-Architected du fournisseur.",
    "stages": [
     "description",
-    "schemas",
-    "menaces"
+    "menaces",
+    "schemas"
    ],
    "inputs": [
     "infra/**/*"
    ],
-   "match": "Description tirée du code cloud-architecture Schémas cloud Modèle de menaces STRIDE et revue Well-Architected"
+   "match": "Description tirée du code cloud-architecture Modèle de menaces STRIDE et revue Well-Architected Schémas cloud"
   },
   {
    "name": "conformite",
@@ -270,16 +270,16 @@
     "exigences",
     "evaluation",
     "cible",
-    "chiffrage (facultative)",
     "exploitation (facultative)",
     "feuille-de-route",
+    "chiffrage (facultative)",
     "dossier (facultative)"
    ],
    "inputs": [
     "documents/*",
     "sources/*.md"
    ],
-   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Évaluation 6R et vagues migration-assessment urbanization-map Architecture cible Chiffrage de la migration Dossier d'exploitation operations-dossier Feuille de route de transition transition-roadmap diagram-export Dossier de migration architecture-dossier"
+   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Évaluation 6R et vagues migration-assessment urbanization-map Architecture cible Dossier d'exploitation operations-dossier Feuille de route de transition transition-roadmap diagram-export Chiffrage de la migration Dossier de migration architecture-dossier"
   },
   {
    "name": "restitution",
@@ -289,9 +289,9 @@
    "description": "Workflow de restitution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier d'architecture aux étapes validées (architecture, cadrage, avant-vente, migration), lisible par un client, un PO ou un BA : synthèse d'une page mise en page par script (décisions attendues, besoin, solution, bénéfices reliés aux exigences, coût par parcours, trois risques, suite), schémas métier (vue d'ensemble, processus) avec les vues techniques en annexe, coût par parcours et découpage en lots en option, glossaire automatique et contrôle de lisibilité (phrases longues, sigles sans définition, jargon), support de présentation et document assemblé ; une porte de revue par étape.",
    "stages": [
     "messages",
+    "parcours (facultative)",
     "schemas",
     "presentation",
-    "parcours (facultative)",
     "document"
    ],
    "inputs": [
@@ -303,7 +303,7 @@
     "../revue.md",
     "../donnees/*.parcours.json"
    ],
-   "match": "Décision attendue et messages architecture-dossier diagram-brief Schémas pour le public visé Support de présentation architecture-deck Vue par parcours utilisateur solution-estimate Document de restitution architecture-dossier comité de direction décideurs présentation public non technique option retenue client PO BA lisible métier"
+   "match": "Décision attendue et messages architecture-dossier diagram-brief Vue par parcours utilisateur solution-estimate Schémas pour le public visé Support de présentation architecture-deck Document de restitution architecture-dossier comité de direction décideurs présentation public non technique option retenue client PO BA lisible métier"
   },
   {
    "name": "retro-documentation",

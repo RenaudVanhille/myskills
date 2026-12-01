@@ -47,11 +47,17 @@ def requires(stages: list[dict], index: int) -> list[str]:
 
 
 def phase_errors(stages: list[dict]) -> list[str]:
-    """Zones incohérentes : phase sur certaines étapes seulement, ou dépendance vers une zone placée après."""
+    """Zones incohérentes : phase sur certaines étapes seulement, étape listée après une étape d'une zone placée
+    après la sienne (les numéros du schéma suivent l'ordre de la définition), ou dépendance vers une zone placée
+    après."""
     if not any(s.get("phase") for s in stages):
         return []
     errors = [f"étape {s['id']} sans phase alors que d'autres en ont une" for s in stages if not s.get("phase")]
     phase = {s["id"]: s.get("phase") for s in stages}
+    ranked = [s for s in stages if s.get("phase") in PHASE_RANK]
+    errors += [f"étape {b['id']} ({b['phase']}) listée après {a['id']} ({a['phase']}) : les étapes se listent zone "
+               f"par zone, dans l'ordre {', '.join(p for p, _, _ in PHASES)}, pour que leurs numéros se suivent"
+               for a, b in zip(ranked, ranked[1:]) if PHASE_RANK[b["phase"]] < PHASE_RANK[a["phase"]]]
     for i, stage in enumerate(stages):
         for need in requires(stages, i):
             if phase.get(need) in PHASE_RANK and stage.get("phase") in PHASE_RANK \
