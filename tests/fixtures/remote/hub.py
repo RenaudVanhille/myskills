@@ -323,6 +323,7 @@ try:
     expect("relais : cookie de session posé par l'interface transmis au navigateur",
            not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
     expect("relais : POST", request("POST", session_host, "/post", alice_s, "a=1")[3] == "a=1")
+    expect("appel de la porte relayé pour le navigateur", request("GET", session_host, "/_gate/etat", alice_s)[0] == 404)
 
     conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
     conn.request("GET", "/sse", headers={"Host": session_host, "Cookie": alice_s})

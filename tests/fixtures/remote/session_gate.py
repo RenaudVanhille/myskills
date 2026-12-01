@@ -48,6 +48,12 @@ class H(BaseHTTPRequestHandler):
                            "signature": self.headers.get("X-Myskills-Signature"), "body": extra.decode()}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
+        if self.path == "/session":  # conversations de la mission (démarrage ouvert par la porte)
+            calls = Path(os.environ["FAKE_CALLS"])
+            started = calls.exists() and "prompt_async" in calls.read_text(encoding="utf-8")
+            body = json.dumps([{"id": "ses_autre", "directory": "/ailleurs", "time": {"updated": 9}}]
+                              + ([{"id": "ses_demarrage", "directory": os.getcwd(), "time": {"updated": 5}}] if started else [])).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
             Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
         self.answer()
@@ -227,10 +233,11 @@ def main() -> int:
                and calls[1]["body"].get("agent") == "orientation"
                and "Portail sinistres" in calls[1]["body"]["parts"][0]["text"]
                and "Revue du portail" in calls[1]["body"]["parts"][0]["text"])
-        status, _ = request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))
-        expect(f"démarrage : première visite non menée à la conversation ({status})", status == 302)
-        expect("démarrage : conversation imposée à chaque visite",
-               request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))[0] == 200)
+        status, page = request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))
+        expect(f"entrée : non menée à la conversation de la mission ({status})",
+               status == 200 and "/session/ses_demarrage" in page and "/_myskills/entree.js" in page)
+        status, script = request(port, "GET", "/_myskills/entree.js", relay.sign(KEY.encode(), "GET", "/_myskills/entree.js"))
+        expect("entrée : panneau des fichiers non ouvert", status == 200 and "fileTree" in script and "location.replace" in script)
         expect("branche de la session non créée", "mission.json" in tree("session/alice", origin))
 
         status, data = request(port, "GET", "/api?x=1", relay.sign(KEY.encode(), "GET", "/api?x=1"))

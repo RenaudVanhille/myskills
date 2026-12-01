@@ -265,7 +265,9 @@ groupe, nature, description). Le hub revérifie le rôle de l'utilisateur sur le
 privé avec le topic des missions, y enregistre le squelette (`mission.py init`, skill
 `mission-workspace`) en un commit sur `main`, fait de l'utilisateur un Maintainer, puis ouvre sa
 session : la première entrée ouvre une conversation d'OpenCode où l'agent `orientation` a reçu le
-formulaire (nom, nature, description) et présente la mission. Un échec en route supprime le projet. Il crée avec un **jeton de groupe**
+formulaire (nom, nature, description) et présente la mission. Ensuite, chaque entrée mène à la dernière conversation de
+la mission, panneau des fichiers ouvert ; une nouvelle session sur une mission existante s'ouvre sur
+une conversation de reprise où l'agent fait le point (une fois par session). Un échec en route supprime le projet. Il crée avec un **jeton de groupe**
 (`GITLAB_CREATE_TOKEN`, portée `api`, rôle Maintainer, créé sur le groupe des missions seulement) :
 le jeton OAuth de l'utilisateur garde sa portée étroite, et le hub ne peut rien créer hors de ce
 groupe. Chaque création ou refus est journalisé (`mission_creee`, `creation_refusee`).

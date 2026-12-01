@@ -24,9 +24,10 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    avancé (IDE local) et pousse ; en cas de conflit, le travail part sur une branche de secours
    (session/<utilisateur>-secours-<date>), rien n'est écrasé. Le jeton ne sert qu'à cet appel :
    jamais écrit, jamais dans l'environnement de l'agent.
-6. Démarrage d'une mission créée depuis le hub : la première synchro porte les informations du
-   formulaire (kickoff) ; la porte ouvre alors une conversation d'OpenCode avec l'agent KICKOFF_AGENT
-   (orientation) et lui confie la mission, puis la première visite de / mène à cette conversation.
+6. Entrée : / mène à la dernière conversation de la mission, panneau des fichiers ouvert (une fois
+   par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent
+   KICKOFF_AGENT (orientation) : démarrage d'une mission créée depuis le hub (formulaire passé par la
+   première synchro, kickoff) ou reprise d'une mission existante (mission.json). Une fois par session.
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
@@ -41,6 +42,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import html
 import http.client
 import json
 import os
@@ -229,10 +231,36 @@ class Repo:
 NATURES = {"revue": "revue de dossier d'architecture", "avant-vente": "avant-vente (réponse à un appel d'offres)"}
 
 
+ENTRY_JS = """(function () {
+  var chat = document.querySelector('meta[name="myskills-chat"]').content;
+  try {
+    var key = "opencode.global.dat:layout", layout = JSON.parse(localStorage.getItem(key) || "{}");
+    if (!layout.myskillsFiles) {  // première entrée : revue et arborescence des fichiers ouvertes
+      layout.review = Object.assign({}, layout.review, {panelOpened: true});
+      layout.fileTree = Object.assign({width: 240}, layout.fileTree, {opened: true, tab: "all"});
+      layout.myskillsFiles = 1;
+    }
+    var m = chat.match(/^\\/([^/]+)\\/session\\/([^/]+)$/);
+    if (m) {
+      layout.sessionTabs = layout.sessionTabs || {};
+      var tab = "local\\u0000" + m[1] + "/" + m[2];
+      if (!layout.sessionTabs[tab]) layout.sessionTabs[tab] = {all: ["open-file"], active: "open-file"};
+    }
+    localStorage.setItem(key, JSON.stringify(layout));
+  } catch (e) {}
+  location.replace(chat);
+})();
+"""
+
+
 def kickoff_text(info: dict) -> str:
-    """Premier message à l'agent d'une mission créée depuis le hub (champs du formulaire, bornés)."""
+    """Premier message à l'agent : mission créée depuis le hub (formulaire) ou reprise (mission.json), champs bornés."""
     field = lambda key, size: " ".join(str(info.get(key) or "").split())[:size]  # noqa: E731
     title, nature, path, user = field("title", 80), field("nature", 20), field("project", 200), field("user", 100)
+    if info.get("resume"):
+        return (f"Reprise de la mission « {title} » ({NATURES.get(nature, nature)}) dans une nouvelle session. "
+                "Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision "
+                "et la prochaine action. Ne lance pas d'étape sans mon accord.")
     text = (f"Nouvelle mission créée depuis le hub par {user} : « {title} », "
             f"{NATURES.get(nature, nature)}, projet GitLab {path}. La mission est déjà ouverte dans ce dossier "
             "(mission.json, vault, workflow de sa nature).")
@@ -242,11 +270,16 @@ def kickoff_text(info: dict) -> str:
                    "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent.")
 
 
-def opencode_call(port: int, auth: str, method: str, path: str, body: dict, timeout: float = 90) -> tuple[int, dict]:
+def chat_path(work: Path, chat: str) -> str:
+    """Adresse d'une conversation dans OpenCode web : /<dossier en base64url>/session/<id>."""
+    return f"/{base64.urlsafe_b64encode(str(work).encode()).decode().rstrip('=')}/session/{chat}"
+
+
+def opencode_call(port: int, auth: str, method: str, path: str, body: dict | None, timeout: float = 90) -> tuple[int, object]:
     """Appel à l'API d'OpenCode ; la première requête attend la fin de son initialisation (une minute au plus)."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        conn.request(method, path, body=json.dumps(body).encode(), headers={
+        conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers={
             "Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"})
         response = conn.getresponse()
         data = response.read()
@@ -268,6 +301,7 @@ class Gate(BaseHTTPRequestHandler):
     auth = ""
     repo: "Repo | None" = None
     start = None  # copie puis lancement d'OpenCode, au premier jeton reçu
+    kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
 
     def log_message(self, *args):
         pass
@@ -286,15 +320,17 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(404, {"error": "inconnu"})
         if not self.repo.ready.is_set():
             return self.waiting()
+        if self.command == "GET" and self.path == "/_myskills/entree.js":
+            return self.raw(200, ENTRY_JS.encode(), "text/javascript; charset=utf-8")
         if self.command == "GET" and self.path == "/" and "text/html" in (self.headers.get("Accept") or ""):
-            chat = self.repo.setting("kickoff-chat")
-            if chat and not self.repo.setting("kickoff-shown"):  # première visite : conversation de démarrage
-                self.repo.setting("kickoff-shown", "1")
-                self.send_response(302)
-                self.send_header("Location", chat)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
+            chat = self.last_chat()
+            if chat:  # entrée : dernière conversation, fichiers visibles
+                page = ('<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+                        f'<meta name="myskills-chat" content="{html.escape(chat)}"><title>Mission</title>'
+                        '<script src="/_myskills/entree.js"></script></head><body></body></html>')
+                return self.raw(200, page.encode(), "text/html; charset=utf-8",
+                                [("Content-Security-Policy", "default-src 'none'; script-src 'self'"),
+                                 ("Cache-Control", "no-store")])
         relay.forward(self, self.upstream, {"Authorization": self.auth})
 
     def synchro(self) -> None:
@@ -324,6 +360,37 @@ class Gate(BaseHTTPRequestHandler):
         state = self.repo.status()
         state["kickoff"] = bool(state["ready"] and self.repo.setting("kickoff-chat"))
         return self.json(200 if state["ready"] and (state["published"] or not data.get("publish", True)) else 503, state)
+
+    def last_chat(self) -> str:
+        """Chemin de la dernière conversation d'OpenCode de la mission ; sans conversation, une est ouverte."""
+        port = int(self.upstream.rsplit(":", 1)[1])
+        try:
+            code, chats = opencode_call(port, self.auth, "GET", "/session", None, 30)
+        except (OSError, ValueError):
+            return ""
+        mine = [c for c in chats if isinstance(c, dict) and not c.get("parentID")
+                and c.get("directory") == str(self.repo.work)] if code == 200 and isinstance(chats, list) else []
+        if mine:
+            last = max(mine, key=lambda c: (c.get("time") or {}).get("updated", 0))
+            return chat_path(self.repo.work, last["id"])
+        if self.kickoff and not self.repo.setting("kickoff-chat"):  # mission existante, nouvelle session : reprise
+            try:
+                mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                mission = {}
+            if isinstance(mission, dict):
+                self.kickoff({"resume": True, "title": mission.get("name") or self.repo.work.name,
+                              "nature": mission.get("nature") or ""})
+        return self.repo.setting("kickoff-chat")
+
+    def raw(self, code: int, body: bytes, kind: str, headers=()) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        for key, value in headers:
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def json(self, code: int, data: dict) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -441,14 +508,20 @@ def serve() -> int:
             except RuntimeError as error:
                 log("commit_echec", erreur=str(error)[:200])
 
-    def kickoff(info: dict, auth: str) -> None:
-        """Conversation de démarrage avec l'agent d'orientation, une seule fois par session."""
-        if repo.setting("kickoff-chat"):
-            return
+    opening = threading.Lock()
+
+    def kickoff(info: dict) -> None:
+        """Conversation de démarrage (ou de reprise) avec l'agent d'orientation, une seule fois par session."""
+        with opening:
+            if not repo.setting("kickoff-chat"):
+                open_chat(info)
+
+    def open_chat(info: dict) -> None:
         agent_name = os.environ.get("KICKOFF_AGENT", "orientation")
         try:
             code, chat = opencode_call(port, auth, "POST", "/session",
-                                       {"title": f"Démarrage : {str(info.get('title') or '')[:80]}", "agent": agent_name})
+                                       {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
+                                        "agent": agent_name})
             if code != 200 or not str(chat.get("id", "")).startswith("ses"):
                 raise OSError(f"session OpenCode non créée (code {code})")
             code, _ = opencode_call(port, auth, "POST", f"/session/{chat['id']}/prompt_async",
@@ -458,9 +531,8 @@ def serve() -> int:
         except (OSError, ValueError) as error:
             log("demarrage_echec", erreur=str(error)[:200])
             return
-        folder = base64.urlsafe_b64encode(str(repo.work).encode()).decode().rstrip("=")
-        repo.setting("kickoff-chat", f"/{folder}/session/{chat['id']}")
-        log("demarrage", agent=agent_name, conversation=chat["id"])
+        repo.setting("kickoff-chat", chat_path(repo.work, chat["id"]))
+        log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name, conversation=chat["id"])
 
     def launch(token: str = "", start_info: dict | None = None) -> None:
         """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
@@ -493,14 +565,18 @@ def serve() -> int:
                                                  "opencode web --hostname 127.0.0.1 --port {port}").format(port=port))
             opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
             listening(port, opencode[-1])
+            try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
+                opencode_call(port, auth, "GET", "/session", None, 120)
+            except (OSError, ValueError) as error:
+                log("opencode_lent", erreur=str(error)[:200])
             if start_info:
-                kickoff(start_info, auth)
+                kickoff(start_info)
             repo.ready.set()
             threading.Thread(target=autocommit, daemon=True).start()
 
     handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth,
-                                          "start": staticmethod(launch)})
+                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff)})
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
     server.daemon_threads = True
 

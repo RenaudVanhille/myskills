@@ -988,6 +988,8 @@ class Handler(BaseHTTPRequestHandler):
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
         if sid in self.hub.revoked:
             return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
+        if url.path.startswith("/_gate/"):  # appels de la porte : réservés au hub, jamais relayés pour le navigateur
+            return self.send(404, "inconnu\n".encode())
         if not data or data.get("s") != sid or not record or record["owner"] != data.get("u"):
             if self.command == "GET" and "text/html" in (self.headers.get("Accept") or "") and record:
                 return self.redirect(f"{self.hub.url}/entrer/{sid}")
