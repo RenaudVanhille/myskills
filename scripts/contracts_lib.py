@@ -376,7 +376,15 @@ def build_catalog_json(agents_meta: dict[str, dict]) -> str:
         "agents": [{**contract, "description": agents_meta[name]["description"].strip('"'),
                     "skills": [s.strip() for s in agents_meta[name].get("skills", "").split(",") if s.strip()]}
                    for name, contract in agent_contracts().items()],
-        "skills": [{**contract, "description": skill_description(name), "path": f"skills/{name}"}
+        # Index des skills, sans recopier leurs contrats (schémas d'entrée et de rapport) : chaque contrat
+        # complet reste dans skills/<nom>/contract.json, que « contract » désigne.
+        "skills": [{"skill": name, "level": contract["level"], "description": skill_description(name),
+                    "path": f"skills/{name}", "contract": f"skills/{name}/contract.json",
+                    "inputs": contract.get("inputs", []), "outputs": contract.get("outputs", []),
+                    "scripts": [{"name": script["name"], "role": script.get("role", "")}
+                                for script in contract.get("scripts", [])],
+                    "requires": sorted({need["skill"] for need in contract.get("requires", [])}),
+                    "handoffs": [hand["to"] for hand in contract.get("handoffs", [])]}
                    for name, contract in skill_contracts().items()],
     }
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
