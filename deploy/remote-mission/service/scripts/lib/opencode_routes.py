@@ -17,16 +17,18 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 # Routes refusées quelle que soit la méthode (préfixe /api : OpenCode 2.x).
 BLOCKED = re.compile(
     r"^/(?:api/)?pty(?:/|$)"  # terminal
-    r"|^/api/experimental/(?:persistent-pty|session/[^/]+/terminal)(?:/|$)"
-    r"|^/(?:api/)?session/[^/]+/shell$|^/api/shell(?:/|$)"  # commandes shell lancées par l'utilisateur
+    r"|^/api/experimental/persistent-pty(?:/|$)"
+    r"|^/(?:api/)?session/[^/]+/shell$"  # commande shell lancée par l'utilisateur
     r"|^/(?:api/)?pair(?:/|$)|^/auth(?:/|$)"  # appairage, identifiants des fournisseurs (1.x : PUT /auth/{id})
     r"|^/api/(?:credential|integration/[^/]+/connect|experimental/integration)(?:/|$)"
-    r"|^/api/experimental/(?:browser/tunnel|fs/write|fs/watch|client-mcp|mcp|automation|machine|push|space"
+    r"|^/api/experimental/(?:browser/tunnel|fs/write|client-mcp|mcp|machine|push|space"
     r"|config|session/import)"
     r"|^/api/(?:debug|vcs/init)(?:/|$)"  # vcs/init : un .git dans l'espace cache les conversations
 )
-# Routes en lecture seule : seule la méthode GET passe.
-READ_ONLY = re.compile(r"^/(?:api/)?(?:mcp|config|project|plugin|worktree|websearch)(?:/|$)"
+# Routes en lecture seule : seule la méthode GET passe (l'interface 2.x liste terminaux, shells et
+# automatisations à l'ouverture d'une conversation ; il n'y en a aucun à lister).
+READ_ONLY = re.compile(r"^/(?:api/)?(?:mcp|config|project|plugin|websearch|shell)(?:/|$)"
+                       r"|^/api/worktree(?!/refresh$)|^/api/experimental/(?:session/[^/]+/terminal|automation)(?:/|$)"
                        r"|^/experimental/worktree(?:/|$)|^/api/permission(?:/|$)|^/api/session/[^/]+/permission$")
 RULE_KEYS = {"permissions", "permission"}  # règles de l'agent : celles de la session, jamais élargies
 DIRECTORY_KEYS = {"directory", "cwd", "worktree"}
@@ -68,7 +70,7 @@ def refused(method: str, target: str, headers, body: bytes | None, work: str) ->
     if BLOCKED.search(path):
         return "fonction d'OpenCode non autorisée dans une session (terminal, shell, identifiants, écriture)"
     if READ_ONLY.search(path) and method.upper() != "GET":
-        return "configuration d'OpenCode en lecture seule dans une session"
+        return "fonction d'OpenCode en lecture seule dans une session (configuration, shells, terminaux, automatisations)"
     paths = [value for key, value in parse_qsl(parts.query, keep_blank_values=True)
              if key in DIRECTORY_KEYS or key.endswith("[directory]") or key == "path"]
     paths += [value for key, value in headers.items() if key.lower() == "x-opencode-directory"]

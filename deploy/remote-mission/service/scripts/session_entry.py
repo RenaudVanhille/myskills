@@ -38,7 +38,7 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
-OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode web --hostname 127.0.0.1 --port {port}),
+OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
 WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
 copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
 VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50).
@@ -267,23 +267,29 @@ NATURES = {"revue": "revue de dossier d'architecture", "avant-vente": "avant-ven
 
 
 ENTRY_JS = """(function () {
-  var chat = document.querySelector('meta[name="myskills-chat"]').content;
+  // OpenCode 2.x : conversation à /server/<origine en base64>/session/<id>, panneau latéral ouvert sur les fichiers.
+  var meta = function (name) { return document.querySelector('meta[name="' + name + '"]').content; };
+  var chat = meta("myskills-chat"), dir = meta("myskills-dir");
+  var b64 = function (text) { return btoa(unescape(encodeURIComponent(text))).replace(/=+$/, ""); };
+  var path = "/server/" + b64(location.origin) + "/session/" + chat;
   try {
-    var key = "opencode.global.dat:layout", layout = JSON.parse(localStorage.getItem(key) || "{}");
-    if (!layout.myskillsFiles) {  // première entrée : revue et arborescence des fichiers ouvertes
-      layout.review = Object.assign({}, layout.review, {panelOpened: true});
-      layout.fileTree = Object.assign({width: 240}, layout.fileTree, {opened: true, tab: "all"});
-      layout.myskillsFiles = 1;
+    var read = function (key, empty) { return JSON.parse(localStorage.getItem(key) || empty); };
+    var tabs = read("opencode.window.browser.dat:tabs", "[]");
+    if (!tabs.some(function (t) { return t.sessionId === chat; }))
+      tabs.push({type: "session", server: location.origin, sessionId: chat});
+    localStorage.setItem("opencode.window.browser.dat:tabs", JSON.stringify(tabs));
+    var panes = read("opencode.window.browser.dat:tabs.panes", "{}"), pane = location.origin + "\\n" + path;
+    var layout = read("opencode.global.dat:layout", "{}"), key = "local\\u0000" + b64(dir) + "/" + chat;
+    layout.sessionTabs = layout.sessionTabs || {};
+    if (!layout.sessionTabs[key]) {  // première entrée dans cette conversation : arborescence des fichiers
+      panes[pane] = Object.assign({}, panes[pane], {review: true});
+      layout.sessionTabs[key] = {all: ["file:open:myskills"], active: "file:open:myskills",
+                                 selected: {side: "file:open:myskills"}};
     }
-    var m = chat.match(/^\\/([^/]+)\\/session\\/([^/]+)$/);
-    if (m) {
-      layout.sessionTabs = layout.sessionTabs || {};
-      var tab = "local\\u0000" + m[1] + "/" + m[2];
-      if (!layout.sessionTabs[tab]) layout.sessionTabs[tab] = {all: ["open-file"], active: "open-file"};
-    }
-    localStorage.setItem(key, JSON.stringify(layout));
+    localStorage.setItem("opencode.window.browser.dat:tabs.panes", JSON.stringify(panes));
+    localStorage.setItem("opencode.global.dat:layout", JSON.stringify(layout));
   } catch (e) {}
-  location.replace(chat);
+  location.replace(path);
 })();
 """
 
@@ -305,9 +311,9 @@ def kickoff_text(info: dict) -> str:
                    "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent.")
 
 
-def chat_path(work: Path, chat: str) -> str:
-    """Adresse d'une conversation dans OpenCode web : /<dossier en base64url>/session/<id>."""
-    return f"/{base64.urlsafe_b64encode(str(work).encode()).decode().rstrip('=')}/session/{chat}"
+def chat_id(value: str) -> str:
+    """Identifiant d'une conversation gardé dans l'état (une adresse d'OpenCode 1.x se terminait par lui)."""
+    return value.rsplit("/", 1)[-1]
 
 
 def opencode_call(port: int, auth: str, method: str, path: str, body: dict | None, timeout: float = 90) -> tuple[int, object]:
@@ -367,7 +373,8 @@ class Gate(BaseHTTPRequestHandler):
             chat = self.last_chat()
             if chat:  # entrée : dernière conversation, fichiers visibles
                 page = ('<!doctype html><html lang="fr"><head><meta charset="utf-8">'
-                        f'<meta name="myskills-chat" content="{html.escape(chat)}"><title>Mission</title>'
+                        f'<meta name="myskills-chat" content="{html.escape(chat)}">'
+                        f'<meta name="myskills-dir" content="{html.escape(str(self.repo.work))}"><title>Mission</title>'
                         '<script src="/_myskills/entree.js"></script></head><body></body></html>')
                 return self.raw(200, page.encode(), "text/html; charset=utf-8",
                                 [("Content-Security-Policy", "default-src 'none'; script-src 'self'"),
@@ -498,17 +505,18 @@ class Gate(BaseHTTPRequestHandler):
         return self.json(200 if state["ready"] and (state["published"] or not data.get("publish", True)) else 503, state)
 
     def last_chat(self) -> str:
-        """Chemin de la dernière conversation d'OpenCode de la mission ; sans conversation, une est ouverte."""
+        """Identifiant de la dernière conversation d'OpenCode de la mission ; sans conversation, une est ouverte."""
         port = int(self.upstream.rsplit(":", 1)[1])
+        work = str(self.repo.work)
         try:
-            code, chats = opencode_call(port, self.auth, "GET", "/session", None, 30)
+            code, answer = opencode_call(port, self.auth, "GET", "/api/session?directory=" + urllib.parse.quote(work), None, 30)
         except (OSError, ValueError):
             return ""
+        chats = answer.get("data") if code == 200 and isinstance(answer, dict) else None
         mine = [c for c in chats if isinstance(c, dict) and not c.get("parentID")
-                and c.get("directory") == str(self.repo.work)] if code == 200 and isinstance(chats, list) else []
+                and (c.get("location") or {}).get("directory") == work] if isinstance(chats, list) else []
         if mine:
-            last = max(mine, key=lambda c: (c.get("time") or {}).get("updated", 0))
-            return chat_path(self.repo.work, last["id"])
+            return max(mine, key=lambda c: (c.get("time") or {}).get("updated", 0))["id"]
         if self.kickoff and not self.repo.setting("kickoff-chat"):  # mission existante, nouvelle session : reprise
             try:
                 mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
@@ -517,7 +525,7 @@ class Gate(BaseHTTPRequestHandler):
             if isinstance(mission, dict):
                 self.kickoff({"resume": True, "title": mission.get("name") or self.repo.work.name,
                               "nature": mission.get("nature") or ""})
-        return self.repo.setting("kickoff-chat")
+        return chat_id(self.repo.setting("kickoff-chat") or "")
 
     def raw(self, code: int, body: bytes, kind: str, headers=()) -> None:
         self.send_response(code)
@@ -655,19 +663,19 @@ def serve() -> int:
     def open_chat(info: dict) -> None:
         agent_name = os.environ.get("KICKOFF_AGENT", "orientation")
         try:
-            code, chat = opencode_call(port, auth, "POST", "/session",
-                                       {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
-                                        "agent": agent_name})
-            if code != 200 or not str(chat.get("id", "")).startswith("ses"):
+            code, answer = opencode_call(port, auth, "POST", "/api/session",
+                                         {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
+                                          "agent": agent_name})
+            chat = answer.get("data") if isinstance(answer, dict) else None
+            if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
                 raise OSError(f"session OpenCode non créée (code {code})")
-            code, _ = opencode_call(port, auth, "POST", f"/session/{chat['id']}/prompt_async",
-                                    {"agent": agent_name, "parts": [{"type": "text", "text": kickoff_text(info)}]})
-            if code not in (200, 204):
+            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": kickoff_text(info)})
+            if code != 200:
                 raise OSError(f"message de démarrage refusé (code {code})")
         except (OSError, ValueError) as error:
             log("demarrage_echec", erreur=str(error)[:200])
             return
-        repo.setting("kickoff-chat", chat_path(repo.work, chat["id"]))
+        repo.setting("kickoff-chat", chat["id"])
         log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name, conversation=chat["id"])
 
     def launch(token: str = "", start_info: dict | None = None) -> None:
@@ -698,11 +706,11 @@ def serve() -> int:
                 options = {"user": agent, "group": agent, "extra_groups": []}
             install_skills(env, options)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
-                                                 "opencode web --hostname 127.0.0.1 --port {port}").format(port=port))
+                                                 "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
             opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
             listening(port, opencode[-1])
             try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
-                opencode_call(port, auth, "GET", "/session", None, 120)
+                opencode_call(port, auth, "GET", "/api/session", None, 120)
             except (OSError, ValueError) as error:
                 log("opencode_lent", erreur=str(error)[:200])
             if start_info:

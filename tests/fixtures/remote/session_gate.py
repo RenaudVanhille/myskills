@@ -49,11 +49,13 @@ class H(BaseHTTPRequestHandler):
                            "signature": self.headers.get("X-Myskills-Signature"), "body": extra.decode()}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
-        if self.path == "/session":  # conversations de la mission (démarrage ouvert par la porte)
+        if self.path.split("?")[0] == "/api/session":  # conversations de la mission (OpenCode 2.x, démarrage par la porte)
             calls = Path(os.environ["FAKE_CALLS"])
-            started = calls.exists() and "prompt_async" in calls.read_text(encoding="utf-8")
-            body = json.dumps([{"id": "ses_autre", "directory": "/ailleurs", "time": {"updated": 9}}]
-                              + ([{"id": "ses_demarrage", "directory": os.getcwd(), "time": {"updated": 5}}] if started else [])).encode()
+            started = calls.exists() and "/prompt" in calls.read_text(encoding="utf-8")
+            chats = [{"id": "ses_autre", "location": {"directory": "/ailleurs"}, "time": {"updated": 9}},
+                     {"id": "ses_fille", "parentID": "ses_demarrage", "location": {"directory": os.getcwd()}, "time": {"updated": 8}}]
+            body = json.dumps({"data": chats + ([{"id": "ses_demarrage", "location": {"directory": os.getcwd()},
+                                                  "time": {"updated": 5}}] if started else [])}).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
             body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
@@ -64,11 +66,11 @@ class H(BaseHTTPRequestHandler):
         self.answer()
     def do_POST(self):
         data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.path in ("/session",) or self.path.endswith("/prompt_async"):  # démarrage par l'agent
+        if self.path == "/api/session" or self.path == "/api/session/ses_demarrage/prompt":  # démarrage par l'agent
             with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as out:
                 out.write(json.dumps({"path": self.path, "body": json.loads(data)}) + "\\n")
-            body = b'{"id": "ses_demarrage"}' if self.path == "/session" else b""
-            self.send_response(200 if body else 204); self.send_header("Content-Length", str(len(body)))
+            body = b'{"data": {"id": "ses_demarrage"}}' if self.path == "/api/session" else b'{"data": {"id": "msg_1"}}'
+            self.send_response(200); self.send_header("Content-Length", str(len(body)))
             self.end_headers(); self.wfile.write(body); return
         self.answer(data)
 HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
@@ -317,15 +319,15 @@ def main() -> int:
         calls = [json.loads(line) for line in (OUT / "opencode-calls.jsonl").read_text(encoding="utf-8").splitlines()] \
             if (OUT / "opencode-calls.jsonl").exists() else []
         expect("démarrage : conversation de l'agent d'orientation non ouverte",
-               answer.get("kickoff") is True and [c["path"] for c in calls] == ["/session", "/session/ses_demarrage/prompt_async"]
-               and calls[1]["body"].get("agent") == "orientation"
-               and "Portail sinistres" in calls[1]["body"]["parts"][0]["text"]
-               and "Revue du portail" in calls[1]["body"]["parts"][0]["text"])
+               answer.get("kickoff") is True and [c["path"] for c in calls] == ["/api/session", "/api/session/ses_demarrage/prompt"]
+               and calls[0]["body"].get("agent") == "orientation"
+               and "Portail sinistres" in calls[1]["body"]["text"] and "Revue du portail" in calls[1]["body"]["text"])
         status, page = request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))
         expect(f"entrée : non menée à la conversation de la mission ({status})",
-               status == 200 and "/session/ses_demarrage" in page and "/_myskills/entree.js" in page)
+               status == 200 and 'name="myskills-chat" content="ses_demarrage"' in page and "/_myskills/entree.js" in page)
         status, script = request(port, "GET", "/_myskills/entree.js", relay.sign(KEY.encode(), "GET", "/_myskills/entree.js"))
-        expect("entrée : panneau des fichiers non ouvert", status == 200 and "fileTree" in script and "location.replace" in script)
+        expect("entrée : panneau des fichiers non ouvert", status == 200 and "tabs.panes" in script and "/server/" in script
+               and "location.replace" in script)
         expect("branche de la session non créée", "mission.json" in tree("session/alice", origin))
 
         status, data = request(port, "GET", "/api?x=1", relay.sign(KEY.encode(), "GET", "/api?x=1"))

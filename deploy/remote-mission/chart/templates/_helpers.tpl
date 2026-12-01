@@ -61,23 +61,28 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $provider := dict -}}
 {{- if $foundry -}}
 {{- /* API Anthropic de Foundry : clé en x-api-key (fournisseur Anthropic d'OpenCode) et en api-key (Azure). */ -}}
-{{- $provider = dict "npm" "@ai-sdk/anthropic" "name" "Azure AI Foundry"
-      "options" (dict "baseURL" (printf "https://%s/anthropic/v1" (include "myskills.foundryHost" .)) "apiKey" "{env:ANTHROPIC_FOUNDRY_API_KEY}"
-                      "headers" (dict "api-key" "{env:ANTHROPIC_FOUNDRY_API_KEY}")) "models" $models -}}
+{{- $provider = dict "name" "Azure AI Foundry" "package" "aisdk:@ai-sdk/anthropic"
+      "settings" (dict "baseURL" (printf "https://%s/anthropic/v1" (include "myskills.foundryHost" .)) "apiKey" "{env:ANTHROPIC_FOUNDRY_API_KEY}")
+      "headers" (dict "api-key" "{env:ANTHROPIC_FOUNDRY_API_KEY}") "models" $models -}}
 {{- else -}}
-{{- $provider = dict "npm" "@ai-sdk/openai-compatible" "name" "LiteLLM"
-      "options" (dict "baseURL" "{env:LITELLM_BASE_URL}" "apiKey" "{env:LITELLM_API_KEY}") "models" $models -}}
+{{- $provider = dict "name" "LiteLLM" "package" "aisdk:@ai-sdk/openai-compatible"
+      "settings" (dict "baseURL" "{env:LITELLM_BASE_URL}" "apiKey" "{env:LITELLM_API_KEY}") "models" $models -}}
 {{- end -}}
-{{- $bash := dict "*" "deny" "uv run *" "allow" "python *" "allow" "git status*" "allow" "git diff*" "allow" "git log*" "allow" -}}
+{{- /* Format d'OpenCode 2.x : un seul fournisseur autorisé, ni recherche web, ni intégration, ni MCP. */ -}}
+{{- $permissions := list (dict "action" "edit" "resource" "*" "effect" "allow") (dict "action" "webfetch" "resource" "*" "effect" "deny")
+      (dict "action" "shell" "resource" "*" "effect" "deny") -}}
+{{- range list "uv run *" "python *" "git status*" "git diff*" "git log*" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
 {{- toPrettyJson (dict
       "$schema" "https://opencode.ai/config.json"
-      "provider" (dict $id $provider)
-      "enabled_providers" (list $id)
-      "model" (printf "%s/%s" $id $m.moyen)
-      "small_model" (printf "%s/%s" $id $m.simple)
+      "providers" (dict $id $provider)
+      "policies" (list (dict "action" "provider.use" "resource" "*" "effect" "deny") (dict "action" "provider.use" "resource" $id "effect" "allow")
+                       (dict "action" "websearch.use" "resource" "*" "effect" "deny") (dict "action" "integration.connect" "resource" "*" "effect" "deny")
+                       (dict "action" "mcp.use" "resource" "*" "effect" "deny"))
+      "model" (dict "providerID" $id "model" $m.moyen)
+      "agents" (dict "title" (dict "model" (dict "providerID" $id "model" $m.simple)))
+      "update" "disable"
       "share" "disabled"
-      "autoupdate" false
-      "permission" (dict "edit" "allow" "webfetch" "deny" "bash" $bash)) }}
+      "permissions" $permissions) }}
 {{- end }}
 
 {{/* Modèle de chaque niveau des agents de myskills (install.py sync --models). */}}

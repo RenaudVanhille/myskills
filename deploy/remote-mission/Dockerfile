@@ -13,8 +13,11 @@
 FROM node:22-bookworm-slim
 
 ARG DRAWIO_VERSION=26.0.9
-# Agent : OpenCode (licence MIT) par défaut ; Claude Code en plus si CLAUDE_CODE_VERSION est donné.
-ARG OPENCODE_VERSION=1.19.6
+# Agent : OpenCode 2.x (licence MIT, paquet @opencode/cli) par défaut ; Claude Code en plus si
+# CLAUDE_CODE_VERSION est donné. Seul le binaire de la plateforme est installé (le paquet @opencode/cli en
+# tire quatre, 1,1 Go) : linux-x64, ou linux-x64-baseline pour un processeur sans AVX2.
+ARG OPENCODE_VERSION=2.4.3
+ARG OPENCODE_TARGET=linux-x64
 ARG CLAUDE_CODE_VERSION=""
 ARG LIKEC4_VERSION=latest
 ARG MD2PPTX_REPO=""
@@ -52,7 +55,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # uv, Python, OpenCode, LikeC4, graphify (skill externe de revue), dépendances de Chromium.
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
     && uv python install 3.12 \
-    && npm install -g "opencode-ai@${OPENCODE_VERSION}" "likec4@${LIKEC4_VERSION}" \
+    && npm install -g "@opencode/cli-${OPENCODE_TARGET}@${OPENCODE_VERSION}" "likec4@${LIKEC4_VERSION}" \
+    && ln -s "$(npm root -g)/@opencode/cli-${OPENCODE_TARGET}/bin/opencode" /usr/local/bin/opencode \
+    && opencode --version \
     && if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; fi \
     && uv tool install graphifyy \
     && uvx playwright install-deps chromium \

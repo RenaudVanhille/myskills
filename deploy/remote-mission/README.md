@@ -19,8 +19,8 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 
 Le hub (`service/scripts/hub_server.py`) est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
 session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
-de la session (OpenCode web, en lecture seule : les corrections passent par le chat, les retouches manuelles
-par GitLab ou un IDE local). Trois backends : `static` (une interface déjà lancée : dev local, tests), `aca` (une app Azure
+de la session (interface web d'OpenCode 2.x, `opencode serve`, en lecture seule : les corrections passent
+par le chat, les retouches manuelles par GitLab ou un IDE local). Trois backends : `static` (une interface déjà lancée : dev local, tests), `aca` (une app Azure
 Container Apps par session) et `kubernetes` (un Deployment par session, chart Helm), créées et
 supprimées par le hub.
 
@@ -54,6 +54,9 @@ flowchart LR
   du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
   de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
   recharge toute seule.
+- **Panneau des fichiers** : à la première entrée, la conversation s'ouvre avec le panneau latéral
+  d'OpenCode sur l'arborescence de la mission ; un fichier s'y lit en lecture seule, Markdown, tableaux et
+  schémas Mermaid mis en forme (sans les liens `[[...]]` ni les callouts d'Obsidian : voir Aperçu).
 - **Aperçu et dépôt** : deux boutons ajoutés en haut d'OpenCode par la porte ouvrent la page des
   fichiers de la mission (`/_myskills/fichiers`, onglet à part). Aperçu : Markdown mis en forme (propriétés,
   callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; lecture seule,
@@ -94,7 +97,10 @@ flowchart LR
   la branche de départ (`MISSION_BASE`).
 - **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session de l'environnement,
   qui n'a pas la clé, ne peut rien lire. Elle ajoute ensuite le mot de passe d'OpenCode, qui n'écoute que
-  sur 127.0.0.1.
+  sur 127.0.0.1. Elle refuse (403, `lib/opencode_routes.py`, journal `refus_opencode`) ce qui sortirait de la
+  mission ou la modifierait sans l'agent : terminal, commandes shell, appairage et tunnel, identifiants et
+  intégrations, écriture de fichiers ou de configuration, initialisation d'un dépôt git, dossier ou fichier
+  hors de l'espace (paramètres, en-têtes, pièces jointes `file:`), règles de permission élargies.
 - **Agent isolé** : la porte tourne en root et lance OpenCode sous le compte `myskills` (`AGENT_USER`), sans la
   clé de la session, sans jeton, sans accès à l'état git ; la porte ignore la configuration système et
   globale de git et coupe les crochets : rien de ce que l'agent écrit ne s'exécute quand elle valide et
@@ -226,7 +232,7 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 
 | Besoin | Dans l'image des sessions |
 | --- | --- |
-| Agent | OpenCode (`OPENCODE_VERSION`, licence MIT), skills et agents de myskills copiés dans le `HOME` de l'agent à chaque démarrage |
+| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés dans le `HOME` de l'agent à chaque démarrage |
 | Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
 | Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), Chromium de Playwright, Node.js et LikeC4, paquets Mermaid et Excalidraw en cache |
 | Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées) |
@@ -239,8 +245,9 @@ tournent sans bac à sable (`MYSKILLS_NO_SANDBOX=1`) : la frontière est le cont
 
 ## Modèles : LiteLLM ou Azure AI Foundry
 
-OpenCode est configuré avec un seul fournisseur (`opencode.json` : partage désactivé, ni mise à jour ni
-téléchargement de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git), et
+OpenCode est configuré avec un seul fournisseur (`opencode.json`, format 2.x : `policies` qui n'autorisent
+que lui et refusent recherche web, intégrations et MCP, partage désactivé, ni mise à jour ni téléchargement
+de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git), et
 le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`). Le chart les
 génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `session_env` les désigne
 (`OPENCODE_CONFIG`).
@@ -334,5 +341,5 @@ lire les volumes et d'entrer dans les pods du namespace.
   l'environnement, même endormie : le quota d'apps borne le nombre de sessions ouvertes.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
 - Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
-- Les pièces jointes passent par OpenCode web ; le vault Obsidian se lit dans GitLab ou en local après
+- Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
   publication.
