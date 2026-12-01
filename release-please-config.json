@@ -20,6 +20,7 @@
   "packages": {
     ".": {
       "package-name": "myskills",
+      "release-as": "3.1.0",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         {"type": "json", "path": "plugin.json", "jsonpath": "$.version"},
