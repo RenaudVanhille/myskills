@@ -57,6 +57,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlparse
@@ -541,6 +542,14 @@ ICONS = {
     "muted": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/><path d="M12 17h.01"/>',
     "search": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    "arrow": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+    "upload": '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+    "more": '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+    "pause": '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    "trash": '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
+    "branch": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-6 4-11 8"/>',
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "chevron": '<path d="M6 9l6 6 6-6"/>',
 }
 
 
@@ -549,62 +558,118 @@ def icon(name: str, size: int = 16) -> str:
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
 
 
+def ago(stamp: float) -> str:
+    """Il y a combien de temps, en clair (au-delà d'une semaine : la date)."""
+    delta = max(0, time.time() - stamp)
+    if delta < 60:
+        return "à l’instant"
+    if delta < 3600:
+        return f"il y a {int(delta // 60)} min"
+    if delta < 86400:
+        return f"il y a {int(delta // 3600)} h"
+    if delta < 7 * 86400:
+        days = int(delta // 86400)
+        return "hier" if days == 1 else f"il y a {days} jours"
+    return when(stamp)
+
+
+def tile(name: str) -> str:
+    """Pastille de couleur stable (d'après le nom) avec les initiales d'une mission."""
+    hue = zlib.crc32(name.encode("utf-8")) % 8
+    words = [w for w in re.split(r"[^\w]+", name.split("/")[-1]) if w]
+    letters = ((words[0][0] + words[1][0]) if len(words) > 1 else name.split("/")[-1][:2]).upper()
+    return f'<span class="tile h{hue}" aria-hidden="true">{html.escape(letters)}</span>'
+
+
 def initials(user: str) -> str:
     parts = [p for p in re.split(r"[^A-Za-z0-9]+", user) if p]
     return ((parts[0][0] + parts[1][0]) if len(parts) > 1 else user[:2]).upper()
 
 
-STYLE = """:root{--bg:#F6F7F9;--card:#fff;--text:#16181D;--muted:#5B6270;--line:#E2E5EA;--field:#CDD2DA;--accent:#2453A6;
---on-accent:#fff;--ok:#1E6B45;--ok-bg:#EAF6EF;--warn:#8F4500;--warn-bg:#FFF4E5;--danger:#A3261C;--chip:#EEF0F3;--chip-ink:#4A505C}
-@media (prefers-color-scheme:dark){:root{--bg:#141518;--card:#1E2024;--text:#ECEDEF;--muted:#A4AAB4;--line:#30333A;
---field:#4A4F58;--accent:#8AAEF0;--on-accent:#0E1A30;--ok:#7DD3A0;--ok-bg:#16301F;--warn:#F2B36B;--warn-bg:#35240F;
---danger:#F08A80;--chip:#2A2D33;--chip-ink:#C9CDD4}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-a{color:var(--accent)}h1,h2{margin:0;font-size:22px;line-height:1.3}p{margin:0}
+STYLE = """:root{--bg:#F4F5F9;--card:#fff;--text:#111827;--muted:#5F6676;--line:#E6E8EF;--field:#D5D9E2;
+--accent:#4F46E5;--accent2:#7C3AED;--on-accent:#fff;--accent-soft:#EEF0FE;--ok:#15803D;--ok-bg:#E9F8EF;--warn:#A1520A;
+--warn-bg:#FFF5E6;--danger:#B42318;--danger-bg:#FDECEA;--chip:#EFF1F5;--chip-ink:#475067;
+--shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.12);--pop:0 12px 32px -8px rgba(16,24,40,.25)}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1016;--card:#171A22;--text:#ECEEF3;--muted:#A0A7B6;--line:#262A35;
+--field:#363B48;--accent:#8B93FF;--accent2:#B28CFF;--on-accent:#0D0F1A;--accent-soft:#20233A;--ok:#6EE7A0;--ok-bg:#12291C;
+--warn:#F5B76B;--warn-bg:#2E2111;--danger:#F7877C;--danger-bg:#331614;--chip:#222632;--chip-ink:#C5CAD6;
+--shadow:0 1px 2px rgba(0,0,0,.4);--pop:0 12px 32px -8px rgba(0,0,0,.6)}}
+*{box-sizing:border-box}html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+background:radial-gradient(1200px 400px at 10% -10%,var(--accent-soft),transparent 70%),var(--bg);-webkit-font-smoothing:antialiased}
+a{color:var(--accent)}h1,h2{margin:0;line-height:1.25;letter-spacing:-.01em}h1{font-size:28px}h2{font-size:18px}p{margin:0}
 .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
-.top{background:var(--card);border-bottom:1px solid var(--line)}
-.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--text);text-decoration:none}
-.logo{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
-.me{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.me .name{font-weight:600;font-size:14px;line-height:1.2}
-.avatar{width:32px;height:32px;border-radius:50%;background:var(--chip);color:var(--chip-ink);font-weight:600;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex:none}
-.avatar.small{width:22px;height:22px;font-size:10px}
-main.wrap{padding-top:32px;padding-bottom:48px;display:flex;flex-direction:column;gap:40px}
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;color:var(--text);text-decoration:none}
+.logo{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px -4px var(--accent)}
+.me{display:flex;align-items:center;gap:10px}.me .name{font-weight:600;font-size:14px;line-height:1.2}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent-soft),var(--chip));color:var(--accent);font-weight:700;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.avatar.small{width:24px;height:24px;font-size:10px;border:2px solid var(--card);margin-left:-6px}.avatar.small:first-child{margin-left:0}
+main.wrap{padding-top:36px;padding-bottom:56px;display:flex;flex-direction:column;gap:40px}
 section{display:flex;flex-direction:column;gap:16px}
-.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.hello{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.hello p{margin-top:6px}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.head h2{display:flex;align-items:center;gap:8px}.count{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink)}
 .muted{color:var(--muted)}.small{font-size:13px}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--danger)}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px}
-.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.title{font-weight:600;font-size:16px}
-.state{display:flex;align-items:center;gap:6px}.facts{display:flex;flex-direction:column;gap:4px;font-size:13px}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
-.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.badge.on{background:var(--ok-bg);color:var(--ok)}
-.tag{padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink);font-size:12px}
-.actions{display:flex;flex-wrap:wrap;gap:8px}form{display:inline;margin:0}
-form.publish{display:inline-flex;gap:8px;flex:1 1 260px;min-width:0}form.publish input{flex:1;min-width:0;min-height:40px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.btn{min-height:40px;padding:0 16px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
-.btn.outline{border-color:var(--accent);color:var(--accent);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px;box-shadow:var(--shadow)}
+.session{transition:border-color .15s,box-shadow .15s}.session:hover{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.ident{display:flex;gap:12px;min-width:0}
+.ident>div{min-width:0}.title{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.tile{width:40px;height:40px;border-radius:12px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff}
+.h0{background:linear-gradient(135deg,#6366F1,#8B5CF6)}.h1{background:linear-gradient(135deg,#0EA5E9,#6366F1)}.h2{background:linear-gradient(135deg,#10B981,#0EA5E9)}
+.h3{background:linear-gradient(135deg,#F59E0B,#EF4444)}.h4{background:linear-gradient(135deg,#EC4899,#8B5CF6)}.h5{background:linear-gradient(135deg,#14B8A6,#22C55E)}
+.h6{background:linear-gradient(135deg,#F97316,#EC4899)}.h7{background:linear-gradient(135deg,#64748B,#334155)}
+.status{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--chip);color:var(--chip-ink)}
+.status svg{flex:none;margin-top:3px}.status.ok{background:var(--ok-bg);color:var(--ok)}.status.warn{background:var(--warn-bg);color:var(--warn)}
+.status.err{background:var(--danger-bg);color:var(--danger)}.status .hint{color:var(--text);opacity:.8;font-size:13px;margin-top:2px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}.meta span{display:inline-flex;align-items:center;gap:6px}
+.expire{font-size:13px;color:var(--warn);display:flex;gap:6px;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.badge.on{background:var(--ok-bg);color:var(--ok)}.badge.on::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.tag{padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink);font-size:12px;font-weight:500}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}form{display:inline;margin:0}
+.session .actions{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}.session .actions .primary{flex:1;justify-content:center}
+.btn{min-height:40px;padding:0 16px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none;transition:background .15s,border-color .15s,transform .05s}
+.btn:hover{background:var(--chip)}.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--on-accent);font-weight:600;box-shadow:0 6px 16px -8px var(--accent)}
+.btn.primary:hover{filter:brightness(1.07)}
+.btn.outline{border-color:color-mix(in srgb,var(--accent) 45%,var(--field));color:var(--accent);font-weight:600}.btn.outline:hover{background:var(--accent-soft)}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--danger)}.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn.icon{width:40px;padding:0;justify-content:center}
+details.pop{position:relative}details.pop>summary{list-style:none}details.pop>summary::-webkit-details-marker{display:none}
+details.pop[open]>summary{background:var(--chip)}
+.panel{position:absolute;right:0;top:calc(100% + 8px);z-index:4;width:min(320px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--pop);padding:14px;display:flex;flex-direction:column;gap:10px}
+.panel label{font-weight:600;font-size:13px}.panel input{width:100%;min-height:40px;padding:0 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.panel form{display:flex;flex-direction:column;gap:10px}.panel .btn{justify-content:center}
+.menu{padding:6px;gap:2px;width:min(260px,calc(100vw - 32px))}.menu form{display:block}
+.menu button{width:100%;min-height:40px;border:0;background:none;border-radius:8px;padding:6px 10px;font:inherit;color:var(--text);cursor:pointer;display:flex;gap:10px;align-items:flex-start;text-align:left}
+.menu button:hover{background:var(--chip)}.menu button svg{margin-top:3px;flex:none}.menu button small{display:block;color:var(--muted);font-size:12px}
+.menu button.danger-item{color:var(--danger)}
 .fields{display:flex;flex-direction:column;gap:6px}.fields label{font-weight:600;font-size:14px;margin-top:8px}
-.fields input,.fields select,.fields textarea{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
-.btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fields input,.fields select,.fields textarea{width:100%;min-height:42px;padding:8px 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.btn:focus-visible,.chip:focus-visible,summary:focus-visible,.menu button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:12px;color:var(--muted)}
-.search input{flex:1;min-width:0;height:40px;padding:0 12px 0 38px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{min-height:36px;padding:0 14px;border:1px solid var(--field);border-radius:999px;display:inline-flex;align-items:center;color:var(--text);text-decoration:none;font-size:14px;background:var(--card)}
-.chip[aria-current]{background:var(--text);border-color:var(--text);color:var(--bg)}
-.list{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.item{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px 20px;border-top:1px solid var(--line)}.item:first-child{border-top:0}
-.item .text{flex:999 1 360px;min-width:0;display:flex;flex-direction:column;gap:2px}.item .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:14px;color:var(--muted)}
+.search input{flex:1;min-width:0;height:44px;padding:0 14px 0 42px;border:1px solid var(--field);border-radius:12px;background:var(--card);color:var(--text);font:inherit;box-shadow:var(--shadow)}
+.chips{display:flex;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:4px;border-radius:12px;background:var(--chip)}
+.chip{min-height:36px;padding:0 14px;white-space:nowrap;flex:none;border-radius:9px;display:inline-flex;align-items:center;color:var(--chip-ink);text-decoration:none;font-size:14px;font-weight:500}
+.chip:hover{color:var(--text)}.chip[aria-current]{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.list{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+.item{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px 20px;border-top:1px solid var(--line);transition:background .15s}
+.item:first-child{border-top:0}.item:hover{background:color-mix(in srgb,var(--chip) 50%,transparent)}
+.item .text{flex:999 1 360px;min-width:0;display:flex;gap:14px}.item .body{min-width:0;display:flex;flex-direction:column;gap:2px}
+.item .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .item .go{flex:1 0 auto;display:flex;justify-content:flex-end;text-align:right;max-width:100%}.item .go .small{max-width:260px}
-.who{display:flex;align-items:center;gap:6px;margin-top:4px}.empty{padding:32px 20px;text-align:center}
-.hint{margin-left:22px}.alert{border-radius:8px;padding:12px 14px;background:var(--warn-bg);color:var(--warn)}
+.who{display:flex;align-items:center;gap:8px;margin-top:6px}.faces{display:inline-flex}.empty{padding:40px 20px;text-align:center}
+.alert{border-radius:12px;padding:12px 14px;background:var(--warn-bg);color:var(--warn)}
 .center{max-width:560px;margin:64px auto;padding:0 16px}.center .card{padding:28px;gap:16px}
-.bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:var(--accent)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"""
+.bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:560px){h1{font-size:24px}.me .who-text{display:none}}"""
 
 
 def page(title: str, body: str, bar: str = "", home: str = "/") -> bytes:
@@ -770,15 +835,17 @@ class Handler(BaseHTTPRequestHandler):
         if creation.enabled(self.hub.config) and creation.groups_for(self.hub.config, login["user"]):
             new = f'<a class="btn primary" href="/missions/nouvelle">{icon("plus")}Nouvelle mission</a>'
         bar = (f'<div class="me"><span class="avatar">{html.escape(initials(login["user"]))}</span>'
-               f'<span><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
+               f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
                f'{html.escape(login["user"])} · via GitLab</span></span>'
                f'<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}">'
                '<button class="btn">Se déconnecter</button></form></div>')
         self.html("Missions", f"""<main class="wrap">{problems}
-<section aria-labelledby="reprendre"><div class="head"><h1 id="reprendre">Reprendre</h1>
+<div class="hello"><div><h1>Bonjour {html.escape(login["name"].split()[0] if login["name"].split() else login["user"])}</h1>
+<p class="muted">{len(mine)} session{"s" if len(mine) > 1 else ""} ouverte{"s" if len(mine) > 1 else ""} · {len(missions)} mission{"s" if len(missions) > 1 else ""} accessible{"s" if len(missions) > 1 else ""}</p></div>{new}</div>
+<section aria-labelledby="reprendre"><div class="head"><h2 id="reprendre">Reprendre</h2>
 <p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
 {cards}</section>
-<section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions</h2>{new}</div>
+<section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions <span class="count">{len(shown)}</span></h2></div>
 <div class="tools"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
 <label class="sr" for="q">Rechercher une mission</label>
 <input id="q" type="search" name="q" value="{html.escape(search)}" placeholder="Rechercher par nom, groupe ou description">
@@ -838,33 +905,41 @@ class Handler(BaseHTTPRequestHandler):
         kind, text = save_state(state, sid in self.hub.copying)
         branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
         todo = remedy(state, branch) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
-        todo = f'<div class="hint muted small">{html.escape(todo)}</div>' if todo else ""
+        todo = f'<div class="hint">{html.escape(todo)}</div>' if todo else ""
         badge = ""
         if "awake" in s:
             badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
+        token = f'<input type="hidden" name="csrf" value="{csrf}">'
         stop = ""
         if s.get("awake") and hasattr(self.hub.backend, "sleep"):  # ACA : mise à zéro par la plateforme
-            stop = (f'<form method="post" action="/sessions/{sid}/arreter"><input type="hidden" name="csrf" value="{csrf}">'
-                    '<button class="btn" title="Publie puis arrête la session ; l’espace est gardé">Arrêter</button></form>')
+            stop = (f'<form method="post" action="/sessions/{sid}/arreter">{token}<button>{icon("pause")}'
+                    '<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
         used = s.get("last_used") or s["created"]
         days = self.hub.hub.get("retention_days", 21)
         left = used + days * 86400 - time.time()
-        expiry = (f'<div class="warn">Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
+        expiry = (f'<div class="expire">{icon("clock", 14)}Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
                   if left < 7 * 86400 else "")
-        return f"""<article class="card"><div class="row"><div><div class="title">{html.escape(title or s["mission"])}</div>
-<div class="muted small">{mission}</div></div>{badge}</div>
-<div class="facts"><div class="state {kind}">{icon(kind)}{html.escape(text)}</div>{todo}
-<div class="muted">Utilisée {when(used)} · branche {html.escape(branch)}</div>{expiry}</div>
-<div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer</a>
-<form method="post" action="/sessions/{sid}/publier" class="publish"><input type="hidden" name="csrf" value="{csrf}"><label class="sr" for="m-{sid}">Message du commit</label><input id="m-{sid}" name="message" maxlength="200" placeholder="Message (facultatif)" title="Message du commit de publication, s’il y a des changements non publiés"><button class="btn">Publier</button></form>
-{stop}<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}"><button class="btn ghost">Supprimer</button></form></div>
+        return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
+<div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
+<div class="status {kind}">{icon(kind)}<div><div>{html.escape(text)}</div>{todo}</div></div>
+<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span></div>{expiry}
+<div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer{icon("arrow")}</a>
+<details class="pop"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
+<div class="panel"><form method="post" action="/sessions/{sid}/publier">{token}
+<label for="m-{sid}">Message du commit <span class="muted">(facultatif)</span></label>
+<input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
+<span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}.</span>
+<button class="btn primary">Publier sur GitLab</button></form></div></details>
+<details class="pop"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
+<div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer">{token}<button class="danger-item">{icon("trash")}
+<span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 </article>"""
 
     def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str) -> str:
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
         if session:
-            action = f'<a class="btn primary" href="/entrer/{session["id"]}">Reprendre</a>'
+            action = f'<a class="btn primary" href="/entrer/{session["id"]}">Reprendre{icon("arrow")}</a>'
         elif read_only:
             action = '<span class="muted small">Rôle Developer requis dans GitLab pour ouvrir une session</span>'
         else:
@@ -874,10 +949,10 @@ class Handler(BaseHTTPRequestHandler):
         if others:
             faces = "".join(f'<span class="avatar small" title="{html.escape(o)}">{html.escape(initials(o))}</span>' for o in others[:4])
             label = ("Session ouverte par " if len(others) == 1 else "Sessions ouvertes par ") + ", ".join(others)
-            who = f'<div class="who muted small">{faces}<span>{html.escape(label)}</span></div>'
-        return f"""<div class="item"><div class="text"><div class="line"><span class="title">{html.escape(m["title"])}</span>
+            who = f'<div class="who muted small"><span class="faces">{faces}</span><span>{html.escape(label)}</span></div>'
+        return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
 <span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
-{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}</div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}</div></div>
 <div class="go">{action}</div></div>"""
 
     def open_session(self, mission: str, login: dict, kickoff: dict | None = None) -> None:
