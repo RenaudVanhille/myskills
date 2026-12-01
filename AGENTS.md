@@ -124,8 +124,9 @@ Chaque étape d'un workflow valide ce qu'elle reçoit et ce qu'elle produit.
   que des étapes placées avant elle **(vérifiée)** : les étapes prêtes en
   même temps se mènent en parallèle. Chaque étape livrée a une `phase`
   (lecture, cadrage, solutioning, chiffrage, restitution), sa zone dans le
-  schéma d'avancement, et ne dépend d'aucune étape d'une zone placée après
-  **(vérifiée)**. Chaque workflow a au moins un cas
+  schéma d'avancement ; les étapes se listent zone par zone, dans cet ordre
+  (leurs numéros se suivent dans le schéma), et aucune ne dépend d'une
+  étape d'une zone placée après **(vérifiée)**. Chaque workflow a au moins un cas
   d'agent dans `tests/agent-cases.json` **(vérifiée)** ; les mots d'une
   demande qui le désignent sans figurer dans ses libellés (legacy,
   comité...) vont dans `keywords`, et toute demande mal routée s'ajoute au

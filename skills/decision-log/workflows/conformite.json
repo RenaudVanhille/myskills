@@ -51,7 +51,7 @@
     },
     {
       "id": "description",
-      "phase": "lecture",
+      "phase": "cadrage",
       "label": "Description cloud",
       "level": "moyen",
       "after": [],

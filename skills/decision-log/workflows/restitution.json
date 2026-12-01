@@ -87,6 +87,45 @@
       "instructions": "Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du public donné à l'ouverture, sans jargon ni nom de produit : summary (la recommandation en une ou deux phrases), decisions (ce que le client doit trancher, avec ses choix et l'échéance), need, solution (et pourquoi : les critères dits dans les mots du métier, pas en scores), benefits (chaque exigence clé reformulée en bénéfice concret, « l'assuré déclare un sinistre en 5 minutes », avec les identifiants qu'elle sert), cost et delay avec leur source, les trois risques majeurs au plus avec leur parade, next_steps. Chaque chiffre et chaque choix vient d'un livrable validé du dossier (donnees/options.json, donnees/decision.json, chiffrage.md, revue.md), cité ; rien n'est recalculé. Avec un chiffrage par parcours, readout.py reprend lui-même le coût total et par parcours : cost ne porte alors que les autres coûts (exploitation). readout.py met en page synthese.md, ne l'écrivez pas. Lisez les avertissements de readability.py : coupez une phrase longue, remplacez un mot de jargon par l'équivalent proposé ; un sigle propre au projet se définit dans donnees/termes.json ({\"terms\": {\"SIGLE\": \"définition d'une ligne\"}}). Un brief par schéma : une vue d'ensemble (audience non technique, kind vue-ensemble), un processus métier (kind processus) pour le parcours principal et, pour un public mixte ou technique seulement, une vue C4 de contexte (vue-c4). À la revue, présenter les décisions attendues et les messages."
     },
     {
+      "id": "parcours",
+      "phase": "chiffrage",
+      "label": "Vue par parcours utilisateur",
+      "level": "simple",
+      "facultative": true,
+      "after": [
+        "messages"
+      ],
+      "skills": [
+        "solution-estimate"
+      ],
+      "inputs": [
+        "../donnees/chiffrage.parcours.json"
+      ],
+      "deliverables": [
+        "parcours.md"
+      ],
+      "optional": [
+        "parcours/*"
+      ],
+      "checks": [
+        "solution-estimate : journeys_view.py ../donnees/chiffrage.parcours.json --out parcours.md --export png (coût par parcours en premier, découpage en lots, puis workflow, coût et points d'attention de chaque parcours ; --scenario pour l'hypothèse retenue)"
+      ],
+      "run": [
+        {
+          "skill": "solution-estimate",
+          "script": "journeys_view.py",
+          "args": [
+            "../donnees/chiffrage.parcours.json",
+            "--out",
+            "parcours.md",
+            "--export",
+            "png"
+          ]
+        }
+      ],
+      "instructions": "À proposer si le chiffrage déclare ses parcours utilisateurs (../donnees/chiffrage.parcours.json, champ journeys de solution-estimate) ; sans lui, l'étape se saute. Construite par le script : le coût par parcours en premier, le découpage en lots (lots propres et parcours qu'ils servent : la vue que le PO arbitre), puis pour chaque parcours son workflow, son coût et ses points d'attention (risques, hypothèses, dépendances, contrôles du chiffrage), montants repris du chiffrage validé, rien de recalculé. Hypothèse montrée : celle de la recommandation de synthese.md (--scenario), sans IA par défaut. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER parcours --submit)."
+    },
+    {
       "id": "schemas",
       "phase": "restitution",
       "label": "Schémas pour le public visé",
@@ -238,45 +277,6 @@
         }
       ],
       "instructions": "Construit par le script à partir des seuls livrables validés du dossier parent ; ne se réécrit pas. Les messages de synthese.md vont dans l'ordre du discours à la revue, pas dans le fichier. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER presentation --submit)."
-    },
-    {
-      "id": "parcours",
-      "phase": "chiffrage",
-      "label": "Vue par parcours utilisateur",
-      "level": "simple",
-      "facultative": true,
-      "after": [
-        "messages"
-      ],
-      "skills": [
-        "solution-estimate"
-      ],
-      "inputs": [
-        "../donnees/chiffrage.parcours.json"
-      ],
-      "deliverables": [
-        "parcours.md"
-      ],
-      "optional": [
-        "parcours/*"
-      ],
-      "checks": [
-        "solution-estimate : journeys_view.py ../donnees/chiffrage.parcours.json --out parcours.md --export png (coût par parcours en premier, découpage en lots, puis workflow, coût et points d'attention de chaque parcours ; --scenario pour l'hypothèse retenue)"
-      ],
-      "run": [
-        {
-          "skill": "solution-estimate",
-          "script": "journeys_view.py",
-          "args": [
-            "../donnees/chiffrage.parcours.json",
-            "--out",
-            "parcours.md",
-            "--export",
-            "png"
-          ]
-        }
-      ],
-      "instructions": "À proposer si le chiffrage déclare ses parcours utilisateurs (../donnees/chiffrage.parcours.json, champ journeys de solution-estimate) ; sans lui, l'étape se saute. Construite par le script : le coût par parcours en premier, le découpage en lots (lots propres et parcours qu'ils servent : la vue que le PO arbitre), puis pour chaque parcours son workflow, son coût et ses points d'attention (risques, hypothèses, dépendances, contrôles du chiffrage), montants repris du chiffrage validé, rien de recalculé. Hypothèse montrée : celle de la recommandation de synthese.md (--scenario), sans IA par défaut. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER parcours --submit)."
     },
     {
       "id": "document",

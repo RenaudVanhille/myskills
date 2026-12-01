@@ -21,12 +21,9 @@ Des exigences et de la description cloud d'une solution (existante ou retenue) a
 title: "Conformité d'une architecture : sécurité, RGPD et hébergement"
 ---
 flowchart LR
-  subgraph z_lecture["Lecture du dossier"]
-    s_description["2. Description cloud<br/><small>architecture-workflow</small>"]
-  end
-  style z_lecture fill:#f8fafc,stroke:#94a3b8,color:#0f172a
   subgraph z_cadrage["Cadrage"]
     s_exigences["1. Catalogue des exigences<br/><small>architecture-workflow</small>"]
+    s_description["2. Description cloud<br/><small>architecture-workflow</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
@@ -42,8 +39,7 @@ flowchart LR
   s_description --> s_menaces
   s_menaces --> s_rgpd
   s_rgpd --> s_plan
-  s_description ~~~ s_exigences
-  s_exigences ~~~ s_menaces
+  s_description ~~~ s_menaces
   s_rgpd ~~~ s_plan
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
@@ -62,7 +58,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | Étape | Zone | Niveau | Menée par | Skills | Livrables | Après |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `doc-to-markdown`, `requirements-catalog` | `donnees/exigences.json`, `exigences.md` | début |
-| 2. Description cloud | Lecture du dossier | moyen | `architecture-workflow` | `cloud-architecture`, `diagram-export` | `schemas/architecture.json`, `schemas/architecture.drawio`, `schemas/*.png` | début |
+| 2. Description cloud | Cadrage | moyen | `architecture-workflow` | `cloud-architecture`, `diagram-export` | `schemas/architecture.json`, `schemas/architecture.drawio`, `schemas/*.png` | début |
 | 3. Menaces STRIDE et qualification de l'hébergement | Solutioning | complexe | `architecture-reviewer` | `threat-model`, `well-architected-review` | `schemas/architecture.threats.md`, `schemas/architecture.wa.md` | 1, 2 |
 | 4. Registre des traitements et AIPD | Solutioning | complexe | `architecture-reviewer` | `data-protection` | `donnees/aipd.json`, `aipd.registre.md`, `aipd.aipd.md` | 3 |
 | 5. Plan d'actions et dossier de conformité | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `plan-actions.md`, `dossier-conformite.md` | 4 |

@@ -27,42 +27,6 @@
       "instructions": "Compléter la description produite : titre, acteurs externes, protocoles et ports, flux que le code ne montre pas ; vérifier le sens des flux. Chaque flux ajouté sans source dans le code se note au journal comme hypothèse."
     },
     {
-      "id": "schemas",
-      "phase": "restitution",
-      "label": "Schémas cloud",
-      "level": "simple",
-      "skills": [
-        "cloud-architecture",
-        "diagram-export"
-      ],
-      "agent": "schema-designer",
-      "inputs": [
-        "schemas/architecture.json"
-      ],
-      "deliverables": [
-        "schemas/architecture.drawio",
-        "schemas/*.png"
-      ],
-      "optional": [
-        "schemas/architecture.flows.md"
-      ],
-      "checks": [
-        "cloud-architecture : cloud_build.py schemas/architecture.json --matrix --export png (construit, vérifie et exporte en un appel), puis relire l'image une fois"
-      ],
-      "run": [
-        {
-          "skill": "cloud-architecture",
-          "script": "cloud_build.py",
-          "args": [
-            "schemas/architecture.json",
-            "--matrix",
-            "--export",
-            "png"
-          ]
-        }
-      ]
-    },
-    {
       "id": "menaces",
       "phase": "solutioning",
       "label": "Modèle de menaces STRIDE et revue Well-Architected",
@@ -118,6 +82,45 @@
       "instructions": "Compléter mesures et statuts des menaces avec l'utilisateur à la revue. Constats Well-Architected : corriger la description, ou les accepter dans accept avec la raison donnée par l'utilisateur.",
       "optional": [
         "schemas/architecture.decisions.json"
+      ]
+    },
+    {
+      "id": "schemas",
+      "phase": "restitution",
+      "label": "Schémas cloud",
+      "level": "simple",
+      "after": [
+        "description"
+      ],
+      "skills": [
+        "cloud-architecture",
+        "diagram-export"
+      ],
+      "agent": "schema-designer",
+      "inputs": [
+        "schemas/architecture.json"
+      ],
+      "deliverables": [
+        "schemas/architecture.drawio",
+        "schemas/*.png"
+      ],
+      "optional": [
+        "schemas/architecture.flows.md"
+      ],
+      "checks": [
+        "cloud-architecture : cloud_build.py schemas/architecture.json --matrix --export png (construit, vérifie et exporte en un appel), puis relire l'image une fois"
+      ],
+      "run": [
+        {
+          "skill": "cloud-architecture",
+          "script": "cloud_build.py",
+          "args": [
+            "schemas/architecture.json",
+            "--matrix",
+            "--export",
+            "png"
+          ]
+        }
       ]
     }
   ]

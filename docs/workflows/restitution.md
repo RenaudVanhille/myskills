@@ -26,18 +26,18 @@ flowchart LR
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_chiffrage["Chiffrage"]
-    s_parcours["4. Vue par parcours utilisateur<br/><small>architecture-workflow</small>"]
+    s_parcours["2. Vue par parcours utilisateur<br/><small>architecture-workflow</small>"]
   end
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_schemas["2. Schémas pour le public visé<br/><small>schema-designer</small>"]
-    s_presentation["3. Support de présentation<br/><small>architecture-workflow</small>"]
+    s_schemas["3. Schémas pour le public visé<br/><small>schema-designer</small>"]
+    s_presentation["4. Support de présentation<br/><small>architecture-workflow</small>"]
     s_document["5. Document de restitution<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
+  s_messages --> s_parcours
   s_messages --> s_schemas
   s_messages --> s_presentation
-  s_messages --> s_parcours
   s_schemas --> s_document
   s_presentation --> s_document
   s_parcours --> s_document
@@ -46,7 +46,7 @@ flowchart LR
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_messages,s_presentation,s_parcours,s_document moteur
+  class s_messages,s_parcours,s_presentation,s_document moteur
   class s_schemas agent
   class s_parcours facultative
 ```
@@ -54,17 +54,17 @@ flowchart LR
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 2. Schémas pour le public visé, 3. Support de présentation, 4. Vue par parcours utilisateur
+- 2. Vue par parcours utilisateur, 3. Schémas pour le public visé, 4. Support de présentation
 
 ## Étapes
 
 | Étape | Zone | Niveau | Menée par | Skills | Livrables | Après |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Décision attendue et messages | Cadrage | moyen | `architecture-workflow` | `architecture-dossier`, `diagram-brief` | `donnees/synthese.json`, `synthese.md`, `schemas/briefs/*.json` | début |
-| 2. Schémas pour le public visé | Restitution | moyen | `schema-designer` | `diagram-brief`, `excalidraw-diagram`, `process-diagram`, `c4-architecture`, `mermaid-diagram`, `drawio-diagram`, `diagram-export` | `schemas/briefs/*.json`, `schemas/**/*.png` | 1 |
-| 3. Support de présentation | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 1 |
-| 4. Vue par parcours utilisateur (facultative) | Chiffrage | simple | `architecture-workflow` | `solution-estimate` | `parcours.md` | 1 |
-| 5. Document de restitution | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `glossaire.md`, `restitution.md` | 2, 3, 4 |
+| 2. Vue par parcours utilisateur (facultative) | Chiffrage | simple | `architecture-workflow` | `solution-estimate` | `parcours.md` | 1 |
+| 3. Schémas pour le public visé | Restitution | moyen | `schema-designer` | `diagram-brief`, `excalidraw-diagram`, `process-diagram`, `c4-architecture`, `mermaid-diagram`, `drawio-diagram`, `diagram-export` | `schemas/briefs/*.json`, `schemas/**/*.png` | 1 |
+| 4. Support de présentation | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 1 |
+| 5. Document de restitution | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `glossaire.md`, `restitution.md` | 3, 4, 2 |
 
 ### 1. Décision attendue et messages
 
@@ -77,7 +77,16 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 
 Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du public donné à l'ouverture, sans jargon ni nom de produit : summary (la recommandation en une ou deux phrases), decisions (ce que le client doit trancher, avec ses choix et l'échéance), need, solution (et pourquoi : les critères dits dans les mots du métier, pas en scores), benefits (chaque exigence clé reformulée en bénéfice concret, « l'assuré déclare un sinistre en 5 minutes », avec les identifiants qu'elle sert), cost et delay avec leur source, les trois risques majeurs au plus avec leur parade, next_steps. Chaque chiffre et chaque choix vient d'un livrable validé du dossier (donnees/options.json, donnees/decision.json, chiffrage.md, revue.md), cité ; rien n'est recalculé. Avec un chiffrage par parcours, readout.py reprend lui-même le coût total et par parcours : cost ne porte alors que les autres coûts (exploitation). readout.py met en page synthese.md, ne l'écrivez pas. Lisez les avertissements de readability.py : coupez une phrase longue, remplacez un mot de jargon par l'équivalent proposé ; un sigle propre au projet se définit dans donnees/termes.json ({"terms": {"SIGLE": "définition d'une ligne"}}). Un brief par schéma : une vue d'ensemble (audience non technique, kind vue-ensemble), un processus métier (kind processus) pour le parcours principal et, pour un public mixte ou technique seulement, une vue C4 de contexte (vue-c4). À la revue, présenter les décisions attendues et les messages.
 
-### 2. Schémas pour le public visé
+### 2. Vue par parcours utilisateur
+
+- **Entrées** : `../donnees/chiffrage.parcours.json`
+- **Livrables** : `parcours.md`
+- **Livrables possibles** : `parcours/*`
+- **Contrôle** : solution-estimate : journeys_view.py ../donnees/chiffrage.parcours.json --out parcours.md --export png (coût par parcours en premier, découpage en lots, puis workflow, coût et points d'attention de chaque parcours ; --scenario pour l'hypothèse retenue)
+
+À proposer si le chiffrage déclare ses parcours utilisateurs (../donnees/chiffrage.parcours.json, champ journeys de solution-estimate) ; sans lui, l'étape se saute. Construite par le script : le coût par parcours en premier, le découpage en lots (lots propres et parcours qu'ils servent : la vue que le PO arbitre), puis pour chaque parcours son workflow, son coût et ses points d'attention (risques, hypothèses, dépendances, contrôles du chiffrage), montants repris du chiffrage validé, rien de recalculé. Hypothèse montrée : celle de la recommandation de synthese.md (--scenario), sans IA par défaut. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER parcours --submit).
+
+### 3. Schémas pour le public visé
 
 - **Entrées** : `schemas/briefs/*.json`, `../donnees/options.json`, `../donnees/decision.json`
 - **Livrables** : `schemas/briefs/*.json`, `schemas/**/*.png`
@@ -89,7 +98,7 @@ Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du p
 
 Un à trois schémas métier, chacun avec un seul message. Le brief de chaque schéma (diagram-brief) fixe le format et le skill selon le public et la destination. Pour un client, un PO ou un BA : une vue d'ensemble Excalidraw et le processus métier du parcours principal (process-diagram, couloirs par acteur) ; jamais de schéma d'infrastructure cloud. Une vue C4 de contexte simplifiée seulement pour un public mixte ou technique : elle va en annexe technique du document (schemas/c4/). La description ne reprend que les éléments du brief ; un élément laissé de côté se dit dans left_out. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma détaillé demandé par l'utilisateur passe à schema-designer. La vue d'ensemble reprend les composants de l'option retenue (../donnees/options.json) regroupés en trois à sept blocs parlants pour le public, sans nom de produit ; la vue C4 se tire de l'option par --from-options.
 
-### 3. Support de présentation
+### 4. Support de présentation
 
 - **Entrées** : `../donnees/options.json`, `../donnees/decision.json`, `../schemas/*.png`
 - **Livrables** : `presentation.md`
@@ -97,15 +106,6 @@ Un à trois schémas métier, chacun avec un seul message. Le brief de chaque sc
 - **Contrôle** : si l'utilisateur veut le .pptx : passer presentation.md à document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu
 
 Construit par le script à partir des seuls livrables validés du dossier parent ; ne se réécrit pas. Les messages de synthese.md vont dans l'ordre du discours à la revue, pas dans le fichier. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER presentation --submit).
-
-### 4. Vue par parcours utilisateur
-
-- **Entrées** : `../donnees/chiffrage.parcours.json`
-- **Livrables** : `parcours.md`
-- **Livrables possibles** : `parcours/*`
-- **Contrôle** : solution-estimate : journeys_view.py ../donnees/chiffrage.parcours.json --out parcours.md --export png (coût par parcours en premier, découpage en lots, puis workflow, coût et points d'attention de chaque parcours ; --scenario pour l'hypothèse retenue)
-
-À proposer si le chiffrage déclare ses parcours utilisateurs (../donnees/chiffrage.parcours.json, champ journeys de solution-estimate) ; sans lui, l'étape se saute. Construite par le script : le coût par parcours en premier, le découpage en lots (lots propres et parcours qu'ils servent : la vue que le PO arbitre), puis pour chaque parcours son workflow, son coût et ses points d'attention (risques, hypothèses, dépendances, contrôles du chiffrage), montants repris du chiffrage validé, rien de recalculé. Hypothèse montrée : celle de la recommandation de synthese.md (--scenario), sans IA par défaut. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER parcours --submit).
 
 ### 5. Document de restitution
 
