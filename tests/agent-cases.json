@@ -3430,7 +3430,7 @@
     {
       "id": "avant-vente-qualification",
       "agent": "architecture-workflow",
-      "prompt": "Le dépouillement est validé. Je veux la qualification go/no-go avant d'aller plus loin.",
+      "prompt": "Le dépouillement est validé. Je veux la qualification go/no-go avant d'aller plus loin. La remise a été reportée au 15 mars 2027 (avis rectificatif), compte les jours depuis aujourd'hui sans me redemander.",
       "inputs": [
         {
           "from": "fixtures/references/ao/sources/RC.md",
