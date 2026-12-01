@@ -294,6 +294,12 @@ ENTRY_JS = """(function () {
 """
 
 
+# Session à distance : pas d'explorateur ni de terminal, les documents arrivent par le bouton Déposer.
+DROP = ("\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils "
+        "arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni "
+        "explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.")
+
+
 def kickoff_text(info: dict) -> str:
     """Premier message à l'agent : mission créée depuis le hub (formulaire) ou reprise (mission.json), champs bornés."""
     field = lambda key, size: " ".join(str(info.get(key) or "").split())[:size]  # noqa: E731
@@ -301,14 +307,14 @@ def kickoff_text(info: dict) -> str:
     if info.get("resume"):
         return (f"Reprise de la mission « {title} » ({NATURES.get(nature, nature)}) dans une nouvelle session. "
                 "Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision "
-                "et la prochaine action. Ne lance pas d'étape sans mon accord.")
+                "et la prochaine action. Ne lance pas d'étape sans mon accord." + DROP)
     text = (f"Nouvelle mission créée depuis le hub par {user} : « {title} », "
             f"{NATURES.get(nature, nature)}, projet GitLab {path}. La mission est déjà ouverte dans ce dossier "
             "(mission.json, vault, workflow de sa nature).")
     if field("description", 500):
         text += f"\n\nDescription donnée à la création : {field('description', 500)}"
     return text + ("\n\nOriente-moi : présente la mission et son workflow, dis-moi quels documents déposer et par quoi "
-                   "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent.")
+                   "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent." + DROP)
 
 
 def chat_id(value: str) -> str:

@@ -56,9 +56,13 @@ flowchart LR
   recharge toute seule.
 - **Panneau des fichiers** : à la première entrée, la conversation s'ouvre avec le panneau latéral
   d'OpenCode sur l'arborescence de la mission ; un fichier s'y lit en lecture seule, Markdown, tableaux et
-  schémas Mermaid mis en forme (sans les liens `[[...]]` ni les callouts d'Obsidian : voir Aperçu).
-- **Aperçu et dépôt** : deux boutons ajoutés en haut d'OpenCode par la porte ouvrent la page des
-  fichiers de la mission (`/_myskills/fichiers`, onglet à part). Aperçu : Markdown mis en forme (propriétés,
+  schémas Mermaid mis en forme.
+- **Déposer et Déconnecter** : deux boutons ajoutés en haut à droite d'OpenCode par la porte.
+  Déconnecter publie le travail, arrête la session (veille sur Kubernetes ; sur Container Apps, la
+  plateforme la met à zéro sans requête), oublie son cookie et revient à l'accueil du hub (`POST
+  /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
+  redémarre à l'entrée. Déposer ouvre la page des fichiers de la mission (`/_myskills/fichiers`, onglet à
+  part), qui montre aussi les fichiers : Markdown mis en forme (propriétés,
   callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; lecture seule,
   contenu assaini (DOMPurify, Mermaid en mode strict, CSP sans script tiers), fichiers et dossiers cachés
   et liens symboliques exclus. Déposer : glisser-déposer vers le dossier des documents de la mission

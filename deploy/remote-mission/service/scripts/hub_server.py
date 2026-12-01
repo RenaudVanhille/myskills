@@ -24,6 +24,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
+    POST /_hub/quitter          bouton Déconnecter de la session : publie, arrête la session si le backend
+                                sait la mettre en veille, oublie le cookie de la session ; renvoie l'accueil
     *    /...                   relayé vers la session si le cookie est valide
 
 Sessions : backend static (une interface déjà lancée) ou aca (une app Azure Container Apps par
@@ -1076,7 +1078,33 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET" and "text/html" in (self.headers.get("Accept") or "") and record:
                 return self.redirect(f"{self.hub.url}/entrer/{sid}")
             return self.send(401, "session : connexion requise\n".encode())
+        if url.path == "/_hub/quitter":
+            return self.leave(record)
         self.relay(record)
+
+    def leave(self, record: dict) -> None:
+        """Déconnecter (bouton ajouté par la porte) : requête du script de la page, même origine, en-tête propre.
+
+        Publie, puis met la session en veille (kubernetes ; sur Container Apps, la plateforme la met à zéro
+        sans requête). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
+        origin = self.headers.get("Origin")
+        if (self.command != "POST" or self.headers.get("X-Myskills-Quitter") != "1"
+                or (origin and urlparse(origin).netloc != self.headers.get("Host", ""))):
+            return self.send(403, "déconnexion refusée : bouton de la session attendu\n".encode())
+        try:
+            if hasattr(self.hub.backend, "sleep"):
+                state = self.hub.pause(record, record["owner"])
+            else:
+                state = self.hub.synchro(record)
+                audit("session_quittee", user=record["owner"], session=record["id"],
+                      publiee=bool(state and state.get("published")))
+        except BACKEND_ERRORS as error:
+            audit("arret_echec", user=record["owner"], session=record["id"], erreur=str(error)[:200])
+            return self.send(503, json.dumps({"error": f"session non arrêtée : {error}"[:300]}).encode(), "application/json")
+        answer = {"next": self.hub.url + "/", "published": bool(state and state.get("published")),
+                  "error": (state or {}).get("error") or (None if state else "publication impossible (connexion GitLab expirée ?)")}
+        self.send(200, json.dumps(answer, ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                  [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
 
     def relay(self, record: dict) -> None:
         self.hub.seen[record["id"]] = time.time()  # dernière requête : mise en veille après inactivité

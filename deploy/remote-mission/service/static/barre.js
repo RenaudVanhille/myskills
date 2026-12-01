@@ -1,5 +1,6 @@
-// Boutons de myskills ajoutés à OpenCode web par la porte : aperçu des fichiers et dépôt de documents,
-// dans un onglet à part (isolés de l'interface d'OpenCode par un shadow DOM).
+// Boutons de myskills ajoutés à OpenCode par la porte (isolés de son interface par un shadow DOM) :
+// Déposer ouvre la page de dépôt de documents dans un onglet à part ; Déconnecter demande au hub de
+// publier le travail et d'arrêter la session (POST /_hub/quitter), puis revient à l'accueil du hub.
 (function () {
   "use strict";
   if (window.top !== window || document.getElementById("myskills-barre")) return;
@@ -21,11 +22,12 @@
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Fichiers de la mission");
     var icons = {
-      voir: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+      quitter: '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
       deposer: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>'
     };
-    [["voir", "Aperçu", "Voir les fichiers mis en forme (Markdown, schémas Mermaid)", ""],
-     ["deposer", "Déposer", "Déposer des documents dans la mission", "#deposer"]].forEach(function (b) {
+    [["deposer", "Déposer", "Déposer des documents dans la mission", "#deposer"],
+     ["quitter", "Déconnecter", "Publier le travail et arrêter la session (l'espace est gardé, elle redémarre à l'entrée)", ""]
+    ].forEach(function (b) {
       var button = document.createElement("button");
       button.type = "button";
       button.title = b[2];
@@ -36,13 +38,29 @@
       label.className = "label";
       label.textContent = b[1];
       button.appendChild(label);
-      button.addEventListener("click", function () {
+      button.addEventListener("click", b[0] === "quitter" ? function () { leave(button, label); } : function () {
         var tab = window.open("/_myskills/fichiers" + b[3], "myskills-fichiers");
         if (tab) tab.focus();
       });
       bar.appendChild(button);
     });
     root.append(style, bar);
+    function leave(button, label) {
+      if (button.disabled) return;
+      button.disabled = true;
+      label.textContent = "Publication…";
+      fetch("/_hub/quitter", {method: "POST", headers: {"X-Myskills-Quitter": "1"}, credentials: "same-origin"})
+        .then(function (r) { return r.json().then(function (data) { return {ok: r.ok, data: data}; }); })
+        .then(function (r) {
+          if (r.ok && r.data.next) { location.href = r.data.next; return; }
+          throw new Error(r.data.error || "arrêt impossible");
+        })
+        .catch(function (error) {
+          button.disabled = false;
+          label.textContent = "Déconnecter";
+          button.title = "Échec : " + error.message;
+        });
+    }
     document.body.appendChild(host);
   }
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);

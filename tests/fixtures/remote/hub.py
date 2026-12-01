@@ -7,7 +7,8 @@ d'un autre utilisateur inaccessibles, cookie falsifié refusé, synchro à l'ent
 (signée, empreinte du corps), publication, suppression avertie puis confirmée si du travail n'est pas
 publié (état affiché), session supprimée fermée ; nouvelle mission (jeton de groupe, rôle Developer
 sur le groupe, projet privé avec topic et squelette, utilisateur Maintainer, échec sans projet laissé,
-doublon signalé), arrêt de session refusé sans veille possible.
+doublon signalé), arrêt de session refusé sans veille possible ; Déconnecter depuis la session (en-tête du
+bouton, même origine, cookie de la session) : publication, accueil, cookie de la session oublié.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -410,6 +411,19 @@ try:
            and request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, form, origin)[0] == 404)
     expect("arrêt de la session d'un autre", request("POST", HUB_HOST, f"/sessions/{sid}/arreter", bob,
                                                       urlencode({"csrf": bob_csrf}), origin)[0] == 403)
+    quit_head = {"X-Myskills-Quitter": "1", "Origin": f"http://{session_host}"}
+    expect("Déconnecter sans l'en-tête du bouton accepté",
+           request("POST", session_host, "/_hub/quitter", f"{alice}; {alice_s}")[0] == 403)
+    expect("Déconnecter depuis une autre origine accepté", request("POST", session_host, "/_hub/quitter", f"{alice}; {alice_s}",
+                                                                 headers={**quit_head, "Origin": "http://ailleurs.exemple"})[0] == 403)
+    expect("Déconnecter sans cookie de la session accepté",
+           request("POST", session_host, "/_hub/quitter", alice, headers=quit_head)[0] == 401)
+    before = len(TOKENS)
+    status, _, cookies, body = request("POST", session_host, "/_hub/quitter", f"{alice}; {alice_s}", headers=quit_head)
+    answer = json.loads(body) if status == 200 else {}
+    expect(f"Déconnecter : non publié ou accueil non rendu ({status} {body[:120]})",
+           answer.get("published") is True and answer.get("next") == f"http://{HUB_HOST}/" and len(TOKENS) == before + 1)
+    expect("Déconnecter : cookie de la session gardé", any(c.startswith("msk_s=;") and "Max-Age=0" in c for c in cookies))
     GATE.update(published=False, error="git push : connexion refusée")
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
     expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)
