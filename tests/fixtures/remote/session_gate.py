@@ -112,9 +112,10 @@ def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict
         return status, {"text": data}
 
 
-def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None) -> tuple[int, dict]:
+def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None,
+            message: str = "") -> tuple[int, dict]:
     body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
-                       **({"kickoff": kickoff} if kickoff else {})})
+                       **({"kickoff": kickoff} if kickoff else {}), **({"message": message} if message else {})})
     return signed(port, "POST", "/_gate/synchro?h=" + hashlib.sha256(body.encode()).hexdigest(), body)
 
 
@@ -268,7 +269,9 @@ def main() -> int:
         # Retouche dans GitLab et travail local : fusionnés.
         remote_commit(origin, "session/alice", "retouche.md", "faite dans GitLab\n")
         (mission / "suite.md").write_text("suite\n", encoding="utf-8")
-        code, answer = synchro(port)
+        code, answer = synchro(port, message="Suite de la revue\n-- détail")
+        expect("message de commit de l'utilisateur non repris", "Suite de la revue -- détail" in
+               git("--git-dir", str(origin), "log", "-3", "--format=%s", "session/alice").splitlines())
         expect("retouche GitLab non fusionnée", code == 200 and {"retouche.md", "suite.md"} <= set(tree("session/alice", origin))
                and (mission / "retouche.md").exists())
 

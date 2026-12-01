@@ -162,13 +162,15 @@ class Repo:
         with self.lock:
             return self._commit(reason)
 
-    def _commit(self, reason: str) -> bool:
+    def _commit(self, reason: str, message: str = "") -> bool:
+        """message : texte de l'utilisateur, pris tel quel ; sinon « session : <raison> »."""
         if not self.ready.is_set() or not self.run("status", "--porcelain", check=False).stdout.strip():
             return False
         name, email = self.author
         self.run("add", "-A")
-        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m", f"session : {reason}")
-        log("commit", raison=reason)
+        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m",
+                 message or f"session : {reason}")
+        log("commit", raison=reason, message=bool(message) or None)
         return True
 
     def unpublished(self) -> int:
@@ -192,11 +194,12 @@ class Repo:
                     "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
                     "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None}
 
-    def publish(self, token: str) -> None:
-        """Commit, fusion de la branche de GitLab si elle a avancé, push ; branche de secours en cas de conflit."""
+    def publish(self, token: str, message: str = "") -> None:
+        """Commit (message de l'utilisateur s'il y en a un), fusion de la branche de GitLab si elle a avancé,
+        push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé."""
         with self.lock:
             try:
-                self._commit("publication")
+                self._commit("publication", message)
                 target = self.target
                 fetched = self.run("fetch", "--quiet", "origin", f"+refs/heads/{target}:refs/remotes/origin/{target}",
                                    check=False, token=token)
@@ -354,7 +357,7 @@ class Gate(BaseHTTPRequestHandler):
                 kickoff = data.get("kickoff")
                 self.start(token, kickoff if isinstance(kickoff, dict) else None)
             if data.get("publish", True):
-                self.repo.publish(token)
+                self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200])
         except RuntimeError as error:
             log("synchro_echec", erreur=str(error)[:200])
         state = self.repo.status()

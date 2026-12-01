@@ -59,6 +59,9 @@ flowchart LR
   nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal
   d'audit le nomme. La page d'accueil montre l'état : publiée le…, N changements non publiés, publication en
   échec (raison), conflit (branche de secours).
+  Un champ facultatif à côté du bouton donne le message du commit (une ligne, 200 caractères) ; vide, ou
+  sans changement à valider, le commit garde « session : publication ». Le journal du hub note qu'un
+  message a été donné, jamais son contenu.
 - **Supprimer** : bouton de la page d'accueil. Si du travail n'est pas publié (ou si l'état est inconnu), une
   page avertit « le travail non publié sur GitLab sera perdu » et demande de confirmer. La suppression
   efface l'app et ses deux partages.

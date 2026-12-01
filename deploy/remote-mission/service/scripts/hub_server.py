@@ -366,17 +366,21 @@ class Hub:
         except (*BACKEND_ERRORS, OSError) as error:
             audit("usage_non_note", session=record["id"], erreur=str(error)[:200])
 
-    def synchro(self, record: dict, publish: bool = True) -> dict | None:
+    def synchro(self, record: dict, publish: bool = True, message: str = "") -> dict | None:
         """Copie (première fois) puis publication de la session avec le jeton de son propriétaire.
 
         Le jeton part dans le corps de l'appel signé (empreinte du corps dans le chemin) et ne sert
         qu'à cet appel : la session ne le garde pas. Sans connexion valide du propriétaire, rien.
+        message : message du commit de publication (une ligne, 200 caractères), facultatif.
         """
         login = self.login_of(record["owner"])
         if not login:
             return None
         data = {"token": login["token"], "name": login["name"], "publish": publish,
                 "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}
+        message = " ".join(str(message or "").split())[:200]
+        if message:
+            data["message"] = message
         if record["id"] in self.kickoffs:
             data["kickoff"] = self.kickoffs[record["id"]]
         body = json.dumps(data).encode()
@@ -386,7 +390,8 @@ class Hub:
                 self.kickoffs.pop(record["id"], None)
         if state:
             audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
-                  session=record["id"], erreur=(state.get("error") or "")[:200] or None)
+                  session=record["id"], erreur=(state.get("error") or "")[:200] or None,
+                  message=bool(message) or None)
         return state
 
     def prepare(self, record: dict, seconds: float = 300, pause: float = 3) -> dict | None:
@@ -576,6 +581,8 @@ section{display:flex;flex-direction:column;gap:16px}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.badge.on{background:var(--ok-bg);color:var(--ok)}
 .tag{padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink);font-size:12px}
 .actions{display:flex;flex-wrap:wrap;gap:8px}form{display:inline;margin:0}
+form.publish{display:inline-flex;gap:8px;flex:1 1 260px;min-width:0}form.publish input{flex:1;min-width:0;min-height:40px;padding:0 12px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .btn{min-height:40px;padding:0 16px;border:1px solid var(--field);border-radius:8px;background:var(--card);color:var(--text);font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .btn.outline{border-color:var(--accent);color:var(--accent);font-weight:600}
@@ -703,7 +710,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.create_mission(login_id, login, form)
             parts = url.path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
-                return self.publish_session(parts[1], login)
+                return self.publish_session(parts[1], login, form.get("message", ""))
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "arreter":
                 return self.stop_session(parts[1], login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
@@ -849,7 +856,7 @@ class Handler(BaseHTTPRequestHandler):
 <div class="facts"><div class="state {kind}">{icon(kind)}{html.escape(text)}</div>{todo}
 <div class="muted">Utilisée {when(used)} · branche {html.escape(branch)}</div>{expiry}</div>
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer</a>
-<form method="post" action="/sessions/{sid}/publier"><input type="hidden" name="csrf" value="{csrf}"><button class="btn">Publier</button></form>
+<form method="post" action="/sessions/{sid}/publier" class="publish"><input type="hidden" name="csrf" value="{csrf}"><label class="sr" for="m-{sid}">Message du commit</label><input id="m-{sid}" name="message" maxlength="200" placeholder="Message (facultatif)" title="Message du commit de publication, s’il y a des changements non publiés"><button class="btn">Publier</button></form>
 {stop}<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}"><button class="btn ghost">Supprimer</button></form></div>
 </article>"""
 
@@ -913,11 +920,11 @@ class Handler(BaseHTTPRequestHandler):
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         return record if record and record["owner"] == login["user"] else None
 
-    def publish_session(self, sid: str, login: dict) -> None:
+    def publish_session(self, sid: str, login: dict, message: str = "") -> None:
         record = self.own(sid, login)
         if not record:
             return self.send(403, "session introuvable\n".encode())
-        state = self.hub.synchro(record)
+        state = self.hub.synchro(record, message=message)
         if not state or not state.get("published"):
             why = (state or {}).get("error") or "session sans porte ou injoignable"
             branch = self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"]

@@ -400,6 +400,11 @@ try:
 
     form, origin = urlencode({"csrf": alice_csrf}), {"Origin": f"http://{HUB_HOST}"}
     expect("publication refusée", request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)[0] == 303)
+    expect("champ de message absent de Publier", 'name="message"' in request("GET", HUB_HOST, "/", alice)[3])
+    request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice,
+            urlencode({"csrf": alice_csrf, "message": "  Revue   du lot 2\n" + "x" * 300}), origin)
+    expect("message de commit non transmis à la session",
+           TOKENS[-1].get("message") == ("Revue du lot 2 " + "x" * 300)[:200] and "message" not in TOKENS[-2])
     expect("arrêt proposé sans veille possible (backend static)",
            "/arreter" not in request("GET", HUB_HOST, "/", alice)[3]
            and request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, form, origin)[0] == 404)
