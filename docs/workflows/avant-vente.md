@@ -2,11 +2,11 @@
 
 # Réponse à un appel d'offres, des documents reçus à l'offre
 
-Workflow `avant-vente` : 18 étapes, dont 12 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `avant-vente` : 19 étapes, dont 13 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.
+Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -48,9 +48,10 @@ flowchart TD
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
     s_conformite["15. Matrice de conformité<br/><small>architecture-workflow</small>"]
-    s_registre["16. Hypothèses, exclusions et questions<br/><small>architecture-workflow</small>"]
-    s_memoire["17. Mémoire technique<br/><small>architecture-workflow</small>"]
-    s_soutenance["18. Support de soutenance<br/><small>architecture-workflow</small>"]
+    s_planning["16. Planning de réalisation<br/><small>architecture-workflow</small>"]
+    s_registre["17. Hypothèses, exclusions et questions<br/><small>architecture-workflow</small>"]
+    s_memoire["18. Mémoire technique<br/><small>architecture-workflow</small>"]
+    s_soutenance["19. Support de soutenance<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_depouillement
@@ -73,11 +74,13 @@ flowchart TD
   s_backend --> s_chiffrage
   s_phases --> s_chiffrage
   s_schemas --> s_conformite
+  s_chiffrage --> s_planning
   s_conformite --> s_registre
   s_chiffrage --> s_registre
   s_revue --> s_registre
   s_registre --> s_memoire
   s_exploitation --> s_memoire
+  s_planning --> s_memoire
   s_memoire --> s_soutenance
   s_qualification ~~~ s_exigences
   s_phases ~~~ s_architectures
@@ -86,9 +89,9 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_depouillement,s_qualification,s_exigences,s_dimensionnement,s_domaines,s_phases,s_architectures,s_exploitation,s_conformite,s_registre,s_memoire,s_soutenance moteur
+  class s_depouillement,s_qualification,s_exigences,s_dimensionnement,s_domaines,s_phases,s_architectures,s_exploitation,s_conformite,s_planning,s_registre,s_memoire,s_soutenance moteur
   class s_documents,s_schemas,s_maquettes,s_revue,s_backend,s_chiffrage agent
-  class s_depouillement,s_qualification,s_domaines,s_phases,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_conformite,s_memoire,s_soutenance facultative
+  class s_depouillement,s_qualification,s_domaines,s_phases,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_conformite,s_planning,s_memoire,s_soutenance facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
@@ -97,6 +100,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 - 2. Dépouillement de l'appel d'offres, 4. Catalogue des exigences, 10. Maquettes d'écrans, revue UX et lots frontend
 - 3. Qualification go / no-go, 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Phases de livraison
 - 11. Revue d'architecture, 12. Dossier d'exploitation, 13. Découpage et lots backend, 15. Matrice de conformité
+- 16. Planning de réalisation, 17. Hypothèses, exclusions et questions
 
 ## Étapes
 
@@ -117,9 +121,10 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 13. Découpage et lots backend (facultative) | Chiffrage | moyen | `backend-estimator` | `api-contract` | `donnees/decoupage-back.lots.json`, `decoupage-back.md` | 9 |
 | 14. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 9, 10, 13, 7 |
 | 15. Matrice de conformité (facultative) | Restitution | moyen | `architecture-workflow` | `tender-response` | `donnees/conformite.json`, `conformite.md`, `conformite.xlsx` | 9 |
-| 16. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 15, 14, 11 |
-| 17. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 16, 12 |
-| 18. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 17 |
+| 16. Planning de réalisation (facultative) | Restitution | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/planning.json`, `planning.md` | 14 |
+| 17. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 15, 14, 11 |
+| 18. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 17, 12, 16 |
+| 19. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 18 |
 
 ### 1. Documents en Markdown
 
@@ -259,7 +264,17 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal.
 
-### 16. Hypothèses, exclusions et questions
+### 16. Planning de réalisation
+
+- **Entrées** : `donnees/chiffrage.json`, `donnees/chiffrage.phases.json`, `donnees/chiffrage.charges.csv`
+- **Livrables** : `donnees/planning.json`, `planning.md`
+- **Livrables possibles** : `donnees/planning.csv`, `planning.png`
+- **Contrôle** : transition-roadmap : roadmap_build.py donnees/planning.json --draft --estimate donnees/chiffrage.json --team <ETP> [--scenario <hypothèse retenue>] --start <date>, puis roadmap_build.py donnees/planning.json : zéro erreur ; chemin critique, échéances des phases (late_items) et échéance du programme (late_weeks) lus dans le rapport
+- **Contrôle** : si l'utilisateur veut une image du Gantt : diagram-export, export.py planning.md
+
+Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning).
+
+### 17. Hypothèses, exclusions et questions
 
 - **Entrées** : `donnees/exigences.json`, `donnees/chiffrage.json`, `donnees/ao.json`, `workflow.json`
 - **Livrables** : `donnees/registre.json`, `registre.md`, `questions-client.md`
@@ -268,9 +283,9 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre.
 
-### 17. Mémoire technique
+### 18. Mémoire technique
 
-- **Entrées** : `donnees/ao.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `conformite.md`, `registre.md`, `chiffrage.md`, `revue.md`, `exploitation.md`
+- **Entrées** : `donnees/ao.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `conformite.md`, `registre.md`, `chiffrage.md`, `revue.md`, `exploitation.md`, `planning.md`
 - **Livrables** : `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md`
 - **Livrables possibles** : `memoire/*.md`
 - **Contrôle** : architecture-dossier : dossier_build.py . --template memoire --tender donnees/ao.json --out memoire-technique.md --strict (chaque critère noté a sa section, budget de pages du règlement tenu)
@@ -278,7 +293,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages.
 
-### 18. Support de soutenance
+### 19. Support de soutenance
 
 - **Entrées** : `options.md`, `adr-architecture.md`, `schemas/*.png`
 - **Livrables** : `presentation.md`

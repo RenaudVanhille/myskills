@@ -120,7 +120,7 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
+   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
    "stages": [
     "documents",
     "depouillement (facultative)",
@@ -137,6 +137,7 @@
     "backend (facultative)",
     "chiffrage (facultative)",
     "conformite (facultative)",
+    "planning (facultative)",
     "registre",
     "memoire (facultative)",
     "soutenance (facultative)"
@@ -144,7 +145,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Hypothèses, exclusions et questions tender-response decision-log Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Hypothèses, exclusions et questions tender-response decision-log Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
   },
   {
    "name": "cadrage",
@@ -751,7 +752,8 @@
    "description": "Construit la feuille de route de transition d'une architecture actuelle vers la cible : chantiers et jalons avec durées et prédécesseurs, vagues de migration reprises de migration-assessment, dates, marges et chemin critique calculés par script, échéance contrôlée, diagramme de Gantt Mermaid et CSV.",
    "inputs": [
     "Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema)",
-    "Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment)"
+    "Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment)",
+    "Facultatif : un chiffrage de solution-estimate (<nom>.phases.json ou <nom>.charges.csv) pour le brouillon du planning de réalisation (--draft --estimate)"
    ],
    "match": "Construit la feuille de route de transition d'une architecture actuelle vers la cible : chantiers et jalons avec durées et prédécesseurs, vagues de migration reprises de migration-assessment, dates, marges et chemin critique calculés par script, échéance contrôlée, diagramme de Gantt Mermaid et CSV. À utiliser pour un plan de transition, une trajectoire, un planning de migration ou un schéma directeur à phaser."
   },

@@ -15,10 +15,21 @@ application. Le script, et non le modèle, calcule et contrôle :
 - échéance dépassée (`deadline`), chantier de plus de 26 semaines à
   découper, date imposée avant le début du programme.
 
+- échéance propre d'un chantier ou d'un jalon (`due` : date cible d'une
+  phase de livraison) dépassée.
+
 Écrit <nom>.md (synthèse, tableau, diagramme de Gantt Mermaid) et
 <nom>.csv.
 
+Planning de réalisation d'un chiffrage (solution-estimate) : avec --draft
+--estimate chiffrage.json, le script écrit d'abord la description (jamais
+par-dessus un fichier existant) : un chantier par phase de livraison
+(<nom>.phases.json) suivi de son jalon de mise en service, sinon un
+chantier par activité du plan de charge (<nom>.charges.csv) ; durée = jours
+de l'hypothèse choisie / (équipe en ETP x 5) (lib/roadmap_draft.py).
+
     uv run scripts/roadmap_build.py FEUILLE.json [--out-dir DOSSIER] | --schema
+    uv run scripts/roadmap_build.py PLANNING.json --draft --estimate chiffrage.json [--team 4] [--scenario sans-ia] [--start AAAA-MM-JJ]
 """
 
 import argparse
@@ -31,8 +42,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
+from spec_schema import print_schema, read_spec, schema_option, validate  # noqa: E402
 from text_tools import beside  # noqa: E402
+import roadmap_draft  # noqa: E402
 
 LONG = 26
 
@@ -142,13 +154,17 @@ def write(spec: dict, items: list[dict], plan: dict, out_dir: Path, stem: str) -
              f"chemin critique : {' -> '.join(plan['critical'])}."]
     if spec.get("deadline"):
         lines.append(f"Échéance : {spec['deadline']}.")
-    lines += ["", "| Id | Chantier | Lot | Début | Fin | Semaines | Marge (sem.) | Responsable | Critique |",
-              "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines += ["", "| Id | Chantier | Lot | Début | Fin | Semaines | Marge (sem.) | Échéance | Responsable | Critique |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for it in rows:
         begin, end = early[it["id"]]
         slack = round((late[it["id"]] - end).days / 7, 1)
+        due = it.get("due", "") + (" (dépassée)" if it.get("due") and end > date.fromisoformat(it["due"]) else "")
         lines.append(f"| {it['id']} | {it['name']} | {it.get('lot', '')} | {begin} | {end} | {it['weeks']:g} "
-                     f"| {slack:g} | {it.get('owner', '')} | {'oui' if it['id'] in critical else ''} |")
+                     f"| {slack:g} | {due} | {it.get('owner', '')} | {'oui' if it['id'] in critical else ''} |")
+    notes = [f"- {it['id']} : {it['note']}" for it in rows if it.get("note")]
+    if notes:
+        lines += ["", "Base des durées :", ""] + notes
     lines += ["", "## Diagramme de Gantt", "", "```mermaid", "gantt", f"  title {label(spec['title'])}",
               "  dateFormat YYYY-MM-DD", "  axisFormat %m/%Y"]
     lots = list(dict.fromkeys(it.get("lot", "Programme") for it in rows))
@@ -175,12 +191,47 @@ def write(spec: dict, items: list[dict], plan: dict, out_dir: Path, stem: str) -
     return [str(md), str(path)]
 
 
+def draft(args, report: dict, errors: list[str], warnings: list[str]) -> int:
+    """Écrit le brouillon du planning tiré d'un chiffrage, validé contre le schéma, sans écraser un fichier."""
+    if args.spec.exists():
+        errors.append(f"{args.spec} existe déjà : --draft ne réécrit pas une description")
+    elif not args.estimate:
+        errors.append("--draft : --estimate chiffrage.json attendu (chiffrage de solution-estimate)")
+    elif args.team <= 0:
+        errors.append(f"--team : {args.team:g} ETP, attendu un nombre positif")
+    start = None
+    if args.start:
+        try:
+            start = date.fromisoformat(args.start)
+        except ValueError:
+            errors.append(f"--start : « {args.start} » n'est pas une date AAAA-MM-JJ")
+    if not errors:
+        if start is None:
+            start = roadmap_draft.next_monday(date.today())
+            warnings.append(f"début du programme pris au lundi {start} : à confirmer (--start)")
+        spec = roadmap_draft.draft(args.estimate, args.team, args.scenario, start, errors, warnings)
+        if spec and not errors:
+            errors += validate(spec, __file__)
+        if spec and not errors:
+            args.spec.parent.mkdir(parents=True, exist_ok=True)
+            args.spec.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            report.update(outputs=[str(args.spec)], items=len(spec["items"]), start=spec["start"])
+    print(json.dumps(report, ensure_ascii=False))
+    return 1 if errors else 0
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("spec", type=Path, nargs="?", help="description FEUILLE.json")
     parser.add_argument("--out-dir", type=Path, help="dossier des fichiers produits (défaut : celui du .json)")
+    parser.add_argument("--draft", action="store_true", help="écrit le brouillon de la description depuis un chiffrage")
+    parser.add_argument("--estimate", type=Path, help="avec --draft : chiffrage.json de solution-estimate (lit "
+                                                      "<nom>.phases.json, sinon <nom>.charges.csv)")
+    parser.add_argument("--team", type=float, default=4, help="avec --draft : équipe en ETP (défaut 4)")
+    parser.add_argument("--scenario", help="avec --draft : hypothèse de production (sans-ia, avec-ia, ia-natif)")
+    parser.add_argument("--start", help="avec --draft : début du programme, AAAA-MM-JJ (défaut : lundi prochain)")
     schema_option(parser)
     args = parser.parse_args()
     if args.schema:
@@ -192,6 +243,9 @@ def main() -> int:
     warnings: list[str] = []
     report = {"input": str(args.spec), "outputs": [], "items": 0, "start": None, "end": None, "weeks": 0,
               "critical_path": [], "late_weeks": 0, "errors": errors, "warnings": warnings}
+    if args.draft:
+        report["draft"] = True
+        return draft(args, report, errors, warnings)
     # Description validée contre le schéma d'entrée du contract.json avant tout traitement.
     spec, invalid = read_spec(args.spec, __file__)
     errors += invalid
@@ -215,6 +269,12 @@ def main() -> int:
             report["late_weeks"] = round(over / 7, 1)
             warnings.append(f"échéance du {spec['deadline']} dépassée de {report['late_weeks']:g} semaine(s) : "
                             f"raccourcir le chemin critique ({', '.join(plan['critical'])}) ou décaler l'échéance")
+    late_items = [it for it in items if it.get("due") and plan["early"][it["id"]][1] > date.fromisoformat(it["due"])]
+    for it in late_items:
+        over = round((plan["early"][it["id"]][1] - date.fromisoformat(it["due"])).days / 7, 1)
+        warnings.append(f"{it['id']} finit le {plan['early'][it['id']][1]}, {over:g} semaine(s) après son échéance "
+                        f"du {it['due']} : renforcer l'équipe, réduire le périmètre de la phase ou décaler sa date")
+    report["late_items"] = [it["id"] for it in late_items]
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     report["outputs"] = write(spec, items, plan, out_dir, args.spec.name.removesuffix(".json"))

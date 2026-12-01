@@ -1,7 +1,7 @@
 {
   "name": "avant-vente",
   "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
+  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le POS du SI (plan d'occupation des sols : JSON ou CSV d'urbanization-map, ou note avec son tableau), s'il n'est ni dans documents/ ni dans le vault ; sans POS, l'hypothèse se note au journal à l'étape architectures"
@@ -723,6 +723,47 @@
       "instructions": "Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal."
     },
     {
+      "id": "planning",
+      "phase": "restitution",
+      "label": "Planning de réalisation",
+      "level": "moyen",
+      "after": [
+        "chiffrage"
+      ],
+      "facultative": true,
+      "skills": [
+        "transition-roadmap",
+        "diagram-export"
+      ],
+      "inputs": [
+        "donnees/chiffrage.json",
+        "donnees/chiffrage.phases.json",
+        "donnees/chiffrage.charges.csv"
+      ],
+      "deliverables": [
+        "donnees/planning.json",
+        "planning.md"
+      ],
+      "optional": [
+        "donnees/planning.csv",
+        "planning.png"
+      ],
+      "checks": [
+        "transition-roadmap : roadmap_build.py donnees/planning.json --draft --estimate donnees/chiffrage.json --team <ETP> [--scenario <hypothèse retenue>] --start <date>, puis roadmap_build.py donnees/planning.json : zéro erreur ; chemin critique, échéances des phases (late_items) et échéance du programme (late_weeks) lus dans le rapport",
+        "si l'utilisateur veut une image du Gantt : diagram-export, export.py planning.md"
+      ],
+      "run": [
+        {
+          "skill": "transition-roadmap",
+          "script": "roadmap_build.py",
+          "args": [
+            "donnees/planning.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning)."
+    },
+    {
       "id": "registre",
       "phase": "restitution",
       "label": "Hypothèses, exclusions et questions",
@@ -771,7 +812,8 @@
       "level": "moyen",
       "after": [
         "registre",
-        "exploitation"
+        "exploitation",
+        "planning"
       ],
       "facultative": true,
       "skills": [
@@ -787,7 +829,8 @@
         "registre.md",
         "chiffrage.md",
         "revue.md",
-        "exploitation.md"
+        "exploitation.md",
+        "planning.md"
       ],
       "deliverables": [
         "memoire/comprehension.md",
