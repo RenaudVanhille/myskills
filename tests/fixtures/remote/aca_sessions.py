@@ -153,7 +153,8 @@ CONFIG = {
                         "storage_account": "mskmissions", "image": "registry.exemple.local/myskills/session:1.0.0",
                         "management_url": f"http://127.0.0.1:{ARM_PORT}",
                         "session_env": {"LITELLM_BASE_URL": "https://litellm.exemple.local/v1"},
-                        "session_secrets": {"LITELLM_API_KEY": "SESSION_LLM_KEY"}}},
+                        "session_secrets": {"LITELLM_API_KEY": "SESSION_LLM_KEY"},
+                        "telemetry": {"litellm": True, "tags": ["equipe:archi"]}}},
 }
 
 
@@ -199,6 +200,11 @@ def main() -> int:
            and env.get("MISSION_BASE", {}).get("value") == "main" and env.get("AGENT_USER", {}).get("value") == "myskills"
            and env.get("SESSION_KEY", {}).get("secretRef") == "session-key"
            and env.get("LITELLM_BASE_URL", {}).get("value") == "https://litellm.exemple.local/v1")
+    tele = json.loads(env.get("LLM_TELEMETRY", {}).get("value") or "{}")
+    expect("télémétrie LLM demandée mais absente", tele.get("session_id") == sid
+           and tele.get("metadata", {}).get("mission") == "archi/portail" and "equipe:archi" in tele.get("tags", []))
+    expect("utilisateur en clair dans la télémétrie", "alice" not in json.dumps(tele)
+           and tele["metadata"].get("utilisateur", "").startswith("u-"))
     expect("sonde de la porte absente", container.get("probes", [{}])[0].get("httpGet", {}).get("path") == "/_gate/sante")
     template = props.get("template", {})
     volumes = {v["name"]: v for v in template.get("volumes", [])}

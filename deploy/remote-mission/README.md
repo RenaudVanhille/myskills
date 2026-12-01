@@ -261,6 +261,17 @@ génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `ses
   (`LITELLM_API_KEY`). Seules les sessions l'appellent ; côté LiteLLM, n'admettre que l'adresse de
   sortie du cluster ou de l'environnement, aucun callback de journalisation en ligne,
   `store_prompts_in_spend_logs: false`.
+- **Télémétrie LiteLLM facultative** (désactivée par défaut) : `litellm.telemetry.enabled: true` dans le
+  chart, ou `hub.backend.telemetry: {"litellm": true}` dans `hub.json`. Le hub pose `LLM_TELEMETRY` à la
+  création de chaque session ; la porte ajoute alors trois en-têtes au fournisseur LiteLLM d'une copie de
+  `opencode.json` (hors de l'espace, en lecture seule pour l'agent, `lib/telemetrie.py`) :
+  `x-litellm-session-id` (identifiant de la session), `x-litellm-tags` (`myskills`, `mission:<chemin>` et
+  `tags`) et `x-litellm-spend-logs-metadata` (session, mission, utilisateur). LiteLLM les range dans ses
+  journaux de dépenses : coût et usage par mission, par session, par personne. Seulement des métadonnées,
+  envoyées avec les appels existants : aucun contenu en plus, aucun nouveau flux, aucune règle réseau à
+  ouvrir. L'utilisateur est un pseudonyme stable tiré de la clé du hub (`user: pseudonyme`, défaut), le
+  login GitLab (`identifiant`) ou rien (`aucun`). Une session déjà créée garde son réglage jusqu'à sa
+  suppression. Sans effet avec Foundry. En dev local : `LLM_TELEMETRY` dans `.env` (format : `lib/telemetrie.py`).
 - **Azure AI Foundry** (`llm.provider: foundry` dans le chart) : API Anthropic de la ressource
   (`https://<ressource>.services.ai.azure.com/anthropic`), clé `ANTHROPIC_FOUNDRY_API_KEY` dans le Secret
   des sessions, noms des déploiements par niveau (`claude-haiku-5-5`, `claude-sonnet-5-5`,

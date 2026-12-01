@@ -20,6 +20,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urlparse
 
+import telemetrie
+
 APP_API = "2024-03-01"
 STORAGE_API = "2023-05-01"
 TAGS_API = "2021-04-01"
@@ -193,7 +195,8 @@ class AcaBackend:
             env.append({"name": variable, "secretRef": ref})
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
                   "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git",
-                  "AGENT_USER": b.get("agent_user", "myskills"), **b.get("session_env", {})}
+                  "AGENT_USER": b.get("agent_user", "myskills"), **b.get("session_env", {}),
+                  **telemetrie.session_env(b, tags["mission"], user, sid, self.derive)}
         env += [{"name": k, "value": str(v)} for k, v in values.items()]
         configuration = {"activeRevisionsMode": "Single", "secrets": [{"name": k, "value": v} for k, v in secrets.items()],
                          "ingress": {"external": False, "targetPort": 8080, "transport": "http", "allowInsecure": True}}

@@ -1841,6 +1841,7 @@
         }
       ]
     },
+    {"id": "mission-distance-telemetrie", "skill": "tous", "_note": "Télémétrie LLM facultative des sessions : désactivée par défaut, configuration d'OpenCode inchangée ; activée, en-têtes LiteLLM (session, étiquettes, métadonnées) sur une copie en lecture seule hors de l'espace, utilisateur pseudonymisé par défaut, configuration Foundry laissée telle quelle, variable retirée de l'environnement de l'agent.", "steps": [{"script": "{fixtures}/remote/telemetrie.py", "args": ["{skills}"], "exit": 0}]},
     {"id": "mission-distance-kubernetes", "skill": "tous", "_note": "Backend Kubernetes du hub face à une API de cluster simulée : Secret dérivé de la clé du hub, deux PVC, Deployment (porte en root sans élévation, capacités réduites, sans jeton de compte de service, sonde, Secret du LLM) et Service interne ; session reprise, retrouvée après redémarrage du hub ; dernier usage noté ; autorité interne ; veille après idle_minutes sans requête et réveil ; suppression complète ; échec de création sans reste ; API en http hors de la machine refusée.", "steps": [{"script": "{fixtures}/remote/k8s_sessions.py", "args": ["{skills}"], "exit": 0}]},
     {
       "id": "mission-distance-droits",

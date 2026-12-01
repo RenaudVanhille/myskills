@@ -63,6 +63,8 @@ services:
       MISSION_BASE: main
       LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://llm-simule:4000/v1}
       LITELLM_API_KEY: ${LITELLM_API_KEY:-cle-simulee}
+      # Télémétrie LiteLLM facultative (vide : désactivée) ; en production, le hub la pose (hub.backend.telemetry).
+      LLM_TELEMETRY: ${LLM_TELEMETRY:-}
       FOUNDRY_RESOURCE: ${FOUNDRY_RESOURCE:-}
       ANTHROPIC_FOUNDRY_API_KEY: ${ANTHROPIC_FOUNDRY_API_KEY:-}
       OPENCODE_CONFIG: /etc/myskills/opencode.json
