@@ -44,8 +44,11 @@ READABLE = {".md", ".drawio", ".png", ".svg", ".xlsx", ".html", ".pptx", ".docx"
 
 
 def readable_dir(folder: Path) -> Path:
-    """Dossier des documents lisibles écrits à partir de fichiers de folder : le parent de donnees/, sinon folder."""
-    return folder.parent if folder.name == DATA_DIR else folder
+    """Dossier des documents lisibles écrits à partir de fichiers de folder : le parent de donnees/, sinon folder.
+    Un chemin relatif lancé depuis donnees/ (« chiffrage.json ») remonte aussi : son dossier « . » est donnees/."""
+    if folder.name == DATA_DIR:
+        return folder.parent
+    return folder / ".." if folder.resolve().name == DATA_DIR else folder
 
 
 def beside(path: Path) -> Path:
