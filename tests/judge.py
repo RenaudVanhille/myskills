@@ -8,6 +8,11 @@ choix, note) avec des probabilités, sans rédiger de texte :
 - `laya` (défaut) : modèle local Laya, rien ne sort du poste. À lancer avec
   `uv run --with laya tests/judge.py ...` (PyTorch et ~1,3 Go de modèle au
   premier lancement) ;
+- `claude` : un modèle du harness (Claude Code, `claude -p`, Opus par défaut,
+  MYSKILLS_JUDGE_MODEL pour un autre) lit lui-même le dossier de travail en
+  lecture seule (Read, Glob, Grep) et dit pour chaque affirmation de la grille
+  si elle est vraie, avec sa raison. Il ne sait pas quel modèle a produit le
+  dossier : à utiliser pour comparer deux versions d'un agent ;
 - `decision1` : Microsoft Decision 1 via OpenRouter, si la variable
   OPENROUTER_API_KEY est définie. Les textes jugés partent alors chez
   OpenRouter : n'utilisez que les documents de test, jamais de documents réels.
@@ -39,6 +44,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -61,6 +67,9 @@ class Judge:
     def __init__(self, backend: str, model: str | None):
         self.backend = backend
         if backend == "checks":
+            return
+        if backend == "claude":
+            self.model = model or os.environ.get("MYSKILLS_JUDGE_MODEL", "opus")
             return
         if backend == "laya":
             os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
@@ -200,6 +209,41 @@ def run_checks(case: dict, folder: Path) -> list[dict]:
     return results
 
 
+JUDGE_PROMPT = """Tu es le juge d'un test. Le dossier courant est le dossier de travail d'un agent à qui on a \
+demandé : « {prompt} ». Sa réponse finale est dans claude-result*.txt. Pour chaque affirmation ci-dessous, \
+lis ce qu'il faut du dossier (lecture seule) et dis si elle est vraie, de façon exigeante : une affirmation \
+seulement en partie vraie est fausse. Ne modifie rien.
+
+{statements}
+
+Réponds seulement par un objet JSON sur une ligne, une clé par affirmation : \
+{{"r1": {{"ok": true, "why": "raison courte"}}, ...}}"""
+
+
+def claude_grid(model: str, case: dict, folder: Path) -> list[dict]:
+    """Grille notée par un modèle du harness qui lit le dossier de travail lui-même (backend claude)."""
+    statements = "\n".join(f"r{i + 1}. {s}" for i, s in enumerate(case["rubric"]))
+    command = ["claude", "-p", JUDGE_PROMPT.format(prompt=case["prompt"], statements=statements),
+               "--output-format", "json", "--model", model, "--allowedTools", "Read", "Glob", "Grep",
+               "--disallowedTools", "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch"]
+    try:
+        result = subprocess.run(command, cwd=folder, capture_output=True, text=True, encoding="utf-8",
+                                timeout=900, stdin=subprocess.DEVNULL)
+        data = json.loads(result.stdout)
+        text = data.get("result", "")
+        answers = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except (subprocess.TimeoutExpired, ValueError) as error:
+        return [{"affirmation": s, "p": None, "pourquoi": f"juge sans réponse lisible ({error})"}
+                for s in case["rubric"]]
+    grid = []
+    for i, statement in enumerate(case["rubric"]):
+        answer = answers.get(f"r{i + 1}") or {}
+        grid.append({"affirmation": statement, "p": 1.0 if answer.get("ok") is True else 0.0,
+                     "pourquoi": answer.get("why", "")})
+    grid[0]["cout_juge"] = round(data.get("total_cost_usd", 0), 4)
+    return grid
+
+
 def score_case(judge: Judge, case: dict, folder: Path) -> dict:
     """Note d'un cas : contrôles sans modèle, puis grille et fidélité si le juge est un modèle."""
     result = {"id": case["id"], "agent": case["agent"]}
@@ -209,7 +253,13 @@ def score_case(judge: Judge, case: dict, folder: Path) -> dict:
         result["controles"] = checks
     output = folder / case["output"]
     ok = all(c["ok"] for c in checks)
-    if judge.backend != "checks" and output.is_file():
+    if judge.backend == "claude" and output.is_file():
+        grid = claude_grid(judge.model, case, folder)
+        result["grille"] = grid
+        passed += sum((c["p"] or 0) >= RUBRIC_THRESHOLD for c in grid)
+        total += len(grid)
+        ok = ok and all((c["p"] or 0) >= RUBRIC_THRESHOLD for c in grid)
+    elif judge.backend != "checks" and output.is_file():
         state = {"obtenu": readable(output)}
         questions = {f"r{i + 1}": {"type": "noul", "instructions": statement}
                      for i, statement in enumerate(case["rubric"])}
@@ -256,9 +306,9 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--backend", choices=["laya", "decision1", "checks"], default="laya",
+    parser.add_argument("--backend", choices=["laya", "decision1", "claude", "checks"], default="laya",
                         help="checks : contrôles sans modèle seulement")
-    parser.add_argument("--model", help="avec decision1 : identifiant OpenRouter du modèle")
+    parser.add_argument("--model", help="avec decision1 : identifiant OpenRouter du modèle ; avec claude : modèle du juge (opus par défaut)")
     sub = parser.add_subparsers(dest="mode", required=True)
     triggers = sub.add_parser("triggers", help="le bon skill se déclenche-t-il ?")
     triggers.add_argument("--min-accuracy", type=float, default=0.8)

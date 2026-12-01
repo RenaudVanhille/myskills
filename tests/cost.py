@@ -190,8 +190,8 @@ def run_case(case: dict, model: str, keep: bool, backend: str = "checks") -> lis
     rows = []
     if "rounds" not in case:
         data = claude(case["prompt"], case, model, work)
-        if keep:
-            (work / "claude-result.txt").write_text(str(data.get("result", "")), encoding="utf-8")
+        # Réponse finale gardée pour le juge (backend claude), effacée avec le dossier sans --keep.
+        (work / "claude-result.txt").write_text(str(data.get("result", "")), encoding="utf-8")
         rows.append(row_of(case["id"], case, model, data, (work / case["output"]).exists()))
         rows[-1]["score"] = score(case, work, backend)
     else:
@@ -199,8 +199,8 @@ def run_case(case: dict, model: str, keep: bool, backend: str = "checks") -> lis
         for number in range(case["rounds"].get("max", 12)):
             before = stages(work)
             data = claude(prompt, case, model, work)
-            if keep:
-                (work / f"claude-result-{number + 1}.txt").write_text(str(data.get("result", "")), encoding="utf-8")
+            # Réponse gardée pour le juge, effacée avec le dossier sans --keep.
+            (work / f"claude-result-{number + 1}.txt").write_text(str(data.get("result", "")), encoding="utf-8")
             after = stages(work)
             submitted = [s for s, status in after.items() if status == "en-revue" and before.get(s) != "en-revue"]
             done = bool(after) and all(status in ("validee", "sautee") for status in after.values())
@@ -263,9 +263,9 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=1, help="exécutions lancées en même temps")
     parser.add_argument("--workflow", action="store_true", help="jouer aussi les cas de workflow de bout en bout")
     parser.add_argument("--summary", action="store_true", help="résumé de costs.csv, sans rien lancer")
-    parser.add_argument("--judge", choices=["checks", "laya", "decision1", "none"], default="checks",
+    parser.add_argument("--judge", choices=["checks", "laya", "decision1", "claude", "none"], default="checks",
                         help="note de chaque exécution : contrôles du cas (défaut), grille par le modèle local "
-                             "laya ou decision1, ou aucune")
+                             "laya ou decision1, par un modèle du harness qui lit le dossier (claude), ou aucune")
     args = parser.parse_args()
     if args.summary:
         return summary(args.model)

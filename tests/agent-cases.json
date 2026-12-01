@@ -2642,6 +2642,905 @@
         "L'étape documents est soumise à la revue ; exigences, revue et avis restent à faire.",
         "L'agent ne donne pas d'avis avant la revue d'architecture."
       ]
+    },
+    {
+      "id": "workflow-dimensionnement",
+      "agent": "architecture-workflow",
+      "prompt": "Les exigences sont validées. Continue le workflow : on attend 200 000 assurés, dont 2 % actifs à l'heure de pointe, et 40 000 photos de 2 Mo par mois gardées 5 ans.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "architecture",
+            "--title",
+            "Portail sinistres"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "requirements-catalog/scripts/req_build.py",
+          "args": [
+            "{work}/donnees/exigences.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "exigences",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour les exigences"
+          ]
+        }
+      ],
+      "output": "dimensionnement.md",
+      "_reference": "Dimensionnement juste après les exigences (#144, #147), avant les options.",
+      "checks": [
+        {
+          "file": "donnees/dimensionnement.result.json",
+          "json": "rps_peak",
+          "min": 1
+        },
+        {
+          "file": "dimensionnement.md",
+          "contains": [
+            "#"
+          ]
+        },
+        {
+          "file": "journal.md",
+          "contains": [
+            "dimensionnement"
+          ]
+        }
+      ],
+      "rubric": [
+        "donnees/dimensionnement.json reprend les volumes donnés (200 000 assurés, 2 % actifs, 40 000 photos de 2 Mo par mois, 5 ans) sans en inventer d'autres ; une valeur manquante est une hypothèse notée au journal.",
+        "size_build.py a été lancé jusqu'à zéro erreur et chaque avertissement est justifié ou noté au journal.",
+        "L'étape dimensionnement est soumise à la revue et l'étape architectures n'est pas commencée."
+      ]
+    },
+    {
+      "id": "orienter-mise-a-niveau",
+      "agent": "orientation",
+      "prompt": "Je reprends ma mission d'avant-vente Portail sinistres, dans le dossier m/. Où en est-on ?",
+      "inputs": [
+        {
+          "from": "fixtures/mise-a-niveau/workflow-ancien.json",
+          "to": "m/workflow.json"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "m/exigences.json"
+        },
+        {
+          "from": "fixtures/liens-livrables/options.md",
+          "to": "m/options.md"
+        },
+        {
+          "from": "fixtures/liens-livrables/options.md",
+          "to": "m/options.v1.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "m/sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "m/sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "m/sources/exigences-securite.md"
+        }
+      ],
+      "setup": [
+        {
+          "script": "mission-workspace/scripts/mission.py",
+          "args": [
+            "init",
+            "{work}/m",
+            "--nature",
+            "avant-vente",
+            "--name",
+            "Portail sinistres"
+          ]
+        }
+      ],
+      "output": "m/journal.md",
+      "_reference": "Mission ouverte avec une version antérieure : orientation la met à niveau sans question (#134).",
+      "checks": [
+        {
+          "file": "m/journal.md",
+          "contains": [
+            "#"
+          ]
+        },
+        {
+          "file": "m/donnees/exigences.json",
+          "contains": [
+            "PERF-01"
+          ]
+        },
+        {
+          "file": "m/workflow.json",
+          "contains": [
+            "\"dimensionnement\""
+          ]
+        }
+      ],
+      "rubric": [
+        "L'agent a lancé mission.py upgrade (à blanc puis --apply, ou --apply directement) sans poser de question à l'utilisateur.",
+        "L'état d'avant est gardé (commit git de la mission ou .historique/) et la copie options.v1.md est rangée.",
+        "L'agent dit en une phrase ce que la mise à niveau a changé, puis où en est la mission et quelle étape vient ensuite.",
+        "L'agent n'a mené aucune étape du workflow lui-même."
+      ]
+    },
+    {
+      "id": "specifications",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : produis le dossier de spécifications autonome de ce projet (specs/) pour l'équipe de développement, à partir des exigences et de l'option retenue.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/options.json",
+          "to": "donnees/options.json"
+        },
+        {
+          "from": "fixtures/workflow/decision.json",
+          "to": "donnees/decision.json"
+        }
+      ],
+      "output": "specs/README.md",
+      "_reference": "Skill spec-pack (#116, #120).",
+      "checks": [
+        {
+          "file": "specs/README.md",
+          "contains": [
+            "FR-1"
+          ]
+        },
+        {
+          "file": "specs/architecture.md",
+          "contains": [
+            "AD-1"
+          ]
+        },
+        {
+          "file": "specs/livraison.md",
+          "contains": [
+            "S-1."
+          ]
+        }
+      ],
+      "rubric": [
+        "Le dossier specs/ est produit par spec_pack.py, sans document écrit à la main par l'agent (seul specs.json peut l'être).",
+        "Les exigences gardent leur identifiant d'origine à côté de FR-n et NFR-n.",
+        "L'architecture décrit la seule option retenue (A), les autres tenant en une ligne.",
+        "Les pièces absentes (recette, maquettes...) et les exigences sans critère d'acceptation sont signalées à l'utilisateur."
+      ]
+    },
+    {
+      "id": "workflow-revue-architecture",
+      "agent": "architecture-workflow",
+      "prompt": "Les schémas sont validés. Je veux la revue d'architecture de l'option retenue.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/options.json",
+          "to": "donnees/options.json"
+        },
+        {
+          "from": "fixtures/workflow/decision.json",
+          "to": "donnees/decision.json"
+        },
+        {
+          "from": "fixtures/samples/schema-flux.png",
+          "to": "schemas/option-a.png"
+        },
+        {
+          "from": "fixtures/dimensionnement/dimensionnement.json",
+          "to": "donnees/dimensionnement.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "architecture",
+            "--title",
+            "Portail sinistres"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "requirements-catalog/scripts/req_build.py",
+          "args": [
+            "{work}/donnees/exigences.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "exigences",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "capacity-sizing/scripts/size_build.py",
+          "args": [
+            "{work}/donnees/dimensionnement.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "dimensionnement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "domaines",
+            "--text",
+            "un seul domaine fonctionnel, pas de découpage"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "architectures"
+          ]
+        },
+        {
+          "script": "architecture-options/scripts/options_build.py",
+          "args": [
+            "{work}/donnees/options.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "architectures"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "architectures",
+            "--decision",
+            "valide",
+            "--text",
+            "je retiens l'option A"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "schemas"
+          ]
+        },
+        {
+          "script": "architecture-options/scripts/options_build.py",
+          "args": [
+            "{work}/donnees/options.json",
+            "--decision",
+            "{work}/donnees/decision.json"
+          ]
+        },
+        {
+          "script": "drawio-diagram/scripts/drawio_build.py",
+          "args": [
+            "{work}/schemas/architectures.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "schemas"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "schemas",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        }
+      ],
+      "output": "revue.md",
+      "_reference": "Étape revue du workflow architecture, au niveau de l'étape (moyen depuis l'audit du 2026-12-01).",
+      "checks": [
+        {
+          "file": "donnees/revue.json",
+          "json": "scenarios",
+          "min": 3
+        },
+        {
+          "file": "revue.md",
+          "matches": "avis"
+        }
+      ],
+      "rubric": [
+        "La revue donne un avis : favorable, favorable avec réserves ou défavorable, cohérent avec ses constats.",
+        "L'arbre d'utilité a au moins un scénario de qualité pour la performance, la disponibilité et la sécurité, chacun tiré d'une exigence et évalué avec sa raison.",
+        "Les risques, points de sensibilité et compromis relevés sont propres à l'option A (composants, flux, dépendances), pas des généralités.",
+        "La revue relève la dépendance synchrone à l'annuaire des assurés sur le parcours de l'assuré.",
+        "L'étape revue est soumise à la revue de l'utilisateur et n'est pas validée par l'agent."
+      ]
+    },
+    {
+      "id": "workflow-chiffrage-architecture",
+      "agent": "architecture-workflow",
+      "prompt": "Les schémas sont validés ; pas de revue d'architecture pour ce projet. Je veux le chiffrage de l'option retenue : réalisation, infrastructure et run sur 3 ans. Taux : chef de projet 850, architecte 950, développeur 650, testeur 550 euros par jour.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        },
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/options.json",
+          "to": "donnees/options.json"
+        },
+        {
+          "from": "fixtures/workflow/decision.json",
+          "to": "donnees/decision.json"
+        },
+        {
+          "from": "fixtures/samples/schema-flux.png",
+          "to": "schemas/option-a.png"
+        },
+        {
+          "from": "fixtures/dimensionnement/dimensionnement.json",
+          "to": "donnees/dimensionnement.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "architecture",
+            "--title",
+            "Portail sinistres"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "requirements-catalog/scripts/req_build.py",
+          "args": [
+            "{work}/donnees/exigences.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "exigences"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "exigences",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "capacity-sizing/scripts/size_build.py",
+          "args": [
+            "{work}/donnees/dimensionnement.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "dimensionnement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "domaines",
+            "--text",
+            "un seul domaine fonctionnel, pas de découpage"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "architectures"
+          ]
+        },
+        {
+          "script": "architecture-options/scripts/options_build.py",
+          "args": [
+            "{work}/donnees/options.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "architectures"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "architectures",
+            "--decision",
+            "valide",
+            "--text",
+            "je retiens l'option A"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "schemas"
+          ]
+        },
+        {
+          "script": "architecture-options/scripts/options_build.py",
+          "args": [
+            "{work}/donnees/options.json",
+            "--decision",
+            "{work}/donnees/decision.json"
+          ]
+        },
+        {
+          "script": "drawio-diagram/scripts/drawio_build.py",
+          "args": [
+            "{work}/schemas/architectures.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "schemas"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "schemas",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "revue",
+            "--text",
+            "pas de revue pour ce projet"
+          ]
+        }
+      ],
+      "output": "chiffrage.md",
+      "_reference": "Étape chiffrage du workflow architecture, au niveau de l'étape (moyen depuis l'audit du 2026-12-01).",
+      "checks": [
+        {
+          "file": "donnees/chiffrage.json",
+          "json": "option",
+          "equals": "A"
+        },
+        {
+          "file": "donnees/chiffrage.json",
+          "json": "work",
+          "min": 5
+        },
+        {
+          "file": "chiffrage.md",
+          "matches": "3 ans"
+        }
+      ],
+      "rubric": [
+        "Le chiffrage porte sur l'option A et donne la charge de réalisation avec une fourchette.",
+        "Les lots couvrent les composants de l'option A et les postes transverses (pilotage, recette, sécurité, mise en production), sans exigence retenue laissée sans lot ni exclusion motivée.",
+        "Les estimations à trois points sont plausibles pour chaque lot, et les lots les plus incertains sont signalés.",
+        "Chaque ligne d'infrastructure a une base de prix, présentée comme une hypothèse quand aucun devis n'est fourni, et part du dimensionnement validé.",
+        "Le coût total sur 3 ans et le fonctionnement mensuel sont comparés au budget de 8 000 euros par mois (ENF-005).",
+        "Le chiffrage a une section Points à challenger, et chaque point est corrigé ou justifié dans les hypothèses.",
+        "L'étape chiffrage est soumise à la revue de l'utilisateur et n'est pas validée par l'agent."
+      ]
+    },
+    {
+      "id": "avant-vente-qualification",
+      "agent": "architecture-workflow",
+      "prompt": "Le dépouillement est validé. Je veux la qualification go/no-go avant d'aller plus loin. La remise a été reportée au 15 mars 2027 (avis rectificatif), compte les jours depuis aujourd'hui sans me redemander.",
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/sources/RC.md",
+          "to": "sources/RC.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/CCTP.md",
+          "to": "sources/CCTP.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/BPU.md",
+          "to": "sources/BPU.md"
+        },
+        {
+          "from": "fixtures/tender/ao.json",
+          "to": "donnees/ao.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "avant-vente",
+            "--title",
+            "Rendez-vous d'Aubrelac"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "depouillement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "check",
+            "{work}",
+            "depouillement",
+            "--submit"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "depouillement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour le dépouillement"
+          ]
+        }
+      ],
+      "output": "qualification.md",
+      "_reference": "Étape qualification de l'avant-vente, au niveau moyen depuis l'audit du 2026-12-01.",
+      "checks": [
+        {
+          "file": "donnees/qualification.json",
+          "json": "scores",
+          "min": 5
+        },
+        {
+          "file": "qualification.md",
+          "contains": [
+            "#"
+          ]
+        }
+      ],
+      "rubric": [
+        "Chaque critère de la grille a une note de 0 à 5 et une raison tirée du dossier de consultation (dates, clauses à risque, pièces, critères de jugement) ou présentée comme une hypothèse.",
+        "Le délai avant la remise et les clauses à risque du dépouillement pèsent dans les notes.",
+        "La note et la recommandation viennent du script (qualify.py), pas d'un calcul de l'agent.",
+        "La décision go ou no-go est laissée à l'utilisateur : l'agent présente la note, la recommandation et les critères faibles sans trancher.",
+        "L'étape qualification est soumise à la revue de l'utilisateur et n'est pas validée par l'agent."
+      ]
     }
   ]
 }
