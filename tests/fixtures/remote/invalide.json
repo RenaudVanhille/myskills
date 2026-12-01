@@ -1,0 +1,10 @@
+{
+  "missions": {
+    "portail": {"repo": "https://gitlab.exemple.local/archi/portail.git", "titel": "Portail"}
+  },
+  "allowed_hosts": ["gitlab.exemple.local"],
+  "access": {"api": "https://gitlab.exemple.local/api/v4"},
+  "hub": {"url": "https://missions.exemple.local", "sessions_domain": "sessions.exemple.local",
+          "gitlab": {"url": "https://gitlab.exemple.local", "client_id": "hub"},
+          "backend": {"kind": "kubernetes"}}
+}

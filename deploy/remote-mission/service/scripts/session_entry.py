@@ -1,0 +1,768 @@
+# /// script
+# requires-python = ">=3.10"
+# ///
+"""Point d'entrée d'une session : espace de travail persistant, OpenCode web, porte signée, publication.
+
+Lancé dans le conteneur de la session (une app Container Apps par session, créée par le hub).
+L'espace de la session vit sur deux volumes persistants (Azure Files), gardés quand le conteneur
+s'arrête : WORKSPACE (fichiers de la mission, conversation d'OpenCode, accessibles à l'agent) et
+GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, tout est là.
+
+1. Copie : la première fois, la mission est clonée avec le jeton de l'utilisateur que le hub
+   passe dans l'appel signé POST /_gate/synchro ; la branche de la session est reprise de GitLab
+   ou créée depuis MISSION_BASE. Ensuite, l'espace est repris tel quel, sans GitLab.
+2. OpenCode web écoute sur 127.0.0.1 seulement, avec son mot de passe, sous le compte AGENT_USER
+   quand la porte tourne en root : l'agent ne lit ni la clé de la session ni l'état git
+   (crochets, configuration ignorés et coupés par la porte).
+3. La porte écoute sur PORT : toute requête sans signature valide du hub (clé SESSION_KEY,
+   lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté. Les
+   fonctions qui sortiraient de la mission ou la modifieraient hors de l'agent sont refusées (403,
+   lib/opencode_routes.py) : terminal, commandes shell, identifiants et appairage, écriture de
+   fichiers ou de configuration, dossier ou fichier hors de l'espace, règles de permission élargies.
+4. Commits locaux : dès que les fichiers ne bougent plus depuis QUIET_SECONDS (vérifiés toutes les
+   WATCH_SECONDS), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt
+   (SIGTERM). Une réponse de l'agent donne un commit ; rien ne part sur le réseau.
+5. Publication : POST /_gate/synchro (signé, corps couvert par son empreinte, jeton de
+   l'utilisateur, nom et courriel de l'auteur) valide, fusionne la branche de GitLab si elle a
+   avancé (IDE local) et pousse ; en cas de conflit, le travail part sur une branche de secours
+   (session/<utilisateur>-secours-<date>), rien n'est écrasé. Le jeton ne sert qu'à cet appel :
+   jamais écrit, jamais dans l'environnement de l'agent.
+6. Entrée : / mène à la dernière conversation de la mission, panneau des fichiers ouvert (une fois
+   par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent
+   KICKOFF_AGENT (orientation) : démarrage d'une mission créée depuis le hub (formulaire passé par la
+   première synchro, kickoff) ou reprise d'une mission existante (mission.json). Une fois par session.
+7. Fichiers : /_myskills/fichiers montre les fichiers de la mission (Markdown mis en forme, schémas
+   Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
+   mission (fichier nouveau seulement, extensions de documents, UPLOAD_MAX_MB). Deux boutons, Aperçu
+   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js).
+
+Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
+(défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
+OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
+WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
+copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
+VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50).
+
+    uv run deploy/remote-mission/service/scripts/session_entry.py serve
+"""
+
+import argparse
+import base64
+import hashlib
+import hmac
+import html
+import http.client
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "lib"))
+import relay  # noqa: E402
+from fichiers import Files, FilesError  # noqa: E402
+import opencode_routes  # noqa: E402
+
+REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
+GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
+HELPER = '!f() { echo username=oauth2; echo "password=$MYSKILLS_TOKEN"; }; f'
+MAX_BODY = 8192
+STATIC = HERE.parent / "static"
+LIBS = {"marked.js": "marked.umd.js", "purify.js": "purify.min.js", "mermaid.js": "mermaid.min.js"}
+KINDS = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
+BAR = b'<script src="/_myskills/static/barre.js" defer></script>'
+PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "media-src 'self'; frame-src 'self'; connect-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'")
+
+
+def load_assets() -> dict:
+    """Pages et scripts des fichiers de la mission, lus une fois au démarrage (root) : l'agent ne peut pas les changer.
+
+    Bibliothèques d'aperçu (marked, DOMPurify, Mermaid) depuis VIEWER_LIBS, versions épinglées dans l'image."""
+    assets = {}
+    for path in STATIC.glob("*.*"):
+        assets[path.name] = (path.read_bytes(), KINDS.get(path.suffix, "application/octet-stream"))
+    libs = Path(os.environ.get("VIEWER_LIBS", "/opt/myskills-viewer"))
+    for name, source in LIBS.items():
+        if (libs / source).is_file():
+            assets[name] = ((libs / source).read_bytes(), KINDS[".js"])
+    return assets
+
+
+def log(event: str, **fields) -> None:
+    print(json.dumps({"t": int(time.time()), "event": event, **fields}, ensure_ascii=False), file=sys.stderr, flush=True)
+
+
+class Repo:
+    """Copie de travail à état git séparé : les fichiers sont à l'agent, l'état git reste à la porte.
+
+    Configuration système et globale ignorées, crochets coupés : rien de ce que l'agent écrit dans
+    les fichiers de la mission ne s'exécute quand la porte valide, fusionne ou pousse.
+    """
+
+    def __init__(self, work: Path, state: Path, branch: str, agent: str = ""):
+        self.work, self.state, self.branch, self.agent = work, state, branch, agent
+        self.author = ("myskills-session", "myskills-session@localhost")
+        self.last_error = ""
+        self.lock = threading.Lock()  # commits automatiques et demandes du hub
+        self.ready = threading.Event()
+
+    def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
+        # GIT_OPTIONAL_LOCKS=0 : un « git status » de la sauvegarde automatique (hors verrou) ne prend pas
+        # index.lock, qui ferait échouer le « git add » d'une publication lancée au même moment.
+        env.update(GIT_DIR=str(self.state), GIT_WORK_TREE=str(self.work), GIT_TERMINAL_PROMPT="0",
+                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="0")
+        options = ["-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", "-c", "safe.directory=*",
+                   "-c", "credential.helper="]
+        if token:  # jeton de l'appel en cours seulement
+            env["MYSKILLS_TOKEN"] = token
+            options += ["-c", f"credential.helper={HELPER}"]
+        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=True,
+                                encoding="utf-8", env=env)
+        if check and result.returncode:
+            raise RuntimeError(f"git {args[0]} : {(result.stderr or result.stdout).strip()[-300:]}")
+        return result
+
+    # -- état persistant ----------------------------------------------------------------------------
+    def setting(self, name: str, value: str | None = None) -> str:
+        """Réglage gardé dans l'état git (volume de la porte) : branche poussée, dernière publication."""
+        if value is not None:
+            self.run("config", f"myskills.{name}", value)
+            return value
+        return self.run("config", "--get", f"myskills.{name}", check=False).stdout.strip()
+
+    @property
+    def target(self) -> str:
+        return self.setting("target") or self.branch
+
+    def prepared(self) -> bool:
+        return (self.state / "HEAD").is_file() and bool(self.run("rev-parse", "--verify", "--quiet", "HEAD",
+                                                                 check=False).stdout.strip())
+
+    def prepare(self, repo: str, base: str, token: str) -> str:
+        """Clone la mission dans l'espace de la session : branche reprise de GitLab ou créée depuis base."""
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
+        for item in self.state.iterdir():  # essai précédent interrompu
+            shutil.rmtree(item) if item.is_dir() else item.unlink()
+        self.run("init", "--quiet")
+        self.run("remote", "add", "origin", repo)
+        self.run("fetch", "--quiet", "origin", token=token)
+        remote = self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self.branch}", check=False).returncode == 0
+        self.run("update-ref", f"refs/heads/{self.branch}", f"origin/{self.branch}" if remote else f"origin/{base}")
+        self.run("symbolic-ref", "HEAD", f"refs/heads/{self.branch}")
+        if any(self.work.iterdir()):
+            self.run("reset", "--quiet")  # fichiers déjà là (volume repris sans état git) : gardés
+        else:
+            self.run("reset", "--quiet", "--hard")
+        return "reprise" if remote else "nouvelle"
+
+    def head(self) -> str:
+        return self.run("rev-parse", "HEAD", check=False).stdout.strip()
+
+    def changes(self) -> tuple:
+        """Empreinte des fichiers changés (état, date, taille) : vide si rien à valider."""
+        out = self.run("status", "--porcelain=v1", "-z", "--untracked-files=all", check=False).stdout
+        found, parts = [], iter(out.split("\0"))
+        for entry in parts:
+            if len(entry) < 4:
+                continue
+            if entry[0] in "RC":
+                next(parts, None)  # chemin d'origine d'un renommage
+            try:
+                info = (self.work / entry[3:]).stat()
+                found.append((entry, info.st_mtime_ns, info.st_size))
+            except OSError:
+                found.append((entry, 0, 0))
+        return tuple(found)
+
+    # -- commits et publication ---------------------------------------------------------------------
+    def commit(self, reason: str) -> bool:
+        """Commit local de tout ce qui a changé ; False si rien à valider."""
+        with self.lock:
+            return self._commit(reason)
+
+    def _commit(self, reason: str, message: str = "") -> bool:
+        """message : texte de l'utilisateur, pris tel quel ; sinon « session : <raison> »."""
+        if not self.ready.is_set() or not self.run("status", "--porcelain", check=False).stdout.strip():
+            return False
+        name, email = self.author
+        self.run("add", "-A")
+        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m",
+                 message or f"session : {reason}")
+        log("commit", raison=reason, message=bool(message) or None)
+        return True
+
+    def unpublished(self) -> int:
+        """Commits de la session absents de GitLab (d'après la dernière publication)."""
+        remote = f"refs/remotes/origin/{self.target}"
+        if self.run("rev-parse", "--verify", "--quiet", remote, check=False).returncode:
+            remote = self.setting("base-commit") or remote
+        out = self.run("rev-list", "--count", f"{remote}..HEAD", check=False).stdout.strip()
+        return int(out) if out.isdigit() else 0
+
+    def status(self) -> dict:
+        """État pour le hub : ce qui manque à GitLab."""
+        if not self.ready.is_set():
+            return {"ready": False, "published": False, "unpublished": 0, "dirty": False, "branch": self.branch,
+                    "rescue": False, "last_publish": None, "error": self.last_error or None}
+        with self.lock:
+            dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
+            count = self.unpublished()
+            last = self.setting("published-at")
+            return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
+                    "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
+                    "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None}
+
+    def publish(self, token: str, message: str = "") -> None:
+        """Commit (message de l'utilisateur s'il y en a un), fusion de la branche de GitLab si elle a avancé,
+        push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé."""
+        with self.lock:
+            try:
+                self._commit("publication", message)
+                target = self.target
+                fetched = self.run("fetch", "--quiet", "origin", f"+refs/heads/{target}:refs/remotes/origin/{target}",
+                                   check=False, token=token)
+                remote = f"refs/remotes/origin/{target}"
+                if fetched.returncode == 0 and self.run("merge-base", "--is-ancestor", remote, "HEAD",
+                                                        check=False).returncode:
+                    self.merge(remote)
+                self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{self.target}", token=token)
+                self.run("update-ref", f"refs/remotes/origin/{self.target}", "HEAD")
+                self.setting("published-at", str(int(time.time())))
+                self.last_error = ""
+                log("publication", branch=self.target)
+            except RuntimeError as error:
+                self.last_error = str(error)[:300]
+                raise
+
+    def merge(self, remote: str) -> None:
+        name, email = self.author
+        merged = self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "merge", "--quiet", "--no-edit",
+                          remote, check=False)
+        if merged.returncode == 0:
+            log("fusion", branch=self.target)
+        else:
+            self.run("merge", "--abort", check=False)
+            rescue = f"{self.branch}-secours-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
+            self.setting("target", rescue)
+            log("secours", branch=rescue)
+        if self.agent:
+            give(self.work, self.agent)
+
+
+NATURES = {"revue": "revue de dossier d'architecture", "avant-vente": "avant-vente (réponse à un appel d'offres)"}
+
+
+ENTRY_JS = """(function () {
+  // OpenCode 2.x : conversation à /server/<origine en base64>/session/<id>, panneau latéral ouvert sur les fichiers.
+  var meta = function (name) { return document.querySelector('meta[name="' + name + '"]').content; };
+  var chat = meta("myskills-chat"), dir = meta("myskills-dir");
+  var b64 = function (text) { return btoa(unescape(encodeURIComponent(text))).replace(/=+$/, ""); };
+  var path = "/server/" + b64(location.origin) + "/session/" + chat;
+  try {
+    var read = function (key, empty) { return JSON.parse(localStorage.getItem(key) || empty); };
+    var tabs = read("opencode.window.browser.dat:tabs", "[]");
+    if (!tabs.some(function (t) { return t.sessionId === chat; }))
+      tabs.push({type: "session", server: location.origin, sessionId: chat});
+    localStorage.setItem("opencode.window.browser.dat:tabs", JSON.stringify(tabs));
+    var panes = read("opencode.window.browser.dat:tabs.panes", "{}"), pane = location.origin + "\\n" + path;
+    var layout = read("opencode.global.dat:layout", "{}"), key = "local\\u0000" + b64(dir) + "/" + chat;
+    layout.sessionTabs = layout.sessionTabs || {};
+    if (!layout.sessionTabs[key]) {  // première entrée dans cette conversation : arborescence des fichiers
+      panes[pane] = Object.assign({}, panes[pane], {review: true});
+      layout.sessionTabs[key] = {all: ["file:open:myskills"], active: "file:open:myskills",
+                                 selected: {side: "file:open:myskills"}};
+    }
+    localStorage.setItem("opencode.window.browser.dat:tabs.panes", JSON.stringify(panes));
+    localStorage.setItem("opencode.global.dat:layout", JSON.stringify(layout));
+  } catch (e) {}
+  location.replace(path);
+})();
+"""
+
+
+# Session à distance : pas d'explorateur ni de terminal, les documents arrivent par le bouton Déposer.
+DROP = ("\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils "
+        "arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni "
+        "explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.")
+
+
+def kickoff_text(info: dict) -> str:
+    """Premier message à l'agent : mission créée depuis le hub (formulaire) ou reprise (mission.json), champs bornés."""
+    field = lambda key, size: " ".join(str(info.get(key) or "").split())[:size]  # noqa: E731
+    title, nature, path, user = field("title", 80), field("nature", 20), field("project", 200), field("user", 100)
+    if info.get("resume"):
+        return (f"Reprise de la mission « {title} » ({NATURES.get(nature, nature)}) dans une nouvelle session. "
+                "Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision "
+                "et la prochaine action. Ne lance pas d'étape sans mon accord." + DROP)
+    text = (f"Nouvelle mission créée depuis le hub par {user} : « {title} », "
+            f"{NATURES.get(nature, nature)}, projet GitLab {path}. La mission est déjà ouverte dans ce dossier "
+            "(mission.json, vault, workflow de sa nature).")
+    if field("description", 500):
+        text += f"\n\nDescription donnée à la création : {field('description', 500)}"
+    return text + ("\n\nOriente-moi : présente la mission et son workflow, dis-moi quels documents déposer et par quoi "
+                   "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent." + DROP)
+
+
+def chat_id(value: str) -> str:
+    """Identifiant d'une conversation gardé dans l'état (une adresse d'OpenCode 1.x se terminait par lui)."""
+    return value.rsplit("/", 1)[-1]
+
+
+def opencode_call(port: int, auth: str, method: str, path: str, body: dict | None, timeout: float = 90) -> tuple[int, object]:
+    """Appel à l'API d'OpenCode ; la première requête attend la fin de son initialisation (une minute au plus)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request(method, path, body=json.dumps(body).encode() if body is not None else None, headers={
+            "Authorization": auth, "Content-Type": "application/json", "Accept": "application/json"})
+        response = conn.getresponse()
+        data = response.read()
+        return response.status, json.loads(data) if data.strip() else {}
+    finally:
+        conn.close()
+
+
+def give(path: Path, user: str) -> None:
+    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire)."""
+    for item in [path, *path.rglob("*")]:
+        shutil.chown(item, user, user)
+
+
+class Gate(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    key: bytes = b""
+    upstream = ""
+    auth = ""
+    repo: "Repo | None" = None
+    start = None  # copie puis lancement d'OpenCode, au premier jeton reçu
+    kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
+    assets: dict = {}
+    upload_max = 50 * 1024 * 1024
+
+    def log_message(self, *args):
+        pass
+
+    def handle_any(self) -> None:
+        if self.path == "/_gate/sante" and self.command == "GET":
+            return self.json(200, {"ok": True})
+        if not relay.verify(self.key, self.headers.get(relay.HEADER), self.command, self.path):
+            log("refus", path=self.path.split("?")[0][:80])
+            return self.json(401, {"error": "signature du hub absente ou invalide"})
+        if self.path == "/_gate/etat" and self.command == "GET":
+            return self.json(200, self.repo.status())
+        if self.path.startswith("/_gate/synchro?h=") and self.command == "POST":
+            return self.synchro()
+        if self.path.startswith("/_gate/"):
+            return self.json(404, {"error": "inconnu"})
+        if not self.repo.ready.is_set():
+            return self.waiting()
+        if self.command == "GET" and self.path == "/_myskills/entree.js":
+            return self.raw(200, ENTRY_JS.encode(), "text/javascript; charset=utf-8")
+        if self.path.startswith("/_myskills/"):
+            return self.mission_files()
+        if not self.allowed():
+            return None
+        if self.command == "GET" and self.path == "/" and "text/html" in (self.headers.get("Accept") or ""):
+            chat = self.last_chat()
+            if chat:  # entrée : dernière conversation, fichiers visibles
+                page = ('<!doctype html><html lang="fr"><head><meta charset="utf-8">'
+                        f'<meta name="myskills-chat" content="{html.escape(chat)}">'
+                        f'<meta name="myskills-dir" content="{html.escape(str(self.repo.work))}"><title>Mission</title>'
+                        '<script src="/_myskills/entree.js"></script></head><body></body></html>')
+                return self.raw(200, page.encode(), "text/html; charset=utf-8",
+                                [("Content-Security-Policy", "default-src 'none'; script-src 'self'"),
+                                 ("Cache-Control", "no-store")])
+        if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            return self.opencode_page()
+        relay.forward(self, self.upstream, {"Authorization": self.auth})
+        self.rfile = self.stream
+
+    def allowed(self) -> bool:
+        """Requête vers OpenCode admise (opencode_routes) ; le corps lu est rejoué pour le relais."""
+        self.stream = self.rfile
+        if self.headers.get("Transfer-Encoding"):
+            self.json(411, {"error": "taille du corps attendue"})
+            return False
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > opencode_routes.MAX_BODY:
+            self.close_connection = True
+            self.json(413, {"error": "corps trop gros"})
+            return False
+        body = self.rfile.read(length) if length else None
+        if body is not None:
+            self.rfile = io.BytesIO(body)
+        reason = opencode_routes.refused(self.command, self.path, self.headers, body, str(self.repo.work))
+        if reason:
+            self.rfile = self.stream
+            log("refus_opencode", path=self.path.split("?")[0][:80], raison=reason)
+            self.json(403, {"error": reason})
+            return False
+        return True
+
+    def mission_files(self) -> None:
+        """Fichiers de la mission : page, scripts, arborescence, contenu (lecture seule) et dépôt de documents."""
+        path, _, query = self.path.partition("?")
+        files = Files(self.repo.work, self.repo.agent)
+        args = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
+        try:
+            if self.command == "GET" and path == "/_myskills/fichiers":
+                body, kind = self.assets["fichiers.html"]
+                return self.raw(200, body, kind, [("Content-Security-Policy", PAGE_CSP), ("Cache-Control", "no-store")])
+            if self.command == "GET" and path.startswith("/_myskills/static/") and path[18:] in self.assets:
+                body, kind = self.assets[path[18:]]
+                return self.raw(200, body, kind, [("Cache-Control", "private, max-age=300")])
+            if self.command == "GET" and path == "/_myskills/api/arbre":
+                return self.json(200, {"files": files.tree(), "documents": files.documents(), "mission": self.mission_name(),
+                                       "max_mb": self.upload_max // (1024 * 1024),
+                                       "preview": all(name in self.assets for name in LIBS)})
+            if self.command == "GET" and path == "/_myskills/api/fichier":
+                body, kind, headers = files.read(args.get("f", ""))
+                return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])
+            if self.command == "PUT" and path == "/_myskills/api/depot":
+                return self.upload(files, args)
+        except FilesError as error:
+            return self.json(error.code, {"error": str(error)})
+        except OSError as error:
+            log("fichiers_echec", erreur=type(error).__name__)
+            return self.json(500, {"error": f"lecture ou écriture impossible ({type(error).__name__})"})
+        return self.json(404, {"error": "inconnu"})
+
+    def upload(self, files: Files, args: dict) -> None:
+        """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
+        origin = self.headers.get("Origin")
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        if self.headers.get("X-Myskills-Depot") != "1" or (origin and urllib.parse.urlparse(origin).netloc != host):
+            return self.json(403, {"error": "dépôt refusé : envoyez les fichiers depuis la page de la mission"})
+        if self.headers.get("Transfer-Encoding"):
+            return self.json(411, {"error": "taille du fichier attendue"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > self.upload_max:
+            self.close_connection = True
+        path = files.store(args.get("nom", ""), args.get("dossier", ""), self.rfile, length, self.upload_max)
+        log("depot", taille=length)
+        return self.json(201, {"path": path})
+
+    def mission_name(self) -> str:
+        try:
+            mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
+            return str(mission.get("name") or "")[:120] if isinstance(mission, dict) else ""
+        except (OSError, ValueError):
+            return ""
+
+    def opencode_page(self) -> None:
+        """Page d'OpenCode chargée par le navigateur : relayée, boutons de myskills ajoutés avant </head>."""
+        sent = {k: v for k, v in self.headers.items() if k.lower() not in relay.HOP | {"accept-encoding", "host"}}
+        sent["Authorization"] = self.auth
+        target = urllib.parse.urlparse(self.upstream)
+        conn = http.client.HTTPConnection(target.hostname, target.port, timeout=120)
+        try:
+            conn.request("GET", self.path, headers=sent)
+            response = conn.getresponse()
+            body = response.read()
+        except OSError as error:
+            conn.close()
+            return self.json(502, {"error": f"OpenCode injoignable : {type(error).__name__}"})
+        conn.close()
+        if response.status == 200 and (response.getheader("Content-Type") or "").startswith("text/html"):
+            body = body.replace(b"</head>", BAR + b"</head>", 1)
+        headers = [(k, v) for k, v in response.getheaders()
+                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type"}]
+        self.raw(response.status, body, response.getheader("Content-Type") or "application/octet-stream", headers)
+
+    def synchro(self) -> None:
+        """Jeton de l'utilisateur pour cet appel : copie la première fois, sinon publication."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_BODY:
+            return self.json(400, {"error": "corps attendu"})
+        body = self.rfile.read(length)
+        if not hmac.compare_digest(hashlib.sha256(body).hexdigest(), self.path.split("?h=", 1)[1]):
+            log("refus", path="/_gate/synchro")
+            return self.json(400, {"error": "empreinte du corps invalide"})
+        try:
+            data = json.loads(body)
+            token = str(data["token"])
+        except (ValueError, KeyError, TypeError):
+            return self.json(400, {"error": "corps illisible"})
+        if data.get("name") and data.get("email"):
+            self.repo.author = (str(data["name"]), str(data["email"]))
+        try:
+            if not self.repo.ready.is_set():
+                kickoff = data.get("kickoff")
+                self.start(token, kickoff if isinstance(kickoff, dict) else None)
+            if data.get("publish", True):
+                self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200])
+        except RuntimeError as error:
+            log("synchro_echec", erreur=str(error)[:200])
+        state = self.repo.status()
+        state["kickoff"] = bool(state["ready"] and self.repo.setting("kickoff-chat"))
+        return self.json(200 if state["ready"] and (state["published"] or not data.get("publish", True)) else 503, state)
+
+    def last_chat(self) -> str:
+        """Identifiant de la dernière conversation d'OpenCode de la mission ; sans conversation, une est ouverte."""
+        port = int(self.upstream.rsplit(":", 1)[1])
+        work = str(self.repo.work)
+        try:
+            code, answer = opencode_call(port, self.auth, "GET", "/api/session?directory=" + urllib.parse.quote(work), None, 30)
+        except (OSError, ValueError):
+            return ""
+        chats = answer.get("data") if code == 200 and isinstance(answer, dict) else None
+        mine = [c for c in chats if isinstance(c, dict) and not c.get("parentID")
+                and (c.get("location") or {}).get("directory") == work] if isinstance(chats, list) else []
+        if mine:
+            return max(mine, key=lambda c: (c.get("time") or {}).get("updated", 0))["id"]
+        if self.kickoff and not self.repo.setting("kickoff-chat"):  # mission existante, nouvelle session : reprise
+            try:
+                mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                mission = {}
+            if isinstance(mission, dict):
+                self.kickoff({"resume": True, "title": mission.get("name") or self.repo.work.name,
+                              "nature": mission.get("nature") or ""})
+        return chat_id(self.repo.setting("kickoff-chat") or "")
+
+    def raw(self, code: int, body: bytes, kind: str, headers=()) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        for key, value in headers:
+            self.send_header(key, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def json(self, code: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def waiting(self) -> None:
+        if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            body = ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">'
+                    '<title>Session</title></head><body style="font:15px system-ui;margin:2rem">'
+                    "<h1>La session se prépare</h1><p>Copie de la mission en cours ; cette page se recharge toute seule.</p>"
+                    "</body></html>").encode("utf-8")
+            kind = "text/html; charset=utf-8"
+        else:
+            body, kind = "session en préparation\n".encode("utf-8"), "text/plain; charset=utf-8"
+        self.send_response(503)
+        self.send_header("Content-Type", kind)
+        self.send_header("Retry-After", "3")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_any
+
+
+def settings() -> tuple[dict, list[str], list[str]]:
+    """Variables lues et contrôlées : (valeurs, erreurs, avertissements)."""
+    errors = [f"variable absente : {name}" for name in REQUIRED if not os.environ.get(name)]
+    if os.environ.get("SESSION_KEY") and len(os.environ["SESSION_KEY"]) < 32:
+        errors.append("variable SESSION_KEY : 32 caractères au moins")
+    agent, warnings = os.environ.get("AGENT_USER", ""), []
+    root = hasattr(os, "geteuid") and os.geteuid() == 0
+    if agent and not root:
+        errors.append("AGENT_USER demande une porte lancée en root (changement de compte de l'agent)")
+    elif not agent:
+        warnings.append("AGENT_USER absent : l'agent tourne sous le compte de la porte (poste seul, tests)")
+    if os.environ.get("MISSION_BRANCH", "").strip("/") in ("", os.environ.get("MISSION_BASE", "main")):
+        errors.append("MISSION_BRANCH : branche propre à la session attendue, distincte de MISSION_BASE")
+    workspace = Path(os.environ.get("WORKSPACE", "/workspace"))
+    return {"workspace": workspace, "state": Path(os.environ.get("GIT_STATE", "/var/lib/myskills-git")),
+            "branch": os.environ.get("MISSION_BRANCH", ""), "agent": agent}, errors, warnings
+
+
+def listening(port: int, process: subprocess.Popen, seconds: float = 60) -> bool:
+    """Attend qu'OpenCode écoute (sinon les premières requêtes relayées échoueraient)."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and process.poll() is None:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+            return True
+        except OSError:
+            time.sleep(0.2)
+    log("opencode_injoignable", port=port, code=process.poll())
+    return False
+
+
+def install_skills(env: dict, options: dict) -> None:
+    """Skills et agents de myskills copiés pour OpenCode dans le HOME de l'agent (SKILLS_SOURCE, à chaque démarrage)."""
+    source = Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills"))
+    script = source / "scripts" / "install.py"
+    if not script.is_file():
+        return
+    command = ["uv", "run", "--quiet", str(script), "sync", "--source", str(source), "--global", "--tools", "opencode"]
+    if os.environ.get("SKILLS_MODELS"):
+        command += ["--models", os.environ["SKILLS_MODELS"]]
+    try:
+        done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300, **options)
+        if done.returncode:
+            log("skills_echec", erreur=(done.stdout + done.stderr)[-300:])
+    except (OSError, subprocess.SubprocessError) as error:
+        log("skills_echec", erreur=str(error)[:300])
+
+
+def serve() -> int:
+    values, errors, warnings = settings()
+    if errors:
+        print(json.dumps({"command": "serve", "commits": 0, "errors": errors, "warnings": warnings}, ensure_ascii=False))
+        return 1
+    for warning in warnings:
+        log("avertissement", message=warning)
+    branch, agent = values["branch"], values["agent"]
+    if agent:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
+        values["state"].mkdir(parents=True, exist_ok=True)
+        os.chown(values["state"], 0, 0)
+        values["state"].chmod(0o700)
+    repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
+    port = int(os.environ.get("OPENCODE_PORT", "4096"))
+    stop = threading.Event()
+    commits = [0]
+    opencode: list[subprocess.Popen] = []
+    starting = threading.Lock()
+    auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
+
+    def autocommit() -> None:
+        """Commit local quand les fichiers ne bougent plus (fin d'une réponse de l'agent), au plus tard après every."""
+        watch = float(os.environ.get("WATCH_SECONDS", "5"))
+        quiet = float(os.environ.get("QUIET_SECONDS", "20"))
+        every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
+        last, moved, dirty = (), 0.0, 0.0
+        while not stop.wait(watch):
+            now, mark = time.monotonic(), repo.changes()
+            if not mark:
+                last = ()
+                continue
+            if mark != last:
+                last, moved, dirty = mark, now, dirty if last else now
+            if now - moved < quiet and now - dirty < every:
+                continue
+            try:
+                commits[0] += repo.commit("sauvegarde automatique")
+                last = ()
+            except RuntimeError as error:
+                log("commit_echec", erreur=str(error)[:200])
+
+    opening = threading.Lock()
+
+    def kickoff(info: dict) -> None:
+        """Conversation de démarrage (ou de reprise) avec l'agent d'orientation, une seule fois par session."""
+        with opening:
+            if not repo.setting("kickoff-chat"):
+                open_chat(info)
+
+    def open_chat(info: dict) -> None:
+        agent_name = os.environ.get("KICKOFF_AGENT", "orientation")
+        try:
+            code, answer = opencode_call(port, auth, "POST", "/api/session",
+                                         {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
+                                          "agent": agent_name})
+            chat = answer.get("data") if isinstance(answer, dict) else None
+            if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
+                raise OSError(f"session OpenCode non créée (code {code})")
+            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": kickoff_text(info)})
+            if code != 200:
+                raise OSError(f"message de démarrage refusé (code {code})")
+        except (OSError, ValueError) as error:
+            log("demarrage_echec", erreur=str(error)[:200])
+            return
+        repo.setting("kickoff-chat", chat["id"])
+        log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name, conversation=chat["id"])
+
+    def launch(token: str = "", start_info: dict | None = None) -> None:
+        """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
+        with starting:
+            if repo.ready.is_set():
+                return
+            if not repo.prepared():
+                if not token:
+                    return  # attend le premier appel du hub avec le jeton de l'utilisateur
+                try:
+                    how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"), token)
+                except RuntimeError as error:
+                    repo.last_error = f"copie de la mission : {error}"[:300]
+                    raise
+                repo.setting("base-commit", repo.head())
+                log("copie", branch=branch, etat=how)
+            else:
+                log("reprise", branch=repo.target)
+            repo.last_error = ""
+            env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
+            options: dict = {}
+            if agent:
+                home = values["workspace"] / "home"
+                home.mkdir(parents=True, exist_ok=True)
+                give(values["workspace"], agent)
+                env.update(HOME=str(home), USER=agent, LOGNAME=agent)
+                options = {"user": agent, "group": agent, "extra_groups": []}
+            install_skills(env, options)
+            command = shlex.split(os.environ.get("OPENCODE_COMMAND",
+                                                 "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
+            opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
+            listening(port, opencode[-1])
+            try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
+                opencode_call(port, auth, "GET", "/api/session", None, 120)
+            except (OSError, ValueError) as error:
+                log("opencode_lent", erreur=str(error)[:200])
+            if start_info:
+                kickoff(start_info)
+            repo.ready.set()
+            threading.Thread(target=autocommit, daemon=True).start()
+
+    handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
+                                          "upstream": f"http://127.0.0.1:{port}", "auth": auth,
+                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff),
+                                          "assets": load_assets(),
+                                          "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
+    server.daemon_threads = True
+
+    def shutdown(*_):
+        stop.set()
+        threading.Thread(target=server.shutdown).start()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    launch()  # espace déjà copié : reprise immédiate, sans GitLab
+    log("prete", port=server.server_port, espace="repris" if repo.ready.is_set() else "en attente du hub")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        stop.set()
+    for process in opencode:
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    try:
+        commits[0] += repo.commit("arrêt de la session")
+    except RuntimeError as error:
+        errors.append(f"commit à l'arrêt : {error}")
+    print(json.dumps({"command": "serve", "commits": commits[0], "errors": errors, "warnings": warnings}, ensure_ascii=False))
+    return 1 if errors else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=["serve"])
+    parser.parse_args()
+    return serve()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,422 @@
+"""Point d'entrée d'une session (session_entry.py) face à une origine git et un OpenCode simulés.
+
+Variables absentes et branche de départ refusées ; porte : sans signature, mauvaise clé, signature
+périmée, d'un autre chemin ou d'une autre méthode refusées (401) ; avant le premier appel du hub,
+page d'attente ; synchro non signée ou à empreinte fausse refusée ; copie avec le jeton de
+l'utilisateur, puis requête signée relayée avec le mot de passe d'OpenCode, sans la signature ; clé
+et jeton absents de l'environnement de l'agent et de tout fichier ; commits locaux sans réseau,
+publication au nom de l'utilisateur ; retouche GitLab fusionnée, avance depuis un IDE reprise,
+GitLab injoignable signalé ; arrêt : commit local ; redémarrage : espace repris sans GitLab ;
+conflit : branche de secours, retouche GitLab intacte ; mission créée depuis le hub : conversation
+de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle ;
+fonctions d'OpenCode hors de la mission (terminal, shell, identifiants, dossier extérieur) refusées.
+
+Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
+"""
+
+import hashlib
+import http.client
+import json
+import os
+import shlex
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+SKILLS = Path(sys.argv[1]).resolve()
+SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
+sys.path.insert(0, str(SCRIPTS / "lib"))
+import relay  # noqa: E402
+
+OUT = Path(tempfile.mkdtemp(prefix="myskills-gate-"))
+KEY = "c" * 40
+TOKEN = "jeton-alice-secret"
+errors: list[str] = []
+
+FAKE = '''import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+Path(os.environ["FAKE_ENV_OUT"]).write_text(json.dumps({"env": sorted(os.environ), "cwd": os.getcwd()}))
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def answer(self, extra=b""):
+        body = json.dumps({"authorization": self.headers.get("Authorization"), "path": self.path,
+                           "signature": self.headers.get("X-Myskills-Signature"), "body": extra.decode()}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/session":  # conversations de la mission (OpenCode 2.x, démarrage par la porte)
+            calls = Path(os.environ["FAKE_CALLS"])
+            started = calls.exists() and "/prompt" in calls.read_text(encoding="utf-8")
+            chats = [{"id": "ses_autre", "location": {"directory": "/ailleurs"}, "time": {"updated": 9}},
+                     {"id": "ses_fille", "parentID": "ses_demarrage", "location": {"directory": os.getcwd()}, "time": {"updated": 8}}]
+            body = json.dumps({"data": chats + ([{"id": "ses_demarrage", "location": {"directory": os.getcwd()},
+                                                  "time": {"updated": 5}}] if started else [])}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
+            body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
+        if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
+            Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
+        self.answer()
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path == "/api/session" or self.path == "/api/session/ses_demarrage/prompt":  # démarrage par l'agent
+            with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as out:
+                out.write(json.dumps({"path": self.path, "body": json.loads(data)}) + "\\n")
+            body = b'{"data": {"id": "ses_demarrage"}}' if self.path == "/api/session" else b'{"data": {"id": "msg_1"}}'
+            self.send_response(200); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
+        self.answer(data)
+HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+'''
+
+
+def expect(label: str, condition: bool) -> None:
+    if not condition:
+        errors.append(label)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def git(*args: str, cwd: Path = OUT) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def run_once(env: dict) -> dict:
+    result = subprocess.run([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env, capture_output=True,
+                            text=True, encoding="utf-8", timeout=60)
+    try:
+        return {"code": result.returncode, **json.loads(result.stdout)}
+    except ValueError:
+        return {"code": result.returncode, "errors": [result.stdout + result.stderr]}
+
+
+def request(port: int, method: str, path: str, signature: str | None = None, body: str = ""):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    headers = {**({relay.HEADER: signature} if signature else {}), "Accept": "text/html"}
+    conn.request(method, path, body=body.encode() or None, headers=headers)
+    response = conn.getresponse()
+    data = response.read().decode("utf-8", "replace")
+    conn.close()
+    return response.status, data
+
+
+def call(port: int, method: str, path: str, body: bytes = b"", headers: dict | None = None) -> tuple[int, dict, bytes]:
+    """Requête signée comme par le hub, en-têtes libres ; (code, en-têtes, corps)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    conn.request(method, path, body=body or None, headers={relay.HEADER: relay.sign(KEY.encode(), method, path), **(headers or {})})
+    response = conn.getresponse()
+    data = response.read()
+    conn.close()
+    return response.status, {k.lower(): v for k, v in response.getheaders()}, data
+
+
+def upload(port: int, name: str, data: bytes, headers: dict | None = None) -> tuple[int, dict]:
+    from urllib.parse import quote
+    code, _, body = call(port, "PUT", "/_myskills/api/depot?nom=" + quote(name), data,
+                         {"X-Myskills-Depot": "1", "Content-Type": "application/octet-stream", **(headers or {})})
+    try:
+        return code, json.loads(body)
+    except ValueError:
+        return code, {}
+
+
+def check_files(port: int, mission: Path) -> None:
+    """Fichiers de la mission : page et boutons, arborescence sans caché ni lien, lecture bornée, dépôt de documents."""
+    code, headers, page = call(port, "GET", "/_myskills/fichiers", headers={"Accept": "text/html"})
+    expect(f"fichiers : page absente ({code})", code == 200 and b"/_myskills/static/fichiers.js" in page
+           and "script-src 'self'" in headers.get("content-security-policy", ""))
+    code, _, script = call(port, "GET", "/_myskills/static/fichiers.js")
+    expect("fichiers : script absent", code == 200 and b"DOMPurify" in script)
+    expect("fichiers : fichier statique hors liste servi", call(port, "GET", "/_myskills/static/../session_entry.py")[0] == 404)
+    code, _, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
+    expect("OpenCode : boutons Aperçu et Déposer non ajoutés", code == 200 and b"/_myskills/static/barre.js" in page)
+    (mission / ".cache-agent").write_text("caché\n", encoding="utf-8")
+    (mission / "lien").symlink_to("/etc/hostname")
+    code, _, body = call(port, "GET", "/_myskills/api/arbre")
+    listed = [f["p"] for f in json.loads(body).get("files", [])] if code == 200 else []
+    expect(f"fichiers : arborescence absente ({code})", "mission.json" in listed and json.loads(body).get("documents") == "documents")
+    expect("fichiers : caché ou lien listé", ".cache-agent" not in listed and "lien" not in listed)
+    code, headers, body = call(port, "GET", "/_myskills/api/fichier?f=mission.json")
+    expect("fichiers : lecture refusée ou interprétée", code == 200 and b"portail" in body
+           and headers.get("content-type", "").startswith("text/plain") and "sandbox" in headers.get("content-security-policy", ""))
+    for bad, want in (("../git-state/HEAD", 400), (".cache-agent", 400), ("lien", 403), ("/etc/hostname", 400), ("absent.md", 404)):
+        expect(f"fichiers : lecture de {bad} non refusée", call(port, "GET", "/_myskills/api/fichier?f=" + bad)[0] == want)
+    (mission / ".cache-agent").unlink()
+    (mission / "lien").unlink()
+    expect("dépôt sans en-tête de la page accepté", call(port, "PUT", "/_myskills/api/depot?nom=a.pdf", b"x")[0] == 403)
+    expect("dépôt d'une autre origine accepté", upload(port, "a.pdf", b"x", {"Origin": "https://ailleurs.exemple"})[0] == 403)
+    code, answer = upload(port, "Cahier des charges.pdf", b"%PDF-1.4 contenu")
+    expect(f"dépôt refusé ({code} {answer})", code == 201 and answer.get("path") == "documents/Cahier des charges.pdf"
+           and (mission / "documents" / "Cahier des charges.pdf").read_bytes() == b"%PDF-1.4 contenu")
+    code, answer = upload(port, "../../Cahier des charges.pdf", b"autre version")
+    expect("dépôt : fichier existant écrasé ou chemin suivi", code == 201 and answer.get("path") == "documents/Cahier des charges (2).pdf"
+           and (mission / "documents" / "Cahier des charges.pdf").read_bytes() == b"%PDF-1.4 contenu")
+    expect("dépôt d'un exécutable accepté", upload(port, "outil.exe", b"MZ")[0] == 415)
+    expect("dépôt trop gros accepté", upload(port, "gros.pdf", b"x" * (1024 * 1024 + 1))[0] == 413)
+    expect("dépôt vide accepté", upload(port, "vide.pdf", b"")[0] == 400)
+
+
+def check_routes(port: int, mission: Path) -> None:
+    """Fonctions d'OpenCode hors de la mission refusées par la porte (403), le reste relayé avec son corps."""
+    work = str(mission.resolve())
+    json_type = {"Content-Type": "application/json"}
+    for method, path, body, headers in (
+            ("GET", "/pty", b"", {}), ("POST", "/api/pty", b"{}", json_type), ("GET", "/api/pty/p1/connect", b"", {}),
+            ("POST", "/api/experimental/session/s1/terminal", b"{}", json_type),
+            ("POST", "/session/s1/shell", b'{"command": "rm -rf ."}', json_type), ("POST", "/api/shell", b"{}", json_type),
+            ("POST", "/api/pair", b"", {}), ("PUT", "/auth/anthropic", b"{}", json_type),
+            ("POST", "/api/experimental/fs/write", b"{}", json_type), ("PATCH", "/config", b"{}", json_type),
+            ("POST", "/api/vcs/init", b"", {}),
+            ("GET", "/file/content?path=/etc/hostname", b"", {}), ("GET", "/api/fs/read/hostname?location[directory]=/etc", b"", {}),
+            ("GET", "/api/fs/read/../../etc/hostname", b"", {}), ("GET", "/session", b"", {"x-opencode-directory": "/etc"}),
+            ("POST", "/api/session", b'{"location": {"directory": "/"}}', json_type),
+            ("POST", "/api/session", b'{"permissions": [{"action": "shell", "resource": "*", "effect": "allow"}]}', json_type),
+            ("POST", "/api/session/s1/prompt", b'{"text": "lis", "files": [{"uri": "file:///etc/hostname"}]}', json_type)):
+        code, _, answer = call(port, method, path, body, headers)
+        expect(f"porte : {method} {path} non refusé ({code})", code == 403 and b"error" in answer)
+    allowed = ('{"text": "lis", "files": [{"uri": "file://%s/mission.json"}]}' % work).encode()
+    code, _, answer = call(port, "POST", "/api/session/s1/prompt", allowed, json_type)
+    seen = json.loads(answer) if code == 200 else {}
+    expect(f"porte : message avec fichier de la mission non relayé ({code})", seen.get("body") == allowed.decode())
+    code, _, answer = call(port, "GET", "/api/fs/list?location[directory]=" + work, b"", {"x-opencode-directory": work})
+    expect(f"porte : lecture dans la mission refusée ({code})", code == 200)
+
+
+def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict]:
+    status, data = request(port, method, path, relay.sign(KEY.encode(), method, path), body)
+    try:
+        return status, json.loads(data)
+    except ValueError:
+        return status, {"text": data}
+
+
+def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None,
+            message: str = "") -> tuple[int, dict]:
+    body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
+                       **({"kickoff": kickoff} if kickoff else {}), **({"message": message} if message else {})})
+    return signed(port, "POST", "/_gate/synchro?h=" + hashlib.sha256(body.encode()).hexdigest(), body)
+
+
+def wait(port: int) -> bool:
+    for _ in range(100):
+        try:
+            if request(port, "GET", "/_gate/sante")[0] == 200:
+                return True
+        except OSError:
+            pass
+        time.sleep(0.1)
+    return False
+
+
+def until(check, seconds: float = 10) -> bool:
+    for _ in range(int(seconds / 0.2)):
+        if check():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def start(env: dict) -> subprocess.Popen:
+    return subprocess.Popen([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+
+
+def stop(process: subprocess.Popen) -> tuple[dict, str]:
+    process.send_signal(signal.SIGTERM)
+    out, err = process.communicate(timeout=60)
+    try:
+        return json.loads(out), err
+    except ValueError:
+        return {"errors": [out]}, err
+
+
+def tree(branch: str, origin: Path) -> list[str]:
+    return git("--git-dir", str(origin), "ls-tree", "--name-only", branch).split()
+
+
+def remote_commit(origin: Path, branch: str, name: str, text: str) -> None:
+    """Retouche faite dans GitLab ou poussée depuis un IDE local sur la branche de la session."""
+    other = OUT / f"retouche-{name}-{time.monotonic_ns()}"
+    git("clone", "--quiet", "--branch", branch, str(origin), str(other))
+    (other / name).write_text(text, encoding="utf-8")
+    git("add", "-A", cwd=other)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "retouche", cwd=other)
+    git("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=other)
+
+
+def secret_on_disk(*roots: Path) -> bool:
+    for root in roots:
+        for item in root.rglob("*"):
+            if item.is_file() and TOKEN.encode() in item.read_bytes():
+                return True
+    return False
+
+
+def main() -> int:
+    if not hasattr(signal, "SIGKILL"):  # SIGTERM au processus fils : POSIX seulement (le conteneur est Linux)
+        print(json.dumps({"errors": [], "warnings": ["contrôle POSIX ignoré sous Windows"]}))
+        return 0
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SESSION_", "MISSION_", "AGENT_"))}
+    missing = run_once(base)
+    expect("variables absentes acceptées", missing["code"] == 1 and any("SESSION_KEY" in e for e in missing["errors"]))
+    short = run_once({**base, "SESSION_KEY": "court", "OPENCODE_SERVER_PASSWORD": "p", "MISSION_REPO": "x",
+                      "MISSION_BRANCH": "main"})
+    expect("clé courte acceptée", any("32 caractères" in e for e in short["errors"]))
+    expect("branche de départ acceptée comme branche de session", any("MISSION_BRANCH" in e for e in short["errors"]))
+
+    origin, seed = OUT / "origin.git", OUT / "seed"
+    git("init", "--quiet", "--bare", str(origin))
+    git("clone", "--quiet", str(origin), str(seed))
+    (seed / "mission.json").write_text('{"name": "portail"}\n', encoding="utf-8")
+    git("add", "-A", cwd=seed)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "mission", cwd=seed)
+    git("push", "--quiet", "origin", "HEAD:refs/heads/main", cwd=seed)
+
+    fake = OUT / "fake_opencode.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    port, workspace, state = free_port(), OUT / "workspace", OUT / "git-state"
+    env = {**base, "SESSION_KEY": KEY, "OPENCODE_SERVER_PASSWORD": "mdp-opencode", "MISSION_REPO": str(origin),
+           "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
+           "OPENCODE_PORT": str(free_port()), "UPLOAD_MAX_MB": "1", "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
+           "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
+           "FAKE_ENV_OUT": str(OUT / "agent-env.json"), "FAKE_CALLS": str(OUT / "opencode-calls.jsonl")}
+    mission = workspace / "mission"
+    process = start(env)
+    try:
+        expect("porte non démarrée", wait(port))
+        expect("sans signature : non refusé", request(port, "GET", "/api")[0] == 401)
+        expect("mauvaise clé : non refusée", request(port, "GET", "/api", relay.sign(b"d" * 40, "GET", "/api"))[0] == 401)
+        expect("signature périmée : non refusée",
+               request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api", time.time() - 600))[0] == 401)
+        expect("signature d'un autre chemin : non refusée",
+               request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/autre"))[0] == 401)
+        expect("signature d'une autre méthode : non refusée",
+               request(port, "POST", "/api", relay.sign(KEY.encode(), "GET", "/api"), "a=1")[0] == 401)
+        status, page = request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api"))
+        expect("avant le hub : pas de page d'attente", status == 503 and "se prépare" in page)
+        expect("avant le hub : espace annoncé prêt", signed(port, "GET", "/_gate/etat")[1].get("ready") is False)
+
+        body = json.dumps({"token": TOKEN})
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        expect("synchro non signée acceptée", request(port, "POST", f"/_gate/synchro?h={digest}", None, body)[0] == 401)
+        wrong = "/_gate/synchro?h=" + "0" * 64
+        expect("synchro à empreinte fausse acceptée",
+               request(port, "POST", wrong, relay.sign(KEY.encode(), "POST", wrong), body)[0] == 400)
+        code, answer = synchro(port, kickoff={"title": "Portail sinistres", "nature": "revue", "project": "archi/portail",
+                                              "user": "alice", "description": "Revue du portail"})
+        expect(f"copie et publication refusées ({code} {answer})", code == 200 and answer.get("ready") is True)
+        calls = [json.loads(line) for line in (OUT / "opencode-calls.jsonl").read_text(encoding="utf-8").splitlines()] \
+            if (OUT / "opencode-calls.jsonl").exists() else []
+        expect("démarrage : conversation de l'agent d'orientation non ouverte",
+               answer.get("kickoff") is True and [c["path"] for c in calls] == ["/api/session", "/api/session/ses_demarrage/prompt"]
+               and calls[0]["body"].get("agent") == "orientation"
+               and "Portail sinistres" in calls[1]["body"]["text"] and "Revue du portail" in calls[1]["body"]["text"])
+        status, page = request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))
+        expect(f"entrée : non menée à la conversation de la mission ({status})",
+               status == 200 and 'name="myskills-chat" content="ses_demarrage"' in page and "/_myskills/entree.js" in page)
+        status, script = request(port, "GET", "/_myskills/entree.js", relay.sign(KEY.encode(), "GET", "/_myskills/entree.js"))
+        expect("entrée : panneau des fichiers non ouvert", status == 200 and "tabs.panes" in script and "/server/" in script
+               and "location.replace" in script)
+        expect("branche de la session non créée", "mission.json" in tree("session/alice", origin))
+
+        status, data = request(port, "GET", "/api?x=1", relay.sign(KEY.encode(), "GET", "/api?x=1"))
+        seen = json.loads(data) if status == 200 else {}
+        expect(f"requête signée non relayée ({status})", status == 200 and seen.get("path") == "/api?x=1")
+        expect("mot de passe d'OpenCode absent", seen.get("authorization", "").startswith("Basic ")
+               and seen["authorization"] != "Basic ")
+        expect("signature transmise à OpenCode", seen.get("signature") is None)
+        check_files(port, mission)
+        check_routes(port, mission)
+
+        expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
+        agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))
+        expect("clé de la session visible de l'agent", "SESSION_KEY" not in agent["env"] and "GIT_STATE" not in agent["env"])
+        expect("jeton visible de l'agent", "MYSKILLS_TOKEN" not in agent["env"])
+        expect("agent hors de la copie de travail", Path(agent["cwd"]) == mission)
+        expect("état git dans la copie de travail", not (mission / ".git").exists() and (state / "HEAD").is_file())
+
+        # Commit local sans réseau, puis publication au nom de l'utilisateur.
+        expect("commit local absent", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("unpublished", 0) >= 1
+                                            and not signed(port, "GET", "/_gate/etat")[1].get("dirty")))
+        expect("commit local poussé sans publication", "note.md" not in tree("session/alice", origin))
+        code, answer = synchro(port)
+        expect(f"publication refusée ({code})", code == 200 and answer.get("published") is True and answer.get("last_publish"))
+        expect("publication absente de GitLab", "note.md" in tree("session/alice", origin))
+        expect("commit non signé du nom de l'utilisateur",
+               git("--git-dir", str(origin), "log", "-1", "--format=%an <%ae>", "session/alice").strip()
+               == "Alice Martin <alice@exemple.local>")
+
+        # Retouche dans GitLab et travail local : fusionnés.
+        remote_commit(origin, "session/alice", "retouche.md", "faite dans GitLab\n")
+        (mission / "suite.md").write_text("suite\n", encoding="utf-8")
+        code, answer = synchro(port, message="Suite de la revue\n-- détail")
+        expect("message de commit de l'utilisateur non repris", "Suite de la revue -- détail" in
+               git("--git-dir", str(origin), "log", "-3", "--format=%s", "session/alice").splitlines())
+        expect("retouche GitLab non fusionnée", code == 200 and {"retouche.md", "suite.md"} <= set(tree("session/alice", origin))
+               and (mission / "retouche.md").exists())
+
+        # Avance depuis un IDE, rien en local : reprise dans l'espace.
+        remote_commit(origin, "session/alice", "ide.md", "poussé depuis l'IDE\n")
+        code, answer = synchro(port)
+        expect("avance de l'IDE non reprise", code == 200 and (mission / "ide.md").exists() and not answer.get("rescue"))
+
+        # GitLab injoignable : échec signalé, travail gardé.
+        hidden = origin.with_name("origin-cache.git")
+        origin.rename(hidden)
+        (mission / "panne.md").write_text("pendant la panne\n", encoding="utf-8")
+        code, answer = synchro(port)
+        expect(f"publication impossible annoncée réussie ({code})", code == 503 and answer.get("published") is False
+               and answer.get("error"))
+        hidden.rename(origin)
+        (mission / "fin.md").write_text("fin\n", encoding="utf-8")
+    finally:
+        result, log = stop(process)
+    expect(f"arrêt en erreur : {result.get('errors')}", result.get("errors") == [] and result.get("commits", 0) >= 1)
+    expect("arrêt : poussé sans publication", "fin.md" not in tree("session/alice", origin))
+    expect("branche de départ modifiée", "note.md" not in tree("main", origin))
+    expect("journal sans secret", KEY not in log and TOKEN not in log and "mdp-opencode" not in log)
+    expect("jeton écrit sur disque", not secret_on_disk(workspace, state))
+
+    # Nouveau conteneur, volumes gardés : espace repris sans GitLab ni jeton.
+    origin.rename(hidden)
+    process = start(env)
+    try:
+        expect("porte non redémarrée", wait(port))
+        answer = signed(port, "GET", "/_gate/etat")[1]
+        expect(f"redémarrage : espace non repris ({answer})", answer.get("ready") is True and answer.get("unpublished", 0) >= 2)
+        expect("redémarrage : OpenCode non relancé",
+               request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api"))[0] == 200)
+        hidden.rename(origin)
+        code, answer = synchro(port)
+        expect("redémarrage : travail non publié", code == 200 and {"panne.md", "fin.md"} <= set(tree("session/alice", origin)))
+
+        # Conflit avec une retouche GitLab : rien d'écrasé, travail sur une branche de secours.
+        remote_commit(origin, "session/alice", "note.md", "version GitLab\n")
+        (mission / "note.md").write_text("version de l'agent\n", encoding="utf-8")
+        code, answer = synchro(port)
+        rescue = answer.get("branch", "")
+        expect(f"conflit : pas de branche de secours ({answer})", code == 200 and answer.get("rescue") is True
+               and rescue.startswith("session/alice-secours-"))
+        expect("conflit : travail de l'agent absent de la branche de secours",
+               git("--git-dir", str(origin), "show", f"{rescue}:note.md") == "version de l'agent\n")
+        expect("conflit : retouche GitLab écrasée",
+               git("--git-dir", str(origin), "show", "session/alice:note.md") == "version GitLab\n")
+    finally:
+        stop(process)
+    print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

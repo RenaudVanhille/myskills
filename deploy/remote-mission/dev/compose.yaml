@@ -1,0 +1,94 @@
+# Dev local du hub des missions, comme sur Azure Container Apps mais sur le poste : un GitLab simulé
+# (connexion OAuth, droits), le hub, une session (porte signée et OpenCode web) et le LLM simulé
+# (aucun crédit). Depuis ce dossier :
+#
+#   cp .env.example .env
+#   docker compose up --build      # puis http://hub.localhost:8780 (image des sessions longue la première fois)
+#
+# Les navigateurs résolvent *.localhost vers la machine : le hub (hub.localhost), les sessions
+# (s-<id>.sessions.localhost) et le GitLab simulé (gitlab.localhost) répondent sur 127.0.0.1.
+# Le dépôt nu du volume « depot » tient lieu de GitLab pour la mission ; l'espace de la session
+# (volumes « espace » et « etat-git ») tient lieu d'Azure Files : il survit à un redémarrage de la
+# session. Une seule session en dev (backend static) : un compte, une mission à la fois.
+name: myskills-hub-dev
+
+services:
+  gitlab-simule:
+    image: python:3.12-slim
+    command: ["python", "/app/gitlab_simule.py", "--port", "8929"]
+    environment:
+      DEV_USERS: ${DEV_USERS:-dev,alice,lecteur}
+      HUB_URL: http://hub.localhost:8780
+      GITLAB_ACCESS_TOKEN: ${GITLAB_ACCESS_TOKEN:-jeton-service-dev}
+    volumes:
+      - ./gitlab_simule.py:/app/gitlab_simule.py:ro
+    ports:
+      - "127.0.0.1:8929:8929"
+    networks:
+      default:
+        aliases: [gitlab.localhost]   # même adresse pour le navigateur et pour le hub
+
+  hub:
+    build:
+      context: ../../..
+      dockerfile: deploy/remote-mission/Dockerfile.service
+    image: myskills/hub:dev
+    environment:
+      HUB_SECRET: ${HUB_SECRET:-cle-de-signature-du-hub-en-dev-local-0123456789}
+      HUB_GITLAB_SECRET: ${HUB_GITLAB_SECRET:-secret-oauth-dev}
+      GITLAB_ACCESS_TOKEN: ${GITLAB_ACCESS_TOKEN:-jeton-service-dev}
+      SESSION_KEY: ${SESSION_KEY:-cle-de-la-session-en-dev-local-0123456789}
+    volumes:
+      - ./hub.json:/etc/myskills/hub.json:ro
+      - depot:/depot:ro   # la configuration désigne le dépôt de la mission ; la session le clone
+    ports:
+      - "127.0.0.1:8780:8780"
+    depends_on:
+      gitlab-simule:
+        condition: service_started
+      session:
+        condition: service_healthy   # dépôt de la mission créé, porte à l'écoute
+
+  session:  # pas de port publié : seul le hub l'appelle, par requêtes signées
+    build:
+      context: ../../..
+      dockerfile: deploy/remote-mission/Dockerfile
+    image: myskills/session:dev
+    entrypoint: ["/etc/myskills/session_demarrer.sh"]
+    environment:
+      SESSION_KEY: ${SESSION_KEY:-cle-de-la-session-en-dev-local-0123456789}
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:-mot-de-passe-opencode-dev}
+      MISSION_REPO: /depot/demo.git
+      MISSION_BRANCH: session/dev
+      MISSION_BASE: main
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://llm-simule:4000/v1}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-cle-simulee}
+      FOUNDRY_RESOURCE: ${FOUNDRY_RESOURCE:-}
+      ANTHROPIC_FOUNDRY_API_KEY: ${ANTHROPIC_FOUNDRY_API_KEY:-}
+      OPENCODE_CONFIG: /etc/myskills/opencode.json
+      OPENCODE_DISABLE_AUTOUPDATE: "true"
+      OPENCODE_DISABLE_MODELS_FETCH: "true"
+      OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
+      SKILLS_MODELS: /etc/myskills/models.json
+    volumes:
+      - ./opencode.${LLM_PROVIDER:-litellm}.json:/etc/myskills/opencode.json:ro
+      - ./models.${LLM_PROVIDER:-litellm}.json:/etc/myskills/models.json:ro
+      - ./session_demarrer.sh:/etc/myskills/session_demarrer.sh:ro
+      - depot:/depot
+      - espace:/workspace
+      - etat-git:/var/lib/myskills-git
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/_gate/sante"]
+      interval: 10s
+      start_period: 60s
+
+  llm-simule:  # LLM simulé, aucun crédit ; inutilisé avec un vrai LiteLLM ou Azure AI Foundry
+    image: python:3.12-slim
+    command: ["python", "/app/llm_simule.py", "--port", "4000"]
+    volumes:
+      - ./llm_simule.py:/app/llm_simule.py:ro
+
+volumes:
+  depot:
+  espace:
+  etat-git:

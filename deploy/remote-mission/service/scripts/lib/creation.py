@@ -1,0 +1,159 @@
+"""Nouvelle mission depuis le hub : projet GitLab créé dans un groupe des missions, squelette, droits.
+
+Le hub crée le projet avec un jeton de groupe (creation.token_env, portée api, rôle Maintainer sur
+les seuls groupes de creation.groups) : le jeton OAuth de l'utilisateur garde sa portée étroite
+(read_api, write_repository). Étapes, toutes vérifiées :
+
+    1. rôle de l'utilisateur sur le groupe (jeton de service, hérité compris) >= creation.level ;
+    2. projet privé, topic des missions (discovery.topic), branche main ;
+    3. squelette de mission (mission.py init --no-git, skill mission-workspace) en un commit ;
+    4. utilisateur Maintainer du projet (s'il ne l'est pas déjà par le groupe).
+
+Un échec après la création du projet le supprime : rien n'est laissé à moitié.
+"""
+
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import quote
+
+import access
+import discovery
+
+NATURES = {"revue": "Revue de dossier d'architecture", "avant-vente": "Avant-vente (réponse à un appel d'offres)"}
+TITLE = re.compile(r"^[^\W_][\w .+-]{1,78}[^\W_]$")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$")
+MAINTAINER = 40
+MISSION_PY = Path(__file__).resolve().parents[5] / "skills" / "mission-workspace" / "scripts" / "mission.py"
+
+
+class CreationError(Exception):
+    """Refus ou échec affichable à l'utilisateur."""
+
+
+def enabled(config: dict) -> bool:
+    return bool(config.get("creation")) and discovery.enabled(config)
+
+
+def slug(title: str) -> str:
+    text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"-{2,}", "-", re.sub(r"[^a-z0-9]+", "-", text)).strip("-")[:60].strip("-")
+
+
+def groups_for(config: dict, user: str) -> list[str]:
+    """Groupes de creation.groups où l'utilisateur a le rôle requis (illisible : aucun)."""
+    rules = config["creation"]
+    need = rules.get("level", 30)
+    found = []
+    for group in rules["groups"]:
+        try:
+            if access.group_level(config["access"], group, user) >= need:
+                found.append(group)
+        except (PermissionError, OSError, ValueError):
+            continue
+    return found
+
+
+def _token(config: dict) -> str:
+    name = config["creation"].get("token_env", "GITLAB_CREATE_TOKEN")
+    token = os.environ.get(name, "")
+    if not token:
+        raise CreationError(f"variable {name} vide : jeton du groupe des missions (portée api) attendu")
+    return token
+
+
+def _call(config: dict, method: str, path: str, body: dict | None = None) -> tuple[int, object]:
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(config["access"]["api"].rstrip("/") + path, data=data, method=method,
+                                     headers={"PRIVATE-TOKEN": _token(config), "Accept": "application/json",
+                                              "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.loads(response.read() or b"null")
+    except urllib.error.HTTPError as error:
+        try:
+            return error.code, json.loads(error.read() or b"null")
+        except ValueError:
+            return error.code, None
+
+
+def skeleton(nature: str, title: str) -> list[dict]:
+    """Fichiers du squelette de mission (mission.py init --no-git), en actions de commit GitLab."""
+    try:
+        return _skeleton(nature, title)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise CreationError(f"squelette de mission impossible ({type(error).__name__} : {error})"[:300]) from error
+
+
+def _skeleton(nature: str, title: str) -> list[dict]:
+    with tempfile.TemporaryDirectory(prefix="myskills-creation-") as tmp:
+        folder = Path(tmp) / "mission"
+        done = subprocess.run([sys.executable, str(MISSION_PY), "init", str(folder), "--nature", nature,
+                               "--name", title, "--no-git"], capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        try:
+            report = json.loads(done.stdout or "{}")
+        except ValueError:
+            report = {}
+        if done.returncode != 0 or report.get("errors"):
+            raise CreationError("squelette de mission : " + "; ".join(report.get("errors") or [done.stderr[-200:]]))
+        return [{"action": "create", "file_path": f.relative_to(folder).as_posix(), "encoding": "base64",
+                 "content": base64.b64encode(f.read_bytes()).decode()}
+                for f in sorted(folder.rglob("*")) if f.is_file()]
+
+
+def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "") -> str:
+    """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon."""
+    rules = config["creation"]
+    title, description = title.strip(), description.strip()[:500]
+    if group not in rules["groups"]:
+        raise CreationError("groupe hors des groupes de création des missions")
+    if nature not in NATURES:
+        raise CreationError(f"nature inconnue : {', '.join(NATURES)} possibles")
+    path = slug(title)
+    if not TITLE.match(title) or not SLUG.match(path):
+        raise CreationError("nom de 3 à 80 caractères : lettres, chiffres, espaces, « . », « + », « - »")
+    try:
+        allowed = access.group_level(config["access"], group, user) >= rules.get("level", 30)
+    except (PermissionError, OSError, ValueError) as error:
+        raise CreationError(f"droits sur le groupe illisibles : {error}") from error
+    if not allowed:
+        raise CreationError(f"rôle {access.LEVELS.get(rules.get('level', 30))} requis sur le groupe {group}")
+    files = skeleton(nature, title)
+    code, found = _call(config, "GET", f"/groups/{quote(group, safe='')}")
+    if code != 200 or not isinstance(found, dict):
+        raise CreationError(f"groupe {group} illisible avec le jeton de création (code {code})")
+    code, project = _call(config, "POST", "/projects", {
+        "name": title, "path": path, "namespace_id": found["id"], "description": description,
+        "visibility": "private", "topics": [config["discovery"]["topic"]], "default_branch": "main",
+        "initialize_with_readme": False})
+    if code == 400 and "taken" in json.dumps(project):
+        raise CreationError(f"une mission {group}/{path} existe déjà")
+    if code != 201 or not isinstance(project, dict):
+        raise CreationError(f"projet non créé (code {code})")
+    pid = project["id"]
+    try:
+        code, _ = _call(config, "POST", f"/projects/{pid}/repository/commits", {
+            "branch": "main", "commit_message": f"Mission « {title} » créée depuis le hub par {user}", "actions": files})
+        if code != 201:
+            raise CreationError(f"squelette non enregistré (code {code})")
+        uid = access.user_id(config["access"], user)
+        if access.member_level(config["access"]["api"].rstrip("/"), os.environ.get(
+                config["access"].get("token_env", "GITLAB_ACCESS_TOKEN"), ""), f"projects/{pid}", uid, path) < MAINTAINER:
+            code, _ = _call(config, "POST", f"/projects/{pid}/members", {"user_id": uid, "access_level": MAINTAINER})
+            if code not in (200, 201):
+                raise CreationError(f"utilisateur non ajouté au projet (code {code})")
+    except (CreationError, PermissionError, OSError, ValueError) as error:
+        _call(config, "DELETE", f"/projects/{pid}")
+        raise CreationError(str(error)) from error
+    with discovery._lock:
+        discovery._cache.clear()
+    return project.get("path_with_namespace") or f"{group}/{path}"

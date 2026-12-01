@@ -1,0 +1,110 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "foundry": {
+      "name": "Azure AI Foundry",
+      "package": "aisdk:@ai-sdk/anthropic",
+      "settings": {
+        "baseURL": "https://{env:FOUNDRY_RESOURCE}.services.ai.azure.com/anthropic/v1",
+        "apiKey": "{env:ANTHROPIC_FOUNDRY_API_KEY}"
+      },
+      "headers": {
+        "api-key": "{env:ANTHROPIC_FOUNDRY_API_KEY}"
+      },
+      "models": {
+        "claude-haiku-5-5": {
+          "name": "claude-haiku-5-5 (Azure AI Foundry)"
+        },
+        "claude-sonnet-5-5": {
+          "name": "claude-sonnet-5-5 (Azure AI Foundry)"
+        },
+        "claude-opus-5-5": {
+          "name": "claude-opus-5-5 (Azure AI Foundry)"
+        }
+      }
+    }
+  },
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "provider.use",
+      "resource": "foundry",
+      "effect": "allow"
+    },
+    {
+      "action": "websearch.use",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "integration.connect",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "mcp.use",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "model": {
+    "providerID": "foundry",
+    "model": "claude-sonnet-5-5"
+  },
+  "agents": {
+    "title": {
+      "model": {
+        "providerID": "foundry",
+        "model": "claude-haiku-5-5"
+      }
+    }
+  },
+  "update": "disable",
+  "share": "disabled",
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "uv run *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "python *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git status*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git diff*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git log*",
+      "effect": "allow"
+    }
+  ]
+}

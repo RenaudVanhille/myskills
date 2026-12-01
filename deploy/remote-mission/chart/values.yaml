@@ -1,0 +1,137 @@
+# Valeurs du chart myskills-remote : le hub des missions et ses sessions sur Kubernetes. Aucun secret
+# ici : ils sont dans des Secrets créés à part (voir le README de deploy/remote-mission), le chart ne
+# fait que les nommer.
+
+# Deux images construites depuis le dépôt : celle des sessions (Dockerfile : outils de tous les skills
+# et porte de la session, lourde) et celle du hub (Dockerfile.service : Python et les scripts, légère).
+image:
+  repository: registry.exemple.local/myskills/session
+  tag: "0.2.0"
+  pullPolicy: IfNotPresent
+hubImage:
+  repository: registry.exemple.local/myskills/hub
+  tag: "0.2.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# GitLab : missions (projets portant le topic), droits par mission, connexion au hub (application OAuth).
+gitlab:
+  url: https://gitlab.exemple.local
+  # Adresses de GitLab pour les NetworkPolicy (blocs IP).
+  cidrs: [10.0.0.10/32]
+  discovery:
+    topic: myskills-mission
+    group: ""
+  readLevel: 20    # Reporter : voir la mission
+  writeLevel: 30   # Developer : ouvrir une session
+  # Nouvelle mission depuis le hub : groupes où créer les projets (vide : désactivé). Le hub crée avec un
+  # jeton de groupe GITLAB_CREATE_TOKEN (secret secrets.hub ; portée api, rôle Maintainer sur ces seuls
+  # groupes) ; l'utilisateur doit y avoir le rôle level et devient Maintainer du projet créé.
+  creation:
+    groups: []
+    level: 30      # Developer
+  # Application OAuth (portées read_api write_repository, retour https://<hub.host>/oauth/callback).
+  oauthClientId: identifiant-application-oauth
+
+# Hub : seul point exposé. Les sessions ont chacune leur hôte s-<id>.<sessionsDomain>, relayé par le hub
+# (DNS et certificat wildcard *.<sessionsDomain>, hors du domaine du hub).
+hub:
+  host: missions.exemple.local
+  sessionsDomain: sessions.exemple.local
+  url: ""               # défaut https://<host> ; http://hub.localhost:8780 seulement en dev local
+  secureCookies: true   # cookies __Host- et Secure ; false seulement en dev local (http)
+  loginHours: 8
+  sessionCookieMinutes: 60
+  sweepMinutes: 10
+  retentionDays: 21   # espace d'une session supprimé après ce temps sans usage, publié ou non
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+  ingress:
+    enabled: true
+    className: nginx
+    tlsSecret: missions-tls          # certificat de hub.host
+    sessionsTlsSecret: sessions-tls  # certificat wildcard *.<sessionsDomain>
+    # Dépôt de documents dans une session : 50 Mo par fichier (UPLOAD_MAX_MB de la session), relayés en flux.
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "60m"
+      nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  # Dev local seulement (dev/k8s) : alias d'hôtes et conteneurs ajoutés au pod du hub.
+  hostAliases: []
+  extraContainers: []
+
+# LiteLLM hors du cluster : joint par HTTPS (sortie du cluster), clé virtuelle propre aux sessions.
+litellm:
+  url: https://litellm.exemple.local/v1
+  # Adresses de LiteLLM (ou de la passerelle de sortie) pour la NetworkPolicy des sessions.
+  cidrs: [192.0.2.10/32]
+  port: 443
+  # Alias des modèles dans LiteLLM, par niveau des agents de myskills.
+  models:
+    simple: claude-haiku
+    moyen: claude-sonnet
+    complexe: claude-opus
+
+# Fournisseur des modèles des sessions : litellm (ci-dessus) ou foundry (Claude sur Azure AI Foundry, sans
+# LiteLLM ; clé ANTHROPIC_FOUNDRY_API_KEY dans le Secret secrets.session, à la place de LITELLM_API_KEY).
+llm:
+  provider: litellm   # litellm | foundry
+
+# Azure AI Foundry (llm.provider: foundry) : https://<resource>.services.ai.azure.com/anthropic.
+foundry:
+  resource: ""        # nom de la ressource Foundry
+  # Adresses de Foundry pour la NetworkPolicy des sessions : point de terminaison privé ou passerelle de sortie.
+  cidrs: []
+  port: 443
+  # Noms des déploiements Foundry, par niveau des agents de myskills.
+  models:
+    simple: claude-haiku-5-5
+    moyen: claude-sonnet-5-5
+    complexe: claude-opus-5-5
+
+# Autorité interne (GitLab ou LiteLLM avec un certificat interne) : Secret avec un ou plusieurs *.crt.
+caSecret: ""
+
+# Hôtes de dépôts autorisés en plus de celui de GitLab (dev local : GitLab simulé dans le cluster).
+extraAllowedHosts: []
+
+# Secrets créés à part (noms).
+secrets:
+  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api), GITLAB_CREATE_TOKEN (facultatif)
+  session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
+
+# Une session par utilisateur et par mission : Deployment, Service, Secret et deux volumes (espace, état git).
+sessions:
+  idleMinutes: 60     # endormie (réplique à 0) après ce temps sans requête, réveillée à la suivante
+  size: 5Gi
+  gitSize: 1Gi
+  storageClass: ""    # classe chiffrée au repos de préférence
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 4Gi}
+  # Plafond du namespace : sessions éveillées en même temps (+ hub, préchargement).
+  quota:
+    enabled: true
+    maxSessions: 20
+    maxVolumes: 200   # deux volumes par session gardée (21 jours), éveillée ou non
+    nodes: 10         # nœuds du cluster : un pod de préchargement par nœud compte dans le quota
+    storage: 1Ti
+    memory: 84Gi
+
+# Image des sessions préchargée sur chaque nœud (DaemonSet) : l'ouverture d'une session ne télécharge
+# pas plusieurs Go. Relancé à chaque changement de image.tag.
+prepull:
+  enabled: true
+  pauseImage: registry.k8s.io/pause:3.10
+  nodeSelector: {}
+  tolerations: []
+
+kubernetes:
+  # Adresse de l'API du cluster pour la NetworkPolicy du hub (kubectl get endpoints kubernetes).
+  apiCidrs: [10.0.0.1/32]
+  apiPorts: [443, 6443]
+
+networkPolicy:
+  enabled: true
+  # Contrôleur d'Ingress (entrée du hub).
+  ingressNamespace: ingress-nginx

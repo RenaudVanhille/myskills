@@ -1,0 +1,29 @@
+{{- if .Values.networkPolicy.enabled }}
+# Sessions : entrée depuis le hub seulement (une session ne joint pas une autre) ; sortie vers DNS,
+# GitLab et les modèles (LiteLLM ou Foundry).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "myskills.name" . }}-sessions
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app: myskills-session}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
+      ports: [{port: 8080}]
+  egress:
+    {{- include "myskills.dnsEgress" . | nindent 4 }}
+    {{- include "myskills.gitlabEgress" . | nindent 4 }}
+    {{- $llm := ternary .Values.foundry .Values.litellm (not (empty (include "myskills.foundry" .))) }}
+    {{- if empty $llm.cidrs }}{{ fail "litellm.cidrs ou foundry.cidrs vide : la sortie vers les modèles serait ouverte à tout hôte" }}{{ end }}
+    # Modèles : LiteLLM, ou Azure AI Foundry (point de terminaison privé ou passerelle de sortie).
+    - to:
+        {{- range $llm.cidrs }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      ports: [{port: {{ $llm.port }}}]
+{{- end }}

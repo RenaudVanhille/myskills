@@ -1,0 +1,124 @@
+{{- define "myskills.name" -}}{{ .Release.Name | trunc 40 | trimSuffix "-" }}{{- end }}
+
+{{- define "myskills.labels" -}}
+app.kubernetes.io/part-of: myskills-remote
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+{{- end }}
+
+{{- define "myskills.image" -}}{{ .Values.image.repository }}:{{ .Values.image.tag }}{{- end }}
+{{- define "myskills.hubImage" -}}{{ .Values.hubImage.repository }}:{{ .Values.hubImage.tag }}{{- end }}
+
+{{/* Fournisseur des modèles : litellm (LiteLLM d'un autre cluster) ou foundry (Azure AI Foundry, sans LiteLLM). */}}
+{{- define "myskills.foundry" -}}{{ if eq (.Values.llm.provider | default "litellm") "foundry" }}true{{ end }}{{- end }}
+{{- define "myskills.foundryHost" -}}{{ required "foundry.resource : nom de la ressource Azure AI Foundry" .Values.foundry.resource }}.services.ai.azure.com{{- end }}
+
+{{/* Nom d'hôte d'une URL, sans port. */}}
+{{- define "myskills.host" -}}{{ (urlParse .).host | splitList ":" | first }}{{- end }}
+
+{{/* Configuration du hub (hub.json), validée par hub_server.py check au démarrage. */}}
+{{- define "myskills.hubJson" -}}
+{{- $v := .Values -}}
+{{- $gitlab := trimSuffix "/" $v.gitlab.url -}}
+{{- $discovery := dict "topic" $v.gitlab.discovery.topic -}}
+{{- if $v.gitlab.discovery.group }}{{ $_ := set $discovery "group" $v.gitlab.discovery.group }}{{ end -}}
+{{- $sessionEnv := dict "OPENCODE_CONFIG" "/etc/myskills/opencode.json" "SKILLS_MODELS" "/etc/myskills/models.json" -}}
+{{- if not (include "myskills.foundry" .) }}{{ $_ := set $sessionEnv "LITELLM_BASE_URL" $v.litellm.url }}{{ end -}}
+{{- $backend := dict "kind" "kubernetes" "image" (include "myskills.image" .) "namespace" .Release.Namespace
+      "session_secret" $v.secrets.session "config_map" (printf "%s-sessions" (include "myskills.name" .))
+      "idle_minutes" $v.sessions.idleMinutes "size" $v.sessions.size "git_size" $v.sessions.gitSize
+      "resources" $v.sessions.resources "session_env" $sessionEnv -}}
+{{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
+{{- if $v.caSecret }}{{ $_ := set $backend "ca_secret" $v.caSecret }}{{ end -}}
+{{- if $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (list) }}{{ range $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (append $backend.image_pull_secrets .name) }}{{ end }}{{ end -}}
+{{- $config := (dict
+      "missions" (dict)
+      "discovery" $discovery
+      "allowed_hosts" (concat (list (include "myskills.host" $v.gitlab.url)) ($v.extraAllowedHosts | default list))
+      "access" (dict "provider" "gitlab" "api" (printf "%s/api/v4" $gitlab) "token_env" "GITLAB_ACCESS_TOKEN" "read_level" $v.gitlab.readLevel "write_level" $v.gitlab.writeLevel)
+      "hub" (dict
+        "url" ($v.hub.url | default (printf "https://%s" $v.hub.host))
+        "secure_cookies" (ne $v.hub.secureCookies false)
+        "sessions_domain" $v.hub.sessionsDomain
+        "login_hours" $v.hub.loginHours
+        "session_cookie_minutes" $v.hub.sessionCookieMinutes
+        "sweep_minutes" $v.hub.sweepMinutes
+        "retention_days" $v.hub.retentionDays
+        "gitlab" (dict "url" $gitlab "client_id" $v.gitlab.oauthClientId)
+        "backend" $backend)) -}}
+{{- if $v.gitlab.creation.groups }}{{ $_ := set $config "creation" (dict "groups" $v.gitlab.creation.groups "token_env" "GITLAB_CREATE_TOKEN" "level" $v.gitlab.creation.level) }}{{ end -}}
+{{- toPrettyJson $config }}
+{{- end }}
+
+{{/* Configuration d'OpenCode : un seul fournisseur (LiteLLM ou Azure AI Foundry), rien ne se télécharge, shell limité. */}}
+{{- define "myskills.opencodeJson" -}}
+{{- $foundry := include "myskills.foundry" . -}}
+{{- $id := ternary "foundry" "litellm" (not (empty $foundry)) -}}
+{{- $m := ternary .Values.foundry.models .Values.litellm.models (not (empty $foundry)) -}}
+{{- $models := dict -}}
+{{- range $level, $alias := $m }}{{ $_ := set $models $alias (dict "name" (printf "%s (%s)" $alias (ternary "Azure AI Foundry" "LiteLLM" (not (empty $foundry))))) }}{{ end -}}
+{{- $provider := dict -}}
+{{- if $foundry -}}
+{{- /* API Anthropic de Foundry : clé en x-api-key (fournisseur Anthropic d'OpenCode) et en api-key (Azure). */ -}}
+{{- $provider = dict "name" "Azure AI Foundry" "package" "aisdk:@ai-sdk/anthropic"
+      "settings" (dict "baseURL" (printf "https://%s/anthropic/v1" (include "myskills.foundryHost" .)) "apiKey" "{env:ANTHROPIC_FOUNDRY_API_KEY}")
+      "headers" (dict "api-key" "{env:ANTHROPIC_FOUNDRY_API_KEY}") "models" $models -}}
+{{- else -}}
+{{- $provider = dict "name" "LiteLLM" "package" "aisdk:@ai-sdk/openai-compatible"
+      "settings" (dict "baseURL" "{env:LITELLM_BASE_URL}" "apiKey" "{env:LITELLM_API_KEY}") "models" $models -}}
+{{- end -}}
+{{- /* Format d'OpenCode 2.x : un seul fournisseur autorisé, ni recherche web, ni intégration, ni MCP. */ -}}
+{{- $permissions := list (dict "action" "edit" "resource" "*" "effect" "allow") (dict "action" "webfetch" "resource" "*" "effect" "deny")
+      (dict "action" "shell" "resource" "*" "effect" "deny") -}}
+{{- range list "uv run *" "python *" "git status*" "git diff*" "git log*" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
+{{- toPrettyJson (dict
+      "$schema" "https://opencode.ai/config.json"
+      "providers" (dict $id $provider)
+      "policies" (list (dict "action" "provider.use" "resource" "*" "effect" "deny") (dict "action" "provider.use" "resource" $id "effect" "allow")
+                       (dict "action" "websearch.use" "resource" "*" "effect" "deny") (dict "action" "integration.connect" "resource" "*" "effect" "deny")
+                       (dict "action" "mcp.use" "resource" "*" "effect" "deny"))
+      "model" (dict "providerID" $id "model" $m.moyen)
+      "agents" (dict "title" (dict "model" (dict "providerID" $id "model" $m.simple)))
+      "update" "disable"
+      "share" "disabled"
+      "permissions" $permissions) }}
+{{- end }}
+
+{{/* Modèle de chaque niveau des agents de myskills (install.py sync --models). */}}
+{{- define "myskills.modelsJson" -}}
+{{- $foundry := include "myskills.foundry" . -}}
+{{- $id := ternary "foundry" "litellm" (not (empty $foundry)) -}}
+{{- $m := ternary .Values.foundry.models .Values.litellm.models (not (empty $foundry)) -}}
+{{- toPrettyJson (dict
+      "opencode" (dict "simple" (printf "%s/%s" $id $m.simple) "moyen" (printf "%s/%s" $id $m.moyen) "complexe" (printf "%s/%s" $id $m.complexe))
+      ) }}
+{{- end }}
+
+{{/* Montage de l'autorité interne et fichier des autorités (image + interne), construit au démarrage. */}}
+{{- define "myskills.caInit" -}}
+- name: ca-bundle
+  image: {{ include "myskills.hubImage" . }}
+  command: ["sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /etc/myskills-ca/*.crt > /ca/ca-bundle.crt"]
+  securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+  resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
+  volumeMounts:
+    - {name: ca, mountPath: /etc/myskills-ca, readOnly: true}
+    - {name: ca-bundle, mountPath: /ca}
+{{- end }}
+
+{{- define "myskills.dnsEgress" -}}
+- to:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+  ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+{{- end }}
+
+{{- define "myskills.gitlabEgress" -}}
+- to:
+    {{- range .Values.gitlab.cidrs }}
+    - ipBlock: {cidr: {{ . }}}
+    {{- end }}
+  ports: [{port: 443}, {port: 22}]
+{{- end }}

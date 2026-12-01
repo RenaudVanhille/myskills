@@ -1,0 +1,58 @@
+# Valeurs du chart pour un cluster local (Docker Desktop, kind, k3d, minikube) : images construites
+# sur le poste, GitLab et LLM simulés (simules.yaml), hub joint par « kubectl port-forward ».
+# Jamais en production : http, cookies non Secure, pas de NetworkPolicy ni d'Ingress.
+image:
+  repository: myskills/session
+  tag: dev
+  pullPolicy: IfNotPresent
+hubImage:
+  repository: myskills/hub
+  tag: dev
+  pullPolicy: IfNotPresent
+
+gitlab:
+  url: http://gitlab.localhost:8929   # même adresse pour le navigateur (port-forward) et le hub (relais)
+  oauthClientId: hub-dev
+  creation:
+    groups: [archi, avant-vente]   # « Nouvelle mission » ; jeton de groupe simulé (demarrer.sh)
+
+extraAllowedHosts: [gitlab-simule]          # dépôts des missions servis par le GitLab simulé du cluster
+
+hub:
+  host: hub.localhost
+  url: http://hub.localhost:8780
+  secureCookies: false
+  sessionsDomain: sessions.localhost
+  sweepMinutes: 1
+  ingress:
+    enabled: false
+  hostAliases:
+    - ip: 127.0.0.1
+      hostnames: [gitlab.localhost]
+  extraContainers:
+    - name: relais-gitlab
+      image: myskills/dev-simules:dev
+      imagePullPolicy: IfNotPresent
+      command: [python, /app/relais_tcp.py, "8929", "gitlab-simule:8929"]
+      ports: [{containerPort: 8929}]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}
+
+litellm:
+  url: http://llm-simule:4000/v1
+
+sessions:
+  idleMinutes: 5     # pour voir la mise en veille et le réveil
+  size: 1Gi
+  gitSize: 256Mi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 2Gi}
+  quota:
+    enabled: false
+
+prepull:
+  enabled: false
+
+networkPolicy:
+  enabled: false

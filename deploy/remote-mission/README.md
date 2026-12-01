@@ -1,0 +1,349 @@
+# Déployer les missions à distance (hub GitLab, Azure Container Apps ou Kubernetes)
+
+Les missions myskills menées à distance : une mission vit dans son dépôt GitLab ; l'utilisateur se
+connecte au hub avec son compte GitLab, ouvre sa session de la mission et travaille avec l'agent dans
+OpenCode web, comme en local, sans rien installer. Ce n'est pas un skill (aucun agent ne s'en sert) :
+c'est un service et son déploiement, gardés hors de `skills/`, donc jamais copiés par
+`install.py sync` sur les postes ni dans les sessions.
+
+| Fichier | Rôle |
+| --- | --- |
+| `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `aca` et `kubernetes` (`lib/`), `contract.json` |
+| `Dockerfile` | image des sessions : outils de tous les skills, OpenCode, porte de la session (lourde) |
+| `Dockerfile.service` | image du hub : Python et les scripts (légère) |
+| `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
+| `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
+| `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
+
+## Fonctionnement
+
+Le hub (`service/scripts/hub_server.py`) est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
+session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
+de la session (interface web d'OpenCode 2.x, `opencode serve`, en lecture seule : les corrections passent
+par le chat, les retouches manuelles par GitLab ou un IDE local). Trois backends : `static` (une interface déjà lancée : dev local, tests), `aca` (une app Azure
+Container Apps par session) et `kubernetes` (un Deployment par session, chart Helm), créées et
+supprimées par le hub.
+
+```mermaid
+flowchart LR
+  U[Navigateur] -->|hub.url : connexion, accueil| H[Hub<br>hub_server.py]
+  U -->|s-ID.sessions_domain : cookie de session| H
+  H <-->|OAuth PKCE, droits read_api| G[(GitLab)]
+  H -->|ARM, identité managée,<br>ou API du cluster :<br>sessions et volumes| A[Azure Container Apps<br>ou Kubernetes]
+  H -->|requêtes signées HMAC<br>publication : jeton de l'utilisateur| P
+  subgraph S[Session : une app par utilisateur et par mission]
+    P[Porte<br>session_entry.py, root] -->|127.0.0.1, mot de passe| O[OpenCode web<br>compte myskills]
+    P --- GS[(Volume g-ID<br>état git, root seul)]
+    O --- W[(Volume w-ID<br>mission, conversation)]
+  end
+  P -->|clone, fusion, push<br>avec le jeton de l'appel| G
+  O -->|clé virtuelle| L[LiteLLM ou Foundry]
+```
+
+- **Connexion** : application OAuth GitLab (portées `read_api write_repository`, retour
+  `<hub.url>/oauth/callback`), avec state et PKCE. Les missions affichées sont lues avec le jeton de
+  l'utilisateur (rôle de lecture au moins). Le jeton reste en mémoire du hub, le temps de la connexion
+  (`login_hours`, au plus sa durée de vie GitLab) ; après un redémarrage du hub, chacun se reconnecte.
+- **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
+  la page d'accueil montre qui d'autre a une session ouverte sur la mission.
+- **Entrée** : ticket à usage unique valable 60 s, échangé sur l'hôte de la session contre un cookie signé,
+  propre à cet hôte (`__Host-`), lié à la session et à l'utilisateur, valable `session_cookie_minutes`.
+  À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre. Chaque entrée lance aussi
+  une publication (ci-dessous) : la branche GitLab rattrape le travail laissé par la visite précédente.
+- **Relais** : chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE compris). Le cookie
+  du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
+  de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
+  recharge toute seule.
+- **Panneau des fichiers** : à la première entrée, la conversation s'ouvre avec le panneau latéral
+  d'OpenCode sur l'arborescence de la mission ; un fichier s'y lit en lecture seule, Markdown, tableaux et
+  schémas Mermaid mis en forme.
+- **Déposer et Déconnecter** : deux boutons ajoutés en haut à droite d'OpenCode par la porte.
+  Déconnecter publie le travail, arrête la session (veille sur Kubernetes ; sur Container Apps, la
+  plateforme la met à zéro sans requête), oublie son cookie et revient à l'accueil du hub (`POST
+  /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
+  redémarre à l'entrée. Déposer ouvre la page des fichiers de la mission (`/_myskills/fichiers`, onglet à
+  part), qui montre aussi les fichiers : Markdown mis en forme (propriétés,
+  callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; lecture seule,
+  contenu assaini (DOMPurify, Mermaid en mode strict, CSP sans script tiers), fichiers et dossiers cachés
+  et liens symboliques exclus. Déposer : glisser-déposer vers le dossier des documents de la mission
+  (`documents` de mission.json), fichier nouveau seulement (jamais d'écrasement), extensions de
+  documents, images, audio et vidéo, `UPLOAD_MAX_MB` (50 Mo) ; la page donne la phrase à écrire à
+  l'agent. Bibliothèques (marked, DOMPurify, Mermaid) épinglées dans l'image (`VIEWER_LIBS`), lues par
+  la porte au démarrage, comme ses pages : l'agent ne peut pas les modifier.
+- **Publier** : bouton de la page d'accueil, et à chaque entrée. Le hub appelle la porte
+  (`POST /_gate/synchro`, signé, corps couvert par son empreinte) avec le jeton GitLab de l'utilisateur, son
+  nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal
+  d'audit le nomme. La page d'accueil montre l'état : publiée le…, N changements non publiés, publication en
+  échec (raison), conflit (branche de secours).
+  Un champ facultatif à côté du bouton donne le message du commit (une ligne, 200 caractères) ; vide, ou
+  sans changement à valider, le commit garde « session : publication ». Le journal du hub note qu'un
+  message a été donné, jamais son contenu.
+- **Supprimer** : bouton de la page d'accueil. Si du travail n'est pas publié (ou si l'état est inconnu), une
+  page avertit « le travail non publié sur GitLab sera perdu » et demande de confirmer. La suppression
+  efface l'app et ses deux partages.
+- **Rétention** : une session inutilisée depuis `retention_days` (21 jours par défaut, dernier usage noté au
+  plus une fois par heure) est supprimée avec son espace, publié ou non : trois semaines suffisent pour
+  publier.
+- **Droits retirés** : toutes les `sweep_minutes` (10 par défaut), le hub revérifie le droit d'écriture de
+  chaque propriétaire ; pour celui qui l'a perdu, l'entrée est coupée tout de suite (la session reste, sans
+  accès, jusqu'à sa rétention ou sa suppression par un administrateur).
+- **Formulaires** : même origine et jeton anti-CSRF. **Journal** : une ligne JSON par connexion, ouverture,
+  entrée, publication, refus, suppression, expiration, révocation, sans contenu ni secret.
+
+### Une session (`session_entry.py`, image `Dockerfile`)
+
+- **Espace persistant** : deux volumes gardés quand le conteneur s'arrête (Azure Files sur `aca`, PVC sur
+  `kubernetes`, volumes Docker en dev) : `WORKSPACE` (fichiers de la mission, conversation et configuration d'OpenCode, à l'agent)
+  et `GIT_STATE` (historique git, à la porte seule). La session peut s'endormir (`min_replicas` 0) ou être
+  redéployée : au retour de l'utilisateur, fichiers, commits locaux et conversation sont là, sans GitLab.
+- **Copie** : la première fois seulement, la mission est clonée avec le jeton de l'utilisateur passé par le
+  hub dans l'appel de publication ; la branche `session/<utilisateur>` est reprise de GitLab ou créée depuis
+  la branche de départ (`MISSION_BASE`).
+- **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session de l'environnement,
+  qui n'a pas la clé, ne peut rien lire. Elle ajoute ensuite le mot de passe d'OpenCode, qui n'écoute que
+  sur 127.0.0.1. Elle refuse (403, `lib/opencode_routes.py`, journal `refus_opencode`) ce qui sortirait de la
+  mission ou la modifierait sans l'agent : terminal, commandes shell, appairage et tunnel, identifiants et
+  intégrations, écriture de fichiers ou de configuration, initialisation d'un dépôt git, dossier ou fichier
+  hors de l'espace (paramètres, en-têtes, pièces jointes `file:`), règles de permission élargies.
+- **Agent isolé** : la porte tourne en root et lance OpenCode sous le compte `myskills` (`AGENT_USER`), sans la
+  clé de la session, sans jeton, sans accès à l'état git ; la porte ignore la configuration système et
+  globale de git et coupe les crochets : rien de ce que l'agent écrit ne s'exécute quand elle valide et
+  pousse. Skills et agents de myskills sont copiés pour OpenCode dans son `HOME` à chaque démarrage.
+- **Commits locaux** : dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de
+  l'agent donne un commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à
+  l'arrêt (SIGTERM). Rien ne part sur le réseau sans l'utilisateur.
+- **Publication** : seulement à l'appel du hub, donc l'utilisateur présent. La porte valide, récupère la
+  branche GitLab, fusionne si elle a avancé (IDE local) et pousse avec le jeton de l'appel. En cas de
+  conflit, le travail part sur `session/<utilisateur>-secours-<date>` sans rien écraser, et les publications
+  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent.
+
+### Backend `aca`
+
+Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azure seulement), sessions en
+ingress interne. Le hub crée par session deux partages Azure Files (`w-<id>` pour l'espace, monté pour
+l'uid 10001 ; `g-<id>` pour l'état git, monté pour root, droits 0700/0600), leurs stockages dans
+l'environnement et l'app `s-<id>`, étiquetée `myskills=session`, `sid`, `owner`, `mission`, `created`,
+`last_used` : ces étiquettes font foi, le hub n'a pas d'autre état. Les partages sont chiffrés au repos par
+Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la session et le mot de passe
+d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, comme les secrets du LLM
+(`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
+le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
+Contributeur sur le groupe de ressources et lecture des clés du compte de stockage.
+
+Configuration d'exemple : `hub.example.json`.
+
+### Backend `kubernetes` (chart Helm)
+
+Déploiement alternatif, sur un cluster existant. Par session, dans le namespace du hub : un Secret
+(clé de la session et mot de passe d'OpenCode dérivés de `HUB_SECRET`), deux PVC (`w-<id>` 5 Gio,
+`g-<id>` 1 Gio, classe de stockage chiffrée de préférence), un Deployment à une réplique (`Recreate`)
+et un Service interne ; le Deployment, étiqueté `app=myskills-session` et annoté (propriétaire,
+mission, dates), fait foi. Kubernetes ne met pas un Deployment à zéro tout seul : le hub endort une
+session sans requête depuis `idle_minutes` (60) et la réveille à la requête suivante, derrière la page
+d'attente. L'utilisateur peut aussi l'arrêter lui-même (bouton « Arrêter » de l'accueil) : le hub
+publie son travail, met la réplique à zéro et garde l'espace. Le pod de session n'a ni jeton de compte de service ni élévation de privilèges ; la porte
+tourne en root avec les seules capacités utiles (changer de compte, donner l'espace à l'agent).
+NetworkPolicy : une session n'est joignable que par le hub, et ne sort que vers GitLab et les modèles.
+Le compte de service du hub crée et supprime Deployments, Services, Secrets et PVC du namespace, sans
+pouvoir lire les Secrets. Installation : section « Installer sur Kubernetes ».
+
+### Secrets et commandes
+
+Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),
+`HUB_GITLAB_SECRET` (secret OAuth), `GITLAB_ACCESS_TOKEN` (jeton `read_api` d'un compte de service,
+pour lire les droits) ; en `static`, la clé de la porte (`backend.key_env`) ; en `aca`, les secrets des
+sessions (`session_secrets`) ; en `kubernetes`, les secrets des sessions restent dans leur Secret
+(`session_secret`), que le hub ne lit pas. DNS et certificat wildcard pour `*.<sessions_domain>`, qui ne
+doit pas contenir l'hôte du hub (`check` le refuse, comme http hors de la machine).
+
+```bash
+uv run deploy/remote-mission/service/scripts/hub_server.py check --config hub.json
+uv run deploy/remote-mission/service/scripts/hub_server.py serve --config hub.json --host 0.0.0.0 --port 8780
+```
+
+## Dev local (docker-compose)
+
+`dev/compose.yaml` lance le hub comme sur Azure, sans Azure ni GitLab : un GitLab simulé
+(`dev/gitlab_simule.py` : connexion OAuth avec choix du compte, droits), le hub (backend `static`,
+`dev/hub.json`), une session (image `Dockerfile`, mission de démonstration dans un dépôt nu qui
+tient lieu de GitLab) et le LLM simulé.
+
+```bash
+cd deploy/remote-mission/dev
+cp .env.example .env
+docker compose up --build     # image des sessions longue à construire la première fois
+```
+
+1. Ouvrir http://hub.localhost:8780 (les navigateurs résolvent `*.localhost` vers la machine), se
+   connecter et choisir un compte : `dev` ou `alice` (Maintainer), `lecteur` (lecture : voit la mission,
+   ne peut pas ouvrir de session).
+2. Ouvrir la session de la mission de démonstration : la session clone la mission, crée
+   `session/dev` dans le dépôt nu et affiche OpenCode web sur `s-<id>.sessions.localhost:8780`.
+3. Écrire à l'agent, revenir à l'accueil : « N changements non publiés », puis Publier. Supprimer avertit
+   tant que du travail n'est pas publié.
+4. `docker compose restart session` : l'espace (volumes `espace`, `etat-git`) est
+   repris tel quel, comme une session réveillée sur Azure Files.
+
+Une seule session en dev (backend `static`) : un compte et une mission à la fois. Comptes du GitLab simulé :
+`DEV_USERS` dans `.env`. Vérifié sans Docker (GitLab simulé, hub, porte, interface factice) : connexion,
+copie, branche créée, relais, commit local, publication au nom d'Alice, refus de `lecteur`, reprise après
+redémarrage de la session.
+
+Variantes : un vrai LiteLLM (`LITELLM_BASE_URL`, `LITELLM_API_KEY` dans `.env`) ou Azure AI Foundry
+(`LLM_PROVIDER=foundry`, `FOUNDRY_RESOURCE`, `ANTHROPIC_FOUNDRY_API_KEY` ; OpenCode prend alors
+`opencode.foundry.json` et `models.foundry.json`).
+
+## Dev local sur Kubernetes (`dev/k8s/`)
+
+Le compose n'a qu'une session (backend `static`). Pour les vraies sessions (un pod et deux volumes par
+session, mise en veille et bouton « Arrêter », suppression, plusieurs comptes et missions, « Nouvelle
+mission »), le chart s'installe sur un
+cluster local (Docker Desktop, Rancher Desktop, kind, k3d, minikube) avec `dev/k8s/values.yaml` :
+
+```bash
+bash deploy/remote-mission/dev/k8s/demarrer.sh            # images, secrets, simulés, chart, port-forward
+bash deploy/remote-mission/dev/k8s/demarrer.sh --relier   # port-forward seulement (après un redémarrage)
+bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
+```
+
+Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
+
+- Pods : `gitlab-simule`, `llm-simule` (tient lieu de LiteLLM), le hub, puis un pod `s-<id>` par
+  session, créé par le hub à l'ouverture avec ses deux PVC (`kubectl -n missions get pods,pvc -w`).
+- `simules.yaml` : GitLab simulé (connexion, API, missions `archi/demo` et `avant-vente/ao-demo` en
+  dépôts nus servis en HTTP avec le jeton de l'utilisateur, créés au premier démarrage par l'image des
+  sessions) et LLM simulé, dans l'espace de noms `missions`.
+- Le navigateur et le hub joignent le GitLab simulé à la même adresse, `gitlab.localhost:8929` : le
+  navigateur par le port-forward du pod du hub, le hub par un alias d'hôte vers 127.0.0.1, et un
+  relais (`relais_tcp.py`, conteneur ajouté au pod du hub) vers le service `gitlab-simule`.
+- `values.yaml` : http et cookies non Secure, ni Ingress, ni NetworkPolicy, ni quota ; veille après
+  5 minutes (`sessions.idleMinutes`) pour la voir : `kubectl -n missions get deploy -w` montre la
+  réplique passer à 0, puis à 1 à la requête suivante.
+- Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
+
+## Images
+
+```bash
+docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:0.2.0 .
+docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:0.2.0 .
+```
+
+- **Hub** (`Dockerfile.service`) : Python, le hub et les bibliothèques partagées, quelques dizaines de Mo ;
+  il redémarre en quelques secondes (connexions en mémoire : chacun se reconnecte).
+- **Sessions** (`Dockerfile`) : plusieurs Go, tout ce que les skills utilisent, préparé à la construction
+  pour qu'une session travaille hors ligne (`UV_OFFLINE`, `MYSKILLS_OFFLINE`, `HF_HUB_OFFLINE`). Sur
+  Kubernetes, le chart la précharge sur chaque nœud (DaemonSet `prepull`).
+
+| Besoin | Dans l'image des sessions |
+| --- | --- |
+| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés dans le `HOME` de l'agent à chaque démarrage |
+| Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
+| Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), Chromium de Playwright, Node.js et LikeC4, paquets Mermaid et Excalidraw en cache |
+| Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées) |
+| Publication | LibreOffice sans interface, polices ; skill externe markdown-to-pptx si `MD2PPTX_REPO` est donné |
+| Revue | graphify (skill externe) |
+
+La construction finit par `doctor.py tout` : un outil absent y est signalé. Les caches (uv, modèles,
+navigateur) sont hors du `HOME` de l'agent, qui est sur le volume de la session. Chromium et draw.io
+tournent sans bac à sable (`MYSKILLS_NO_SANDBOX=1`) : la frontière est le conteneur de la session.
+
+## Modèles : LiteLLM ou Azure AI Foundry
+
+OpenCode est configuré avec un seul fournisseur (`opencode.json`, format 2.x : `policies` qui n'autorisent
+que lui et refusent recherche web, intégrations et MCP, partage désactivé, ni mise à jour ni téléchargement
+de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git), et
+le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`). Le chart les
+génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `session_env` les désigne
+(`OPENCODE_CONFIG`).
+
+- **LiteLLM** (défaut, hors du cluster ou de l'environnement) : clé virtuelle dédiée aux sessions,
+  limitée aux modèles utiles, avec un budget (`/key/generate`), dans le Secret des sessions
+  (`LITELLM_API_KEY`). Seules les sessions l'appellent ; côté LiteLLM, n'admettre que l'adresse de
+  sortie du cluster ou de l'environnement, aucun callback de journalisation en ligne,
+  `store_prompts_in_spend_logs: false`.
+- **Azure AI Foundry** (`llm.provider: foundry` dans le chart) : API Anthropic de la ressource
+  (`https://<ressource>.services.ai.azure.com/anthropic`), clé `ANTHROPIC_FOUNDRY_API_KEY` dans le Secret
+  des sessions, noms des déploiements par niveau (`claude-haiku-5-5`, `claude-sonnet-5-5`,
+  `claude-opus-5-5` par défaut), point de terminaison privé de préférence (`foundry.cidrs`).
+
+## Qui accède à quelle mission
+
+Les droits sont ceux du projet GitLab de la mission : le rôle de l'utilisateur connecté, groupes hérités
+compris, lu avec le jeton `read_api` du hub (`access`).
+
+| Moment | Rôle exigé (défaut) |
+| --- | --- |
+| Voir la mission sur l'accueil | Reporter (20, `read_level`) |
+| Ouvrir une session, y entrer | Developer (30, `write_level`) |
+| Toutes les `sweep_minutes` | Developer : sinon l'entrée est coupée |
+| Publier | les droits de l'utilisateur, vérifiés par GitLab au push (son jeton) |
+| Créer une mission (`creation`) | Developer (30, `creation.level`) sur un groupe de `creation.groups` |
+
+Missions : déclarées dans `missions`, ou découvertes par topic GitLab (`discovery`, dans un groupe si
+`group` est donné). Protéger `main` : les sessions ne poussent que sur `session/<utilisateur>` (ou une
+branche de secours) ; la fusion se fait dans GitLab, par une personne.
+
+**Nouvelle mission** (`creation`, avec `discovery`) : le bouton de l'accueil ouvre un formulaire (nom,
+groupe, nature, description). Le hub revérifie le rôle de l'utilisateur sur le groupe, crée le projet
+privé avec le topic des missions, y enregistre le squelette (`mission.py init`, skill
+`mission-workspace`) en un commit sur `main`, fait de l'utilisateur un Maintainer, puis ouvre sa
+session : la première entrée ouvre une conversation d'OpenCode où l'agent `orientation` a reçu le
+formulaire (nom, nature, description) et présente la mission. Ensuite, chaque entrée mène à la dernière conversation de
+la mission, panneau des fichiers ouvert ; une nouvelle session sur une mission existante s'ouvre sur
+une conversation de reprise où l'agent fait le point (une fois par session). Un échec en route supprime le projet. Il crée avec un **jeton de groupe**
+(`GITLAB_CREATE_TOKEN`, portée `api`, rôle Maintainer, créé sur le groupe des missions seulement) :
+le jeton OAuth de l'utilisateur garde sa portée étroite, et le hub ne peut rien créer hors de ce
+groupe. Chaque création ou refus est journalisé (`mission_creee`, `creation_refusee`).
+
+## Installer sur Kubernetes
+
+Un namespace, une installation (le hub retrouve les sessions par leurs étiquettes dans son namespace).
+
+1. **Application OAuth GitLab** (Admin > Applications, ou celle d'un groupe) : URI de redirection
+   `https://<hub.host>/oauth/callback`, confidentielle, portées `read_api` et `write_repository`.
+2. **Secrets**, créés à part (le chart ne fait que les nommer) :
+
+   ```bash
+   kubectl create namespace myskills
+   kubectl -n myskills create secret generic myskills-hub \
+     --from-literal=HUB_SECRET="$(openssl rand -hex 32)" \
+     --from-literal=HUB_GITLAB_SECRET="<secret de l'application OAuth>" \
+     --from-literal=GITLAB_ACCESS_TOKEN="<jeton read_api d'un compte de service>"
+     # facultatif, « Nouvelle mission » : --from-literal=GITLAB_CREATE_TOKEN="<jeton du groupe des missions, api>"
+   kubectl -n myskills create secret generic myskills-session \
+     --from-literal=LITELLM_API_KEY="<clé virtuelle LiteLLM>"
+   # llm.provider: foundry : ANTHROPIC_FOUNDRY_API_KEY="<clé de la ressource>" à la place de LITELLM_API_KEY
+   # autorité interne, si GitLab ou LiteLLM en ont une : --set caSecret=autorite-interne
+   kubectl -n myskills create secret generic autorite-interne --from-file=interne.crt
+   # certificats : missions-tls (hub.host) et sessions-tls (wildcard *.<hub.sessionsDomain>)
+   ```
+
+3. **Valeurs** (`values.yaml` du chart, à copier) : `image`, `hubImage`, `gitlab.url`, `gitlab.cidrs`,
+   `gitlab.discovery`, `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
+   `litellm.*` (ou `llm.provider: foundry` et `foundry.*`), `sessions.storageClass`,
+   `kubernetes.apiCidrs` (`kubectl get endpoints kubernetes`).
+4. **Installation** :
+
+   ```bash
+   helm upgrade --install myskills deploy/remote-mission/chart -n myskills -f mes-valeurs.yaml
+   ```
+
+   Le chart crée : la ConfigMap du hub (`hub.json`, validée au démarrage) et celle des sessions
+   (`opencode.json`, `models.json`), le compte de service du hub et son Role, un `ResourceQuota`
+   (sessions éveillées, volumes gardés), le hub (Deployment, Service, Ingress pour son hôte et le
+   wildcard des sessions), le préchargement de l'image des sessions et les NetworkPolicy. DNS : l'hôte
+   du hub et `*.<sessionsDomain>` vers le contrôleur d'Ingress.
+
+Le contenu des missions reste dans les volumes des sessions : réserver aux administrateurs le droit de
+lire les volumes et d'entrer dans les pods du namespace.
+
+## Limites connues
+
+- Pas encore essayé sur Azure ni sur un cluster réel : chaque morceau est testé face à des API simulées
+  (Azure Resource Manager, API Kubernetes, GitLab), et le dev local de bout en bout sans Docker.
+- Backend `aca` : chaque session gardée (jusqu'à `retention_days` d'inactivité) reste une app de
+  l'environnement, même endormie : le quota d'apps borne le nombre de sessions ouvertes.
+- Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
+- Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
+- Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
+  publication.

@@ -1,0 +1,10 @@
+Hub des missions installé dans {{ .Release.Namespace }} : https://{{ .Values.hub.host }}
+
+1. Vérifier la configuration :
+   kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "myskills.name" . }} -- python /opt/myskills/deploy/remote-mission/service/scripts/hub_server.py check --config /etc/myskills/hub.json
+2. DNS : {{ .Values.hub.host }} et *.{{ .Values.hub.sessionsDomain }} vers le contrôleur d'Ingress ; certificats
+   {{ .Values.hub.ingress.tlsSecret }} et {{ .Values.hub.ingress.sessionsTlsSecret }} (wildcard).
+3. Application OAuth GitLab : retour https://{{ .Values.hub.host }}/oauth/callback, portées read_api write_repository.
+4. Sessions : une par utilisateur et par mission (Deployment s-<id>, deux volumes), endormies après
+   {{ .Values.sessions.idleMinutes }} min sans requête, supprimées après {{ .Values.hub.retentionDays }} jours sans usage :
+   kubectl -n {{ .Release.Namespace }} get deploy -l app=myskills-session

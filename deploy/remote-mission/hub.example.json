@@ -1,0 +1,44 @@
+{
+  "missions": {},
+  "allowed_hosts": [
+    "gitlab.exemple.local"
+  ],
+  "access": {
+    "provider": "gitlab",
+    "api": "https://gitlab.exemple.local/api/v4",
+    "token_env": "GITLAB_ACCESS_TOKEN",
+    "read_level": 20,
+    "write_level": 30
+  },
+  "discovery": {
+    "topic": "myskills-mission",
+    "group": "archi"
+  },
+  "hub": {
+    "url": "https://missions.exemple.local",
+    "sessions_domain": "sessions.exemple.local",
+    "secret_env": "HUB_SECRET",
+    "gitlab": {
+      "url": "https://gitlab.exemple.local",
+      "client_id": "identifiant-application-oauth",
+      "client_secret_env": "HUB_GITLAB_SECRET"
+    },
+    "backend": {
+      "kind": "aca",
+      "subscription": "00000000-0000-0000-0000-000000000000",
+      "resource_group": "rg-missions",
+      "environment": "msk-env",
+      "storage_account": "mskmissions",
+      "image": "registry.exemple.local/myskills/session:X.Y.Z",
+      "session_env": {
+        "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
+        "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"
+      },
+      "session_secrets": {
+        "LITELLM_API_KEY": "SESSION_LLM_KEY"
+      }
+    },
+    "sweep_minutes": 10,
+    "retention_days": 21
+  }
+}

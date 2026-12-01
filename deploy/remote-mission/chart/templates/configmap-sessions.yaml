@@ -1,0 +1,11 @@
+# Configuration d'OpenCode et modèles par niveau, montés en lecture seule dans chaque session.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "myskills.name" . }}-sessions
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+data:
+  opencode.json: |
+    {{- include "myskills.opencodeJson" . | nindent 4 }}
+  models.json: |
+    {{- include "myskills.modelsJson" . | nindent 4 }}

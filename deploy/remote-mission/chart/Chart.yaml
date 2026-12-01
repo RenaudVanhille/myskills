@@ -1,0 +1,7 @@
+apiVersion: v2
+name: myskills-remote
+description: "Hub des missions myskills sur Kubernetes (déploiement alternatif à Azure Container Apps) : connexion GitLab, une session par utilisateur et par mission (OpenCode web), modèles sur LiteLLM ou Azure AI Foundry."
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+keywords: [myskills, gitlab, litellm, opencode]

@@ -1,0 +1,662 @@
+{
+  "service": "remote-mission",
+  "description": "Contrat du service des missions à distance (hors des skills) : hub et porte des sessions, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
+  "inputs": [
+    "hub.json : missions déclarées ou découvertes par topic GitLab, contrôle d'accès (API GitLab), application OAuth GitLab, backend des sessions (static, aca, kubernetes)",
+    "Navigateur de l'utilisateur connecté par GitLab"
+  ],
+  "outputs": [
+    "Une session par utilisateur et par mission (OpenCode web en lecture seule), espace persistant entre deux visites",
+    "Une branche session/<utilisateur> par session dans le dépôt de la mission, publiée au nom de l'utilisateur",
+    "Déploiement, hors des skills (deploy/remote-mission/) : images, Azure Container Apps ou chart Helm (Kubernetes), dev local docker-compose, guide"
+  ],
+  "scripts": [
+    {
+      "name": "hub_server.py",
+      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static), une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API d'Azure ou du cluster en https, clé de signature hors de la machine).",
+      "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config hub.json [--host H] [--port P] | --schema",
+      "options": {
+        "serve": "lance le hub (clé de signature dans hub.secret_env) ; rapport à l'arrêt",
+        "check": "valide la configuration du hub",
+        "--config": "configuration du hub (hub.json), schéma ci-dessous",
+        "--host": "adresse d'écoute (défaut : 127.0.0.1)",
+        "--port": "port (défaut : 8780)",
+        "--schema": "affiche le schéma de la configuration sur une ligne"
+      },
+      "exit_codes": {
+        "0": "hub arrêté proprement ou configuration valide",
+        "1": "configuration invalide ou clé de signature absente"
+      },
+      "input": {
+        "format": "json",
+        "description": "Configuration du hub (hub.json).",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "title": "Configuration du hub des missions (hub.json)",
+          "type": "object",
+          "required": [
+            "access",
+            "hub"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "properties": {
+            "missions": {
+              "type": "object",
+              "minProperties": 0,
+              "description": "Missions déclarées. Facultatif avec discovery (missions trouvées dans GitLab).",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "repo"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Dépôt git de la mission (GitLab : https ou ssh, hôte dans allowed_hosts, sans identifiant) ou dossier local relatif à la configuration (dev)."
+                  },
+                  "base": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Branche de départ d'une nouvelle session (défaut : main)."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Nom affiché sur la page d'accueil du hub."
+                  },
+                  "project": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Chemin du projet GitLab pour les droits (groupe/projet ; défaut : tiré de l'URL du dépôt)."
+                  }
+                }
+              }
+            },
+            "workdir": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Dossier d'état du hub en backend static (défaut : clones, relatif à la configuration)."
+            },
+            "allowed_hosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$"
+              },
+              "description": "Seuls hôtes joignables : GitLab (API, dépôts des missions)."
+            },
+            "access": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Contrôle d'accès : rôle de l'utilisateur connecté sur le projet GitLab de la mission, groupes hérités compris.",
+              "properties": {
+                "provider": {
+                  "enum": [
+                    "gitlab"
+                  ],
+                  "description": "gitlab (seul fournisseur)."
+                },
+                "api": {
+                  "type": "string",
+                  "pattern": "^https?://",
+                  "description": "API de l'instance GitLab (https://gitlab.../api/v4), hôte dans allowed_hosts."
+                },
+                "token_env": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "description": "Variable du jeton read_api du hub, pour lire les droits (défaut : GITLAB_ACCESS_TOKEN)."
+                },
+                "read_level": {
+                  "enum": [
+                    10,
+                    15,
+                    20,
+                    30,
+                    40,
+                    50
+                  ],
+                  "description": "Rôle minimal pour voir une mission (défaut : 20, Reporter)."
+                },
+                "write_level": {
+                  "enum": [
+                    10,
+                    15,
+                    20,
+                    30,
+                    40,
+                    50
+                  ],
+                  "description": "Rôle minimal pour ouvrir une session (défaut : 30, Developer)."
+                },
+                "cache_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Durée de mémoire des droits lus (défaut : 300)."
+                }
+              },
+              "required": [
+                "api"
+              ]
+            },
+            "discovery": {
+              "type": "object",
+              "required": [
+                "topic"
+              ],
+              "additionalProperties": false,
+              "description": "Missions découvertes dans GitLab : projets qui portent le topic, listés avec le jeton de l'utilisateur.",
+              "properties": {
+                "topic": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Topic GitLab des projets missions (ex. myskills-mission)."
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
+                },
+                "cache_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Durée de mémoire de la liste des missions (défaut : 300)."
+                }
+              }
+            },
+            "hub": {
+              "type": "object",
+              "required": [
+                "url",
+                "sessions_domain",
+                "gitlab",
+                "backend"
+              ],
+              "additionalProperties": false,
+              "description": "Hub des missions (hub_server.py) : page d'accueil, connexion GitLab, sessions réservées à leur propriétaire, relais vers l'interface de session.",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "pattern": "^https?://[^/@]+$",
+                  "description": "Adresse du hub, sans chemin (https hors de la machine)."
+                },
+                "sessions_domain": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                  "description": "Domaine des sessions : chaque session a l'hôte s-<identifiant>.<domaine> (DNS et certificat wildcard), hors du domaine du hub."
+                },
+                "secret_env": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "description": "Variable de la clé de signature des cookies, 32 caractères au moins (défaut : HUB_SECRET)."
+                },
+                "secure_cookies": {
+                  "type": "boolean",
+                  "description": "Cookies Secure et préfixe __Host- (défaut : true ; false seulement en local, http)."
+                },
+                "login_hours": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24,
+                  "description": "Durée d'une connexion au hub (défaut : 8)."
+                },
+                "session_cookie_minutes": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 480,
+                  "description": "Durée du cookie d'une session ; à son expiration, le hub revérifie les droits GitLab (défaut : 60)."
+                },
+                "gitlab": {
+                  "type": "object",
+                  "required": [
+                    "url",
+                    "client_id"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Application OAuth GitLab (portées read_api write_repository, retour <url>/oauth/callback).",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "pattern": "^https?://[^/@]+$",
+                      "description": "Adresse de GitLab, hôte dans allowed_hosts."
+                    },
+                    "client_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Identifiant de l'application OAuth."
+                    },
+                    "client_secret_env": {
+                      "type": "string",
+                      "pattern": "^[A-Z_][A-Z0-9_]*$",
+                      "description": "Variable du secret de l'application OAuth (défaut : HUB_GITLAB_SECRET)."
+                    }
+                  }
+                },
+                "backend": {
+                  "description": "Où tournent les sessions : static (dev, tests), aca (Azure Container Apps) ou kubernetes.",
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "upstream"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "static"
+                          ],
+                          "description": "static : une interface déjà lancée (poste seul, dev, tests)."
+                        },
+                        "upstream": {
+                          "type": "string",
+                          "pattern": "^http://[^/@]+(/.*)?$",
+                          "description": "Adresse interne de l'interface de session (OpenCode web)."
+                        },
+                        "password_env": {
+                          "type": "string",
+                          "pattern": "^[A-Z_][A-Z0-9_]*$",
+                          "description": "Variable du mot de passe de l'interface (OPENCODE_SERVER_PASSWORD), ajouté par le hub, jamais vu du navigateur."
+                        },
+                        "key_env": {
+                          "type": "string",
+                          "pattern": "^[A-Z_][A-Z0-9_]*$",
+                          "description": "Variable de la clé de signature partagée avec la porte de la session (session_entry.py), 32 caractères au moins."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "subscription",
+                        "resource_group",
+                        "environment",
+                        "storage_account",
+                        "image"
+                      ],
+                      "additionalProperties": false,
+                      "description": "aca : une app Azure Container Apps par session, créée et supprimée par le hub (lib/aca_sessions.py).",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "aca"
+                          ]
+                        },
+                        "subscription": {
+                          "type": "string",
+                          "pattern": "^[0-9a-fA-F-]{36}$",
+                          "description": "Abonnement Azure."
+                        },
+                        "resource_group": {
+                          "type": "string",
+                          "pattern": "^[-\\w.()]{1,90}$",
+                          "description": "Groupe de ressources des sessions."
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,59}$",
+                          "description": "Environnement Container Apps (en VNet, sortie filtrée)."
+                        },
+                        "storage_account": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]{3,24}$",
+                          "description": "Compte de stockage des partages Azure Files de session."
+                        },
+                        "image": {
+                          "type": "string",
+                          "minLength": 3,
+                          "description": "Image de session (Dockerfile), version épinglée."
+                        },
+                        "management_url": {
+                          "type": "string",
+                          "pattern": "^https?://[^/@]+$",
+                          "description": "Azure Resource Manager (défaut : https://management.azure.com) ; http seulement sur la machine (tests)."
+                        },
+                        "identity_client_id": {
+                          "type": "string",
+                          "description": "Identité managée du hub, si elle est affectée par l'utilisateur."
+                        },
+                        "registry": {
+                          "type": "object",
+                          "required": [
+                            "server",
+                            "identity"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Registre privé de l'image, tiré avec une identité managée affectée aux sessions.",
+                          "properties": {
+                            "server": {
+                              "type": "string"
+                            },
+                            "identity": {
+                              "type": "string",
+                              "description": "Identifiant de ressource de l'identité."
+                            }
+                          }
+                        },
+                        "session_env": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
+                        },
+                        "session_secrets": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "pattern": "^[A-Z_][A-Z0-9_]*$"
+                          },
+                          "description": "Secrets des sessions : variable de la session -> variable du hub qui tient la valeur (clé du LLM...)."
+                        },
+                        "branch_prefix": {
+                          "type": "string",
+                          "pattern": "^[\\w./-]+/$",
+                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
+                        },
+                        "agent_user": {
+                          "type": "string",
+                          "pattern": "^[a-z_][a-z0-9_-]*$",
+                          "description": "Compte de l'agent dans la session (défaut : myskills)."
+                        },
+                        "cpu": {
+                          "type": "number",
+                          "minimum": 0.25,
+                          "description": "vCPU par session (défaut : 1)."
+                        },
+                        "memory": {
+                          "type": "string",
+                          "pattern": "^[0-9.]+Gi$",
+                          "description": "Mémoire par session (défaut : 2Gi)."
+                        },
+                        "min_replicas": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "0 (défaut) : la session s'endort sans requête et sauve son travail."
+                        },
+                        "share_gib": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "Taille du partage de session en Gio (défaut : 5)."
+                        },
+                        "workload_profile": {
+                          "type": "string",
+                          "description": "Profil de charge (défaut : Consumption)."
+                        },
+                        "mount_options": {
+                          "type": "string",
+                          "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "image"
+                      ],
+                      "additionalProperties": false,
+                      "description": "kubernetes : un Deployment par session (Secret, deux PVC, Service interne), créé, endormi et supprimé par le hub (lib/k8s_sessions.py).",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "kubernetes"
+                          ]
+                        },
+                        "image": {
+                          "type": "string",
+                          "minLength": 3,
+                          "description": "Image de session (Dockerfile), version épinglée."
+                        },
+                        "session_env": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
+                        },
+                        "branch_prefix": {
+                          "type": "string",
+                          "pattern": "^[\\w./-]+/$",
+                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
+                        },
+                        "agent_user": {
+                          "type": "string",
+                          "pattern": "^[a-z_][a-z0-9_-]*$",
+                          "description": "Compte de l'agent dans la session (défaut : myskills)."
+                        },
+                        "namespace": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                          "description": "Namespace des sessions (défaut : celui du hub)."
+                        },
+                        "api": {
+                          "type": "string",
+                          "pattern": "^https?://[^/@]+$",
+                          "description": "API du cluster (défaut : https://kubernetes.default.svc) ; http seulement sur la machine (tests)."
+                        },
+                        "token_file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Jeton du compte de service du hub (défaut : celui monté dans le pod)."
+                        },
+                        "ca_file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Autorité de l'API du cluster (défaut : celle montée dans le pod)."
+                        },
+                        "session_secret": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "Secret des sessions (clé du LLM...), chargé en variables."
+                        },
+                        "ca_secret": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "Secret d'une autorité interne (*.crt) ajoutée aux autorités de la session (GitLab, LiteLLM)."
+                        },
+                        "storage_class": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Classe de stockage des volumes (chiffrés au repos)."
+                        },
+                        "size": {
+                          "type": "string",
+                          "pattern": "^[0-9]+(Mi|Gi|Ti)$",
+                          "description": "Taille de l'espace de la session (défaut : 5Gi)."
+                        },
+                        "git_size": {
+                          "type": "string",
+                          "pattern": "^[0-9]+(Mi|Gi|Ti)$",
+                          "description": "Taille du volume de l'état git (défaut : 1Gi)."
+                        },
+                        "resources": {
+                          "type": "object",
+                          "description": "Ressources du conteneur de session (défaut : 250m et 1Gi demandés, 4Gi au plus)."
+                        },
+                        "idle_minutes": {
+                          "type": "number",
+                          "minimum": 5,
+                          "description": "Session endormie (réplique à 0) après ce temps sans requête (défaut : 60) ; réveillée à la suivante."
+                        },
+                        "image_pull_secrets": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Secrets de tirage de l'image."
+                        },
+                        "node_selector": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "tolerations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "config_map": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "ConfigMap monté en lecture seule sur /etc/myskills dans les sessions (opencode.json, models.json)."
+                        }
+                      }
+                    }
+                  ]
+                },
+                "sweep_minutes": {
+                  "type": "number",
+                  "minimum": 1,
+                  "description": "Contrôle périodique (défaut : 10 min) : droits GitLab des propriétaires (entrée coupée si le droit d'écriture est retiré) et sessions expirées."
+                },
+                "retention_days": {
+                  "type": "number",
+                  "minimum": 1,
+                  "description": "Espace d'une session supprimé après ce nombre de jours sans usage, travail non publié compris (défaut : 21)."
+                }
+              }
+            },
+            "creation": {
+              "type": "object",
+              "required": [
+                "groups"
+              ],
+              "additionalProperties": false,
+              "description": "Nouvelle mission depuis le hub : projet créé dans un des groupes avec un jeton de groupe (portée api), l'utilisateur en devient Maintainer. Demande discovery.",
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$"
+                  },
+                  "description": "Groupes GitLab où créer les missions (dans discovery.group s'il est donné)."
+                },
+                "token_env": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "description": "Variable du jeton de groupe (portée api, rôle Maintainer sur ces groupes seulement ; défaut : GITLAB_CREATE_TOKEN)."
+                },
+                "level": {
+                  "enum": [
+                    30,
+                    40,
+                    50
+                  ],
+                  "description": "Rôle minimal de l'utilisateur sur le groupe pour créer une mission (défaut : 30, Developer)."
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Un objet : commande, adresse du hub, nombre de sessions ouvertes.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "url",
+            "sessions",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "serve",
+                "check"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sessions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "session_entry.py",
+      "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication.",
+      "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
+      "options": {
+        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS) ; rapport à l'arrêt"
+      },
+      "exit_codes": {
+        "0": "session arrêtée, travail validé dans l'espace",
+        "1": "variable absente ou invalide, ou commit à l'arrêt en échec"
+      },
+      "report": {
+        "format": "json",
+        "description": "Un objet à l'arrêt : nombre de commits locaux.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "commits",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "serve"
+              ]
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "commits": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}
