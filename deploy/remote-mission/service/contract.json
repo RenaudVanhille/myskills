@@ -392,6 +392,44 @@
                         "mount_options": {
                           "type": "string",
                           "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
+                        },
+                        "telemetry": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Télémétrie LLM facultative (désactivée par défaut), vers la passerelle LiteLLM des sessions seulement (lib/telemetrie.py) : métadonnées en en-têtes (litellm) et/ou traces LiteLLM Lens avec le contenu des tours (lens).",
+                          "properties": {
+                            "litellm": {
+                              "type": "boolean",
+                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata (session, mission, utilisateur) sur les appels existants ; aucun contenu en plus (défaut : false)."
+                            },
+                            "user": {
+                              "enum": [
+                                "pseudonyme",
+                                "identifiant",
+                                "aucun"
+                              ],
+                              "description": "Utilisateur envoyé : pseudonyme stable tiré de la clé du hub (défaut), identifiant GitLab, ou rien."
+                            },
+                            "tags": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[\\w.:/@-]{1,80}$"
+                              },
+                              "description": "Étiquettes ajoutées à myskills et mission:<chemin> (équipe, centre de coût...)."
+                            },
+                            "lens": {
+                              "type": "boolean",
+                              "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
+                            },
+                            "lens_max_content": {
+                              "type": "integer",
+                              "minimum": 1000,
+                              "maximum": 1000000,
+                              "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
+                            }
+                          }
                         }
                       }
                     },
@@ -508,6 +546,44 @@
                           "type": "string",
                           "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
                           "description": "ConfigMap monté en lecture seule sur /etc/myskills dans les sessions (opencode.json, models.json)."
+                        },
+                        "telemetry": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Télémétrie LLM facultative (désactivée par défaut), vers la passerelle LiteLLM des sessions seulement (lib/telemetrie.py) : métadonnées en en-têtes (litellm) et/ou traces LiteLLM Lens avec le contenu des tours (lens).",
+                          "properties": {
+                            "litellm": {
+                              "type": "boolean",
+                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata (session, mission, utilisateur) sur les appels existants ; aucun contenu en plus (défaut : false)."
+                            },
+                            "user": {
+                              "enum": [
+                                "pseudonyme",
+                                "identifiant",
+                                "aucun"
+                              ],
+                              "description": "Utilisateur envoyé : pseudonyme stable tiré de la clé du hub (défaut), identifiant GitLab, ou rien."
+                            },
+                            "tags": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[\\w.:/@-]{1,80}$"
+                              },
+                              "description": "Étiquettes ajoutées à myskills et mission:<chemin> (équipe, centre de coût...)."
+                            },
+                            "lens": {
+                              "type": "boolean",
+                              "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
+                            },
+                            "lens_max_content": {
+                              "type": "integer",
+                              "minimum": 1000,
+                              "maximum": 1000000,
+                              "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
+                            }
+                          }
                         }
                       }
                     }

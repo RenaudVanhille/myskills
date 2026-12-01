@@ -26,6 +26,9 @@ ARG MD2PPTX_REF=main
 ARG MARKED_VERSION=18.2.0
 ARG DOMPURIFY_VERSION=3.4.17
 ARG MERMAID_VERSION=12.3.0
+# Plugin OpenCode de LiteLLM Lens (MIT, sans dépendance), épinglé par commit ; servi seulement si la
+# télémétrie Lens est activée (hub.backend.telemetry.lens). Vide : non installé.
+ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
@@ -104,7 +107,12 @@ RUN mkdir -p /opt/myskills-viewer /tmp/viewer && cd /tmp/viewer \
     && tar -xzOf "dompurify-${DOMPURIFY_VERSION}.tgz" package/dist/purify.min.js > /opt/myskills-viewer/purify.min.js \
     && tar -xzOf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js > /opt/myskills-viewer/mermaid.min.js \
     && cd / && rm -rf /tmp/viewer && chmod 644 /opt/myskills-viewer/* \
-    && chown -R root:root /opt/myskills/deploy && chmod -R go-w /opt/myskills/deploy
+    && chown -R root:root /opt/myskills/deploy && chmod -R go-w /opt/myskills/deploy \
+    && if [ -n "$LENS_PLUGIN_COMMIT" ]; then \
+         git init -q /tmp/lens && git -C /tmp/lens fetch -q --depth 1 https://github.com/BerriAI/litellm-lens-plugins.git "$LENS_PLUGIN_COMMIT" \
+         && git -C /tmp/lens checkout -q FETCH_HEAD && test "$(git -C /tmp/lens rev-parse HEAD)" = "$LENS_PLUGIN_COMMIT" \
+         && cp -r /tmp/lens/opencode /opt/litellm-lens-opencode && rm -rf /tmp/lens /opt/litellm-lens-opencode/test \
+         && chown -R root:root /opt/litellm-lens-opencode && chmod -R go-w /opt/litellm-lens-opencode; fi
 ENV WORKSPACE=/workspace \
     GIT_STATE=/var/lib/myskills-git \
     AGENT_USER=myskills \
