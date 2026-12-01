@@ -101,7 +101,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Documents en Markdown | Lecture du dossier | simple | `document-extractor` | `doc-to-markdown` | `sources/*.md` | début |
 | 2. Dépouillement de l'appel d'offres (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `tender-response` | `donnees/ao.json`, `ao.md` | 1 |
-| 3. Qualification go / no-go (facultative) | Lecture du dossier | complexe | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/qualification.json`, `qualification.md` | 2 |
+| 3. Qualification go / no-go (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/qualification.json`, `qualification.md` | 2 |
 | 4. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1 |
 | 5. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 4 |
 | 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |

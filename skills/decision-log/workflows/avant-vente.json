@@ -70,7 +70,7 @@
       "id": "qualification",
       "phase": "lecture",
       "label": "Qualification go / no-go",
-      "level": "complexe",
+      "level": "moyen",
       "after": [
         "depouillement"
       ],
