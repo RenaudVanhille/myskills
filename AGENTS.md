@@ -52,6 +52,8 @@ Chaque étape d'un workflow valide ce qu'elle reçoit et ce qu'elle produit.
   par `uv run scripts/build.py` **(vérifiée : fichiers à jour)**.
 - **Scripts déclarés** : tout script de `scripts/` figure dans le contrat,
   avec usage, options et codes de sortie (0 succès, 1 erreur) **(vérifiée)**.
+  Une option citée dans un agent, un `SKILL.md`, une référence ou un
+  workflow existe dans le script **(vérifiée)**.
 - **Entrée** : un script qui lit une description JSON déclare son JSON Schema
   dans le champ `input` du contrat et la valide avant tout travail avec
   `scripts/lib/spec_schema.py` (copie de `shared/scripts/spec_schema.py` faite
