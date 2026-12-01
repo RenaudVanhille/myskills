@@ -745,6 +745,34 @@ def check_rules() -> dict:
             "notices": notices}
 
 
+def check_agent_setups() -> dict:
+    """Prépare chaque cas d'agent sans modèle (inputs copiés, setup lancé) : un cas que le code a rendu
+    injouable (fichier rangé ailleurs, étape ajoutée au workflow) se voit ici, pas au prochain rejeu payant."""
+    import cost  # tests/cost.py : même préparation que la mesure
+    agent_cases = json.loads((TESTS / "agent-cases.json").read_text(encoding="utf-8"))["cases"]
+
+    def prepare(case: dict) -> str | None:
+        with tempfile.TemporaryDirectory() as work:
+            try:
+                cost.prepare(case, Path(work))
+            except FileNotFoundError as error:
+                return f"{case['id']} : fichier d'entrée introuvable ({error.filename})"
+            except subprocess.CalledProcessError as error:
+                report = (error.stdout or "") + (error.stderr or "")
+                try:
+                    detail = "; ".join(json.loads(report.strip().splitlines()[-1]).get("errors", []))
+                except (ValueError, IndexError, AttributeError):
+                    detail = report.strip()[-300:]
+                step = next((p for p in error.cmd if p.endswith(".py")), "?")
+                verb = error.cmd[error.cmd.index(step) + 1] if step != "?" and step.endswith("journal.py") else ""
+                return f"{case['id']} : setup en échec ({Path(step).name} {verb}".rstrip() + f") : {detail}"
+        return None
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        failures = [f for f in pool.map(prepare, agent_cases) if f]
+    return {"id": "cas-agent", "skill": "tous", "ok": not failures, "failures": failures, "out": None}
+
+
 def run_case(case: dict, keep: bool) -> dict:
     out = Path(tempfile.mkdtemp(prefix=f"myskills-{case['id']}-"))
     failures: list[str] = []
@@ -805,7 +833,8 @@ def main() -> int:
     cases = json.loads((TESTS / "cases.json").read_text(encoding="utf-8"))["cases"]
     only = set(args.only.split(",")) if args.only else None
     results, skipped = [], []
-    for case_id, check in (("contrats", check_contracts), ("regles", check_rules)):
+    for case_id, check in (("contrats", check_contracts), ("regles", check_rules),
+                          ("cas-agent", check_agent_setups)):
         if only and case_id not in only:
             continue
         results.append(check())
