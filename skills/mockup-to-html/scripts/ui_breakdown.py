@@ -333,7 +333,7 @@ def write(result: dict, base: Path) -> list[Path]:
            f"{s['complexity']} |" for s in result["screens"]]
     profile = result["lots"]["profile"]
     md += ["", f"## Lots du chiffrage frontend (jours, profil `{profile}`)", "",
-           "| Lot | Phase | Mini | Probable | Maxi | Réemploi | Note |", "| --- | --- | --- | --- | --- | --- | --- |"]
+           "| Tâche | Activité | Mini | Probable | Maxi | Réemploi | Note |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for w in result["lots"]["work"]:
         low, likely, high = w["effort"][profile]
         reuse = f"{w['reuse']['percent']:g} % de {w['reuse']['from']}" if w.get("reuse") else ""

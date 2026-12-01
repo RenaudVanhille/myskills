@@ -14,9 +14,9 @@ calcule les dates, les marges et le chemin critique.
 Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports en JSON Schema).
 
 - **Niveau** : moyen (modèle standard).
-- **Entrées** : Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema) ; Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment).
+- **Entrées** : Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema) ; Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment) ; Facultatif : un chiffrage de solution-estimate (<nom>.phases.json ou <nom>.charges.csv) pour le brouillon du planning de réalisation (--draft --estimate).
 - **Sorties** : <nom>.md : synthèse (dates, durée, chemin critique), tableau des chantiers avec marges, diagramme de Gantt Mermaid ; <nom>.csv : une ligne par chantier (dates, durée, lot, responsable, critique).
-- **`roadmap_build.py`** : Reprend les vagues de migration comme chantiers, contrôle les prédécesseurs (connus, sans cycle), calcule les dates au plus tôt, les marges, le chemin critique et la fin du programme, signale l'échéance dépassée et les chantiers trop longs, écrit le tableau et le diagramme de Gantt Mermaid. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`roadmap_build.py`** : Reprend les vagues de migration comme chantiers, contrôle les prédécesseurs (connus, sans cycle), calcule les dates au plus tôt, les marges, le chemin critique et la fin du programme, signale l'échéance dépassée et les chantiers trop longs, écrit le tableau et le diagramme de Gantt Mermaid. Avec --draft --estimate : planning de réalisation tiré d'un chiffrage (solution-estimate) : un chantier par phase de livraison suivi de son jalon de mise en service (date cible en échéance), sinon un chantier par activité du plan de charge ; durées = jours / (équipe x 5), à relire ; échéance propre (due) d'un chantier contrôlée. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système.
 - **Passe la main** au skill `migration-assessment` : les vagues de migration ne sont pas encore calculées.
 - **Passe la main** au skill `diagram-export` : le diagramme de Gantt doit être rendu en image (export.py <nom>.md).
@@ -52,3 +52,22 @@ une échéance dépassée se présente à l'utilisateur avec le chemin critique
 à raccourcir. Ne relisez pas `feuille-de-route.md` : le diagramme de Gantt
 Mermaid y est écrit par le script ; pour une image, `diagram-export`
 (`export.py feuille-de-route.md`) le rend en PNG.
+
+## 3. Planning de réalisation d'un chiffrage
+
+Après un chiffrage (`solution-estimate`), le brouillon se tire de lui :
+
+```bash
+uv run scripts/roadmap_build.py planning.json --draft --estimate chiffrage.json --team 4 [--scenario avec-ia] --start 2027-01-04
+```
+
+Avec des phases de livraison (`chiffrage.phases.json`) : un chantier par
+phase, à la suite, et son jalon de mise en service dont l'échéance (`due`)
+est la date cible de la phase. Sinon, un chantier par activité du plan de
+charge (cadrage, conception, réalisation et intégration en parallèle,
+tests, déploiement). Durée = jours de l'hypothèse / (ETP x 5). Demandez
+l'équipe, l'hypothèse et la date de démarrage en une question ; relisez
+durées et dépendances (activités parallèles qui se partagent l'équipe,
+phases qui se chevauchent), ajoutez `deadline` si une fin est imposée, puis
+calculez comme en 2. Le rapport donne `late_items`, les jalons en retard
+sur leur date cible.

@@ -44,7 +44,8 @@ qu'on le leur donne.
   mémoire du vault refaite, entrées des versions remplacées archivées,
   empreinte des entrées ../), couleurs et modèles de notes du vault s'ils y
   étaient déjà installés, dépôt git de la mission s'il manque, puis le
-  point de status. À blanc par défaut : le rapport (`upgrade`, phrase
+  point de status ; les notes du vault écrites sous l'ancien nom d'un type
+  (lot devenu tache) sont renommées. À blanc par défaut : le rapport (`upgrade`, phrase
   `summary`) dit ce qui changerait et rien n'est écrit ; `--apply` garde
   d'abord l'état d'avant (commit `before` du dépôt git de la mission, créé
   s'il manque, sinon copie dans .historique/upgrade-DATE/), écrit, puis
@@ -491,6 +492,9 @@ def summary(done: dict) -> str:
     if done["git"] != "present":
         parts.append("dépôt git de la mission " + ("créé" if done["git"] == "cree" else "à créer"
                                                     if not done["applied"] else "absent"))
+    if done["types"]["notes"]:
+        parts.append(f"vault : {count(done['types']['notes'], 'note', 'notes')} d'un type renommé (lot → tache)"
+                     + (f", {count(done['types']['links'], 'note', 'notes')} aux liens suivis" if done["types"]["links"] else ""))
     if done["tidy"]["moved"]:
         what = count(done["tidy"]["moved"], "copie ou dossier de travail", "copies ou dossiers de travail")
         parts.append(f"{what} rangé{'s' if done['tidy']['moved'] > 1 else ''} dans {done['tidy']['history']}"
@@ -531,14 +535,18 @@ def upgrade(args, root: Path, mission: dict, errors: list[str], warnings: list[s
     history = None
     if args.apply and not errors and moved:
         history = tidy(args, root, mission, warnings)["history"]
+    onto = vault_ontology.load()
+    renamed = vault_ontology.migrate(onto, vault, write=False)
     if args.apply and not errors and vault.is_dir():
-        onto = vault_ontology.load()
         with vault_ontology.vault_lock(vault):
+            if renamed["notes"]:
+                renamed = vault_ontology.migrate(onto, vault)
             if style:
                 vault_ontology.write_style(onto, vault)
             if templates:
                 vault_ontology.write_templates(onto, vault, folder)
     return {"applied": bool(args.apply and not errors), "workflows": rows, "style": style, "templates": templates,
+            "types": renamed,
             "git": git, "before": before, "tidy": {"moved": moved, "history": history}}
 
 
@@ -602,7 +610,7 @@ def tidy(args, root: Path, mission: dict, warnings: list[str]) -> dict:
 
 def pending(done: dict) -> bool:
     """Reste-t-il quelque chose qu'une mise à niveau à blanc écrirait ?"""
-    return done.get("git") == "absent" or done["tidy"]["moved"] > 0 or any(w["journal"] or w["links"] or w["vault"] or w["superseded"]
+    return done.get("git") == "absent" or done["tidy"]["moved"] > 0 or done["types"]["notes"] > 0 or any(w["journal"] or w["links"] or w["vault"] or w["superseded"]
                                               or w["noise"] or w["external"] or w.get("moved") or w.get("renamed")
                                               or (w["definition"] or {}).get("changed")
                                               for w in done["workflows"])

@@ -3,7 +3,8 @@
   "level": "moyen",
   "inputs": [
     "Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema)",
-    "Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment)"
+    "Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment)",
+    "Facultatif : un chiffrage de solution-estimate (<nom>.phases.json ou <nom>.charges.csv) pour le brouillon du planning de réalisation (--draft --estimate)"
   ],
   "outputs": [
     "<nom>.md : synthèse (dates, durée, chemin critique), tableau des chantiers avec marges, diagramme de Gantt Mermaid",
@@ -12,12 +13,17 @@
   "scripts": [
     {
       "name": "roadmap_build.py",
-      "role": "Reprend les vagues de migration comme chantiers, contrôle les prédécesseurs (connus, sans cycle), calcule les dates au plus tôt, les marges, le chemin critique et la fin du programme, signale l'échéance dépassée et les chantiers trop longs, écrit le tableau et le diagramme de Gantt Mermaid.",
-      "usage": "uv run scripts/roadmap_build.py FEUILLE.json [--out-dir DOSSIER] | --schema",
+      "role": "Reprend les vagues de migration comme chantiers, contrôle les prédécesseurs (connus, sans cycle), calcule les dates au plus tôt, les marges, le chemin critique et la fin du programme, signale l'échéance dépassée et les chantiers trop longs, écrit le tableau et le diagramme de Gantt Mermaid. Avec --draft --estimate : planning de réalisation tiré d'un chiffrage (solution-estimate) : un chantier par phase de livraison suivi de son jalon de mise en service (date cible en échéance), sinon un chantier par activité du plan de charge ; durées = jours / (équipe x 5), à relire ; échéance propre (due) d'un chantier contrôlée.",
+      "usage": "uv run scripts/roadmap_build.py FEUILLE.json [--out-dir DOSSIER] | PLANNING.json --draft --estimate chiffrage.json [--team ETP] [--scenario sans-ia|avec-ia|ia-natif] [--start AAAA-MM-JJ] | --schema",
       "options": {
         "FEUILLE.json": "description des chantiers et jalons",
         "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
-        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête",
+        "--draft": "écrit le brouillon de la description depuis un chiffrage (jamais par-dessus un fichier existant)",
+        "--estimate": "avec --draft : chiffrage.json de solution-estimate ; lit <nom>.phases.json (un chantier et un jalon de mise en service par phase de livraison, date cible en échéance) sinon <nom>.charges.csv (un chantier par activité)",
+        "--team": "avec --draft : équipe en ETP, 5 jours par semaine (défaut 4) ; durée = jours / (ETP x 5)",
+        "--scenario": "avec --draft : hypothèse de production du chiffrage (défaut sans-ia)",
+        "--start": "avec --draft : début du programme (défaut : lundi prochain, signalé)"
       },
       "exit_codes": {
         "0": "feuille de route écrite (avertissements possibles : échéance dépassée, chantier à découper)",
@@ -120,10 +126,22 @@
                   },
                   "owner": {
                     "type": "string"
+                  },
+                  "due": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "échéance propre du chantier ou du jalon (date cible d'une phase de livraison) ; dépassée : avertissement"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "base de la durée (jours chiffrés, équipe)"
                   }
                 }
               }
             }
+          },
+          "patternProperties": {
+            "^_": {}
           }
         }
       },
@@ -197,6 +215,17 @@
               "items": {
                 "type": "string"
               }
+            },
+            "draft": {
+              "type": "boolean",
+              "description": "--draft : brouillon écrit (outputs), rien de calculé"
+            },
+            "late_items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "chantiers et jalons qui finissent après leur échéance (due)"
             }
           }
         }

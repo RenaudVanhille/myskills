@@ -46,10 +46,11 @@ vault_ontology = require_module("markdown-to-obsidian", "lib/vault_ontology.py")
 
 # Livrables lus pour les notes métier, par rôle, quand la définition du workflow ne dit rien.
 DEFAULT_MEMORY = {"requirements": "exigences.json", "options": "options.json", "decision": "decision.json",
-                  "adr": "adr-architecture.md"}
+                  "adr": "adr-architecture.md", "phases": "phases.json"}
 # Schéma de chaque rôle, pris dans le contrat du skill qui écrit le fichier (installé à côté).
 WRITERS = {"requirements": ("requirements-catalog", "req_build.py"),
-           "options": ("architecture-options", "options_build.py")}
+           "options": ("architecture-options", "options_build.py"),
+           "phases": ("requirements-catalog", "phases_build.py")}
 # Livrables d'étape copiés dans le vault et intégrés à la note de l'étape.
 EMBEDDED = {".png", ".svg", ".jpg", ".jpeg", ".md"}
 IMAGE_WIDTH = 900  # largeur d'affichage des schémas intégrés, en pixels
@@ -230,6 +231,9 @@ class _Sync:
         options_schema = schema_for("options") if memory.get("options") else None
         self.options = checked(data_file(data, memory["options"]), options_schema, errors, warnings) or {} \
             if memory.get("options") else {}
+        phases = data_file(data, memory["phases"]) if memory.get("phases") else None
+        self.phases = (checked(phases, schema_for("phases"), errors, warnings) or {}) \
+            if phases and phases.exists() else {}
         decision_schema = options_schema["properties"]["decision"] if options_schema else None
         self.decision = (checked(data_file(data, memory["decision"]), decision_schema, errors, warnings)
                          if memory.get("decision") else None) or self.options.get("decision")
@@ -254,6 +258,9 @@ class _Sync:
         for opt in self.options.get("options", []):
             names[opt["id"]] = f"{base}/Options/Option {opt['id']}"
             titles[opt["id"]] = f"Option {opt['id']} : {opt['name']}"
+        for rel in self.phases.get("releases", []):
+            names["phase:" + rel["id"]] = f"{base}/Phases/{safe_name(rel['id'])}"
+            titles["phase:" + rel["id"]] = f"{rel['id']} {rel['name']}"
         self.glossary = self.catalog.get("glossary", [])
         self.name_documents()
         for entry in self.glossary:
@@ -356,6 +363,7 @@ class _Sync:
         self.document_notes()
         self.option_notes()
         self.glossary_notes()
+        self.phase_notes()
         self.adr_note()
         self.stage_notes_()
         self.option_pictures()
@@ -395,6 +403,21 @@ class _Sync:
                         "statut": req.get("status", "retenue"), "deduite": req.get("derived")}, body,
                        {"termes": self.linked("terme:" + term for term in terms),
                         "extrait-de": self.linked("doc:" + doc for doc in _cited(req))})
+
+    def phase_notes(self) -> None:
+        """Note de chaque phase de livraison (phases_build.py) : objectif, date cible, exigences qu'elle livre."""
+        known = {r["id"] for r in self.catalog.get("requirements", [])}
+        for order, rel in enumerate(self.phases.get("releases", []), 1):
+            refs = [r for r in rel["refs"] if r in known]
+            body = [f"# {rel['id']} {rel['name']}", "", self.up, ""]
+            if rel.get("goal"):
+                body += [rel["goal"], ""]
+            if rel.get("target"):
+                body += [f"Date cible : {rel['target']}.", ""]
+            body += [f"## Exigences ({len(refs)})", ""] + [f"- {self.link(r)}" for r in refs]
+            self.typed(self.names["phase:" + rel["id"]], "phase", {"id": rel["id"], "ordre": order,
+                                                                   "cible": rel.get("target")},
+                       body, {"regroupe": self.linked(refs)})
 
     def document_notes(self) -> None:
         """Note de chaque document source, avec ce que le workflow en a tiré. Vault dans le projet : une fiche

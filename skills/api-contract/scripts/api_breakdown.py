@@ -202,7 +202,7 @@ def write(spec: dict, work: list[dict], base: Path, sources: list[str], meta: di
         else "abaques par défaut, à calibrer"
     out = [f"# Découpage backend : {spec['title']}", "",
            f"{len(work)} lots, {total[0]:g} à {total[2]:g} jours (probable {total[1]:g}), réemploi déduit ; "
-           f"{origin}.", "", "| Lot | Phase | Composant | Complexité | Mini | Probable | Maxi | Réemploi | Base |",
+           f"{origin}.", "", "| Tâche | Activité | Composant | Complexité | Mini | Probable | Maxi | Réemploi | Base |",
            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for w in work:
         low, likely, high = net(w)
