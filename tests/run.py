@@ -728,6 +728,33 @@ def _network_rules(failures: list) -> None:
         failures.append(f"model_store.guard_network() ne filtre pas les flux : {(probe.stdout + probe.stderr).strip()[-300:]}")
 
 
+OPTION = re.compile(r"""["'](--[a-z][a-z0-9-]*)["']""")
+# Un script cité et ses arguments, jusqu'à la fin de la commande (ponctuation, guillemet, code inline).
+COMMAND = re.compile(r"\b([a-z_0-9]+\.py)((?:[ \t]+(?:--?[a-z][a-z0-9-]*|[^\s;,()`\"'.:]+|\.[^\s;,()`\"']*|\[|\]|\|)+)*)")
+
+
+def _command_rules(failures: list) -> None:
+    """Option d'un script citée dans un agent, un SKILL.md, une référence ou un workflow : le script la connaît."""
+    shared = {o for f in (ROOT / "shared" / "scripts").glob("*.py") for o in OPTION.findall(f.read_text(encoding="utf-8"))}
+    known: dict[str, set[str]] = {}
+    for script in (ROOT / "skills").glob("*/scripts/*.py"):
+        lib = script.parent / "lib"
+        code = script.read_text(encoding="utf-8") + "".join(f.read_text(encoding="utf-8") for f in lib.glob("*.py"))
+        known.setdefault(script.name, set()).update(OPTION.findall(code))
+    docs = [*sorted((ROOT / "src" / "agents").glob("*.md")), *sorted((ROOT / "skills").glob("*/SKILL.md")),
+            *sorted((ROOT / "skills").glob("*/references/*.md")),
+            *sorted((ROOT / "skills" / "decision-log" / "workflows").glob("*.json"))]
+    for doc in docs:
+        seen = set()
+        for match in COMMAND.finditer(doc.read_text(encoding="utf-8")):
+            script = match.group(1)
+            args = re.split(r"\s(?:et|puis|ou|sinon)\s", match.group(2))[0]
+            for option in re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", args):
+                if script in known and option not in known[script] | shared and (script, option) not in seen:
+                    seen.add((script, option))
+                    failures.append(f"{doc.relative_to(ROOT).as_posix()} : {script} {option} inconnue du script")
+
+
 def check_rules() -> dict:
     """Règles mécaniques d'AGENTS.md, celles marquées « vérifiée »."""
     failures, notices = [], []
@@ -741,6 +768,7 @@ def check_rules() -> dict:
     _agent_rules(failures, notices)
     _version_rules(failures)
     _network_rules(failures)
+    _command_rules(failures)
     return {"id": "regles", "skill": "tous", "ok": not failures, "failures": failures, "out": None,
             "notices": notices}
 
