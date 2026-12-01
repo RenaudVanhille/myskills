@@ -15,7 +15,10 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    quand la porte tourne en root : l'agent ne lit ni la clé de la session ni l'état git
    (crochets, configuration ignorés et coupés par la porte).
 3. La porte écoute sur PORT : toute requête sans signature valide du hub (clé SESSION_KEY,
-   lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté.
+   lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté. Les
+   fonctions qui sortiraient de la mission ou la modifieraient hors de l'agent sont refusées (403,
+   lib/opencode_routes.py) : terminal, commandes shell, identifiants et appairage, écriture de
+   fichiers ou de configuration, dossier ou fichier hors de l'espace, règles de permission élargies.
 4. Commits locaux : dès que les fichiers ne bougent plus depuis QUIET_SECONDS (vérifiés toutes les
    WATCH_SECONDS), au plus tard AUTOSAVE_SECONDS après le premier changement, et à l'arrêt
    (SIGTERM). Une réponse de l'agent donne un commit ; rien ne part sur le réseau.
@@ -49,6 +52,7 @@ import hashlib
 import hmac
 import html
 import http.client
+import io
 import json
 import os
 import re
@@ -68,6 +72,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
+import opencode_routes  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
@@ -356,6 +361,8 @@ class Gate(BaseHTTPRequestHandler):
             return self.raw(200, ENTRY_JS.encode(), "text/javascript; charset=utf-8")
         if self.path.startswith("/_myskills/"):
             return self.mission_files()
+        if not self.allowed():
+            return None
         if self.command == "GET" and self.path == "/" and "text/html" in (self.headers.get("Accept") or ""):
             chat = self.last_chat()
             if chat:  # entrée : dernière conversation, fichiers visibles
@@ -368,6 +375,29 @@ class Gate(BaseHTTPRequestHandler):
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
             return self.opencode_page()
         relay.forward(self, self.upstream, {"Authorization": self.auth})
+        self.rfile = self.stream
+
+    def allowed(self) -> bool:
+        """Requête vers OpenCode admise (opencode_routes) ; le corps lu est rejoué pour le relais."""
+        self.stream = self.rfile
+        if self.headers.get("Transfer-Encoding"):
+            self.json(411, {"error": "taille du corps attendue"})
+            return False
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > opencode_routes.MAX_BODY:
+            self.close_connection = True
+            self.json(413, {"error": "corps trop gros"})
+            return False
+        body = self.rfile.read(length) if length else None
+        if body is not None:
+            self.rfile = io.BytesIO(body)
+        reason = opencode_routes.refused(self.command, self.path, self.headers, body, str(self.repo.work))
+        if reason:
+            self.rfile = self.stream
+            log("refus_opencode", path=self.path.split("?")[0][:80], raison=reason)
+            self.json(403, {"error": reason})
+            return False
+        return True
 
     def mission_files(self) -> None:
         """Fichiers de la mission : page, scripts, arborescence, contenu (lecture seule) et dépôt de documents."""

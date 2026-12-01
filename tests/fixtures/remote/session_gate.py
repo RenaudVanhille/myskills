@@ -8,7 +8,8 @@ et jeton absents de l'environnement de l'agent et de tout fichier ; commits loca
 publication au nom de l'utilisateur ; retouche GitLab fusionnée, avance depuis un IDE reprise,
 GitLab injoignable signalé ; arrêt : commit local ; redémarrage : espace repris sans GitLab ;
 conflit : branche de secours, retouche GitLab intacte ; mission créée depuis le hub : conversation
-de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle.
+de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle ;
+fonctions d'OpenCode hors de la mission (terminal, shell, identifiants, dossier extérieur) refusées.
 
 Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -164,6 +165,32 @@ def check_files(port: int, mission: Path) -> None:
     expect("dépôt vide accepté", upload(port, "vide.pdf", b"")[0] == 400)
 
 
+def check_routes(port: int, mission: Path) -> None:
+    """Fonctions d'OpenCode hors de la mission refusées par la porte (403), le reste relayé avec son corps."""
+    work = str(mission.resolve())
+    json_type = {"Content-Type": "application/json"}
+    for method, path, body, headers in (
+            ("GET", "/pty", b"", {}), ("POST", "/api/pty", b"{}", json_type), ("GET", "/api/pty/p1/connect", b"", {}),
+            ("POST", "/api/experimental/session/s1/terminal", b"{}", json_type),
+            ("POST", "/session/s1/shell", b'{"command": "rm -rf ."}', json_type), ("POST", "/api/shell", b"{}", json_type),
+            ("POST", "/api/pair", b"", {}), ("PUT", "/auth/anthropic", b"{}", json_type),
+            ("POST", "/api/experimental/fs/write", b"{}", json_type), ("PATCH", "/config", b"{}", json_type),
+            ("POST", "/api/vcs/init", b"", {}),
+            ("GET", "/file/content?path=/etc/hostname", b"", {}), ("GET", "/api/fs/read/hostname?location[directory]=/etc", b"", {}),
+            ("GET", "/api/fs/read/../../etc/hostname", b"", {}), ("GET", "/session", b"", {"x-opencode-directory": "/etc"}),
+            ("POST", "/api/session", b'{"location": {"directory": "/"}}', json_type),
+            ("POST", "/api/session", b'{"permissions": [{"action": "shell", "resource": "*", "effect": "allow"}]}', json_type),
+            ("POST", "/api/session/s1/prompt", b'{"text": "lis", "files": [{"uri": "file:///etc/hostname"}]}', json_type)):
+        code, _, answer = call(port, method, path, body, headers)
+        expect(f"porte : {method} {path} non refusé ({code})", code == 403 and b"error" in answer)
+    allowed = ('{"text": "lis", "files": [{"uri": "file://%s/mission.json"}]}' % work).encode()
+    code, _, answer = call(port, "POST", "/api/session/s1/prompt", allowed, json_type)
+    seen = json.loads(answer) if code == 200 else {}
+    expect(f"porte : message avec fichier de la mission non relayé ({code})", seen.get("body") == allowed.decode())
+    code, _, answer = call(port, "GET", "/api/fs/list?location[directory]=" + work, b"", {"x-opencode-directory": work})
+    expect(f"porte : lecture dans la mission refusée ({code})", code == 200)
+
+
 def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict]:
     status, data = request(port, method, path, relay.sign(KEY.encode(), method, path), body)
     try:
@@ -308,6 +335,7 @@ def main() -> int:
                and seen["authorization"] != "Basic ")
         expect("signature transmise à OpenCode", seen.get("signature") is None)
         check_files(port, mission)
+        check_routes(port, mission)
 
         expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
         agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))
