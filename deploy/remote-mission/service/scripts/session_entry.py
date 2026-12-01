@@ -742,6 +742,9 @@ def serve() -> int:
                 log("reprise", branch=repo.target)
             repo.last_error = ""
             env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
+            # Seule la configuration d'OpenCode de la session compte : un opencode.json de la mission (dépôt ou écrit
+            # par l'agent) ne peut ni lever les règles (policies, permissions) ni changer de fournisseur.
+            env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
             options: dict = {}
             if agent:
                 home = values["workspace"] / "home"

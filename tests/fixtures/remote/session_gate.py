@@ -343,6 +343,7 @@ def main() -> int:
         agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))
         expect("clé de la session visible de l'agent", "SESSION_KEY" not in agent["env"] and "GIT_STATE" not in agent["env"])
         expect("jeton visible de l'agent", "MYSKILLS_TOKEN" not in agent["env"])
+        expect("configuration d'OpenCode de la mission prise en compte", "OPENCODE_DISABLE_PROJECT_CONFIG" in agent["env"])
         expect("agent hors de la copie de travail", Path(agent["cwd"]) == mission)
         expect("état git dans la copie de travail", not (mission / ".git").exists() and (state / "HEAD").is_file())
 
