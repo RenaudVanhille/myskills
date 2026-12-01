@@ -264,7 +264,8 @@ branche de secours) ; la fusion se fait dans GitLab, par une personne.
 groupe, nature, description). Le hub revérifie le rôle de l'utilisateur sur le groupe, crée le projet
 privé avec le topic des missions, y enregistre le squelette (`mission.py init`, skill
 `mission-workspace`) en un commit sur `main`, fait de l'utilisateur un Maintainer, puis ouvre sa
-session ; un échec en route supprime le projet. Il crée avec un **jeton de groupe**
+session : la première entrée ouvre une conversation d'OpenCode où l'agent `orientation` a reçu le
+formulaire (nom, nature, description) et présente la mission. Un échec en route supprime le projet. Il crée avec un **jeton de groupe**
 (`GITLAB_CREATE_TOKEN`, portée `api`, rôle Maintainer, créé sur le groupe des missions seulement) :
 le jeton OAuth de l'utilisateur garde sa portée étroite, et le hub ne peut rien créer hors de ce
 groupe. Chaque création ou refus est journalisé (`mission_creee`, `creation_refusee`).

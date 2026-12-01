@@ -211,6 +211,7 @@ class Hub:
         self.used: dict[str, float] = {}      # session -> dernier usage noté
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
+        self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.started = time.time()
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
@@ -374,9 +375,15 @@ class Hub:
         login = self.login_of(record["owner"])
         if not login:
             return None
-        body = json.dumps({"token": login["token"], "name": login["name"], "publish": publish,
-                           "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}).encode()
+        data = {"token": login["token"], "name": login["name"], "publish": publish,
+                "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}
+        if record["id"] in self.kickoffs:
+            data["kickoff"] = self.kickoffs[record["id"]]
+        body = json.dumps(data).encode()
         state = self.gate(record, "POST", "/_gate/synchro?h=" + hashlib.sha256(body).hexdigest(), 150, body)
+        if state and state.get("ready"):  # copie faite : démarrage lancé ou sans objet
+            with self.lock:
+                self.kickoffs.pop(record["id"], None)
         if state:
             audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
                   session=record["id"], erreur=(state.get("error") or "")[:200] or None)
@@ -814,7 +821,9 @@ class Handler(BaseHTTPRequestHandler):
             audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         audit("mission_creee", user=login["user"], mission=path, nature=values["nature"])
-        self.open_session(path, login)
+        self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"],
+                                                "description": values["description"].strip()[:500],
+                                                "project": path, "user": login["user"]})
 
     def session_card(self, s: dict, title: str | None, csrf: str) -> str:
         sid, mission = s["id"], html.escape(s["mission"])
@@ -864,7 +873,7 @@ class Handler(BaseHTTPRequestHandler):
 {f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}</div>
 <div class="go">{action}</div></div>"""
 
-    def open_session(self, mission: str, login: dict) -> None:
+    def open_session(self, mission: str, login: dict, kickoff: dict | None = None) -> None:
         mission = mission.strip().strip("/")
         try:
             known = bool(mission) and self.hub.known(mission)
@@ -884,6 +893,9 @@ class Handler(BaseHTTPRequestHandler):
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
             return self.fail("Session non créée", str(error), 503)
         audit("session_ouverte", user=login["user"], mission=mission, session=record["id"])
+        if kickoff:  # première copie : l'agent d'orientation démarre la mission avec le formulaire
+            with self.hub.lock:
+                self.hub.kickoffs[record["id"]] = kickoff
         self.redirect(self.hub.session_url(record["id"]) + "/_hub/entrer?ticket=" + self.hub.ticket(record["id"], login["user"]))
 
     def enter(self, sid: str, login: dict) -> None:

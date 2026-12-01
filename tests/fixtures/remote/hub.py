@@ -380,6 +380,11 @@ try:
     status, headers, _, _ = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
     made = next(iter(CREATED.values()), {})
     expect(f"mission non créée ni ouverte ({status})", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
+    entry = urlparse(headers.get("Location", ""))
+    request("GET", f"{entry.hostname}:{PORT}", f"{entry.path}?{entry.query}")
+    expect("démarrage par l'agent d'orientation : formulaire absent de la copie",
+           until(lambda: any((t.get("kickoff") or {}).get("title") == "Sinistres été 2027"
+                             and t["kickoff"].get("description") == "Revue du portail" for t in TOKENS)))
     expect("projet créé sans le topic ou public", made.get("path") == "archi/sinistres-ete-2027"
            and made["body"].get("topics") == ["myskills-mission"] and made["body"].get("visibility") == "private")
     expect("squelette de mission absent", "mission.json" in made.get("files", {})

@@ -7,7 +7,8 @@ l'utilisateur, puis requête signée relayée avec le mot de passe d'OpenCode, s
 et jeton absents de l'environnement de l'agent et de tout fichier ; commits locaux sans réseau,
 publication au nom de l'utilisateur ; retouche GitLab fusionnée, avance depuis un IDE reprise,
 GitLab injoignable signalé ; arrêt : commit local ; redémarrage : espace repris sans GitLab ;
-conflit : branche de secours, retouche GitLab intacte.
+conflit : branche de secours, retouche GitLab intacte ; mission créée depuis le hub : conversation
+de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle.
 
 Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -50,7 +51,15 @@ class H(BaseHTTPRequestHandler):
         if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
             Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
         self.answer()
-    def do_POST(self): self.answer(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path in ("/session",) or self.path.endswith("/prompt_async"):  # démarrage par l'agent
+            with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as out:
+                out.write(json.dumps({"path": self.path, "body": json.loads(data)}) + "\\n")
+            body = b'{"id": "ses_demarrage"}' if self.path == "/session" else b""
+            self.send_response(200 if body else 204); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
+        self.answer(data)
 HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 '''
 
@@ -97,8 +106,9 @@ def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict
         return status, {"text": data}
 
 
-def synchro(port: int, token: str = TOKEN, publish: bool = True) -> tuple[int, dict]:
-    body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish})
+def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None) -> tuple[int, dict]:
+    body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
+                       **({"kickoff": kickoff} if kickoff else {})})
     return signed(port, "POST", "/_gate/synchro?h=" + hashlib.sha256(body.encode()).hexdigest(), body)
 
 
@@ -184,7 +194,7 @@ def main() -> int:
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(workspace), "GIT_STATE": str(state), "PORT": str(port),
            "OPENCODE_PORT": str(free_port()), "AUTOSAVE_SECONDS": "300", "WATCH_SECONDS": "0.2", "QUIET_SECONDS": "0.6",
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}",
-           "FAKE_ENV_OUT": str(OUT / "agent-env.json")}
+           "FAKE_ENV_OUT": str(OUT / "agent-env.json"), "FAKE_CALLS": str(OUT / "opencode-calls.jsonl")}
     mission = workspace / "mission"
     process = start(env)
     try:
@@ -207,8 +217,20 @@ def main() -> int:
         wrong = "/_gate/synchro?h=" + "0" * 64
         expect("synchro à empreinte fausse acceptée",
                request(port, "POST", wrong, relay.sign(KEY.encode(), "POST", wrong), body)[0] == 400)
-        code, answer = synchro(port)
+        code, answer = synchro(port, kickoff={"title": "Portail sinistres", "nature": "revue", "project": "archi/portail",
+                                              "user": "alice", "description": "Revue du portail"})
         expect(f"copie et publication refusées ({code} {answer})", code == 200 and answer.get("ready") is True)
+        calls = [json.loads(line) for line in (OUT / "opencode-calls.jsonl").read_text(encoding="utf-8").splitlines()] \
+            if (OUT / "opencode-calls.jsonl").exists() else []
+        expect("démarrage : conversation de l'agent d'orientation non ouverte",
+               answer.get("kickoff") is True and [c["path"] for c in calls] == ["/session", "/session/ses_demarrage/prompt_async"]
+               and calls[1]["body"].get("agent") == "orientation"
+               and "Portail sinistres" in calls[1]["body"]["parts"][0]["text"]
+               and "Revue du portail" in calls[1]["body"]["parts"][0]["text"])
+        status, _ = request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))
+        expect(f"démarrage : première visite non menée à la conversation ({status})", status == 302)
+        expect("démarrage : conversation imposée à chaque visite",
+               request(port, "GET", "/", relay.sign(KEY.encode(), "GET", "/"))[0] == 200)
         expect("branche de la session non créée", "mission.json" in tree("session/alice", origin))
 
         status, data = request(port, "GET", "/api?x=1", relay.sign(KEY.encode(), "GET", "/api?x=1"))
