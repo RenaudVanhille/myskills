@@ -58,7 +58,10 @@ ou les `keywords` du workflow.
 `agent-cases.json` décrit des demandes à faire aux agents (`prompt`), les
 fichiers à leur donner (`inputs`), le fichier qu'ils doivent produire
 (`output`) et une grille d'affirmations (`rubric`). Copiez les `inputs` dans
-un dossier de travail, lancez l'agent avec le prompt, puis notez le résultat :
+un dossier de travail, lancez l'agent avec le prompt, puis notez le résultat.
+Le cas `cas-agent` de `run.py` prépare chacun d'eux sans modèle (copie des
+`inputs`, `setup` lancé) : un cas rendu injouable par un changement de code
+échoue là, avant tout rejeu payant.
 
 ```bash
 uv run --with laya tests/judge.py outputs DOSSIER_DE_TRAVAIL

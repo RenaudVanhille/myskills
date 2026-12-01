@@ -603,21 +603,22 @@ def main() -> int:
                         f"{', '.join(report['trace']['unassigned'])}")
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    trace_md, trace_csv = out_dir / "tracabilite.md", out_dir / "tracabilite.csv"
+    trace_md, trace_csv = beside(out_dir / "tracabilite.md"), out_dir / "tracabilite.csv"
     with open(trace_md, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(render_trace(rows, target))
     with open(trace_csv, "w", encoding="utf-8-sig", newline="") as handle:
         csv.writer(handle, delimiter=";").writerows(rows)
     if args.decision:
-        adr = out_dir / "adr-architecture.md"
+        adr = beside(out_dir / "adr-architecture.md")
         with open(adr, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(render_adr(spec, ranking, catalog, idx, reviews, wa))
         report["outputs"] = [str(adr), str(trace_md), str(trace_csv)]
         print(json.dumps(report, ensure_ascii=False))
         return 0
-    (out_dir / "schemas").mkdir(parents=True, exist_ok=True)
+    schemas = readable_dir(out_dir) / "schemas"
+    schemas.mkdir(parents=True, exist_ok=True)
     stem = args.spec.name.removesuffix(".json")
-    md, diagrams = beside(out_dir / f"{stem}.md"), readable_dir(out_dir) / "schemas" / "architectures.json"
+    md, diagrams = beside(out_dir / f"{stem}.md"), schemas / "architectures.json"
     with open(md, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(render_md(spec, criteria, ranking, catalog, impacts, idx, reviews, wa))
     pages = [{"name": f"Option {o['id']}", "title": f"Option {o['id']} : {o['name']}", "elements": layout(o)}
@@ -629,23 +630,23 @@ def main() -> int:
     report["outputs"] = [str(md), str(diagrams), str(trace_md), str(trace_csv)]
     for option in spec["options"]:
         if option.get("provider"):
-            target_cloud = out_dir / "schemas" / f"option-{option['id'].lower()}.cloud.json"
+            target_cloud = schemas / f"option-{option['id'].lower()}.cloud.json"
             with open(target_cloud, "w", encoding="utf-8", newline="\n") as handle:
                 json.dump(cloud_spec(option, (spec.get("hosting") or {}).get("qualifications")), handle, ensure_ascii=False, indent=2)
                 handle.write("\n")
             report["outputs"].append(str(target_cloud))
     for review in reviews:
         option = next(o for o in spec["options"] if o["id"] == review["option"])
-        target_wa = out_dir / "schemas" / f"option-{review['option'].lower()}.wa.md"
+        target_wa = schemas / f"option-{review['option'].lower()}.wa.md"
         rules = sum(1 for v in wa.RULES.values() if v[0] != "conventions")
         with open(target_wa, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(wa.markdown(f"Option {option['id']} : {option['name']}", review["findings"],
                                      review["clouds"], rules))
         report["outputs"].append(str(target_wa))
     if idx is not None:
-        report["outputs"] += POS.write_targets(pos_data, spec, out_dir / "schemas")
+        report["outputs"] += POS.write_targets(pos_data, spec, schemas)
     if decision:
-        adr = out_dir / "adr-architecture.md"
+        adr = beside(out_dir / "adr-architecture.md")
         with open(adr, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(render_adr(spec, ranking, catalog, idx, reviews, wa))
         report["outputs"].append(str(adr))

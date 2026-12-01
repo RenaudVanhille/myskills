@@ -996,7 +996,7 @@
         },
         {
           "from": "fixtures/workflow/exigences.json",
-          "to": "exigences.json"
+          "to": "donnees/exigences.json"
         },
         {
           "from": "fixtures/workflow/sources/cahier-des-charges.md",
@@ -1034,9 +1034,7 @@
         {
           "script": "requirements-catalog/scripts/req_build.py",
           "args": [
-            "{work}/exigences.json",
-            "--out-dir",
-            "{work}"
+            "{work}/donnees/exigences.json"
           ]
         },
         {
@@ -1064,7 +1062,7 @@
       "_reference": "Mission de référence : migration (inventaire de 8 applications vers AWS).",
       "checks": [
         {
-          "file": "migration.json",
+          "file": "donnees/migration.json",
           "json": "applications",
           "min": 8
         },
@@ -1098,11 +1096,11 @@
         },
         {
           "from": "fixtures/workflow/exigences.json",
-          "to": "exigences.json"
+          "to": "donnees/exigences.json"
         },
         {
           "from": "fixtures/migration/migration-workflow.json",
-          "to": "migration.json"
+          "to": "donnees/migration.json"
         },
         {
           "from": "fixtures/workflow/sources/cahier-des-charges.md",
@@ -1140,9 +1138,7 @@
         {
           "script": "requirements-catalog/scripts/req_build.py",
           "args": [
-            "{work}/exigences.json",
-            "--out-dir",
-            "{work}"
+            "{work}/donnees/exigences.json"
           ]
         },
         {
@@ -1176,7 +1172,7 @@
         {
           "script": "migration-assessment/scripts/assess_build.py",
           "args": [
-            "{work}/migration.json"
+            "{work}/donnees/migration.json"
           ]
         },
         {
@@ -1191,7 +1187,7 @@
       "output": "feuille-de-route.md",
       "checks": [
         {
-          "file": "feuille-de-route.json"
+          "file": "donnees/feuille-de-route.json"
         },
         {
           "file": "feuille-de-route.md",
@@ -1223,11 +1219,11 @@
         },
         {
           "from": "fixtures/workflow/exigences.json",
-          "to": "exigences.json"
+          "to": "donnees/exigences.json"
         },
         {
           "from": "fixtures/migration/migration-workflow.json",
-          "to": "migration.json"
+          "to": "donnees/migration.json"
         },
         {
           "from": "fixtures/workflow/sources/cahier-des-charges.md",
@@ -1273,9 +1269,7 @@
         {
           "script": "requirements-catalog/scripts/req_build.py",
           "args": [
-            "{work}/exigences.json",
-            "--out-dir",
-            "{work}"
+            "{work}/donnees/exigences.json"
           ]
         },
         {
@@ -1309,7 +1303,7 @@
         {
           "script": "migration-assessment/scripts/assess_build.py",
           "args": [
-            "{work}/migration.json"
+            "{work}/donnees/migration.json"
           ]
         },
         {
@@ -1364,7 +1358,7 @@
       "output": "exploitation.md",
       "checks": [
         {
-          "file": "exploitation.json"
+          "file": "donnees/exploitation.json"
         },
         {
           "file": "exploitation.md",
@@ -1403,19 +1397,23 @@
         },
         {
           "from": "fixtures/workflow/exigences.json",
-          "to": "exigences.json"
+          "to": "donnees/exigences.json"
         },
         {
           "from": "fixtures/workflow/options.json",
-          "to": "options.json"
+          "to": "donnees/options.json"
         },
         {
           "from": "fixtures/workflow/decision.json",
-          "to": "decision.json"
+          "to": "donnees/decision.json"
         },
         {
           "from": "fixtures/samples/schema-flux.png",
           "to": "schemas/option-a.png"
+        },
+        {
+          "from": "fixtures/dimensionnement/dimensionnement.json",
+          "to": "donnees/dimensionnement.json"
         }
       ],
       "setup": [
@@ -1469,9 +1467,7 @@
         {
           "script": "requirements-catalog/scripts/req_build.py",
           "args": [
-            "{work}/exigences.json",
-            "--out-dir",
-            "{work}"
+            "{work}/donnees/exigences.json"
           ]
         },
         {
@@ -1488,6 +1484,40 @@
             "review",
             "{work}",
             "exigences",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "capacity-sizing/scripts/size_build.py",
+          "args": [
+            "{work}/donnees/dimensionnement.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "dimensionnement",
             "--decision",
             "valide",
             "--text",
@@ -1515,7 +1545,7 @@
         {
           "script": "architecture-options/scripts/options_build.py",
           "args": [
-            "{work}/options.json"
+            "{work}/donnees/options.json"
           ]
         },
         {
@@ -1549,9 +1579,9 @@
         {
           "script": "architecture-options/scripts/options_build.py",
           "args": [
-            "{work}/options.json",
+            "{work}/donnees/options.json",
             "--decision",
-            "{work}/decision.json"
+            "{work}/donnees/decision.json"
           ]
         },
         {
@@ -2102,11 +2132,15 @@
         },
         {
           "from": "fixtures/workflow/exigences.json",
-          "to": "exigences.json"
+          "to": "donnees/exigences.json"
         },
         {
           "from": "fixtures/domaines/modele.json",
-          "to": "modele.json"
+          "to": "donnees/modele.json"
+        },
+        {
+          "from": "fixtures/dimensionnement/dimensionnement.json",
+          "to": "donnees/dimensionnement.json"
         }
       ],
       "setup": [
@@ -2160,9 +2194,7 @@
         {
           "script": "requirements-catalog/scripts/req_build.py",
           "args": [
-            "{work}/exigences.json",
-            "--out-dir",
-            "{work}"
+            "{work}/donnees/exigences.json"
           ]
         },
         {
@@ -2184,12 +2216,46 @@
             "--text",
             "ok"
           ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "capacity-sizing/scripts/size_build.py",
+          "args": [
+            "{work}/donnees/dimensionnement.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "dimensionnement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "dimensionnement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
         }
       ],
       "output": "domaines.md",
       "checks": [
         {
-          "file": "domaines.json",
+          "file": "donnees/domaines.json",
           "contains": [
             "\"contexts\"",
             "\"factors\""
