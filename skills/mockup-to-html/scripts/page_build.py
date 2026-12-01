@@ -1070,6 +1070,10 @@ def fidelity(report: dict, mockup, png: Path, dom: dict, scale: float, theme: di
     report["issues"] = result["issues"][:12]
     if not langs:
         report["warnings"].append("textes non comparés : Tesseract absent (check-prerequisites, groupe maquettes)")
+    missing = sum(1 for issue in result["issues"] if issue["kind"] == "frame-missing")
+    if missing:
+        report["warnings"].append(f"{missing} élément(s) de la maquette absent(s) du rendu (frame-missing dans issues) : "
+                                  "à reprendre quel que soit le score (logo, image : crop sur le nœud)")
     if score is not None and score < minimum:
         report["warnings"].append(f"fidélité {score} sous {minimum} : corrigez la description selon issues "
                                   f"({len(result['issues'])} écart(s))")

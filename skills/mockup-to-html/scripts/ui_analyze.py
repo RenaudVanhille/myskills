@@ -931,7 +931,10 @@ def compare_frames(mockup: dict, render: dict, view: _Views) -> float | None:
             issues.append({"node": node, "kind": "frame-missing",
                            "message": f"{label} {css(frame['width'])}×{css(frame['height'])} ({frame.get('color')}) à "
                                       f"({css(frame['x'])}, {css(frame['y'])}) sans équivalent dans le rendu"
-                                      + (f" ; le plus proche : {node}" if node else "")})
+                                      + (f" ; le plus proche : {node}" if node else "")
+                                      + (f" ; logo ou image : \"crop\": [{frame['x']}, {frame['y']}, {frame['width']}, "
+                                         f"{frame['height']}] sur ce nœud" if frame["kind"] == "image" or
+                                         max(frame["width"], frame["height"]) <= 120 * scale else "")})
         elif best < 0.75:
             node = node_at(dom_nodes, other)
             dx, dy = other["x"] - moved["x"], other["y"] - moved["y"]
