@@ -234,7 +234,9 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 - **Hub** (`Dockerfile.service`) : Python, le hub et les bibliothèques partagées, quelques dizaines de Mo ;
   il redémarre en quelques secondes (connexions en mémoire : chacun se reconnecte).
 - **Sessions** (`Dockerfile`) : plusieurs Go, tout ce que les skills utilisent, préparé à la construction
-  pour qu'une session travaille hors ligne (`UV_OFFLINE`, `MYSKILLS_OFFLINE`, `HF_HUB_OFFLINE`). Sur
+  pour qu'une session travaille hors ligne (`UV_OFFLINE`, `MYSKILLS_OFFLINE`, `HF_HUB_OFFLINE`). Pour
+  l'alléger : PyTorch en version CPU, environnements uv liés à leur cache (liens physiques) plutôt que
+  copiés, caches npm vidés, aucun `chown -R` qui recopierait une couche. Sur
   Kubernetes, le chart la précharge sur chaque nœud (DaemonSet `prepull`).
 
 | Besoin | Dans l'image des sessions |
