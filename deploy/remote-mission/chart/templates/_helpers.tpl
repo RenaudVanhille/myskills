@@ -70,7 +70,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $provider = dict "name" "LiteLLM" "package" "aisdk:@ai-sdk/openai-compatible"
       "settings" (dict "baseURL" "{env:LITELLM_BASE_URL}" "apiKey" "{env:LITELLM_API_KEY}") "models" $models -}}
 {{- end -}}
-{{- /* Format d'OpenCode 2.x : un seul fournisseur autorisé, ni recherche web, ni intégration, ni MCP. */ -}}
+{{- /* Format d'OpenCode 2.x : un seul fournisseur autorisé, ni recherche web, ni intégration, ni MCP ; sous-agents
+      imbriqués sur 3 niveaux (orientation, workflow, agent d'une étape, lot d'un autre niveau), 1 par défaut. */ -}}
 {{- $permissions := list (dict "action" "edit" "resource" "*" "effect" "allow") (dict "action" "webfetch" "resource" "*" "effect" "deny")
       (dict "action" "shell" "resource" "*" "effect" "deny") -}}
 {{- range list "uv run *" "python *" "git status*" "git diff*" "git log*" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
@@ -84,6 +85,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
       "agents" (dict "title" (dict "model" (dict "providerID" $id "model" $m.simple)))
       "update" "disable"
       "share" "disabled"
+      "experimental" (dict "subagent_depth" 3)
       "permissions" $permissions) }}
 {{- end }}
 

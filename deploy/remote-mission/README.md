@@ -56,7 +56,10 @@ flowchart LR
   recharge toute seule.
 - **Panneau des fichiers** : à la première entrée, la conversation s'ouvre avec le panneau latéral
   d'OpenCode sur l'arborescence de la mission ; un fichier s'y lit en lecture seule, Markdown, tableaux et
-  schémas Mermaid mis en forme.
+  schémas Mermaid mis en forme. OpenCode ne signale de lui-même que les fichiers ouverts dans un onglet :
+  la porte ajoute au flux `/api/event` qu'elle relaie un événement `filesystem.changed` pour chaque
+  fichier déposé, écrit, changé ou supprimé (git status, toutes les `WATCH_SECONDS`), et l'arborescence se
+  met à jour sans recharger la page (`lib/arbre.py`).
 - **Déposer et Déconnecter** : deux boutons ajoutés en haut à droite d'OpenCode par la porte.
   Déconnecter publie le travail, arrête la session (veille sur Kubernetes ; sur Container Apps, la
   plateforme la met à zéro sans requête), oublie son cookie et revient à l'accueil du hub (`POST
@@ -236,10 +239,10 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 
 | Besoin | Dans l'image des sessions |
 | --- | --- |
-| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés dans le `HOME` de l'agent à chaque démarrage |
+| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés à chaque démarrage dans un dossier de la porte en lecture seule pour l'agent (`OPENCODE_CONFIG_DIR`, à la place de `~/.config/opencode`, qui est dans son `HOME`) : un agent ne peut ni s'écrire une configuration ou un agent aux droits élargis, ni changer ceux de myskills |
 | Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
 | Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), Chromium de Playwright, Node.js et LikeC4, paquets Mermaid et Excalidraw en cache |
-| Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées) |
+| Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées), Docling lui-même dans la version que `convert.py` lance par `uvx` (`DOCLING_VERSION`) : hors ligne, sans lui, la conversion se replie sur MarkItDown |
 | Publication | LibreOffice sans interface, polices ; skill externe markdown-to-pptx si `MD2PPTX_REPO` est donné |
 | Revue | graphify (skill externe) |
 
@@ -251,8 +254,17 @@ tournent sans bac à sable (`MYSKILLS_NO_SANDBOX=1`) : la frontière est le cont
 
 OpenCode est configuré avec un seul fournisseur (`opencode.json`, format 2.x : `policies` qui n'autorisent
 que lui et refusent recherche web, intégrations et MCP, partage désactivé, ni mise à jour ni téléchargement
-de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git), et
-le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`). Le chart les
+de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git, sous-agents
+imbriqués sur trois niveaux : `experimental.subagent_depth` 3, au lieu de 1 par défaut, pour
+qu'orientation lance un workflow, qui lance l'agent d'une étape, qui confie un lot d'un autre niveau),
+et le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`), écrit dans
+chaque agent (`model`). Les noms de `models.json` sont ceux des modèles déclarés dans `opencode.json`
+(`fournisseur/modèle`). Le moteur de workflow lance l'agent d'une étape au modèle du niveau de l'étape
+(`level` de la définition) : l'étape Documents est de niveau simple, donc Haiku ; l'agent
+document-extractor confie la transcription par la vision à un sous-agent de niveau complexe. Le shell
+n'admettant ni `rm` ni `mv`, un agent retire un fichier de la mission par `mission.py tidy --remove CHEMIN
+--apply` (skill mission-workspace) : rangé dans `.historique/`, jamais mission.json, l'état d'un workflow ou
+un livrable soumis au journal. Le chart les
 génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `session_env` les désigne
 (`OPENCODE_CONFIG`).
 

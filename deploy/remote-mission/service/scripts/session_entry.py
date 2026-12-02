@@ -13,7 +13,9 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    ou créée depuis MISSION_BASE. Ensuite, l'espace est repris tel quel, sans GitLab.
 2. OpenCode web écoute sur 127.0.0.1 seulement, avec son mot de passe, sous le compte AGENT_USER
    quand la porte tourne en root : l'agent ne lit ni la clé de la session ni l'état git
-   (crochets, configuration ignorés et coupés par la porte).
+   (crochets, configuration ignorés et coupés par la porte). Skills, agents et configuration
+   d'OpenCode sont dans un dossier de la porte (OPENCODE_CONFIG_DIR), en lecture seule pour l'agent :
+   il ne peut pas s'y donner d'autres droits.
 3. La porte écoute sur PORT : toute requête sans signature valide du hub (clé SESSION_KEY,
    lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté. Les
    fonctions qui sortiraient de la mission ou la modifieraient hors de l'agent sont refusées (403,
@@ -34,7 +36,9 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
 7. Fichiers : /_myskills/fichiers montre les fichiers de la mission (Markdown mis en forme, schémas
    Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
    mission (fichier nouveau seulement, extensions de documents, UPLOAD_MAX_MB). Deux boutons, Aperçu
-   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js).
+   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js). Les fichiers ajoutés,
+   changés ou supprimés (dépôt, scripts des skills) sont signalés au panneau des fichiers d'OpenCode
+   par des événements ajoutés au flux /api/event (lib/arbre.py).
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
@@ -73,6 +77,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
+import arbre  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -355,6 +360,7 @@ class Gate(BaseHTTPRequestHandler):
     kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
     assets: dict = {}
     upload_max = 50 * 1024 * 1024
+    bus: "arbre.Bus | None" = None  # événements de fichiers ajoutés au flux /api/event (panneau des fichiers)
 
     def log_message(self, *args):
         pass
@@ -391,6 +397,8 @@ class Gate(BaseHTTPRequestHandler):
                                  ("Cache-Control", "no-store")])
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
             return self.opencode_page()
+        if self.command == "GET" and self.bus is not None and arbre.EVENTS.match(self.path):
+            return arbre.stream(self, self.upstream, {"Authorization": self.auth}, self.bus)
         relay.forward(self, self.upstream, {"Authorization": self.auth})
         self.rfile = self.stream
 
@@ -457,6 +465,8 @@ class Gate(BaseHTTPRequestHandler):
             self.close_connection = True
         path = files.store(args.get("nom", ""), args.get("dossier", ""), self.rfile, length, self.upload_max)
         log("depot", taille=length)
+        if self.bus is not None:  # le document apparaît tout de suite dans le panneau des fichiers d'OpenCode
+            self.bus.publish(arbre.payloads([(path, "add")], self.repo.work))
         return self.json(201, {"path": path})
 
     def mission_name(self) -> str:
@@ -637,21 +647,30 @@ def apply_telemetry(env: dict, folder: Path) -> None:
         lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
 
 
-def install_skills(env: dict, options: dict) -> None:
-    """Skills et agents de myskills copiés pour OpenCode dans le HOME de l'agent (SKILLS_SOURCE, à chaque démarrage)."""
+def install_skills(env: dict, folder: Path) -> None:
+    """Skills et agents de myskills copiés pour OpenCode (SKILLS_SOURCE, à chaque démarrage) dans un dossier de
+    configuration de la porte (folder), lisible et non modifiable par l'agent : OPENCODE_CONFIG_DIR le désigne à
+    OpenCode à la place de ~/.config/opencode, qui est dans le HOME de l'agent. Un agent ne peut donc ni écrire une
+    configuration ou un agent aux règles élargies (shell), ni changer ceux de myskills : OpenCode recharge à chaud
+    ce qu'il trouve dans son dossier de configuration."""
     source = Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills"))
     script = source / "scripts" / "install.py"
     if not script.is_file():
         return
+    home = folder / "config"
+    home.mkdir(mode=0o755, exist_ok=True)
     command = ["uv", "run", "--quiet", str(script), "sync", "--source", str(source), "--global", "--tools", "opencode"]
     if os.environ.get("SKILLS_MODELS"):
         command += ["--models", os.environ["SKILLS_MODELS"]]
-    try:
-        done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300, **options)
+    try:  # sous le compte de la porte (root en production) : fichiers en lecture seule pour l'agent
+        done = subprocess.run(command, env={**env, "HOME": str(home)}, capture_output=True, text=True, timeout=300)
         if done.returncode:
             log("skills_echec", erreur=(done.stdout + done.stderr)[-300:])
     except (OSError, subprocess.SubprocessError) as error:
         log("skills_echec", erreur=str(error)[:300])
+    for item in [home, *home.rglob("*")]:
+        item.chmod(0o755 if item.is_dir() else 0o644)
+    env["OPENCODE_CONFIG_DIR"] = str(home / ".config" / "opencode")
 
 
 def serve() -> int:
@@ -670,6 +689,7 @@ def serve() -> int:
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
     stop = threading.Event()
     commits = [0]
+    bus = arbre.Bus()
     opencode: list[subprocess.Popen] = []
     starting = threading.Lock()
     generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))  # configuration d'OpenCode générée, supprimée à l'arrêt
@@ -681,9 +701,12 @@ def serve() -> int:
         watch = float(os.environ.get("WATCH_SECONDS", "5"))
         quiet = float(os.environ.get("QUIET_SECONDS", "20"))
         every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
-        last, moved, dirty = (), 0.0, 0.0
+        last, moved, dirty, seen = (), 0.0, 0.0, ()
         while not stop.wait(watch):
             now, mark = time.monotonic(), repo.changes()
+            if mark != seen:  # fichiers ajoutés, changés ou supprimés : panneau des fichiers d'OpenCode à jour
+                bus.publish(arbre.payloads(arbre.changed(seen, mark, repo.work), repo.work))
+                seen = mark
             if not mark:
                 last = ()
                 continue
@@ -752,7 +775,7 @@ def serve() -> int:
                 give(values["workspace"], agent)
                 env.update(HOME=str(home), USER=agent, LOGNAME=agent)
                 options = {"user": agent, "group": agent, "extra_groups": []}
-            install_skills(env, options)
+            install_skills(env, generated)
             apply_telemetry(env, generated)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
@@ -770,7 +793,7 @@ def serve() -> int:
     handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth,
                                           "start": staticmethod(launch), "kickoff": staticmethod(kickoff),
-                                          "assets": load_assets(),
+                                          "assets": load_assets(), "bus": bus,
                                           "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
     server.daemon_threads = True
