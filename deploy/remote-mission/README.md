@@ -263,7 +263,10 @@ et le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILL
 chaque agent (`model`). Les noms de `models.json` sont ceux des modèles déclarés dans `opencode.json`
 (`fournisseur/modèle`). Le moteur de workflow lance l'agent d'une étape au modèle du niveau de l'étape
 (`level` de la définition) : l'étape Documents est de niveau simple, donc Haiku ; l'agent
-document-extractor confie la transcription par la vision à un sous-agent de niveau complexe. Le shell
+document-extractor confie la transcription par la vision à un sous-agent de niveau complexe. La porte écrit aussi les consignes de
+la session dans `AGENTS.md` de ce dossier, lu par OpenCode pour chaque agent et sous-agent : scripts
+par `uv run`, fichiers listés par les outils glob et grep (ripgrep est dans l'image : sans lui, OpenCode
+veut le télécharger), documents binaires convertis par doc-to-markdown. Le shell
 n'admettant ni `rm` ni `mv`, un agent retire un fichier de la mission par `mission.py tidy --remove CHEMIN
 --apply` (skill mission-workspace) : rangé dans `.historique/`, jamais mission.json, l'état d'un workflow ou
 un livrable soumis au journal. Le chart les

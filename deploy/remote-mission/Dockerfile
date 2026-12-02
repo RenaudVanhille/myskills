@@ -46,12 +46,13 @@ ENV UV_TORCH_BACKEND=cpu \
     MYSKILLS_NO_SANDBOX=1 \
     LANG=C.UTF-8
 
-# Outils système : git, OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des
+# Outils système : git, ripgrep (outils glob et grep d'OpenCode : sans lui, OpenCode le télécharge depuis
+# GitHub, ce qui échoue hors ligne), OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des
 # .docx), écran virtuel pour draw.io (xvfb), Graphviz (mise en page de LikeC4, qui l'exige dans un
 # conteneur), polices des rendus, bibliothèques d'Electron,
 # libatomic1 (requise par le Node embarqué de Playwright, absente de l'image slim).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git ca-certificates curl xvfb xauth libatomic1 graphviz \
+        git ripgrep ca-certificates curl xvfb xauth libatomic1 graphviz \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
         fonts-dejavu fonts-liberation fonts-noto-core fonts-noto-color-emoji \

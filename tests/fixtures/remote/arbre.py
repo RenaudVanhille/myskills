@@ -151,6 +151,9 @@ def check_install(folder: Path) -> None:
     expect("agents installés avec le modèle de leur niveau",
            agent.is_file() and "model: foundry/claude-sonnet-5-5" in agent.read_text(encoding="utf-8"))
     expect("skills installés", (config / "skills" / "doc-to-markdown" / "SKILL.md").is_file())
+    rules = config / "AGENTS.md"
+    expect("consignes de la session pour tous les agents (AGENTS.md) : scripts par uv run, glob et grep",
+           rules.is_file() and "uv run" in rules.read_text(encoding="utf-8") and "glob" in rules.read_text(encoding="utf-8"))
     expect("configuration en lecture seule pour les autres comptes",
            all(not (p.stat().st_mode & 0o022) for p in [config, *config.rglob("*")]))
 

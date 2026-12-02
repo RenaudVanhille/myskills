@@ -762,7 +762,21 @@ def load_state(folder: Path, errors: list[str]) -> dict | None:
     if invalid:
         errors += [e.replace("description :", f"{STATE} :", 1) for e in invalid]
         return None
+    relocate_vault(folder, state)
     return state
+
+
+def relocate_vault(folder: Path, state: dict) -> None:
+    """Mission copiée ailleurs (clone d'une session distante, autre poste, création dans un dossier temporaire) :
+    le chemin absolu du vault noté à l'init ne vaut plus ; dans une mission, c'est son vault qui compte."""
+    memory = state.get("memory")
+    root = workspace.find(folder) if memory and memory.get("vault") else None
+    if root is None:
+        return
+    mission, problems = workspace.load(root)
+    own = workspace.path_of(root, mission, "vault") if not problems else None
+    if own is not None and own.is_dir() and Path(memory["vault"]).resolve() != own.resolve():
+        memory["vault"] = str(own.resolve())
 
 
 def link_deliverables(folder: Path, state: dict, write: bool = True) -> int:
