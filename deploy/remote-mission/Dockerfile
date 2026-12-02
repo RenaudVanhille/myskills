@@ -31,7 +31,12 @@ ARG MERMAID_VERSION=12.3.0
 ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+# UV_TORCH_BACKEND=cpu : les nœuds n'ont pas de GPU ; uv prend torch et torchvision (tirés par Docling)
+# sur l'index CPU de PyTorch (hôtes download.pytorch.org et download-r2.pytorch.org, qui sert les roues :
+# à la construction seulement), sans les paquets NVIDIA/CUDA ni triton de PyPI (environnement Docling
+# de 5,9 Go à 1,5 Go). Gardé à l'usage, pour que uvx retrouve hors ligne l'environnement préparé ici.
+ENV UV_TORCH_BACKEND=cpu \
+    UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
     UV_TOOL_DIR=/opt/uv/tools \
     UV_TOOL_BIN_DIR=/usr/local/bin \
@@ -42,10 +47,11 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     LANG=C.UTF-8
 
 # Outils système : git, OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des
-# .docx), écran virtuel pour draw.io (xvfb), polices des rendus, bibliothèques d'Electron,
+# .docx), écran virtuel pour draw.io (xvfb), Graphviz (mise en page de LikeC4, qui l'exige dans un
+# conteneur), polices des rendus, bibliothèques d'Electron,
 # libatomic1 (requise par le Node embarqué de Playwright, absente de l'image slim).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git ca-certificates curl xvfb xauth libatomic1 \
+        git ca-certificates curl xvfb xauth libatomic1 graphviz \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
         fonts-dejavu fonts-liberation fonts-noto-core fonts-noto-color-emoji \
@@ -55,8 +61,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends /tmp/drawio.deb \
     && rm -rf /tmp/drawio.deb /var/lib/apt/lists/*
 
-# uv, Python, OpenCode, LikeC4, graphify (skill externe de revue), dépendances de Chromium.
-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
+# Compte de l'agent et dossiers qu'il remplit à la construction, avant d'y écrire : un `chown -R` après
+# coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, graphify, cache uv).
+RUN useradd --create-home --uid 10001 myskills \
+    && mkdir -p /opt/uv/cache /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work \
+    && chown myskills /opt/uv /opt/uv/cache /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work
+
+# uv, Python, OpenCode, LikeC4, graphify (skill externe de revue), dépendances de Chromium. À la
+# construction, uv lie les fichiers de son cache dans les environnements (liens physiques, dans la même
+# couche) au lieu de les copier : chaque paquet n'est stocké qu'une fois. Cache npm vidé (inutile à l'usage).
+RUN export UV_LINK_MODE=hardlink \
+    && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
     && uv python install 3.12 \
     && npm install -g "@opencode/cli-${OPENCODE_TARGET}@${OPENCODE_VERSION}" "likec4@${LIKEC4_VERSION}" \
     && ln -s "$(npm root -g)/@opencode/cli-${OPENCODE_TARGET}/bin/opencode" /usr/local/bin/opencode \
@@ -64,11 +79,10 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
     && if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; fi \
     && uv tool install graphifyy \
     && uvx playwright install-deps chromium \
-    && rm -rf /var/lib/apt/lists/*
+    && npm cache clean --force \
+    && chown -R myskills /opt/uv \
+    && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/*
 
-RUN useradd --create-home --uid 10001 myskills \
-    && mkdir -p /opt/uv/cache /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work \
-    && chown -R myskills /opt/uv /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work
 COPY --chown=myskills . /opt/myskills
 USER myskills
 WORKDIR /home/myskills
@@ -80,18 +94,24 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 # Préchargement : paquets JavaScript des rendus et modèles locaux (Docling, Whisper) depuis leurs
 # sources épinglées, empreintes vérifiées ; navigateur de Playwright ; environnements uv de chaque
 # script (dépendances PEP 723) ; Docling lui-même, que convert.py lance par uvx dans la version
-# épinglée (DOCLING_VERSION) : sans lui, hors ligne, la conversion se replie sur MarkItDown. Les skills
+# épinglée (DOCLING_VERSION), avec torch CPU (la construction échoue si torch CUDA s'y trouve) : sans lui,
+# hors ligne, la conversion se replie sur MarkItDown. Les skills
 # et agents sont copiés pour OpenCode à chaque démarrage de la session (session_entry.py, install.py
 # sync). Puis état des outils (informatif). Le navigateur s'installe avant : doctor.py échoue si un
-# outil obligatoire manque.
-RUN uvx playwright install chromium \
+# outil obligatoire manque. Seul Chromium sans fenêtre (headless shell) est installé : les rendus
+# n'ouvrent jamais de fenêtre, et le Chromium complet pèse environ 390 Mo de plus. LikeC4 embarque son
+# propre Playwright, qui attend une autre révision du navigateur : elle est installée par son CLI.
+RUN export UV_LINK_MODE=hardlink \
+    && uvx playwright install --only-shell chromium \
+    && node "$(npm root -g)/likec4/node_modules/playwright/cli.js" install --only-shell chromium \
     && uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout --prefetch \
     && for script in /opt/myskills/skills/*/scripts/*.py; do \
            uv sync --quiet --script "$script"; \
        done \
     && DOCLING_VERSION="$(sed -n 's/^DOCLING_VERSION = "\(.*\)"$/\1/p' /opt/myskills/skills/doc-to-markdown/scripts/convert.py)" \
     && test -n "$DOCLING_VERSION" \
-    && uvx --from "docling==${DOCLING_VERSION}" python -c "import docling" \
+    && uvx --from "docling==${DOCLING_VERSION}" python -c "import docling, torch; assert torch.version.cuda is None, 'torch CUDA installé'" \
+    && npm cache clean --force \
     && (uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout || true)
 
 # À l'usage : rien ne se télécharge (uv, rendus, modèles).
@@ -111,7 +131,7 @@ RUN mkdir -p /opt/myskills-viewer /tmp/viewer && cd /tmp/viewer \
     && tar -xzOf "marked-${MARKED_VERSION}.tgz" package/lib/marked.umd.js > /opt/myskills-viewer/marked.umd.js \
     && tar -xzOf "dompurify-${DOMPURIFY_VERSION}.tgz" package/dist/purify.min.js > /opt/myskills-viewer/purify.min.js \
     && tar -xzOf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js > /opt/myskills-viewer/mermaid.min.js \
-    && cd / && rm -rf /tmp/viewer && chmod 644 /opt/myskills-viewer/* \
+    && cd / && rm -rf /tmp/viewer && npm cache clean --force && chmod 644 /opt/myskills-viewer/* \
     && chown -R root:root /opt/myskills/deploy && chmod -R go-w /opt/myskills/deploy \
     && if [ -n "$LENS_PLUGIN_COMMIT" ]; then \
          git init -q /tmp/lens && git -C /tmp/lens fetch -q --depth 1 https://github.com/BerriAI/litellm-lens-plugins.git "$LENS_PLUGIN_COMMIT" \
