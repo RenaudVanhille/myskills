@@ -21,7 +21,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **`video.py`** : Convertit une vidéo ou un audio en Markdown, en local, flux réseau limités aux hôtes identifiés : images clés pour la vision, transcription faster-whisper avec un modèle épinglé du cache. Rapport JSON (0 succès, 1 erreur).
 - **`validate.py`** : Vérifie un Markdown converti, ou une note Obsidian avec --obsidian. Rapport JSON (0 succès, 1 erreur).
 - **`classify.py`** : Classe des documents (type, domaine, moteur conseillé) sans charger de modèle : par règles, puis avec le tri d'un sous-agent de niveau simple (--candidates écrit les débuts de documents et la consigne, --triage valide et applique le tri rendu). Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
-- **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système.
+- **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `check-prerequisites` (`lib/model_store.py`, obligatoire) : modèles locaux : cache vérifié et flux réseau filtrés (guard_network).
 - **Passe la main** au skill `markdown-to-obsidian` : la cible est un vault Obsidian.
 - **Passe la main** à l'agent `schema-designer` : un schéma en image doit devenir modifiable.
@@ -142,9 +142,7 @@ peuvent partir. Un passage en double se signale, il ne s'efface pas.
 - **`needs_vision: true`** ou marqueur `<!-- vision ... -->` : ouvrez
   seulement les images listées dans `vision_pages` (pages déjà rendues en
   PNG, ou l'image d'origine), transcrivez le texte, et décrivez un schéma en
-  une ou deux phrases sous l'image. Supprimez ensuite `DOSSIER/.myskills-tmp/` (sans
-  commande de suppression : `journal.py submit` le vide dans un workflow,
-  `mission.py tidy DOSSIER --apply` le range dans une mission).
+  une ou deux phrases sous l'image. Supprimez ensuite `DOSSIER/.myskills-tmp/`.
   Si le schéma doit rester modifiable, proposez de le recréer (agent
   `schema-designer`).
 - **Tableau illisible** : relancez avec `--engine docling` ; sinon

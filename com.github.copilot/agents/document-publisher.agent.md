@@ -20,7 +20,7 @@ Généré depuis `src/agents/document-publisher.contract.json`, qui fait foi.
 - **Reçoit** : Des fichiers Markdown ou des notes Obsidian (et le vault) ; L'outil cible : Word, PowerPoint, SharePoint, Confluence ou XWiki ; Un modèle Word ou un gabarit PowerPoint (.potx), s'il existe.
 - **Produit** : Des fichiers .docx, .html, .xwiki et ses images ; Un .pptx délégué à l'agent externe concepteur-deck, puis vérifié ; En option un PDF.
 - **Ne fait jamais** : Publier en ligne : l'utilisateur importe lui-même les fichiers.
-- **Fichiers** : un livrable se reprend sur place, sans copie de sauvegarde à côté (`.avant-*`, `.v1-*`, `.before-*`) : `journal.py` garde chaque version validée (commit du dépôt git de la mission, sinon `.historique/`). Les fichiers de travail (descriptions provisoires, rendus et sorties de vérification) vont dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système (`/tmp`, `%TEMP%`) : hors du dossier, chaque écriture demande une approbation. Dans un workflow, `journal.py submit` le vide ; sinon, supprime-le avant de rendre la main. Sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
+- **Fichiers** : un livrable se reprend sur place, sans copie de sauvegarde à côté (`.avant-*`, `.v1-*`, `.before-*`) : `journal.py` garde chaque version validée (commit du dépôt git de la mission, sinon `.historique/`). Les fichiers de travail (descriptions provisoires, rendus et sorties de vérification) vont dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système (`/tmp`, `%TEMP%`) : hors du dossier, chaque écriture demande une approbation. Dans un workflow, `journal.py submit` le vide ; sinon, supprime-le avant de rendre la main ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** :
 
 | Agent | Quand | À transmettre |
@@ -89,8 +89,7 @@ workflow, la commande les trace aussi au journal.
    faire corriger, passe la main à l'agent `schema-designer` avec le message
    de passage de la section Contrat.
 7. Supprime les fichiers de travail que tu as créés (dont `.myskills-tmp/`),
-   sans toucher aux autres (sans commande de suppression : `mission.py tidy
-   DOSSIER --remove CHEMIN --apply`) ; garde la copie de travail d'une présentation
+   sans toucher aux autres ; garde la copie de travail d'une présentation
    qui reste à vérifier (`--check` dans `todo`).
 8. Livre une phrase par fichier produit sur la façon de l'importer dans
    l'outil visé, puis le rapport final JSON de la section Contrat.

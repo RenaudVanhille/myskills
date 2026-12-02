@@ -53,6 +53,11 @@ VAULT_MODULE = "lib/vault_ontology.py"
 # copie de spec_schema.py, que workspace.py importe.
 WORKSPACE_USERS = ["agent-handoff", "api-contract", "mockup-to-html"]
 
+# Retrait d'un fichier sans commande de suppression (session distante, shell limité) : une seule formulation,
+# reprise dans la consigne générée de chaque agent et de chaque SKILL.md à scripts.
+NO_DELETE = ("sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` "
+             "(skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`")
+
 def generated_libs() -> dict[Path, str]:
     """Copie attendue de chaque module partagé et de la charte des couleurs, par chemin."""
     shared = REPO / "shared" / "scripts"
@@ -286,7 +291,7 @@ def render_skill(contract: dict, full: bool = False) -> str:
         lines.append("- **Lancement** : `uv run \"<dossier du skill>/scripts/<script>\" ...`, chemin complet écrit "
                      "dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent "
                      "y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du "
-                     "dossier de travail, jamais dans le dossier temporaire du système.")
+                     "dossier de travail, jamais dans le dossier temporaire du système ; " + NO_DELETE + ".")
     if not contract["scripts"]:
         lines.append("- **Scripts** : aucun ; la validation passe par le skill suivant.")
     for need in contract.get("requires", []):
@@ -329,9 +334,7 @@ def render_agent(contract: dict) -> str:
                  "de travail (descriptions provisoires, rendus et sorties de vérification) vont dans `.myskills-tmp/` du "
                  "dossier de travail, jamais dans le dossier temporaire du système (`/tmp`, `%TEMP%`) : hors du "
                  "dossier, chaque écriture demande une approbation. Dans un workflow, `journal.py submit` le vide ; "
-                 "sinon, supprime-le avant de rendre la main. Sans commande de suppression (shell limité), "
-                 "`mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier "
-                 "d'une mission en le rangeant dans `.historique/`.")
+                 "sinon, supprime-le avant de rendre la main ; " + NO_DELETE + ".")
     lines += ["- **Passe la main** :", "", "| Agent | Quand | À transmettre |", "| --- | --- | --- |"]
     lines += [f"| `{h['to']}` | {h['when']} | {' ; '.join(h['send'])} |" for h in contract["handoffs"]]
     handoff, report = schema("handoff"), schema("agent-report")

@@ -20,7 +20,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **`publish.py`** : Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier. Rapport JSON (0 succès, 1 erreur).
 - **`pptx_publish.py`** : Délègue la présentation PowerPoint à l'agent externe concepteur-deck, installé à part et appelé par son seul contrat d'interface. Sans --check, vérifie les sources (images en PNG, JPEG ou SVG, textes alternatifs, consignes de visuel connues), écrit en mode convertir la copie de travail dans .myskills-tmp/, trouve l'agent et donne dans le rapport la demande à lui passer (message de passage validé contre le contrat). Avec --check, après l'agent : rouvre le .pptx (diapositives, images, textes alternatifs), valide l'état de relecture contre le contrat, compare le Markdown relu, compte les points [à compléter] et retire les copies .before-*. Rapport JSON (0 succès, 1 erreur).
 - **`make_reference.py`** (maintenance du dépôt) : Régénère references/modele.docx aux couleurs de la charte. Pas de rapport (0 succès, 1 erreur).
-- **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système.
+- **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `diagram-export` (`export.py`, obligatoire) : exporter en image les schémas cités par le Markdown (sources .drawio, .excalidraw, .mmd, .c4).
 - **Passe la main** au skill `diagram-export` : exporter les schémas (automatique).
 - **Passe la main** à l'agent externe `concepteur-deck` (installé à part, contrat `shared/external/concepteur-deck.contract.json`) : concevoir ou convertir le .pptx : pptx_publish.py prépare la demande, l'agent appelant la lui passe, pptx_publish.py --check vérifie le résultat.
@@ -128,9 +128,7 @@ exemple dans `C:\Program Files\LibreOffice`) :
   `.myskills-tmp/<nom>-apercu/` à côté du .docx ; `preview_pages` donne
   leurs numéros. **Ouvrez chaque planche** et vérifiez : image trop grande ou
   coupée, tableau qui déborde, titre seul en bas de page, légende manquante.
-  Corrigez la source et relancez, puis supprimez le dossier `.myskills-tmp/`
-  (sans commande de suppression : `mission.py tidy DOSSIER --apply` dans une
-  mission).
+  Corrigez la source et relancez, puis supprimez le dossier `.myskills-tmp/`.
   `--preview-all` rend chaque page séparément, si l'utilisateur veut tout
   relire.
 - `--pdf` livre aussi un PDF.
