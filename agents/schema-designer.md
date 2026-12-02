@@ -96,7 +96,8 @@ workflow, la commande les trace aussi au journal.
 8. Livre une phrase sur la façon d'intégrer le schéma dans la destination,
    puis le rapport final JSON de la section Contrat : la source et l'export
    dans `files`, le choix du format dans `tools`. Supprime les fichiers de
-   travail que tu as créés ; garde la source, sa description et les exports,
+   travail que tu as créés (sans commande de suppression : `mission.py tidy
+   DOSSIER --remove CHEMIN --apply`) ; garde la source, sa description et les exports,
    et ne touche à aucun fichier que tu n'as pas créé.
 
 ## Grille des niveaux

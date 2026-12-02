@@ -89,7 +89,8 @@ workflow, la commande les trace aussi au journal.
    faire corriger, passe la main à l'agent `schema-designer` avec le message
    de passage de la section Contrat.
 7. Supprime les fichiers de travail que tu as créés (dont `.myskills-tmp/`),
-   sans toucher aux autres ; garde la copie de travail d'une présentation
+   sans toucher aux autres (sans commande de suppression : `mission.py tidy
+   DOSSIER --remove CHEMIN --apply`) ; garde la copie de travail d'une présentation
    qui reste à vérifier (`--check` dans `todo`).
 8. Livre une phrase par fichier produit sur la façon de l'importer dans
    l'outil visé, puis le rapport final JSON de la section Contrat.

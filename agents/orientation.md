@@ -75,7 +75,7 @@ workflow, la commande les trace aussi au journal.
    le dossier de travail : `mission.py init DOSSIER --nature
    avant-vente|revue --name "<nom tiré de la demande>" [--client
    "<client>"]` (skill `mission-workspace`). Déplace les documents fournis
-   dans `documents/` ; pour une revue, déclare chaque dépôt de code fourni
+   dans `documents/` (ceux déposés dans une session distante y sont déjà) ; pour une revue, déclare chaque dépôt de code fourni
    (`mission.py repo DOSSIER --name <nom> --path <dossier>`). Le workflow
    de la nature est alors démarré, vault compris : passe la main à
    `architecture-workflow` avec `"mission : <root>"` et `"workflow :

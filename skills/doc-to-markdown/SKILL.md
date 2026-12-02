@@ -142,7 +142,9 @@ peuvent partir. Un passage en double se signale, il ne s'efface pas.
 - **`needs_vision: true`** ou marqueur `<!-- vision ... -->` : ouvrez
   seulement les images listées dans `vision_pages` (pages déjà rendues en
   PNG, ou l'image d'origine), transcrivez le texte, et décrivez un schéma en
-  une ou deux phrases sous l'image. Supprimez ensuite `DOSSIER/.myskills-tmp/`.
+  une ou deux phrases sous l'image. Supprimez ensuite `DOSSIER/.myskills-tmp/` (sans
+  commande de suppression : `journal.py submit` le vide dans un workflow,
+  `mission.py tidy DOSSIER --apply` le range dans une mission).
   Si le schéma doit rester modifiable, proposez de le recréer (agent
   `schema-designer`).
 - **Tableau illisible** : relancez avec `--engine docling` ; sinon

@@ -128,7 +128,9 @@ exemple dans `C:\Program Files\LibreOffice`) :
   `.myskills-tmp/<nom>-apercu/` à côté du .docx ; `preview_pages` donne
   leurs numéros. **Ouvrez chaque planche** et vérifiez : image trop grande ou
   coupée, tableau qui déborde, titre seul en bas de page, légende manquante.
-  Corrigez la source et relancez, puis supprimez le dossier `.myskills-tmp/`.
+  Corrigez la source et relancez, puis supprimez le dossier `.myskills-tmp/`
+  (sans commande de suppression : `mission.py tidy DOSSIER --apply` dans une
+  mission).
   `--preview-all` rend chaque page séparément, si l'utilisateur veut tout
   relire.
 - `--pdf` livre aussi un PDF.
