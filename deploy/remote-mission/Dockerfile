@@ -97,9 +97,10 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 # hors ligne, la conversion se replie sur MarkItDown. Les skills
 # et agents sont copiés pour OpenCode à chaque démarrage de la session (session_entry.py, install.py
 # sync). Puis état des outils (informatif). Le navigateur s'installe avant : doctor.py échoue si un
-# outil obligatoire manque.
+# outil obligatoire manque. Seul Chromium sans fenêtre (headless shell) est installé : les rendus
+# n'ouvrent jamais de fenêtre, et le Chromium complet pèse environ 390 Mo de plus.
 RUN export UV_LINK_MODE=hardlink \
-    && uvx playwright install chromium \
+    && uvx playwright install --only-shell chromium \
     && uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout --prefetch \
     && for script in /opt/myskills/skills/*/scripts/*.py; do \
            uv sync --quiet --script "$script"; \
