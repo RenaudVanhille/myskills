@@ -1,5 +1,17 @@
 # Journal des versions
 
+## [3.1.2](https://github.com/RenaudVanhille/myskills/compare/v3.1.1...v3.1.2) (2026-12-02)
+
+
+### Corrections
+
+* **remote-mission:** étape Documents débloquée en session (consignes de shell, ripgrep, vault) ([#173](https://github.com/RenaudVanhille/myskills/issues/173)) ([fd72430](https://github.com/RenaudVanhille/myskills/commit/fd724305cc48a7ccfb57f9ecaf5a15cd10857b0d))
+
+
+### Coût et performances
+
+* **remote-mission:** image des sessions allégée, PyTorch CPU et paquets stockés une fois ([#171](https://github.com/RenaudVanhille/myskills/issues/171)) ([1056d41](https://github.com/RenaudVanhille/myskills/commit/1056d4195bb34c690db8821e0f107b44e66fa7dd))
+
 ## [3.1.1](https://github.com/RenaudVanhille/myskills/compare/v3.1.0...v3.1.1) (2026-12-02)
 
 
