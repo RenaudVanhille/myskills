@@ -32,9 +32,9 @@ ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
 # UV_TORCH_BACKEND=cpu : les nœuds n'ont pas de GPU ; uv prend torch et torchvision (tirés par Docling)
-# sur l'index CPU de PyTorch (download.pytorch.org, à la construction seulement), sans les paquets
-# NVIDIA/CUDA ni triton de PyPI (environ 3 Go compressés). Gardé à l'usage, pour que uvx retrouve hors
-# ligne l'environnement préparé ici.
+# sur l'index CPU de PyTorch (hôtes download.pytorch.org et download-r2.pytorch.org, qui sert les roues :
+# à la construction seulement), sans les paquets NVIDIA/CUDA ni triton de PyPI (environnement Docling
+# de 5,9 Go à 1,5 Go). Gardé à l'usage, pour que uvx retrouve hors ligne l'environnement préparé ici.
 ENV UV_TORCH_BACKEND=cpu \
     UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
