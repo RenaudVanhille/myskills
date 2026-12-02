@@ -47,10 +47,11 @@ ENV UV_TORCH_BACKEND=cpu \
     LANG=C.UTF-8
 
 # Outils système : git, OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des
-# .docx), écran virtuel pour draw.io (xvfb), polices des rendus, bibliothèques d'Electron,
+# .docx), écran virtuel pour draw.io (xvfb), Graphviz (mise en page de LikeC4, qui l'exige dans un
+# conteneur), polices des rendus, bibliothèques d'Electron,
 # libatomic1 (requise par le Node embarqué de Playwright, absente de l'image slim).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git ca-certificates curl xvfb xauth libatomic1 \
+        git ca-certificates curl xvfb xauth libatomic1 graphviz \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
         fonts-dejavu fonts-liberation fonts-noto-core fonts-noto-color-emoji \
@@ -98,9 +99,11 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 # et agents sont copiés pour OpenCode à chaque démarrage de la session (session_entry.py, install.py
 # sync). Puis état des outils (informatif). Le navigateur s'installe avant : doctor.py échoue si un
 # outil obligatoire manque. Seul Chromium sans fenêtre (headless shell) est installé : les rendus
-# n'ouvrent jamais de fenêtre, et le Chromium complet pèse environ 390 Mo de plus.
+# n'ouvrent jamais de fenêtre, et le Chromium complet pèse environ 390 Mo de plus. LikeC4 embarque son
+# propre Playwright, qui attend une autre révision du navigateur : elle est installée par son CLI.
 RUN export UV_LINK_MODE=hardlink \
     && uvx playwright install --only-shell chromium \
+    && node "$(npm root -g)/likec4/node_modules/playwright/cli.js" install --only-shell chromium \
     && uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout --prefetch \
     && for script in /opt/myskills/skills/*/scripts/*.py; do \
            uv sync --quiet --script "$script"; \
