@@ -79,14 +79,19 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 
 # Préchargement : paquets JavaScript des rendus et modèles locaux (Docling, Whisper) depuis leurs
 # sources épinglées, empreintes vérifiées ; navigateur de Playwright ; environnements uv de chaque
-# script (dépendances PEP 723). Les skills et agents sont copiés dans le HOME de l'agent à chaque
-# démarrage de la session (session_entry.py, install.py sync). Puis état des outils (informatif).
-# Le navigateur s'installe avant : doctor.py échoue si un outil obligatoire manque.
+# script (dépendances PEP 723) ; Docling lui-même, que convert.py lance par uvx dans la version
+# épinglée (DOCLING_VERSION) : sans lui, hors ligne, la conversion se replie sur MarkItDown. Les skills
+# et agents sont copiés pour OpenCode à chaque démarrage de la session (session_entry.py, install.py
+# sync). Puis état des outils (informatif). Le navigateur s'installe avant : doctor.py échoue si un
+# outil obligatoire manque.
 RUN uvx playwright install chromium \
     && uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout --prefetch \
     && for script in /opt/myskills/skills/*/scripts/*.py; do \
            uv sync --quiet --script "$script"; \
        done \
+    && DOCLING_VERSION="$(sed -n 's/^DOCLING_VERSION = "\(.*\)"$/\1/p' /opt/myskills/skills/doc-to-markdown/scripts/convert.py)" \
+    && test -n "$DOCLING_VERSION" \
+    && uvx --from "docling==${DOCLING_VERSION}" python -c "import docling" \
     && (uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout || true)
 
 # À l'usage : rien ne se télécharge (uv, rendus, modèles).

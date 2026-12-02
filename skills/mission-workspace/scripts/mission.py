@@ -17,7 +17,7 @@ qu'on le leur donne.
     uv run scripts/mission.py status [DOSSIER]
     uv run scripts/mission.py check [DOSSIER] [--fail-on haute|moyenne|basse|aucune]
     uv run scripts/mission.py upgrade [DOSSIER] [--apply] [--keep-definition]
-    uv run scripts/mission.py tidy [DOSSIER] [--apply]
+    uv run scripts/mission.py tidy [DOSSIER] [--apply] [--remove CHEMIN...]
     uv run scripts/mission.py --schema
 
 - init crée mission.json, documents/, le vault (et code/ pour une revue),
@@ -61,7 +61,11 @@ qu'on le leur donne.
   chemin ; les fichiers soumis au journal, documents/, le vault et le code
   ne sont jamais touchés. Les verrous Office (~$...) sont seulement
   signalés. À blanc par défaut, --apply déplace. status, check et upgrade
-  disent combien il en reste.
+  disent combien il en reste. --remove CHEMIN... ne range que ces chemins :
+  un agent sans commande de suppression (session distante, shell limité)
+  retire ainsi un fichier de travail comme passage.json, récupérable dans
+  .historique/ ; mission.json, l'état d'un workflow et un livrable soumis
+  au journal sont refusés.
 """
 
 import argparse
@@ -534,7 +538,7 @@ def upgrade(args, root: Path, mission: dict, errors: list[str], warnings: list[s
     moved = len(found["copies"]) + len(found["work"])
     history = None
     if args.apply and not errors and moved:
-        history = tidy(args, root, mission, warnings)["history"]
+        history = tidy(args, root, mission, warnings, errors)["history"]
     onto = vault_ontology.load()
     renamed = vault_ontology.migrate(onto, vault, write=False)
     if args.apply and not errors and vault.is_dir():
@@ -562,10 +566,9 @@ def original_of(path: Path) -> Path | None:
     return None
 
 
-def clutter(root: Path, mission: dict) -> dict:
-    """Copies de sauvegarde, dossiers de travail et verrous Office de la mission, chemins relatifs à la racine ;
-    jamais un fichier soumis au journal, ni documents/, le vault, le code ou un dossier masqué."""
-    kept, skipped = {workspace.MISSION, workspace.STATE}, set()
+def protected(root: Path, mission: dict) -> set[str]:
+    """mission.json, état des workflows et fichiers soumis au journal, chemins relatifs à la racine."""
+    kept = {workspace.MISSION, workspace.STATE}
     for flow in workspace.workflows(mission):
         try:
             state = json.loads((root / flow["folder"] / workspace.STATE).read_text(encoding="utf-8"))
@@ -573,6 +576,13 @@ def clutter(root: Path, mission: dict) -> dict:
                      for stage in state["stages"] for f in stage.get("files", {})}
         except (OSError, ValueError, KeyError, TypeError):
             pass
+    return kept
+
+
+def clutter(root: Path, mission: dict) -> dict:
+    """Copies de sauvegarde, dossiers de travail et verrous Office de la mission, chemins relatifs à la racine ;
+    jamais un fichier soumis au journal, ni documents/, le vault, le code ou un dossier masqué."""
+    kept, skipped = protected(root, mission), set()
     for key in ("vault", "documents"):
         skipped.add(workspace.path_of(root, mission, key).resolve())
     skipped |= {Path(r["root"]) for r in workspace.repos(root, mission)} | {(root / "code").resolve()}
@@ -593,12 +603,39 @@ def clutter(root: Path, mission: dict) -> dict:
     return found
 
 
-def tidy(args, root: Path, mission: dict, warnings: list[str]) -> dict:
+def removable(root: Path, mission: dict, paths: list[str], errors: list[str]) -> list[str]:
+    """Chemins de --remove, relatifs à la racine, qu'un agent peut retirer : dans la mission, présents, ni
+    mission.json, ni l'état d'un workflow, ni un fichier soumis au journal, ni .git ou .historique."""
+    kept = protected(root, mission)
+    found = []
+    for value in paths:
+        target = (root / value).resolve() if not Path(value).is_absolute() else Path(value).resolve()
+        if target == root or root not in target.parents:
+            errors.append(f"--remove {value} : hors de la mission")
+            continue
+        rel = target.relative_to(root).as_posix()
+        if not target.exists():
+            errors.append(f"--remove {value} : introuvable")
+        elif rel.split("/")[0] in (".git", workspace.HISTORY) or target.name in (workspace.MISSION, workspace.STATE):
+            errors.append(f"--remove {value} : fichier de la mission ou de son historique, jamais retiré")
+        elif rel in kept or any(k.startswith(rel + "/") for k in kept):
+            errors.append(f"--remove {value} : livrable soumis au journal ; le reprendre par le workflow (journal.py)")
+        elif rel not in found:
+            found.append(rel)
+    return found
+
+
+def tidy(args, root: Path, mission: dict, warnings: list[str], errors: list[str]) -> dict:
     """Range les copies de sauvegarde et les dossiers de travail dans .historique/rangement-DATE/ (à blanc sans
-    --apply) ; signale les verrous Office."""
-    found = clutter(root, mission)
+    --apply) ; signale les verrous Office. Avec --remove, seulement les chemins donnés (fichier de travail d'un
+    agent, comme passage.json) : un agent sans commande de suppression retire un fichier, et rien ne se perd."""
+    remove = getattr(args, "remove", None)  # upgrade range sans --remove
+    found = {"copies": [], "work": [], "locks": []} if remove else clutter(root, mission)
+    found["removed"] = removable(root, mission, remove or [], errors)
+    if errors:
+        return {"applied": False, "history": None, **found}
     target = Path(workspace.HISTORY) / f"rangement-{datetime.datetime.now().strftime('%Y-%m-%dT%H%M%S')}"
-    moved = found["copies"] + found["work"]
+    moved = found["copies"] + found["work"] + found["removed"]
     if args.apply and moved:
         for rel in moved:
             (root / target / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -647,6 +684,9 @@ def main() -> int:
         if name == "tidy":
             command.add_argument("--apply", action="store_true",
                                  help="déplacer dans .historique/ (défaut : à blanc, rien n'est déplacé)")
+            command.add_argument("--remove", nargs="+", metavar="CHEMIN",
+                                 help="retirer seulement ces fichiers ou dossiers (déplacés dans .historique/), "
+                                      "jamais mission.json, l'état d'un workflow ni un livrable soumis au journal")
         if name == "upgrade":
             command.add_argument("--apply", action="store_true",
                                  help="écrire les changements (défaut : à blanc, rien n'est écrit)")
@@ -682,10 +722,10 @@ def main() -> int:
     if mission and args.command == "freeze":
         report.update(freeze(root, mission, errors, warnings))
     if mission and args.command == "tidy":
-        report["tidy"] = tidy(args, root, mission, warnings)
+        report["tidy"] = tidy(args, root, mission, warnings, errors)
         report.update({"mission": str(root / workspace.MISSION), "nature": mission["nature"],
                        "vault": str(workspace.path_of(root, mission, "vault"))})
-        moved = len(report["tidy"]["copies"]) + len(report["tidy"]["work"])
+        moved = len(report["tidy"]["copies"]) + len(report["tidy"]["work"]) + len(report["tidy"]["removed"])
         report["next"] = ("montrer cette liste à l'utilisateur, puis relancer mission.py tidy --apply"
                           if moved and not args.apply else "rien à ranger" if not moved else
                           f"{moved} élément(s) rangé(s) dans {report['tidy']['history']}")

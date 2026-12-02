@@ -329,7 +329,9 @@ def render_agent(contract: dict) -> str:
                  "de travail (descriptions provisoires, rendus et sorties de vérification) vont dans `.myskills-tmp/` du "
                  "dossier de travail, jamais dans le dossier temporaire du système (`/tmp`, `%TEMP%`) : hors du "
                  "dossier, chaque écriture demande une approbation. Dans un workflow, `journal.py submit` le vide ; "
-                 "sinon, supprime-le avant de rendre la main.")
+                 "sinon, supprime-le avant de rendre la main. Sans commande de suppression (shell limité), "
+                 "`mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier "
+                 "d'une mission en le rangeant dans `.historique/`.")
     lines += ["- **Passe la main** :", "", "| Agent | Quand | À transmettre |", "| --- | --- | --- |"]
     lines += [f"| `{h['to']}` | {h['when']} | {' ; '.join(h['send'])} |" for h in contract["handoffs"]]
     handoff, report = schema("handoff"), schema("agent-report")

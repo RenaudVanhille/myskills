@@ -65,6 +65,9 @@
   },
   "update": "disable",
   "share": "disabled",
+  "experimental": {
+    "subagent_depth": 3
+  },
   "permissions": [
     {
       "action": "edit",
