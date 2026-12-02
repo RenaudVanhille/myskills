@@ -31,7 +31,12 @@ ARG MERMAID_VERSION=12.3.0
 ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+# UV_TORCH_BACKEND=cpu : les nœuds n'ont pas de GPU ; uv prend torch et torchvision (tirés par Docling)
+# sur l'index CPU de PyTorch (download.pytorch.org, à la construction seulement), sans les paquets
+# NVIDIA/CUDA ni triton de PyPI (environ 3 Go compressés). Gardé à l'usage, pour que uvx retrouve hors
+# ligne l'environnement préparé ici.
+ENV UV_TORCH_BACKEND=cpu \
+    UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
     UV_TOOL_DIR=/opt/uv/tools \
     UV_TOOL_BIN_DIR=/usr/local/bin \
@@ -80,7 +85,8 @@ ENV MD2PPTX_SKILL=/opt/md2pptx
 # Préchargement : paquets JavaScript des rendus et modèles locaux (Docling, Whisper) depuis leurs
 # sources épinglées, empreintes vérifiées ; navigateur de Playwright ; environnements uv de chaque
 # script (dépendances PEP 723) ; Docling lui-même, que convert.py lance par uvx dans la version
-# épinglée (DOCLING_VERSION) : sans lui, hors ligne, la conversion se replie sur MarkItDown. Les skills
+# épinglée (DOCLING_VERSION), avec torch CPU (la construction échoue si torch CUDA s'y trouve) : sans lui,
+# hors ligne, la conversion se replie sur MarkItDown. Les skills
 # et agents sont copiés pour OpenCode à chaque démarrage de la session (session_entry.py, install.py
 # sync). Puis état des outils (informatif). Le navigateur s'installe avant : doctor.py échoue si un
 # outil obligatoire manque.
@@ -91,7 +97,7 @@ RUN uvx playwright install chromium \
        done \
     && DOCLING_VERSION="$(sed -n 's/^DOCLING_VERSION = "\(.*\)"$/\1/p' /opt/myskills/skills/doc-to-markdown/scripts/convert.py)" \
     && test -n "$DOCLING_VERSION" \
-    && uvx --from "docling==${DOCLING_VERSION}" python -c "import docling" \
+    && uvx --from "docling==${DOCLING_VERSION}" python -c "import docling, torch; assert torch.version.cuda is None, 'torch CUDA installé'" \
     && (uv run /opt/myskills/skills/check-prerequisites/scripts/doctor.py tout || true)
 
 # À l'usage : rien ne se télécharge (uv, rendus, modèles).

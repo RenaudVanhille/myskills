@@ -242,7 +242,7 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 | Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés à chaque démarrage dans un dossier de la porte en lecture seule pour l'agent (`OPENCODE_CONFIG_DIR`, à la place de `~/.config/opencode`, qui est dans son `HOME`) : un agent ne peut ni s'écrire une configuration ou un agent aux droits élargis, ni changer ceux de myskills |
 | Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
 | Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), Chromium de Playwright, Node.js et LikeC4, paquets Mermaid et Excalidraw en cache |
-| Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées), Docling lui-même dans la version que `convert.py` lance par `uvx` (`DOCLING_VERSION`) : hors ligne, sans lui, la conversion se replie sur MarkItDown |
+| Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées), Docling lui-même dans la version que `convert.py` lance par `uvx` (`DOCLING_VERSION`), avec PyTorch en version CPU (`UV_TORCH_BACKEND=cpu` : les nœuds n'ont pas de GPU, ni paquet NVIDIA/CUDA ni triton, environ 3 Go compressés de moins ; la construction échoue si torch CUDA s'y trouve) : hors ligne, sans lui, la conversion se replie sur MarkItDown |
 | Publication | LibreOffice sans interface, polices ; skill externe markdown-to-pptx si `MD2PPTX_REPO` est donné |
 | Revue | graphify (skill externe) |
 
