@@ -1,5 +1,12 @@
 # Journal des versions
 
+## [3.1.1](https://github.com/RenaudVanhille/myskills/compare/v3.1.0...v3.1.1) (2026-12-02)
+
+
+### Corrections
+
+* **remote-mission:** fichiers visibles, sous-agents imbriqués et droits des agents OpenCode ([#169](https://github.com/RenaudVanhille/myskills/issues/169)) ([fe9d6e8](https://github.com/RenaudVanhille/myskills/commit/fe9d6e88c0eaee66eec129aba7d9f96e5830eafe))
+
 ## [3.1.0](https://github.com/RenaudVanhille/myskills/compare/v3.0.0...v3.1.0) (2026-12-01)
 
 
