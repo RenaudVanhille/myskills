@@ -303,6 +303,21 @@ ENTRY_JS = """(function () {
 """
 
 
+# Consignes de la session, lues par OpenCode pour chaque agent et chaque sous-agent (AGENTS.md du dossier de
+# configuration) : le shell n'y accepte que les scripts des skills.
+SESSION_RULES = """# Session de mission à distance
+
+- Le shell n'accepte que les scripts des skills : `uv run "<chemin du script>" ...` (ou `python`).
+  Toute autre commande (`ls`, `cat`, `find`, `rm`, `mv`...) est refusée avec « Permission denied:
+  shell » : ce refus ne vise que cette commande ; les scripts des skills, eux, se lancent.
+- Lister ou chercher des fichiers : outils glob, grep et read, jamais le shell.
+- Lire un document binaire (.docx, .pdf, .pptx, .xlsx) : le convertir par le skill doc-to-markdown.
+- Retirer un fichier : `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill mission-workspace).
+- L'utilisateur n'a ni terminal ni explorateur : ses documents arrivent dans le dossier des documents
+  de la mission par le bouton Déposer. Ne lui demande jamais de lancer une commande.
+"""
+
+
 # Session à distance : pas d'explorateur ni de terminal, les documents arrivent par le bouton Déposer.
 DROP = ("\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils "
         "arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni "
@@ -668,9 +683,12 @@ def install_skills(env: dict, folder: Path) -> None:
             log("skills_echec", erreur=(done.stdout + done.stderr)[-300:])
     except (OSError, subprocess.SubprocessError) as error:
         log("skills_echec", erreur=str(error)[:300])
+    config = home / ".config" / "opencode"
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "AGENTS.md").write_text(SESSION_RULES, encoding="utf-8")
     for item in [home, *home.rglob("*")]:
         item.chmod(0o755 if item.is_dir() else 0o644)
-    env["OPENCODE_CONFIG_DIR"] = str(home / ".config" / "opencode")
+    env["OPENCODE_CONFIG_DIR"] = str(config)
 
 
 def serve() -> int:
