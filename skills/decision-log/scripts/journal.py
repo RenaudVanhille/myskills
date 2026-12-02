@@ -1300,10 +1300,14 @@ def main() -> int:
                 if state and not errors and (args.command != "status" or getattr(args, "annotations", None)):
                     save(args.folder, state)
                 memory = synchronize(args.folder, state, warnings) if state and not errors else None
-                if args.command == "review" and args.decision == "valide" and entry and not errors \
-                        and (found := mission_git(args.folder)):
-                    # Après journal et vault : le commit prend la version validée et sa trace, jamais poussé.
-                    args.commit = workspace.git_commit(*found, f"valide({args.stage}): {args.text}")
+                if args.command == "review" and args.decision == "valide" and entry and not errors:
+                    # Après journal et vault : le commit prend la version validée et sa trace, jamais poussé. Dans une
+                    # session à distance, la porte le fait (photo d'étape de la validation).
+                    message = f"valide({args.stage}): {args.text}"
+                    if found := mission_git(args.folder):
+                        args.commit = workspace.git_commit(*found, message, "validation")
+                    else:
+                        workspace.photo_request(message, "validation")
         if args.command == "start" and getattr(args, "submit", False) and state and not errors:
             # Étape produite par ses seuls scripts : démarrage, contrôles et soumission en un appel.
             stage = stage_of(state, args.stage, errors)

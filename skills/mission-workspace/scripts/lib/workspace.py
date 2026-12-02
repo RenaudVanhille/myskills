@@ -14,6 +14,7 @@ vault, le dossier des notes ni les dépôts de code à chaque appel.
     abaques([entrées], fichier)              -> (abaques fusionnés, sources, erreurs)
     git_init(racine, mission)                -> dépôt git local de la mission (mission.py init)
     git_commit(racine, mission, message)     -> commit de tout ce qui a changé (journal.py, à chaque validation)
+    photo_request(message, kind)             -> photo d'étape demandée à la porte d'une session à distance
 
 Cloisonnement : dans une mission, un script n'écrit que dans le vault de la
 mission ; un --vault qui en désigne un autre est refusé.
@@ -28,6 +29,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from spec_schema import check
@@ -42,6 +44,11 @@ HISTORY = ".historique"
 # verrous, état d'affichage d'Obsidian, copies rangées par tidy ; les dépôts de code de la mission s'y ajoutent.
 GIT_IGNORE = [".myskills-tmp/", "_tmp/", "workflow.lock", ".myskills-vault.lock", f"{HISTORY}/", "~$*", ".~lock.*",
               ".obsidian/workspace*.json", ".trash/"]
+# Session à distance (deploy/remote-mission) : la mission n'a pas de .git, son historique est tenu par la porte
+# de la session, hors de portée de l'agent. Un script y demande une photo d'étape (commit nommé, point de retour
+# pour l'utilisateur) en déposant une demande dans ce dossier, posé par la porte.
+PHOTO_INBOX = "MYSKILLS_PHOTO_INBOX"
+PHOTO_KINDS = ("photo", "validation")
 # Auteur des commits quand git n'en a pas de configuré.
 GIT_AUTHOR = ["-c", "user.name=myskills", "-c", "user.email=myskills@localhost"]
 WORKFLOWS = {"avant-vente": "avant-vente", "revue": "revue-dossier"}
@@ -289,10 +296,25 @@ def _ignore(root: Path, mission: dict) -> None:
         path.write_text("\n".join(lines + missing) + "\n", encoding="utf-8")
 
 
-def git_commit(root: Path, mission: dict, message: str) -> str | None:
+def photo_request(message: str, kind: str = "photo") -> bool:
+    """Demande une photo d'étape à la porte d'une session à distance (PHOTO_INBOX) ; False hors session."""
+    inbox = Path(os.environ.get(PHOTO_INBOX) or "")
+    if not os.environ.get(PHOTO_INBOX) or not inbox.is_dir() or kind not in PHOTO_KINDS:
+        return False
+    name = f"{time.time_ns()}-{os.getpid()}"
+    temp = inbox / f"{name}.tmp"
+    temp.write_text(json.dumps({"kind": kind, "label": " ".join(str(message).split())[:200]}, ensure_ascii=False),
+                    encoding="utf-8")
+    temp.replace(inbox / f"{name}.json")
+    return True
+
+
+def git_commit(root: Path, mission: dict, message: str, kind: str = "photo") -> str | None:
     """Commit local de tout ce qui a changé dans la mission (jamais poussé) ; rend son identifiant court, ou None
-    sans dépôt de la mission, sans changement ou si git échoue."""
+    sans dépôt de la mission, sans changement ou si git échoue. Dans une session à distance (pas de .git), la
+    porte fait le commit : photo d'étape demandée (kind : photo ou validation), None."""
     if not has_git(root):
+        photo_request(message, kind)
         return None
     _ignore(root, mission)
     if _git(root, "add", "-A").returncode != 0 or _git(root, "diff", "--cached", "--quiet").returncode == 0:

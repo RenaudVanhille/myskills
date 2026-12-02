@@ -91,22 +91,32 @@
     },
     {
       "action": "shell",
-      "resource": "python *",
+      "resource": "ls",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "git status*",
+      "resource": "ls *",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "git diff*",
+      "resource": "cat *",
       "effect": "allow"
     },
     {
       "action": "shell",
-      "resource": "git log*",
+      "resource": "head *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "tail *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "wc *",
       "effect": "allow"
     }
   ]

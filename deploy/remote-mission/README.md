@@ -60,7 +60,7 @@ flowchart LR
   la porte ajoute au flux `/api/event` qu'elle relaie un événement `filesystem.changed` pour chaque
   fichier déposé, écrit, changé ou supprimé (git status, toutes les `WATCH_SECONDS`), et l'arborescence se
   met à jour sans recharger la page (`lib/arbre.py`).
-- **Déposer et Déconnecter** : deux boutons ajoutés en haut à droite d'OpenCode par la porte.
+- **Photos, Déposer et Déconnecter** : trois boutons ajoutés en haut à droite d'OpenCode par la porte.
   Déconnecter publie le travail, arrête la session (veille sur Kubernetes ; sur Container Apps, la
   plateforme la met à zéro sans requête), oublie son cookie et revient à l'accueil du hub (`POST
   /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
@@ -73,6 +73,17 @@ flowchart LR
   documents, images, audio et vidéo, `UPLOAD_MAX_MB` (50 Mo) ; la page donne la phrase à écrire à
   l'agent. Bibliothèques (marked, DOMPurify, Mermaid) épinglées dans l'image (`VIEWER_LIBS`), lues par
   la porte au démarrage, comme ses pages : l'agent ne peut pas les modifier.
+- **Photos d'étape** (`lib/photos.py`) : une photo garde l'état de toute la mission pour y revenir en cas de
+  problème. C'est un commit de l'historique de la porte (pied `Myskills-Photo`, vide si rien n'a changé,
+  publié vers GitLab comme les autres). Elle est prise par « Prendre une photo » (bouton Photos, page des
+  fichiers, nom donné par l'utilisateur), à chaque étape validée (journal.py) et quand l'utilisateur la
+  demande dans la conversation (`mission.py photo --name NOM`, skill mission-workspace). La mission n'a pas
+  de `.git` dans une session : le script dépose une demande dans `MYSKILLS_PHOTO_INBOX` (dans le HOME de
+  l'agent), que la porte lit sans suivre de lien et transforme en commit dans les `WATCH_SECONDS`.
+  « Revenir à cette photo » (confirmé) garde d'abord l'état courant, remet les fichiers suivis comme dans
+  la photo et fait un commit « retour » : l'historique n'est jamais réécrit, un retour se défait. Refusé
+  tant que l'agent travaille (`GET /api/session/active` d'OpenCode) ; la conversation n'est pas remise en
+  arrière, la page donne la phrase à écrire à l'agent.
 - **Publier** : bouton de la page d'accueil, et à chaque entrée. Le hub appelle la porte
   (`POST /_gate/synchro`, signé, corps couvert par son empreinte) avec le jeton GitLab de l'utilisateur, son
   nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal
@@ -256,7 +267,8 @@ tournent sans bac à sable (`MYSKILLS_NO_SANDBOX=1`) : la frontière est le cont
 
 OpenCode est configuré avec un seul fournisseur (`opencode.json`, format 2.x : `policies` qui n'autorisent
 que lui et refusent recherche web, intégrations et MCP, partage désactivé, ni mise à jour ni téléchargement
-de modèles, `webfetch` refusé, shell limité à `uv run`, `python` et la lecture de git, sous-agents
+de modèles, `webfetch` refusé, shell limité aux scripts (`uv run`) et à la lecture (`ls`, `cat`, `head`, `tail`, `wc` ; OpenCode vérifie
+chaque commande d'une ligne composée : `cat a; rm b` est refusée), sous-agents
 imbriqués sur trois niveaux : `experimental.subagent_depth` 3, au lieu de 1 par défaut, pour
 qu'orientation lance un workflow, qui lance l'agent d'une étape, qui confie un lot d'un autre niveau),
 et le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`), écrit dans
@@ -266,7 +278,8 @@ chaque agent (`model`). Les noms de `models.json` sont ceux des modèles déclar
 document-extractor confie la transcription par la vision à un sous-agent de niveau complexe. La porte écrit aussi les consignes de
 la session dans `AGENTS.md` de ce dossier, lu par OpenCode pour chaque agent et sous-agent : scripts
 par `uv run`, fichiers listés par les outils glob et grep (ripgrep est dans l'image : sans lui, OpenCode
-veut le télécharger), documents binaires convertis par doc-to-markdown. Le shell
+veut le télécharger), documents binaires convertis par doc-to-markdown, format non couvert lu par un
+court script Python de la bibliothèque standard (aucun paquet ne s'installe : PyPI n'est pas joignable). Le shell
 n'admettant ni `rm` ni `mv`, un agent retire un fichier de la mission par `mission.py tidy --remove CHEMIN
 --apply` (skill mission-workspace) : rangé dans `.historique/`, jamais mission.json, l'état d'un workflow ou
 un livrable soumis au journal. Le chart les
