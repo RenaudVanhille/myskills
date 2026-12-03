@@ -255,7 +255,7 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | Couche | Image | Contenu |
 | --- | --- | --- |
 | `myskills` | `--target myskills` (défaut), plusieurs Go | skills et agents de myskills, rendus, LibreOffice, OCR, Docling, Whisper |
-| `bmad` | `--target bmad`, base + environ 20 Mo | la mission est un projet BMAD 7 (method et tea) : `.agents/skills` et `_bmad/` commités avec elle ; projet type BMAD 7.1.0 posé et commité à la première session d'une mission qui n'a pas `_bmad` (nom du projet GitLab dans `_bmad/config.toml`, échanges en français) ; démarrage par le skill `bmad` ; phases amont seulement, skills d'implémentation refusés |
+| `bmad` | `--target bmad`, base + environ 20 Mo | la mission est un projet BMAD 7 (method et tea) : `.agents/skills` et `_bmad/` commités avec elle ; projet type BMAD 7.1.0 posé et commité à la première session d'une mission qui n'a pas `_bmad` (nom du projet GitLab dans `_bmad/config.toml`, échanges en français) ; le projet type ajoute `AGENTS.md` (règles de Karpathy) et le skill `ponytail`, sources épinglées dans `layers/bmad/projet/` ; démarrage par le skill `bmad` ; phases amont seulement, skills d'implémentation refusés |
 
 Dans `hub.json`, `layers` donne l'image de chaque couche (`{"myskills": {}, "bmad": {"image": "..."}}`)
 et `default_layer` celle des missions sans topic `couche-<id>` (défaut : myskills). Le formulaire

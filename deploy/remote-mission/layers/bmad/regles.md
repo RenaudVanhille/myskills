@@ -2,6 +2,8 @@
 
 - La mission est un projet BMAD 7 : skills (`.agents/skills`) et configuration (`_bmad/`) sont ceux du
   dépôt. Commence par le skill `bmad`, qui conseille et oriente vers les autres.
+- `AGENTS.md` du projet (règles de Karpathy) et le skill `ponytail` valent pour tout le travail : le
+  livrable le plus simple qui répond entièrement à la demande.
 - Session des phases amont : idéation, brief, PRD, UX, architecture, epics et stories, plan de tests.
   L'implémentation (développement, revue de code, génération de tests, rétrospective) est refusée dans
   cette session ; si l'utilisateur la demande, dis-le-lui au lieu de l'improviser.

@@ -123,6 +123,11 @@ RUN export UV_CACHE_DIR=/tmp/bmad-uv \
     && uvx --python 3.12 pip download --quiet --only-binary=:all: -r /tmp/bmad-requirements.txt -d /opt/layer/bmad/wheels \
     && chown -R root:root /opt/layer && chmod -R go-w /opt/layer \
     && npm cache clean --force && rm -rf /tmp/bmad-uv /tmp/bmad-requirements.txt /tmp/bmad-answers.toml /root/.cache /root/.npm
+# Ajouts du projet type (layers/bmad/projet, relus et commités ici) : AGENTS.md aux règles de Karpathy
+# (forrestchang/andrej-karpathy-skills 2c60614, MIT) et skill ponytail (DietrichGebert/ponytail ebd8654, MIT).
+COPY --chown=root:root deploy/remote-mission/layers/bmad/projet/ /opt/layer/bmad/projet/
+RUN test -f /opt/layer/bmad/projet/AGENTS.md && test -f /opt/layer/bmad/projet/.agents/skills/ponytail/SKILL.md \
+    && chmod -R go-w /opt/layer/bmad/projet
 # À l'usage : rien ne se télécharge (UV_PYTHON : les roues sont celles de Python 3.12).
 ENV SESSION_LAYER=bmad \
     UV_PYTHON=3.12 \
