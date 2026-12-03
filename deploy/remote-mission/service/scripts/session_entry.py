@@ -678,7 +678,9 @@ class Gate(BaseHTTPRequestHandler):
         if response.status == 200 and (response.getheader("Content-Type") or "").startswith("text/html"):
             body = body.replace(b"</head>", BAR + b"</head>", 1)
         headers = [(k, v) for k, v in response.getheaders()
-                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type"}]
+                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type",
+                                                    "content-security-policy"}]
+        headers.append(("Content-Security-Policy", opencode_routes.page_csp(response.getheader("Content-Security-Policy"))))
         self.raw(response.status, body, response.getheader("Content-Type") or "application/octet-stream", headers)
 
     def synchro(self) -> None:
