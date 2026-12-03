@@ -94,6 +94,8 @@ def level(config: dict, name: str, user: str) -> int:
         hit = _cache.get(key)
         if hit and time.monotonic() - hit[0] < access.get("cache_seconds", 300):
             return hit[1]
+    if name not in config.get("missions", {}):
+        raise ValueError(f"mission « {name} » absente de la configuration du hub")
     found = gitlab_level(access, project_of(config["missions"][name]), user)
     with _lock:
         _cache[key] = (time.monotonic(), found)

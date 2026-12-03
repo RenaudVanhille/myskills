@@ -440,8 +440,12 @@ class Hub:
                 audit("session_expiree", user=record["owner"], session=record["id"], mission=record["mission"])
                 removed += 1
                 continue
-            if record["id"] not in self.revoked and access.check(self.config, record["mission"], record["owner"],
-                                                                 write=True, action="start"):
+            try:  # mission découverte dans GitLab : absente de la configuration après un redémarrage du hub
+                known = self.known(record["mission"])
+            except (PermissionError, OSError, ValueError):
+                continue  # GitLab injoignable : droits relus au prochain contrôle
+            if record["id"] not in self.revoked and (not known or access.check(self.config, record["mission"], record["owner"],
+                                                                               write=True, action="start")):
                 with self.lock:
                     self.revoked.add(record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
@@ -1003,6 +1007,12 @@ class Handler(BaseHTTPRequestHandler):
         if not record or record["owner"] != login["user"]:
             audit("entree_refusee", user=login["user"], session=sid)
             return self.fail("Session introuvable", "Cette session n'existe plus ou n'est pas la vôtre.", 403)
+        try:  # mission découverte dans GitLab : absente de la configuration après un redémarrage du hub
+            known = self.hub.known(record["mission"])
+        except (PermissionError, OSError, ValueError):
+            known = False
+        if not known:
+            return self.fail("Mission inconnue", "Cette mission n'existe plus ou ne vous est pas ouverte dans GitLab.", 404)
         refused = access.check(self.hub.config, record["mission"], login["user"], write=True, action="start")
         if refused:
             audit("entree_refusee", user=login["user"], session=sid, mission=record["mission"])
