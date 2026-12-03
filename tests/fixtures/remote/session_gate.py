@@ -7,7 +7,8 @@ l'utilisateur, puis requête signée relayée avec le mot de passe d'OpenCode, s
 et jeton absents de l'environnement de l'agent et de tout fichier ; commits locaux sans réseau,
 publication au nom de l'utilisateur ; retouche GitLab fusionnée, avance depuis un IDE reprise,
 GitLab injoignable signalé ; arrêt : commit local ; redémarrage : espace repris sans GitLab ;
-conflit : branche de secours, retouche GitLab intacte ; mission créée depuis le hub : conversation
+conflit : branche de secours, retouche GitLab intacte ; photos d'étape (bouton, demande de l'agent, retour
+refusé pendant que l'agent travaille) ; mission créée depuis le hub : conversation
 de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle ;
 fonctions d'OpenCode hors de la mission (terminal, shell, identifiants, dossier extérieur) refusées.
 
@@ -56,6 +57,10 @@ class H(BaseHTTPRequestHandler):
                      {"id": "ses_fille", "parentID": "ses_demarrage", "location": {"directory": os.getcwd()}, "time": {"updated": 8}}]
             body = json.dumps({"data": chats + ([{"id": "ses_demarrage", "location": {"directory": os.getcwd()},
                                                   "time": {"updated": 5}}] if started else [])}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path == "/api/session/active":  # agent au travail tant que le fichier .busy existe
+            busy = Path(os.environ["FAKE_CALLS"] + ".busy").exists()
+            body = json.dumps({"data": {"ses_demarrage": {}} if busy else {}}).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
             body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
@@ -165,6 +170,43 @@ def check_files(port: int, mission: Path) -> None:
     expect("dépôt d'un exécutable accepté", upload(port, "outil.exe", b"MZ")[0] == 415)
     expect("dépôt trop gros accepté", upload(port, "gros.pdf", b"x" * (1024 * 1024 + 1))[0] == 413)
     expect("dépôt vide accepté", upload(port, "vide.pdf", b"")[0] == 400)
+
+
+def photo_call(port: int, action: str, query: str, headers: dict | None = None) -> tuple[int, dict]:
+    code, _, body = call(port, "POST", f"/_myskills/api/{action}?{query}", b"", headers if headers is not None else {"X-Myskills-Photo": "1"})
+    try:
+        return code, json.loads(body)
+    except ValueError:
+        return code, {}
+
+
+def photo_list(port: int) -> dict:
+    code, _, body = call(port, "GET", "/_myskills/api/photos")
+    return json.loads(body) if code == 200 else {}
+
+
+def check_photos(port: int, mission: Path, inbox: Path) -> None:
+    """Photos d'étape : bouton de la page, demande de l'agent, retour refusé pendant que l'agent travaille."""
+    expect("photo sans en-tête de la page acceptée", photo_call(port, "photo", "nom=x", {})[0] == 403)
+    expect("photo d'une autre origine acceptée",
+           photo_call(port, "photo", "nom=x", {"X-Myskills-Photo": "1", "Origin": "https://ailleurs.exemple"})[0] == 403)
+    code, answer = photo_call(port, "photo", "nom=avant%20architecture")
+    first = answer.get("id", "")
+    expect(f"photo refusée ({code} {answer})", code == 201 and len(first) == 40)
+    (inbox / "1-1.json").write_text(json.dumps({"kind": "validation", "label": "valide(exigences): relues"}), encoding="utf-8")
+    expect("demande de photo de l'agent non prise",
+           until(lambda: [p["kind"] for p in photo_list(port).get("photos", [])][:2] == ["validation", "photo"]))
+    expect("photos : agent annoncé au travail", photo_list(port).get("busy") is False)
+    (mission / "apres.md").write_text("écrit après la photo\n", encoding="utf-8")
+    busy = Path(str(OUT / "opencode-calls.jsonl") + ".busy")
+    busy.write_text("1", encoding="utf-8")
+    expect("retour accepté pendant que l'agent travaille", photo_call(port, "retour", "id=" + first)[0] == 409)
+    busy.unlink()
+    expect("retour à une photo inconnue accepté", photo_call(port, "retour", "id=" + "0" * 40)[0] == 404)
+    code, answer = photo_call(port, "retour", "id=" + first)
+    expect(f"retour refusé ({code} {answer})", code == 200 and "avant architecture" in answer.get("label", "")
+           and not (mission / "apres.md").exists() and (mission / "mission.json").exists())
+    expect("retour : commit retour absent", photo_list(port).get("photos", [{}])[0].get("kind") == "retour")
 
 
 def check_routes(port: int, mission: Path) -> None:
@@ -338,11 +380,13 @@ def main() -> int:
         expect("signature transmise à OpenCode", seen.get("signature") is None)
         check_files(port, mission)
         check_routes(port, mission)
+        check_photos(port, mission, workspace / "home" / ".myskills-photos")
 
         expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
         agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))
         expect("clé de la session visible de l'agent", "SESSION_KEY" not in agent["env"] and "GIT_STATE" not in agent["env"])
         expect("jeton visible de l'agent", "MYSKILLS_TOKEN" not in agent["env"])
+        expect("dossier des demandes de photo absent de l'environnement de l'agent", "MYSKILLS_PHOTO_INBOX" in agent["env"])
         expect("configuration d'OpenCode de la mission prise en compte", "OPENCODE_DISABLE_PROJECT_CONFIG" in agent["env"])
         expect("agent hors de la copie de travail", Path(agent["cwd"]) == mission)
         expect("état git dans la copie de travail", not (mission / ".git").exists() and (state / "HEAD").is_file())

@@ -18,6 +18,7 @@ qu'on le leur donne.
     uv run scripts/mission.py check [DOSSIER] [--fail-on haute|moyenne|basse|aucune]
     uv run scripts/mission.py upgrade [DOSSIER] [--apply] [--keep-definition]
     uv run scripts/mission.py tidy [DOSSIER] [--apply] [--remove CHEMIN...]
+    uv run scripts/mission.py photo [DOSSIER] --name NOM
     uv run scripts/mission.py --schema
 
 - init crée mission.json, documents/, le vault (et code/ pour une revue),
@@ -53,6 +54,11 @@ qu'on le leur donne.
   aussi la mission comme tidy (copies de sauvegarde et dossiers de travail
   dans .historique/rangement-DATE/). Rejouable :
   une deuxième passe ne change plus rien.
+- photo prend une photo d'étape : l'état de toute la mission, nommé, pour
+  y revenir en cas de problème (commit `photo: NOM` du dépôt git de la
+  mission, vide si rien n'a changé). Dans une session à distance, la porte
+  tient l'historique : la photo lui est demandée, elle la prend dans les
+  secondes qui suivent et l'utilisateur la retrouve dans « Photos d'étape ».
 - tidy range ce qui encombre la mission hors des livrables : copies de
   sauvegarde laissées à côté d'un livrable (chiffrage.avant-droits.csv,
   presentation.v1-sans-tjm.pptx, revue.json.bak : un segment du nom marque
@@ -645,6 +651,34 @@ def tidy(args, root: Path, mission: dict, warnings: list[str], errors: list[str]
     return {"applied": bool(args.apply), "history": target.as_posix() if moved else None, **found}
 
 
+def photo(root: Path, mission: dict, name: str, errors: list[str]) -> dict:
+    """Photo d'étape : commit nommé du dépôt de la mission (vide si rien n'a changé), ou demande à la porte d'une
+    session à distance, qui tient l'historique."""
+    name = " ".join(str(name or "").split())[:120]
+    found = {"name": name, "commit": None, "requested": False}
+    if not name:
+        errors.append("--name vide : nom parlant attendu (ex. « avant refonte de l'architecture »)")
+        return found
+    message = f"photo: {name}"
+    if workspace.has_git(root):
+        found["commit"] = workspace.git_commit(root, mission, message)
+        if found["commit"] is None:  # rien de changé : commit vide, la photo se retrouve par son nom
+            author = [] if subprocess.run(["git", "-C", str(root), "config", "user.email"], capture_output=True,
+                                          text=True).stdout.strip() else workspace.GIT_AUTHOR
+            done = subprocess.run(["git", "-C", str(root), *author, "commit", "-q", "--allow-empty", "-m", message],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
+            head = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
+            found["commit"] = head.stdout.strip() or None if done.returncode == 0 else None
+        if found["commit"] is None:
+            errors.append("photo non prise : le commit git de la mission a échoué")
+    elif workspace.photo_request(message, "photo"):
+        found["requested"] = True
+    else:
+        errors.append("photo impossible : la mission n'a pas d'historique (mission.py upgrade --apply crée son dépôt "
+                      "git local), puis relancez")
+    return found
+
+
 def pending(done: dict) -> bool:
     """Reste-t-il quelque chose qu'une mise à niveau à blanc écrirait ?"""
     return done.get("git") == "absent" or done["tidy"]["moved"] > 0 or done["types"]["notes"] > 0 or any(w["journal"] or w["links"] or w["vault"] or w["superseded"]
@@ -678,9 +712,11 @@ def main() -> int:
     add_repo.add_argument("--url")
     add_repo.add_argument("--component", help="composant de l'architecture que le dépôt réalise")
     add_repo.add_argument("--alias", nargs="*", help="autres noms du service dans la configuration")
-    for name in ("freeze", "status", "check", "upgrade", "tidy"):
+    for name in ("freeze", "status", "check", "upgrade", "tidy", "photo"):
         command = sub.add_parser(name)
         command.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
+        if name == "photo":
+            command.add_argument("--name", required=True, help="nom parlant de la photo d'étape")
         if name == "tidy":
             command.add_argument("--apply", action="store_true",
                                  help="déplacer dans .historique/ (défaut : à blanc, rien n'est déplacé)")
@@ -729,6 +765,13 @@ def main() -> int:
         report["next"] = ("montrer cette liste à l'utilisateur, puis relancer mission.py tidy --apply"
                           if moved and not args.apply else "rien à ranger" if not moved else
                           f"{moved} élément(s) rangé(s) dans {report['tidy']['history']}")
+        mission = None
+    if mission and args.command == "photo":
+        report["photo"] = photo(root, mission, args.name, errors)
+        report.update({"mission": str(root / workspace.MISSION), "nature": mission["nature"],
+                       "vault": str(workspace.path_of(root, mission, "vault"))})
+        report["next"] = (None if errors else "photo demandée à la session : elle apparaît dans « Photos d'étape » d'ici "
+                          "quelques secondes" if report["photo"]["requested"] else f"photo prise ({report['photo']['commit']})")
         mission = None
     if mission and args.command == "upgrade":
         report["upgrade"] = upgrade(args, root, mission, errors, warnings)

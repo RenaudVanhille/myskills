@@ -72,6 +72,7 @@
   function route() {
     var hash = location.hash;
     if (hash === "#deposer") { openUpload(); return; }
+    if (hash === "#photos") { openPhotos(); return; }
     if (hash.indexOf("#f=") === 0) show(decodeURIComponent(hash.slice(3)));
   }
 
@@ -246,6 +247,78 @@
       load();
     });
   }
+
+  // -- photos d'étape -----------------------------------------------------------------------------
+  var KIND = {photo: "Photo", validation: "Validation", retour: "Retour"};
+  function openPhotos() { var d = $("photos"); if (!d.open) d.showModal(); photoList(); }
+
+  function status(text, kind) { var s = $("photo-etat"); s.textContent = text || ""; s.className = "small" + (kind ? " " + kind : ""); }
+
+  function call(action, query) {
+    return fetch(API + action + "?" + query, {method: "POST", headers: {"X-Myskills-Photo": "1"}, credentials: "same-origin"})
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.error || "code " + r.status); return data; }); });
+  }
+
+  function photoList() {
+    return fetch(API + "photos", {headers: {Accept: "application/json"}, cache: "no-store"})
+      .then(function (r) { if (!r.ok) throw new Error("code " + r.status); return r.json(); })
+      .then(function (data) {
+        var list = $("liste-photos"), items = data.photos || [];
+        list.replaceChildren();
+        if (!items.length) list.appendChild(el("li", {class: "muted"}, "Aucune photo pour l’instant."));
+        items.forEach(function (p) {
+          var li = el("li"), what = el("div", {class: "what"}), label = el("span", {class: "label"});
+          label.append(el("span", {class: "kind k-" + p.kind}, KIND[p.kind] || p.kind), document.createTextNode(p.label));
+          what.append(label, el("span", {class: "when"}, new Date(p.at * 1000).toLocaleString("fr-FR", {dateStyle: "medium", timeStyle: "short"})));
+          li.appendChild(what);
+          li.appendChild(back(p, data.busy));
+          list.appendChild(li);
+        });
+      })
+      .catch(function (e) { status("Photos illisibles (" + e.message + ").", "err"); });
+  }
+
+  function back(p, busy) {
+    var acts = el("div", {class: "acts"}), go = el("button", {class: "btn small", type: "button"}, "Revenir à cette photo");
+    if (busy) { go.disabled = true; go.title = "L’agent travaille : attendez la fin de sa réponse"; }
+    go.addEventListener("click", function () {
+      var yes = el("button", {class: "btn small danger", type: "button"}, "Confirmer le retour");
+      var no = el("button", {class: "btn small", type: "button"}, "Annuler");
+      no.addEventListener("click", function () { acts.replaceChildren(go); });
+      yes.addEventListener("click", function () {
+        yes.disabled = no.disabled = true;
+        status("Retour en cours…");
+        call("retour", "id=" + encodeURIComponent(p.id)).then(function (data) {
+          status("Mission remise comme à la photo « " + data.label + " » (" + data.changed + " fichier(s)). L’état d’avant reste dans les photos.", "ok");
+          $("phrase-retour").textContent = "Je suis revenu à la photo « " + data.label + " ». Refais le point sur la mission avant de continuer.";
+          $("dire-retour").hidden = false;
+          load(); photoList();
+        }).catch(function (e) { status("Retour refusé : " + e.message, "err"); acts.replaceChildren(go); });
+      });
+      acts.replaceChildren(yes, no);
+      status("Les fichiers de la mission reviendront à cet état ; l’état actuel est gardé dans une photo.");
+    });
+    acts.appendChild(go);
+    return acts;
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    $("ouvrir-photos").addEventListener("click", openPhotos);
+    $("prendre").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = $("nom-photo").value.trim();
+      if (!name) { status("Donnez un nom parlant à la photo.", "err"); $("nom-photo").focus(); return; }
+      status("Photo en cours…");
+      call("photo", "nom=" + encodeURIComponent(name)).then(function () {
+        $("nom-photo").value = ""; status("Photo « " + name + " » prise.", "ok"); photoList();
+      }).catch(function (err) { status("Photo refusée : " + err.message, "err"); });
+    });
+    $("copier-retour").addEventListener("click", function () {
+      if (navigator.clipboard) navigator.clipboard.writeText($("phrase-retour").textContent).then(function () { $("copier-retour").textContent = "Copié"; });
+    });
+    $("photos").addEventListener("close", function () { if (location.hash === "#photos") history.replaceState(null, "", location.pathname); });
+  });
 
   document.addEventListener("DOMContentLoaded", function () {
     $("filtre").addEventListener("input", tree);

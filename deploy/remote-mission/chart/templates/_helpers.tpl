@@ -74,7 +74,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
       imbriqués sur 3 niveaux (orientation, workflow, agent d'une étape, lot d'un autre niveau), 1 par défaut. */ -}}
 {{- $permissions := list (dict "action" "edit" "resource" "*" "effect" "allow") (dict "action" "webfetch" "resource" "*" "effect" "deny")
       (dict "action" "shell" "resource" "*" "effect" "deny") -}}
-{{- range list "uv run *" "python *" "git status*" "git diff*" "git log*" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
+{{- range list "uv run *" "ls" "ls *" "cat *" "head *" "tail *" "wc *" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
 {{- toPrettyJson (dict
       "$schema" "https://opencode.ai/config.json"
       "providers" (dict $id $provider)

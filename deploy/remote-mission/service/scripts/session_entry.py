@@ -39,6 +39,11 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js). Les fichiers ajoutés,
    changés ou supprimés (dépôt, scripts des skills) sont signalés au panneau des fichiers d'OpenCode
    par des événements ajoutés au flux /api/event (lib/arbre.py).
+8. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton
+   « Prendre une photo » de la page des fichiers, à chaque validation d'étape (journal.py) ou à la demande
+   de l'utilisateur dans la conversation (mission.py photo), demandés par l'agent dans le dossier
+   MYSKILLS_PHOTO_INBOX ; « Revenir à cette photo » remet la mission dans son état par un nouveau
+   commit, refusé tant que l'agent travaille.
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
@@ -81,6 +86,7 @@ import arbre  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
+import photos  # noqa: E402
 import telemetrie  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
@@ -307,12 +313,19 @@ ENTRY_JS = """(function () {
 # configuration) : le shell n'y accepte que les scripts des skills.
 SESSION_RULES = """# Session de mission à distance
 
-- Le shell n'accepte que les scripts des skills : `uv run "<chemin du script>" ...` (ou `python`).
-  Toute autre commande (`ls`, `cat`, `find`, `rm`, `mv`...) est refusée avec « Permission denied:
-  shell » : ce refus ne vise que cette commande ; les scripts des skills, eux, se lancent.
-- Lister ou chercher des fichiers : outils glob, grep et read, jamais le shell.
-- Lire un document binaire (.docx, .pdf, .pptx, .xlsx) : le convertir par le skill doc-to-markdown.
+- Le shell n'accepte que les scripts des skills, `uv run "<chemin du script>" ...`, et la lecture : `ls`,
+  `cat`, `head`, `tail`, `wc`. Toute autre commande (`rm`, `mv`, `find`, `python`, `git`...), ou une ligne
+  qui en enchaîne une (`;`, `&&`, `|`), est refusée avec « Permission denied: shell » : ce refus ne vise
+  que cette commande ; les scripts des skills, eux, se lancent.
+- Lister ou chercher des fichiers : outils glob, grep et read de préférence.
+- Lire un document binaire (.docx, .pdf, .pptx, .xlsx, image, audio, vidéo) : skill doc-to-markdown. Un
+  format qu'il ne couvre pas (.odt, .vsdx, .msg, .eml, .zip...) : un court script Python de la seule
+  bibliothèque standard (zipfile, xml, email), écrit dans .myskills-tmp/ et lancé par `uv run` ; aucun
+  paquet ne s'installe dans la session.
 - Retirer un fichier : `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill mission-workspace).
+- Photo d'étape : quand l'utilisateur demande une photo (« prends une photo d'étape avant... »),
+  `mission.py photo DOSSIER --name "NOM PARLANT"` (skill mission-workspace) ; chaque étape validée en
+  prend une d'elle-même. Revenir à une photo se fait par le bouton Photos de la page, jamais par l'agent.
 - L'utilisateur n'a ni terminal ni explorateur : ses documents arrivent dans le dossier des documents
   de la mission par le bouton Déposer. Ne lui demande jamais de lancer une commande.
 """
@@ -460,6 +473,10 @@ class Gate(BaseHTTPRequestHandler):
                 return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])
             if self.command == "PUT" and path == "/_myskills/api/depot":
                 return self.upload(files, args)
+            if self.command == "GET" and path == "/_myskills/api/photos":
+                return self.json(200, {"photos": photos.listing(self.repo), "busy": self.agent_busy()})
+            if self.command == "POST" and path in ("/_myskills/api/photo", "/_myskills/api/retour"):
+                return self.photo(path.rsplit("/", 1)[1], args)
         except FilesError as error:
             return self.json(error.code, {"error": str(error)})
         except OSError as error:
@@ -469,9 +486,7 @@ class Gate(BaseHTTPRequestHandler):
 
     def upload(self, files: Files, args: dict) -> None:
         """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
-        origin = self.headers.get("Origin")
-        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
-        if self.headers.get("X-Myskills-Depot") != "1" or (origin and urllib.parse.urlparse(origin).netloc != host):
+        if not self.page_request("X-Myskills-Depot"):
             return self.json(403, {"error": "dépôt refusé : envoyez les fichiers depuis la page de la mission"})
         if self.headers.get("Transfer-Encoding"):
             return self.json(411, {"error": "taille du fichier attendue"})
@@ -483,6 +498,45 @@ class Gate(BaseHTTPRequestHandler):
         if self.bus is not None:  # le document apparaît tout de suite dans le panneau des fichiers d'OpenCode
             self.bus.publish(arbre.payloads([(path, "add")], self.repo.work))
         return self.json(201, {"path": path})
+
+    def page_request(self, header: str) -> bool:
+        """Requête du script de la page (en-tête propre, même origine) : pas d'une autre page du navigateur."""
+        origin = self.headers.get("Origin")
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        return self.headers.get(header) == "1" and not (origin and urllib.parse.urlparse(origin).netloc != host)
+
+    def agent_busy(self) -> bool:
+        """L'agent travaille (une conversation de la session est en cours) ; OpenCode injoignable : oui, par prudence."""
+        try:
+            code, answer = opencode_call(int(self.upstream.rsplit(":", 1)[1]), self.auth, "GET", "/api/session/active", None, 10)
+        except (OSError, ValueError):
+            return True
+        return code != 200 or not isinstance(answer, dict) or bool(answer.get("data"))
+
+    def photo(self, action: str, args: dict) -> None:
+        """Prendre une photo (nom) ou revenir à une photo (id), depuis la page des fichiers."""
+        if not self.page_request("X-Myskills-Photo"):
+            return self.json(403, {"error": "refusé : utilisez la page des fichiers de la mission"})
+        try:
+            if action == "photo":
+                name = photos.clean(args.get("nom", "")) or time.strftime("%d/%m/%Y %H:%M", time.localtime())
+                photo_id = photos.take(self.repo, f"photo : {name}", "photo")
+                log("photo", type="photo", source="utilisateur")
+                return self.json(201, {"id": photo_id})
+            if self.agent_busy():
+                return self.json(409, {"error": "l'agent travaille : attendez la fin de sa réponse, puis revenez à la photo"})
+            photo, changed = photos.restore(self.repo, args.get("id", ""))
+        except ValueError as error:
+            return self.json(404, {"error": str(error)})
+        except RuntimeError as error:
+            log("photo_echec", erreur=str(error)[:200])
+            return self.json(500, {"error": "historique de la mission indisponible"})
+        if self.repo.agent:
+            give(self.repo.work, self.repo.agent)
+        if self.bus is not None and changed:
+            self.bus.publish(arbre.payloads(changed, self.repo.work))
+        log("retour_photo", fichiers=len(changed))
+        return self.json(200, {"label": photo["label"], "changed": len(changed)})
 
     def mission_name(self) -> str:
         try:
@@ -712,6 +766,7 @@ def serve() -> int:
     starting = threading.Lock()
     generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))  # configuration d'OpenCode générée, supprimée à l'arrêt
     generated.chmod(0o755)
+    inbox = values["workspace"] / "home" / ".myskills-photos"  # demandes de photo des scripts de l'agent
     auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
 
     def autocommit() -> None:
@@ -721,6 +776,12 @@ def serve() -> int:
         every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
         last, moved, dirty, seen = (), 0.0, 0.0, ()
         while not stop.wait(watch):
+            for kind, message in photos.requests(inbox):  # validation d'étape, photo demandée dans la conversation
+                try:
+                    photos.take(repo, message, kind)
+                    log("photo", type=kind, source="agent")
+                except RuntimeError as error:
+                    log("photo_echec", erreur=str(error)[:200])
             now, mark = time.monotonic(), repo.changes()
             if mark != seen:  # fichiers ajoutés, changés ou supprimés : panneau des fichiers d'OpenCode à jour
                 bus.publish(arbre.payloads(arbre.changed(seen, mark, repo.work), repo.work))
@@ -787,6 +848,8 @@ def serve() -> int:
             # par l'agent) ne peut ni lever les règles (policies, permissions) ni changer de fournisseur.
             env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
             options: dict = {}
+            inbox.mkdir(parents=True, exist_ok=True)
+            env[photos.INBOX_ENV] = str(inbox)
             if agent:
                 home = values["workspace"] / "home"
                 home.mkdir(parents=True, exist_ok=True)
