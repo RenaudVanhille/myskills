@@ -1,0 +1,2 @@
+# Paquets jamais installés avec Docling (convert.py, uvx --overrides).
+rapidocr; sys_platform == 'never'

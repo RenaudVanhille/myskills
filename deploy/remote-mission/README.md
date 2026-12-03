@@ -246,7 +246,7 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
   il redémarre en quelques secondes (connexions en mémoire : chacun se reconnecte).
 - **Sessions** (`Dockerfile`) : plusieurs Go, tout ce que les skills utilisent, préparé à la construction
   pour qu'une session travaille hors ligne (`UV_OFFLINE`, `MYSKILLS_OFFLINE`, `HF_HUB_OFFLINE`). Pour
-  l'alléger : PyTorch en version CPU, Chromium sans fenêtre seul (`--only-shell`), environnements uv liés à leur cache (liens physiques) plutôt que
+  l'alléger : PyTorch en version CPU, sans RapidOCR (interdit par AGENTS.md, écarté par `convert.py`), Chromium sans fenêtre seul (`--only-shell`), environnements uv liés à leur cache (liens physiques) plutôt que
   copiés, caches npm vidés, aucun `chown -R` qui recopierait une couche. Sur
   Kubernetes, le chart la précharge sur chaque nœud (DaemonSet `prepull`).
 
@@ -254,7 +254,7 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 | --- | --- |
 | Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés à chaque démarrage dans un dossier de la porte en lecture seule pour l'agent (`OPENCODE_CONFIG_DIR`, à la place de `~/.config/opencode`, qui est dans son `HOME`) : un agent ne peut ni s'écrire une configuration ou un agent aux droits élargis, ni changer ceux de myskills |
 | Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
-| Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), Chromium sans fenêtre de Playwright, Node.js et LikeC4 (avec Graphviz et la révision de Chromium de son propre Playwright), paquets Mermaid et Excalidraw en cache |
+| Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), un seul Chromium sans fenêtre (la révision du Playwright de LikeC4, lancée par les scripts Python via `MYSKILLS_BROWSER`), Node.js et LikeC4 (avec Graphviz), paquets Mermaid et Excalidraw en cache |
 | Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées), Docling lui-même dans la version que `convert.py` lance par `uvx` (`DOCLING_VERSION`), avec PyTorch en version CPU (`UV_TORCH_BACKEND=cpu` : les nœuds n'ont pas de GPU, ni paquet NVIDIA/CUDA ni triton, environnement Docling de 5,9 Go à 1,5 Go ; la construction doit joindre `download.pytorch.org` et `download-r2.pytorch.org` ; la construction échoue si torch CUDA s'y trouve) : hors ligne, sans lui, la conversion se replie sur MarkItDown |
 | Publication | LibreOffice sans interface, polices ; skill externe markdown-to-pptx si `MD2PPTX_REPO` est donné |
 | Revue | graphify (skill externe) |
