@@ -9,7 +9,8 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | Fichier | Rôle |
 | --- | --- |
 | `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `aca` et `kubernetes` (`lib/`), `contract.json` |
-| `Dockerfile` | image des sessions : outils de tous les skills, OpenCode, porte de la session (lourde) |
+| `Dockerfile` | images des sessions : base commune (OpenCode, porte de la session) et une cible par couche (`myskills`, lourde, par défaut ; `bmad`, légère) |
+| `layers/` | couches des sessions : un manifeste par méthode (`layers/<id>/layer.json`, schéma `layers/layer.schema.json`) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
@@ -235,10 +236,39 @@ Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `l
   réplique passer à 0, puis à 1 à la requête suivante.
 - Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
 
+## Couches des sessions (myskills, BMAD...)
+
+Une session = l'image de base (OpenCode, uv, git, porte de la session, aperçu des fichiers) + une
+couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/layer.json` (schéma
+`layers/layer.schema.json`), lu par la porte (couche de l'image, `SESSION_LAYER`) et par le hub :
+
+| Champ | Rôle |
+| --- | --- |
+| `source` | provenance épinglée (nom, version, licence, adresse), relue avant d'ajouter ou de monter la couche |
+| `skills` | `myskills` (`install.py sync`) ou `copy` (dossiers de skills de l'image, `exclude` pour en laisser de côté), copiés dans le dossier de configuration d'OpenCode de la porte, en lecture seule pour l'agent ; `project` : ceux commités dans la mission (la version du dépôt fait foi), projet type `seed` de l'image posé dans une mission qui n'a pas `marker` |
+| `deny_skills` | skills refusés dans la session (règles `skill` d'OpenCode), même présents dans le dépôt |
+| `rules` | consignes de la session (AGENTS.md d'OpenCode) |
+| `shell` | seules commandes autorisées : la porte remplace les règles shell de la configuration montée |
+| `kickoff` | agent et premier message (création, reprise) |
+| `natures`, `skeleton` | natures proposées à la création et squelette du projet GitLab créé |
+
+| Couche | Image | Contenu |
+| --- | --- | --- |
+| `myskills` | `--target myskills` (défaut), plusieurs Go | skills et agents de myskills, rendus, LibreOffice, OCR, Docling, Whisper |
+| `bmad` | `--target bmad`, base + environ 20 Mo | la mission est un projet BMAD 7 (method et tea) : `.agents/skills` et `_bmad/` commités avec elle ; projet type BMAD 7.1.0 posé et commité à la première session d'une mission qui n'a pas `_bmad` (nom du projet GitLab dans `_bmad/config.toml`, échanges en français) ; le projet type ajoute `AGENTS.md` (règles de Karpathy) et le skill `ponytail`, sources épinglées dans `layers/bmad/projet/` ; démarrage par le skill `bmad` ; phases amont seulement, skills d'implémentation refusés |
+
+Dans `hub.json`, `layers` donne l'image de chaque couche (`{"myskills": {}, "bmad": {"image": "..."}}`)
+et `default_layer` celle des missions sans topic `couche-<id>` (défaut : myskills). Le formulaire
+« Nouvelle mission » propose alors méthode et nature ; la mission créée porte le topic `couche-<id>`,
+qui choisit l'image de ses sessions. Sans `layers` : myskills seule, comme avant. Ajouter une couche :
+un dossier `layers/<id>/` (manifeste, consignes), une cible du `Dockerfile` qui pose `SESSION_LAYER`
+et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart : `layers`, `defaultLayer`).
+
 ## Images
 
 ```bash
 docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:0.2.0 .
+docker build -f deploy/remote-mission/Dockerfile --target bmad -t registry.exemple.local/myskills/session-bmad:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:0.2.0 .
 ```
 
@@ -252,7 +282,7 @@ docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.loc
 
 | Besoin | Dans l'image des sessions |
 | --- | --- |
-| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés à chaque démarrage dans un dossier de la porte en lecture seule pour l'agent (`OPENCODE_CONFIG_DIR`, à la place de `~/.config/opencode`, qui est dans son `HOME`) : un agent ne peut ni s'écrire une configuration ou un agent aux droits élargis, ni changer ceux de myskills |
+| Agent | OpenCode 2.x (`OPENCODE_VERSION`, licence MIT, binaire seul de `@opencode/cli-${OPENCODE_TARGET}`), skills et agents de myskills copiés à chaque démarrage dans un dossier de la porte en lecture seule pour l'agent (`OPENCODE_CONFIG_DIR`, à la place de `~/.config/opencode`, qui est dans son `HOME`) : un agent ne peut ni s'écrire une configuration ou un agent aux droits élargis, ni changer ceux de myskills. Configuration du projet : OpenCode 2.x lit `opencode.json`, `opencode.jsonc` et `.opencode/` de la mission et de ses dossiers parents malgré `OPENCODE_DISABLE_PROJECT_CONFIG` ; la porte les remplace par des gardes à root (vides, `.opencode/` en lecture seule dont seules les commandes sont gardées), dans un dossier de mission à root en 1777 : l'agent ne peut ni les changer, ni les renommer, ni les supprimer ; rien de cela n'est publié |
 | Scripts | uv, Python 3.12, environnement de chaque script préparé (`uv sync --script`) |
 | Schémas | draw.io Desktop (`DRAWIO_VERSION`) sous écran virtuel (xvfb), un seul Chromium sans fenêtre (la révision du Playwright de LikeC4, lancée par les scripts Python via `MYSKILLS_BROWSER`), Node.js et LikeC4 (avec Graphviz), paquets Mermaid et Excalidraw en cache |
 | Extraction | Tesseract (fr, en), modèles Docling et Whisper préchargés depuis leurs sources épinglées (`doctor.py tout --prefetch`, empreintes vérifiées), Docling lui-même dans la version que `convert.py` lance par `uvx` (`DOCLING_VERSION`), avec PyTorch en version CPU (`UV_TORCH_BACKEND=cpu` : les nœuds n'ont pas de GPU, ni paquet NVIDIA/CUDA ni triton, environnement Docling de 5,9 Go à 1,5 Go ; la construction doit joindre `download.pytorch.org` et `download-r2.pytorch.org` ; la construction échoue si torch CUDA s'y trouve) : hors ligne, sans lui, la conversion se replie sur MarkItDown |
@@ -395,3 +425,7 @@ lire les volumes et d'entrer dans les pods du namespace.
 - Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
 - Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
   publication.
+- Couche `bmad` : l'image n'a pas encore été construite (pas de démon Docker dans l'environnement de
+  développement) ; installation, roues des scripts et projet type vérifiés hors image. Installer ou
+  mettre à jour BMAD (`npx`) est refusé dans la session : cela se fait sur le dépôt. Le chart ne
+  précharge que l'image de la couche par défaut.

@@ -1,0 +1,148 @@
+"""Couches des sessions : ce qu'une méthode (myskills, BMAD...) ajoute à l'image de base des sessions.
+
+Une couche est décrite par deploy/remote-mission/layers/<id>/layer.json (schéma layers/layer.schema.json) :
+skills et agents d'OpenCode, consignes, commandes du shell, conversation de démarrage, natures proposées
+par le hub, squelette d'une mission créée. La porte de la session lit la couche de son image
+(SESSION_LAYER, défaut : myskills) ; le hub lit celles de hub.json (layers : image et variables par couche)
+et retrouve la couche d'une mission par son topic GitLab couche-<id> (sans topic : default_layer). Sans layers dans hub.json, une seule
+couche, myskills, avec backend.image : comme avant les couches.
+
+Bibliothèque standard seulement (validation par shared/scripts/spec_schema.py quand il est là).
+"""
+
+import json
+import sys
+from pathlib import Path
+
+LAYERS = Path(__file__).resolve().parents[3] / "layers"
+DEFAULT = "myskills"
+TOPIC = "couche-"
+sys.path.insert(1, str(Path(__file__).resolve().parents[5] / "shared" / "scripts"))
+try:
+    import spec_schema
+except ImportError:  # image sans shared/ : contrôle réduit aux champs requis
+    spec_schema = None
+
+
+class LayerError(Exception):
+    """Couche absente ou invalide."""
+
+
+def load(name: str, folder: Path | None = None) -> dict:
+    """Manifeste validé de la couche name ; _folder ajouté (dossier de la couche)."""
+    folder = folder or LAYERS
+    path = folder / name / "layer.json"
+    try:
+        layer = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LayerError(f"couche « {name} » illisible ({path.name} : {type(error).__name__})") from error
+    errors = check(layer, folder)
+    if not errors and layer.get("id") != name:
+        errors.append(f"id « {layer.get('id')} » différent du dossier « {name} »")
+    if errors:
+        raise LayerError(f"couche « {name} » : " + " ; ".join(errors))
+    return {**layer, "_folder": str(folder / name)}
+
+
+def check(layer, folder: Path | None = None) -> list[str]:
+    """Erreurs du manifeste au regard de layers/layer.schema.json, puis contrôles hors schéma."""
+    folder = folder or LAYERS
+    schema = json.loads((LAYERS / "layer.schema.json").read_text(encoding="utf-8"))
+    if spec_schema is not None:
+        errors = spec_schema.check(layer, schema)
+    else:
+        errors = [f"{key} manquant" for key in schema["required"] if not isinstance(layer, dict) or key not in layer]
+    if errors:
+        return errors
+    if layer["skills"]["mode"] == "copy" and not layer["skills"].get("path"):
+        errors.append("skills/path : dossier des skills attendu en mode copy")
+    if layer["skills"]["mode"] == "project" and not (layer["skills"].get("seed") and layer["skills"].get("marker")):
+        errors.append("skills/seed, skills/marker : projet type et marqueur attendus en mode project")
+    if any(".." in path.split("/") for path in [layer["skills"].get("marker", ""), *layer["skills"].get("fill", [])]):
+        errors.append("skills/marker, skills/fill : chemin hors de la mission")
+    if layer["skeleton"]["mode"] == "files" and not layer["skeleton"].get("files"):
+        errors.append("skeleton/files : au moins un fichier attendu en mode files")
+    if not (folder / layer["id"] / layer["rules"]).is_file():
+        errors.append(f"rules : {layer['rules']} absent du dossier de la couche")
+    if any(".." in name.split("/") for name in layer["skeleton"].get("files", {})):
+        errors.append("skeleton/files : chemin hors de la mission")
+    return errors
+
+
+def rules(layer: dict) -> str:
+    return (Path(layer["_folder"]) / layer["rules"]).read_text(encoding="utf-8")
+
+
+def shell_permissions(layer: dict) -> list[dict]:
+    """Règles shell d'OpenCode : tout refusé, puis les seules commandes de la couche."""
+    return [{"action": "shell", "resource": "*", "effect": "deny"}] + \
+           [{"action": "shell", "resource": command, "effect": "allow"} for command in layer["shell"]]
+
+
+def with_shell(config: dict, layer: dict) -> dict:
+    """Configuration d'OpenCode dont les règles shell sont celles de la couche (les autres règles gardées), skills hors
+    du périmètre de la couche refusés (deny_skills)."""
+    kept = [rule for rule in config.get("permissions") or [] if not (isinstance(rule, dict) and rule.get("action") == "shell")]
+    denied = [{"action": "skill", "resource": name, "effect": "deny"} for name in layer.get("deny_skills", [])]
+    return {**config, "permissions": kept + shell_permissions(layer) + denied}
+
+
+def _field(info: dict, key: str, size: int) -> str:
+    return " ".join(str(info.get(key) or "").split())[:size]
+
+
+def nature_label(layer: dict, nature: str) -> str:
+    label = layer["natures"].get(nature, nature)
+    return label[:1].lower() + label[1:]
+
+
+def kickoff_text(layer: dict, info: dict) -> str:
+    """Premier message à l'agent : mission créée depuis le hub (start) ou reprise (resume), champs bornés."""
+    description = _field(info, "description", 500)
+    values = {"user": _field(info, "user", 100), "title": _field(info, "title", 80), "project": _field(info, "project", 200),
+              "nature": nature_label(layer, _field(info, "nature", 20)),
+              "description": f"\n\nDescription donnée à la création : {description}" if description else ""}
+    template = layer["kickoff"]["resume" if info.get("resume") else "start"]
+    return template.format_map(values)
+
+
+def skeleton_files(layer: dict, title: str, description: str, nature: str) -> dict[str, bytes]:
+    """Squelette en mode files : chemin -> contenu (champs remplis)."""
+    values = {"title": title, "description": description, "nature": layer["natures"].get(nature, nature)}
+    return {name: text.format_map(values).encode("utf-8") for name, text in layer["skeleton"]["files"].items()}
+
+
+# -- hub ----------------------------------------------------------------------------------------------
+def configured(config: dict) -> dict[str, dict]:
+    """Couches du hub, dans l'ordre de hub.json : id -> manifeste + image et variables. Sans layers : myskills."""
+    declared = config.get("layers") or {DEFAULT: {}}
+    return {name: {**load(name), **{k: v for k, v in spec.items()}} for name, spec in declared.items()}
+
+
+def default(config: dict) -> str:
+    """Couche des missions sans topic de couche (missions d'avant les couches) : default_layer de hub.json, sinon
+    myskills si elle est déclarée, sinon la première de layers (l'ordre d'un fichier généré par Helm est alphabétique)."""
+    names = config.get("layers") or {DEFAULT: {}}
+    if config.get("default_layer") in names:
+        return config["default_layer"]
+    return DEFAULT if DEFAULT in names else next(iter(names))
+
+
+def of_topics(config: dict, topics: list) -> str:
+    names = config.get("layers") or {DEFAULT: {}}
+    for topic in topics or []:
+        if isinstance(topic, str) and topic.startswith(TOPIC) and topic[len(TOPIC):] in names:
+            return topic[len(TOPIC):]
+    return default(config)
+
+
+def backend_for(backend: dict, layer: dict | None) -> dict:
+    """Backend des sessions de la couche : son image et ses variables par-dessus celles du backend."""
+    if not layer:
+        return backend
+    merged = dict(backend)
+    if layer.get("image"):
+        merged["image"] = layer["image"]
+    if layer.get("session_env"):
+        merged["session_env"] = {**backend.get("session_env", {}), **layer["session_env"]}
+    return merged

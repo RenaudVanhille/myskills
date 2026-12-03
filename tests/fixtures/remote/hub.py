@@ -368,7 +368,8 @@ try:
            and "archi/mission-de-carol" not in PROJECTS)
     expect("alice : bouton Nouvelle mission absent", "/missions/nouvelle" in request("GET", HUB_HOST, "/", alice)[3])
     status, _, _, page = request("GET", HUB_HOST, "/missions/nouvelle", alice)
-    expect("alice : formulaire de création", status == 200 and 'value="archi"' in page and 'value="avant-vente"' in page)
+    expect("alice : formulaire de création", status == 200 and 'value="archi"' in page and 'value="myskills/avant-vente"' in page
+           and "<optgroup" not in page)
     form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "revue", "description": "Revue du portail"}
     expect("création sans jeton anti-CSRF", request("POST", HUB_HOST, "/missions", alice,
                                                     urlencode({**form, "csrf": ""}), post)[0] == 403)
@@ -388,7 +389,7 @@ try:
            until(lambda: any((t.get("kickoff") or {}).get("title") == "Sinistres été 2027"
                              and t["kickoff"].get("description") == "Revue du portail" for t in TOKENS)))
     expect("projet créé sans le topic ou public", made.get("path") == "archi/sinistres-ete-2027"
-           and made["body"].get("topics") == ["myskills-mission"] and made["body"].get("visibility") == "private")
+           and made["body"].get("topics") == ["myskills-mission", "couche-myskills"] and made["body"].get("visibility") == "private")
     expect("squelette de mission absent", "mission.json" in made.get("files", {})
            and json.loads(made["files"]["mission.json"]).get("nature") == "revue")
     expect("alice non Maintainer du projet créé", made.get("members") == {USERS["alice"]: 40})

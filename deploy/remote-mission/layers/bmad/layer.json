@@ -1,0 +1,26 @@
+{
+  "$schema": "../layer.schema.json",
+  "id": "bmad",
+  "label": "BMAD Method",
+  "description": "La mission est un projet BMAD 7 (modules method et tea) : skills commités avec elle, la version du dépôt fait foi. Session des phases amont (idéation, analyse, PRD, UX, architecture, plan de tests) ; skills d'implémentation refusés.",
+  "source": {"name": "bmad-method", "version": "7.1.0", "license": "MIT", "url": "https://github.com/bmad-code-org/BMAD-METHOD"},
+  "skills": {"mode": "project", "seed": "/opt/layer/bmad/projet", "marker": "_bmad", "fill": ["_bmad/config.toml"]},
+  "deny_skills": ["bmad-agent-dev", "bmad-build", "bmad-build-auto", "bmad-code-review", "bmad-qa-generate-e2e-tests",
+                  "bmad-retrospective", "bmad-walkthrough", "bmad-tea-automate", "bmad-tea-framework"],
+  "rules": "regles.md",
+  "shell": ["uv run *", "ls", "ls *", "cat *", "head *", "tail *", "wc *"],
+  "kickoff": {
+    "start": "Nouvelle mission créée depuis le hub par {user} : « {title} », {nature}, projet GitLab {project}. C'est un projet BMAD 7 (modules method et tea), déjà installé dans ce dossier.{description}\n\nCharge le skill bmad : dis-moi où en est le projet, quels documents déposer et par quel skill commencer pour les phases amont (brief, PRD, UX, architecture, plan de tests). N'écris aucun livrable tant que je n'ai pas validé.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier documents/. Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.",
+    "resume": "Reprise de la mission « {title} » ({nature}) dans une nouvelle session, projet BMAD. Charge le skill bmad et fais le point : livrables faits, en cours, à faire, et la prochaine action. N'écris rien sans mon accord.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier documents/. Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen."
+  },
+  "natures": {
+    "produit": "Produit (brief, PRD, UX, architecture, plan de tests)"
+  },
+  "skeleton": {
+    "mode": "files",
+    "files": {
+      "README.md": "# {title}\n\n{description}\n\nProjet BMAD ({nature}), mené dans une session du hub des missions : BMAD 7 (modules method et tea) est installé et commité à la première session. Documents d'entrée dans documents/, livrables dans _bmad-output/.\n",
+      "documents/.gitkeep": ""
+    }
+  }
+}

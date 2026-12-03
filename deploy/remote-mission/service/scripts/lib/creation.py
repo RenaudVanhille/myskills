@@ -6,7 +6,8 @@ les seuls groupes de creation.groups) : le jeton OAuth de l'utilisateur garde sa
 
     1. rôle de l'utilisateur sur le groupe (jeton de service, hérité compris) >= creation.level ;
     2. projet privé, topic des missions (discovery.topic), branche main ;
-    3. squelette de mission (mission.py init --no-git, skill mission-workspace) en un commit ;
+    3. squelette de mission de la couche choisie (myskills : mission.py init --no-git, skill
+       mission-workspace ; autre couche : fichiers de son layer.json) en un commit, topic couche-<id> ;
     4. utilisateur Maintainer du projet (s'il ne l'est pas déjà par le groupe).
 
 Un échec après la création du projet le supprime : rien n'est laissé à moitié.
@@ -26,9 +27,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 import access
+import couches
 import discovery
 
-NATURES = {"revue": "Revue de dossier d'architecture", "avant-vente": "Avant-vente (réponse à un appel d'offres)"}
 TITLE = re.compile(r"^[^\W_][\w .+-]{1,78}[^\W_]$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$")
 MAINTAINER = 40
@@ -85,8 +86,18 @@ def _call(config: dict, method: str, path: str, body: dict | None = None) -> tup
             return error.code, None
 
 
-def skeleton(nature: str, title: str) -> list[dict]:
-    """Fichiers du squelette de mission (mission.py init --no-git), en actions de commit GitLab."""
+def choices(config: dict) -> list[tuple[str, str, list[tuple[str, str]]]]:
+    """Couches et natures proposées à la création : (couche, libellé, [(valeur couche/nature, libellé)])."""
+    return [(name, layer["label"], [(f"{name}/{key}", label) for key, label in layer["natures"].items()])
+            for name, layer in couches.configured(config).items()]
+
+
+def skeleton(nature: str, title: str, layer: dict | None = None, description: str = "") -> list[dict]:
+    """Fichiers du squelette de mission, en actions de commit GitLab : mission.py init --no-git (couche myskills)
+    ou fichiers du layer.json de la couche."""
+    if layer and layer["skeleton"]["mode"] == "files":
+        return [{"action": "create", "file_path": name, "encoding": "base64", "content": base64.b64encode(data).decode()}
+                for name, data in sorted(couches.skeleton_files(layer, title, description, nature).items())]
     try:
         return _skeleton(nature, title)
     except (OSError, subprocess.SubprocessError) as error:
@@ -111,13 +122,19 @@ def _skeleton(nature: str, title: str) -> list[dict]:
 
 
 def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "") -> str:
-    """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon."""
+    """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon. nature : « couche/nature »,
+    ou nature seule pour la couche par défaut."""
     rules = config["creation"]
     title, description = title.strip(), description.strip()[:500]
     if group not in rules["groups"]:
         raise CreationError("groupe hors des groupes de création des missions")
-    if nature not in NATURES:
-        raise CreationError(f"nature inconnue : {', '.join(NATURES)} possibles")
+    name, _, nature = nature.rpartition("/")
+    layers = couches.configured(config)
+    layer = layers.get(name or couches.default(config))
+    if layer is None:
+        raise CreationError(f"couche inconnue : {', '.join(layers)} possibles")
+    if nature not in layer["natures"]:
+        raise CreationError(f"nature inconnue pour {layer['label']} : {', '.join(layer['natures'])} possibles")
     path = slug(title)
     if not TITLE.match(title) or not SLUG.match(path):
         raise CreationError("nom de 3 à 80 caractères : lettres, chiffres, espaces, « . », « + », « - »")
@@ -127,13 +144,13 @@ def create(config: dict, user: str, group: str, title: str, nature: str, descrip
         raise CreationError(f"droits sur le groupe illisibles : {error}") from error
     if not allowed:
         raise CreationError(f"rôle {access.LEVELS.get(rules.get('level', 30))} requis sur le groupe {group}")
-    files = skeleton(nature, title)
+    files = skeleton(nature, title, layer, description)
     code, found = _call(config, "GET", f"/groups/{quote(group, safe='')}")
     if code != 200 or not isinstance(found, dict):
         raise CreationError(f"groupe {group} illisible avec le jeton de création (code {code})")
     code, project = _call(config, "POST", "/projects", {
         "name": title, "path": path, "namespace_id": found["id"], "description": description,
-        "visibility": "private", "topics": [config["discovery"]["topic"]], "default_branch": "main",
+        "visibility": "private", "topics": [config["discovery"]["topic"], couches.TOPIC + layer["id"]], "default_branch": "main",
         "initialize_with_readme": False})
     if code == 400 and "taken" in json.dumps(project):
         raise CreationError(f"une mission {group}/{path} existe déjà")

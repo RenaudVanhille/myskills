@@ -70,6 +70,7 @@ sys.path.insert(0, str(HERE / "lib"))
 sys.path.insert(2, str(HERE.parents[3] / "shared" / "scripts"))
 import access  # noqa: E402
 import aca_sessions  # noqa: E402
+import couches  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
 import discovery  # noqa: E402
@@ -157,7 +158,7 @@ class StaticBackend:
         with self.lock:
             return self._read().get(sid)
 
-    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "") -> dict:
+    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None) -> dict:
         with self.lock:
             data = self._read()
             for record in data.values():
@@ -215,6 +216,7 @@ class Hub:
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
+        self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
         self.started = time.time()
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
@@ -869,15 +871,23 @@ class Handler(BaseHTTPRequestHandler):
         csrf = html.escape(self.hub.signer.token("csrf", login_id))
         options = "".join(f'<option value="{html.escape(g)}"{" selected" if values.get("groupe") == g else ""}>{html.escape(g)}</option>'
                           for g in groups)
-        natures = "".join(f'<option value="{k}"{" selected" if values.get("nature") == k else ""}>{html.escape(v)}</option>'
-                          for k, v in creation.NATURES.items())
+        groups_of = creation.choices(self.hub.config)
+        chosen = values.get("nature") or groups_of[0][2][0][0]
+
+        def option(value: str, label: str) -> str:
+            return f'<option value="{html.escape(value)}"{" selected" if value == chosen else ""}>{html.escape(label)}</option>'
+        if len(groups_of) == 1:  # une seule couche : ses natures seules, comme avant les couches
+            natures = "".join(option(v, label) for v, label in groups_of[0][2])
+        else:
+            natures = "".join(f'<optgroup label="{html.escape(title)}">' + "".join(option(v, label) for v, label in items)
+                              + "</optgroup>" for _, title, items in groups_of)
         alert = f'<p class="alert">{html.escape(problem)}</p>' if problem else ""
         self.html("Nouvelle mission", card("Nouvelle mission", f"""{alert}<form class="fields" method="post" action="/missions" id="nouvelle">
 <input type="hidden" name="csrf" value="{csrf}">
 <label for="titre">Nom</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(values.get("titre", ""))}"
  placeholder="Ex. Portail sinistres">
 <label for="groupe">Groupe GitLab</label><select id="groupe" name="groupe">{options}</select>
-<label for="nature">Nature</label><select id="nature" name="nature">{natures}</select>
+<label for="nature">{"Nature" if len(groups_of) == 1 else "Méthode et nature"}</label><select id="nature" name="nature">{natures}</select>
 <label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3">{html.escape(values.get("description", ""))}</textarea>
 </form><p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.</p>""",
             '<a class="btn" href="/">Annuler</a><button class="btn primary" form="nouvelle">Créer et ouvrir</button>'), code)
@@ -897,7 +907,7 @@ class Handler(BaseHTTPRequestHandler):
             audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         audit("mission_creee", user=login["user"], mission=path, nature=values["nature"])
-        self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"],
+        self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})
 
@@ -970,13 +980,16 @@ class Handler(BaseHTTPRequestHandler):
             audit("session_refusee", user=login["user"], mission=mission)
             return self.fail("Accès refusé", refused, 403)
         info = self.hub.config["missions"].get(mission, {})
+        layer = self.hub.layers.get(info.get("layer") or couches.default(self.hub.config))
+        if layer is None:
+            return self.fail("Méthode inconnue", f"La couche « {info.get('layer')} » de cette mission n'est pas installée sur le hub.", 503)
         try:
             record = self.hub.backend.open(mission, login["user"], secrets.token_hex(16), info.get("repo", ""),
-                                           info.get("base", "main"))
+                                           info.get("base", "main"), layer)
         except BACKEND_ERRORS as error:
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
             return self.fail("Session non créée", str(error), 503)
-        audit("session_ouverte", user=login["user"], mission=mission, session=record["id"])
+        audit("session_ouverte", user=login["user"], mission=mission, session=record["id"], couche=layer["id"])
         if kickoff:  # première copie : l'agent d'orientation démarre la mission avec le formulaire
             with self.hub.lock:
                 self.hub.kickoffs[record["id"]] = kickoff
@@ -1190,6 +1203,16 @@ def check(config: dict, base: Path) -> list[str]:
             errors.append(f"hub/backend/{'management_url' if backend['kind'] == 'aca' else 'api'} : https attendu hors de la machine")
     elif backend.get("key_env") is None and not local:
         errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
+    for name in config.get("layers") or {}:
+        try:
+            couches.load(name)
+        except couches.LayerError as error:
+            errors.append(f"layers/{name} : {error}")
+    for name, mission in config["missions"].items():
+        if mission.get("layer") and mission["layer"] not in (config.get("layers") or {couches.DEFAULT: {}}):
+            errors.append(f"missions/{name}/layer : couche « {mission['layer']} » absente de layers")
+    if config.get("default_layer") and config["default_layer"] not in (config.get("layers") or {couches.DEFAULT: {}}):
+        errors.append(f"default_layer : couche « {config['default_layer']} » absente de layers")
     if config.get("creation"):
         if not config.get("discovery"):
             errors.append("creation : discovery attendu (la mission créée est trouvée par son topic)")

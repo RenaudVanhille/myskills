@@ -14,6 +14,16 @@ hubImage:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
+# Couches des sessions : méthodes proposées à la création d'une mission (manifestes dans
+# deploy/remote-mission/layers/<id>/layer.json), chacune avec son image (Dockerfile, --target <id>).
+# Vide : myskills seule, image ci-dessus. Les missions sans topic couche-<id> prennent defaultLayer
+# (défaut : myskills si elle est déclarée). Exemple :
+#   layers:
+#     myskills: {}
+#     bmad: {image: registry.exemple.local/myskills/session-bmad:0.2.0}
+layers: {}
+defaultLayer: ""
+
 # GitLab : missions (projets portant le topic), droits par mission, connexion au hub (application OAuth).
 gitlab:
   url: https://gitlab.exemple.local

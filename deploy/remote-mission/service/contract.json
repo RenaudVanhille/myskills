@@ -73,6 +73,11 @@
                     "type": "string",
                     "minLength": 1,
                     "description": "Chemin du projet GitLab pour les droits (groupe/projet ; défaut : tiré de l'URL du dépôt)."
+                  },
+                  "layer": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                    "description": "Couche des sessions de la mission (défaut : default_layer). Missions découvertes : topic GitLab couche-<id>."
                   }
                 }
               }
@@ -167,6 +172,36 @@
                   "description": "Durée de mémoire de la liste des missions (défaut : 300)."
                 }
               }
+            },
+            "layers": {
+              "type": "object",
+              "description": "Couches des sessions (méthodes : myskills, bmad...) proposées par le hub, dans l'ordre d'affichage. Chaque couche a son manifeste dans deploy/remote-mission/layers/<id>/layer.json (skills, consignes, shell, démarrage, natures, squelette) et son image. Sans layers : la seule couche myskills, image de backend.image.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]{1,30}$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Image des sessions de la couche (défaut : backend.image)."
+                    },
+                    "session_env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "Variables ajoutées à celles de backend.session_env pour cette couche."
+                    }
+                  }
+                }
+              }
+            },
+            "default_layer": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{1,30}$",
+              "description": "Couche des missions sans topic couche-<id> (missions d'avant les couches). Défaut : myskills si elle est dans layers, sinon la première."
             },
             "hub": {
               "type": "object",

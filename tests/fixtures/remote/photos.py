@@ -100,7 +100,7 @@ def check(temp: Path) -> None:
            and "d.md" in repo.run("show", "--name-only", "--format=", "HEAD~1").stdout)
     expect("retour : rien à valider ensuite", not repo.run("status", "--porcelain").stdout.strip())
 
-    rules = entry.SESSION_RULES
+    rules = entry.couches.rules(entry.current_layer())
     expect("consignes : photo par mission.py, retour par le bouton",
            "mission.py photo" in rules and "bouton Photos" in rules)
     expect("consignes : rm et python refusés, format non couvert par la bibliothèque standard",
