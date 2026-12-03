@@ -13,7 +13,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `layers/` | couches des sessions : un manifeste par méthode (`layers/<id>/layer.json`, schéma `layers/layer.schema.json`) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
-| `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
+| `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 
 ## Fonctionnement
@@ -180,8 +180,9 @@ uv run deploy/remote-mission/service/scripts/hub_server.py serve --config hub.js
 
 `dev/compose.yaml` lance le hub comme sur Azure, sans Azure ni GitLab : un GitLab simulé
 (`dev/gitlab_simule.py` : connexion OAuth avec choix du compte, droits), le hub (backend `static`,
-`dev/hub.json`), une session (image `Dockerfile`, mission de démonstration dans un dépôt nu qui
-tient lieu de GitLab) et le LLM simulé.
+`dev/hub.json`), une session par méthode et le LLM simulé : `session` (image `--target myskills`, mission
+`demo`) et `session-bmad` (image `--target bmad`, mission `demo-bmad`), chacune avec sa mission de
+démonstration dans un dépôt nu qui tient lieu de GitLab.
 
 ```bash
 cd deploy/remote-mission/dev
@@ -193,13 +194,17 @@ docker compose up --build     # image des sessions longue à construire la premi
    connecter et choisir un compte : `dev` ou `alice` (Maintainer), `lecteur` (lecture : voit la mission,
    ne peut pas ouvrir de session).
 2. Ouvrir la session de la mission de démonstration : la session clone la mission, crée
-   `session/dev` dans le dépôt nu et affiche OpenCode web sur `s-<id>.sessions.localhost:8780`.
+   `session/dev` dans le dépôt nu et affiche OpenCode web sur `s-<id>.sessions.localhost:8780`. La
+   mission BMAD de démonstration reçoit le projet BMAD à sa première ouverture (commit « méthode BMAD
+   Method 7.1.0 installée ») et démarre sur le skill `bmad`.
 3. Écrire à l'agent, revenir à l'accueil : « N changements non publiés », puis Publier. Supprimer avertit
    tant que du travail n'est pas publié.
 4. `docker compose restart session` : l'espace (volumes `espace`, `etat-git`) est
    repris tel quel, comme une session réveillée sur Azure Files.
 
-Une seule session en dev (backend `static`) : un compte et une mission à la fois. Comptes du GitLab simulé :
+Une session déjà lancée par méthode (backend `static`, `upstream` de la couche dans `dev/hub.json`) : un
+compte et une mission à la fois chacune. `docker compose up --build session-bmad hub` ne construit que la
+petite image BMAD si l'image myskills est déjà là. Comptes du GitLab simulé :
 `DEV_USERS` dans `.env`. Vérifié sans Docker (GitLab simulé, hub, porte, interface factice) : connexion,
 copie, branche créée, relais, commit local, publication au nom d'Alice, refus de `lecteur`, reprise après
 redémarrage de la session.
@@ -210,7 +215,7 @@ Variantes : un vrai LiteLLM (`LITELLM_BASE_URL`, `LITELLM_API_KEY` dans `.env`) 
 
 ## Dev local sur Kubernetes (`dev/k8s/`)
 
-Le compose n'a qu'une session (backend `static`). Pour les vraies sessions (un pod et deux volumes par
+Le compose n'a qu'une session par méthode (backend `static`). Pour les vraies sessions (un pod et deux volumes par
 session, mise en veille et bouton « Arrêter », suppression, plusieurs comptes et missions, « Nouvelle
 mission »), le chart s'installe sur un
 cluster local (Docker Desktop, Rancher Desktop, kind, k3d, minikube) avec `dev/k8s/values.yaml` :
@@ -222,6 +227,9 @@ bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
 ```
 
 Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
+« Nouvelle mission » propose les deux méthodes : `demarrer.sh` construit et charge aussi l'image
+`myskills/session-bmad:dev` (`layers` de `values.yaml`), et le GitLab simulé garde le topic
+`couche-<id>` de la mission créée.
 
 - Pods : `gitlab-simule`, `llm-simule` (tient lieu de LiteLLM), le hub, puis un pod `s-<id>` par
   session, créé par le hub à l'ouverture avec ses deux PVC (`kubectl -n missions get pods,pvc -w`).

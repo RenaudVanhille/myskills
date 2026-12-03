@@ -5,6 +5,10 @@ image:
   repository: myskills/session
   tag: dev
   pullPolicy: IfNotPresent
+# Les deux méthodes proposées par « Nouvelle mission » ; une mission sans topic couche-<id> : myskills.
+layers:
+  myskills: {}
+  bmad: {image: "myskills/session-bmad:dev"}
 hubImage:
   repository: myskills/hub
   tag: dev

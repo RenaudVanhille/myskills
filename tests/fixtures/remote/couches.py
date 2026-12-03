@@ -211,12 +211,48 @@ def check_hub(temp: Path) -> None:
            and any(e.startswith("default_layer") for e in found))
 
 
+def check_dev(temp: Path) -> None:
+    """Dev local à deux méthodes : hub.json de compose valide, une session par couche (backend static), topics
+    de la création gardés par le GitLab simulé."""
+    dev = SKILLS.parent / "deploy" / "remote-mission" / "dev"
+    config = json.loads((dev / "hub.json").read_text(encoding="utf-8"))
+    os.environ.setdefault("HUB_SECRET", "secret-de-test")
+    found = [e for e in hub_server.check(config, temp / "dev") if "introuvable" not in e]  # dépôts du volume compose
+    expect(f"dev/hub.json refusé ({found})", found == [])
+    hub = hub_server.Hub(config, temp / "dev")
+    records = {name: hub.backend.open(name, "dev", name.replace("-", "") * 4, mission["repo"], "main",
+                                      hub.layers[mission["layer"]]) for name, mission in config["missions"].items()}
+    urls = {name: hub.backend.upstream(record)["url"] for name, record in records.items()}
+    expect(f"dev : une session par couche ({urls})", urls == {"demo": "http://session:8080", "demo-bmad": "http://session-bmad:8080"})
+    compose = (dev / "compose.yaml").read_text(encoding="utf-8")
+    expect("compose : session BMAD (cible bmad, mission demo-bmad)", "session-bmad:" in compose and "target: bmad" in compose
+           and "/depot/demo-bmad.git" in compose)
+    k8s = (dev / "k8s" / "demarrer.sh").read_text(encoding="utf-8")
+    expect("dev Kubernetes : image BMAD construite et chargée", "--target bmad" in k8s and k8s.count("myskills/session-bmad:dev") >= 2)
+    depots = temp / "depots"
+    os.environ["DEV_DEPOTS"] = str(depots)
+    try:
+        spec = importlib.util.spec_from_file_location("gitlab_simule", dev / "gitlab_simule.py")
+        simule = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(simule)
+    finally:
+        os.environ.pop("DEV_DEPOTS")
+    for name, info in {"archi/ancien": {"name": "ancien"}, "archi/appli": {"name": "appli",
+                       "topics": ["myskills-mission", "couche-bmad"]}}.items():
+        (depots / f"{name}.git").mkdir(parents=True)
+        (depots / f"{name}.git" / simule.META).write_text(json.dumps(info), encoding="utf-8")
+    topics = {p["path_with_namespace"]: p["topics"] for p in simule.projects()}
+    expect(f"GitLab simulé : topics de la création perdus ({topics})",
+           topics == {"archi/ancien": ["myskills-mission"], "archi/appli": ["myskills-mission", "couche-bmad"]})
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="myskills-couches-") as temp:
         myskills, bmad = check_manifests(Path(temp))
         check_kickoff(myskills, bmad)
         check_gate(Path(temp), bmad)
         check_hub(Path(temp))
+        check_dev(Path(temp))
     print(json.dumps({"checks": "couches", "errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0
 

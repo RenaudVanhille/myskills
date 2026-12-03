@@ -3,7 +3,20 @@
     "demo": {
       "title": "Mission de démonstration (dev local)",
       "repo": "/depot/demo.git",
-      "base": "main"
+      "base": "main",
+      "layer": "myskills"
+    },
+    "demo-bmad": {
+      "title": "Mission BMAD de démonstration (dev local)",
+      "repo": "/depot/demo-bmad.git",
+      "base": "main",
+      "layer": "bmad"
+    }
+  },
+  "layers": {
+    "myskills": {},
+    "bmad": {
+      "upstream": "http://session-bmad:8080"
     }
   },
   "workdir": "/home/myskills/hub",
