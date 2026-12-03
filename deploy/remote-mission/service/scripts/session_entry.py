@@ -277,8 +277,7 @@ class Repo:
             rescue = f"{self.branch}-secours-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
             self.setting("target", rescue)
             log("secours", branch=rescue)
-        if self.agent:
-            give(self.work, self.agent)
+        hand_over(self)
 
 
 
@@ -348,6 +347,86 @@ def give(path: Path, user: str) -> None:
     """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire)."""
     for item in [path, *path.rglob("*")]:
         shutil.chown(item, user, user)
+
+
+# Configuration d'OpenCode lue dans le projet et ses dossiers parents. OpenCode 2.x les charge même avec
+# OPENCODE_DISABLE_PROJECT_CONFIG (vérifié avec 2.4.3), et leurs règles passent après celles de la porte : un
+# opencode.json, un .opencode/opencode.json ou un agent .opencode/agents/*.md écrit dans la mission lèverait les
+# limites du shell. La porte les remplace par des gardes à root, que l'agent ne peut ni changer, ni renommer, ni
+# supprimer : dossier de la mission à root en 1777 (sticky : chacun ne touche qu'à ses fichiers), espace à root
+# en 755, opencode.json(c) vides, .opencode à root en lecture seule dont seules les commandes (gabarits de
+# messages, sans droits) sont gardées. Rien de cela n'est validé : chemins suivis marqués skip-worktree, gardes
+# ignorées (info/exclude de l'état git).
+PROJECT_CONFIG = ("opencode.json", "opencode.jsonc")
+OPENCODE_KEPT = ("commands", "command")
+
+
+def guard(repo: "Repo") -> list[str]:
+    """Gardes de la configuration du projet (voir PROJECT_CONFIG) ; renvoie les chemins retirés de l'espace."""
+    work, removed = repo.work, []
+    if not work.is_dir():
+        return removed
+    for name in PROJECT_CONFIG:
+        target = work / name
+        if target.is_symlink() or target.is_file():
+            if target.is_symlink() or target.read_bytes().strip() != b"{}":
+                removed.append(name)
+                target.unlink()
+        elif target.exists():
+            removed += [p.relative_to(work).as_posix() for p in target.rglob("*") if not p.is_dir()]
+            shutil.rmtree(target)
+        if not target.exists():
+            target.write_text("{}\n", encoding="utf-8")
+    folder = work / ".opencode"
+    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+        removed.append(".opencode")
+        folder.unlink()
+    folder.mkdir(exist_ok=True)
+    for item in list(folder.iterdir()):
+        if item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink():
+            for inner in sorted(item.rglob("*"), reverse=True):
+                if inner.is_symlink() or not (inner.is_dir() or inner.is_file()):
+                    removed.append(inner.relative_to(work).as_posix())
+                    inner.unlink()
+            continue
+        if item.is_dir() and not item.is_symlink():
+            removed += [p.relative_to(work).as_posix() for p in item.rglob("*") if not p.is_dir()]
+            shutil.rmtree(item)
+        else:
+            removed.append(item.relative_to(work).as_posix())
+            item.unlink()
+    if repo.state.is_dir():
+        tracked = set(repo.run("ls-files", "-z", "--", *PROJECT_CONFIG, ".opencode", check=False).stdout.split("\0")) - {""}
+        hidden = sorted(tracked & (set(removed) | set(PROJECT_CONFIG)))
+        if hidden:
+            repo.run("update-index", "--skip-worktree", "--", *hidden, check=False)
+        exclude = repo.state / "info" / "exclude"
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        wanted = [f"/{name}" for name in PROJECT_CONFIG]
+        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.is_file() else []
+        if any(line not in lines for line in wanted):
+            exclude.write_text("\n".join(lines + [w for w in wanted if w not in lines]) + "\n", encoding="utf-8")
+    if repo.agent and os.geteuid() == 0:  # gardes à root ; le reste de la mission à l'agent
+        for item in [folder, *folder.rglob("*")]:
+            os.chown(item, 0, 0, follow_symlinks=False)
+            item.chmod(0o755 if item.is_dir() else 0o644)
+        for name in PROJECT_CONFIG:
+            os.chown(work / name, 0, 0, follow_symlinks=False)
+            (work / name).chmod(0o644)
+        os.chown(work, 0, 0)
+        work.chmod(0o1777)
+        os.chown(work.parent, 0, 0)
+        work.parent.chmod(0o755)
+    if removed:
+        log("configuration_projet_retiree", chemins=removed[:20], total=len(removed))
+    return removed
+
+
+def hand_over(repo: "Repo") -> None:
+    """Fichiers de la mission à l'agent, puis gardes de la configuration du projet."""
+    if repo.agent:
+        give(repo.work, repo.agent)
+    guard(repo)
 
 
 class Gate(BaseHTTPRequestHandler):
@@ -503,8 +582,7 @@ class Gate(BaseHTTPRequestHandler):
         except RuntimeError as error:
             log("photo_echec", erreur=str(error)[:200])
             return self.json(500, {"error": "historique de la mission indisponible"})
-        if self.repo.agent:
-            give(self.repo.work, self.repo.agent)
+        hand_over(self.repo)
         if self.bus is not None and changed:
             self.bus.publish(arbre.payloads(changed, self.repo.work))
         log("retour_photo", fichiers=len(changed))
@@ -860,8 +938,8 @@ def serve() -> int:
                 log("reprise", branch=repo.target)
             repo.last_error = ""
             env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
-            # Seule la configuration d'OpenCode de la session compte : un opencode.json de la mission (dépôt ou écrit
-            # par l'agent) ne peut ni lever les règles (policies, permissions) ni changer de fournisseur.
+            # Seule la configuration d'OpenCode de la session compte : celle du projet est neutralisée par les gardes
+            # (guard) ; la variable reste pour les versions d'OpenCode qui la respectent.
             env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
             options: dict = {}
             inbox.mkdir(parents=True, exist_ok=True)
@@ -872,6 +950,7 @@ def serve() -> int:
                 give(values["workspace"], agent)
                 env.update(HOME=str(home), USER=agent, LOGNAME=agent)
                 options = {"user": agent, "group": agent, "extra_groups": []}
+            guard(repo)
             install_skills(env, generated, layer)
             apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
