@@ -1,5 +1,17 @@
 # Journal des versions
 
+## [3.2.0](https://github.com/RenaudVanhille/myskills/compare/v3.1.2...v3.2.0) (2026-12-03)
+
+
+### Ajouts
+
+* **remote-mission:** photos d'étape et droits du shell des sessions ([#174](https://github.com/RenaudVanhille/myskills/issues/174)) ([6ae3fba](https://github.com/RenaudVanhille/myskills/commit/6ae3fba38af5bac8058e1d300752049650f66259))
+
+
+### Coût et performances
+
+* **remote-mission:** un seul Chromium dans l'image et Docling sans RapidOCR ([#176](https://github.com/RenaudVanhille/myskills/issues/176)) ([4bf610f](https://github.com/RenaudVanhille/myskills/commit/4bf610f34b9dbe96e67c7c669d44ed01129eb18a))
+
 ## [3.1.2](https://github.com/RenaudVanhille/myskills/compare/v3.1.1...v3.1.2) (2026-12-02)
 
 
