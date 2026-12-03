@@ -9,7 +9,8 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | Fichier | Rôle |
 | --- | --- |
 | `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `aca` et `kubernetes` (`lib/`), `contract.json` |
-| `Dockerfile` | image des sessions : outils de tous les skills, OpenCode, porte de la session (lourde) |
+| `Dockerfile` | images des sessions : base commune (OpenCode, porte de la session) et une cible par couche (`myskills`, lourde, par défaut ; `bmad`, légère) |
+| `layers/` | couches des sessions : un manifeste par méthode (`layers/<id>/layer.json`, schéma `layers/layer.schema.json`) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, session, LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
@@ -235,10 +236,38 @@ Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `l
   réplique passer à 0, puis à 1 à la requête suivante.
 - Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
 
+## Couches des sessions (myskills, BMAD...)
+
+Une session = l'image de base (OpenCode, uv, git, porte de la session, aperçu des fichiers) + une
+couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/layer.json` (schéma
+`layers/layer.schema.json`), lu par la porte (couche de l'image, `SESSION_LAYER`) et par le hub :
+
+| Champ | Rôle |
+| --- | --- |
+| `source` | provenance épinglée (nom, version, licence, adresse), relue avant d'ajouter ou de monter la couche |
+| `skills` | `myskills` (`install.py sync`) ou `copy` (dossiers de skills de l'image, `exclude` pour en laisser de côté), copiés dans le dossier de configuration d'OpenCode de la porte, en lecture seule pour l'agent |
+| `rules` | consignes de la session (AGENTS.md d'OpenCode) |
+| `shell` | seules commandes autorisées : la porte remplace les règles shell de la configuration montée |
+| `kickoff` | agent et premier message (création, reprise) |
+| `natures`, `skeleton` | natures proposées à la création et squelette du projet GitLab créé |
+
+| Couche | Image | Contenu |
+| --- | --- | --- |
+| `myskills` | `--target myskills` (défaut), plusieurs Go | skills et agents de myskills, rendus, LibreOffice, OCR, Docling, Whisper |
+| `bmad` | `--target bmad`, base + 5 Mo | BMAD Method 7.1.0, phases amont (idéation, analyse, PRD, UX, architecture) ; sans les skills d'implémentation, qui demandent git |
+
+Dans `hub.json`, `layers` donne l'image de chaque couche (`{"myskills": {}, "bmad": {"image": "..."}}`)
+et `default_layer` celle des missions sans topic `couche-<id>` (défaut : myskills). Le formulaire
+« Nouvelle mission » propose alors méthode et nature ; la mission créée porte le topic `couche-<id>`,
+qui choisit l'image de ses sessions. Sans `layers` : myskills seule, comme avant. Ajouter une couche :
+un dossier `layers/<id>/` (manifeste, consignes), une cible du `Dockerfile` qui pose `SESSION_LAYER`
+et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart : `layers`, `defaultLayer`).
+
 ## Images
 
 ```bash
 docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:0.2.0 .
+docker build -f deploy/remote-mission/Dockerfile --target bmad -t registry.exemple.local/myskills/session-bmad:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:0.2.0 .
 ```
 
@@ -395,3 +424,7 @@ lire les volumes et d'entrer dans les pods du namespace.
 - Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
 - Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
   publication.
+- Couche `bmad` : l'image n'a pas encore été construite (pas de démon Docker dans l'environnement de
+  développement) ; installation, roues des scripts et copie des skills vérifiées hors image. Le
+  routeur `bmad` sait aussi installer et mettre à jour BMAD (`npx`), ce que la session refuse : à
+  surveiller au premier essai réel. Le chart ne précharge que l'image de la couche par défaut.

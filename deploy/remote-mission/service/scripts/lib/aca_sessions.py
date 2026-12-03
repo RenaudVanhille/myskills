@@ -20,6 +20,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlencode, urlparse
 
+import couches
 import telemetrie
 
 APP_API = "2024-03-01"
@@ -152,12 +153,13 @@ class AcaBackend:
         return record
 
     # -- création ---------------------------------------------------------------------------------
-    def open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
-        """Session de user sur mission : la sienne si elle existe, sinon partage, stockage et app créés."""
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+        """Session de user sur mission : la sienne si elle existe, sinon partage, stockage et app créés (image et
+        variables de la couche de la mission, layer)."""
         with self.open_lock:
-            return self._open(mission, user, sid, repo, base)
+            return self._open(mission, user, sid, repo, base, layer)
 
-    def _open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
+    def _open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
         for record in self.all():
             if record["mission"] == mission and record["owner"] == user:
                 return record
@@ -177,15 +179,17 @@ class AcaBackend:
         created = int(time.time())
         tags = {"myskills": "session", "sid": sid, "owner": user, "mission": mission, "created": str(created),
                 "last_used": str(created)}
+        if layer:
+            tags["layer"] = layer["id"]
         self.arm.call("PUT", f"{self.group}/providers/Microsoft.App/containerApps/{name}", APP_API,
-                      self.app_body(name, tags, user, sid, repo, base))
+                      self.app_body(name, tags, user, sid, repo, base, layer))
         record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name, "last_used": created}
         with self.lock:
             self.cache[sid] = record
         return record
 
-    def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str) -> dict:
-        b = self.backend
+    def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+        b = couches.backend_for(self.backend, layer)
         secrets = {"session-key": self.derive("session-key", sid), "opencode-password": self.derive("opencode", sid)}
         env = [{"name": "SESSION_KEY", "secretRef": "session-key"},
                {"name": "OPENCODE_SERVER_PASSWORD", "secretRef": "opencode-password"}]

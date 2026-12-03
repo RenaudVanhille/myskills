@@ -1,0 +1,20 @@
+{
+  "$schema": "../layer.schema.json",
+  "id": "myskills",
+  "label": "myskills",
+  "description": "Architecture, avant-vente et revue de dossier : workflows, vault Obsidian, rendus de schémas et conversion de documents hors ligne.",
+  "source": {"name": "myskills", "version": "dépôt", "license": "MIT", "url": "https://github.com/RenaudVanhille/myskills"},
+  "skills": {"mode": "myskills"},
+  "rules": "regles.md",
+  "shell": ["uv run *", "ls", "ls *", "cat *", "head *", "tail *", "wc *"],
+  "kickoff": {
+    "agent": "orientation",
+    "start": "Nouvelle mission créée depuis le hub par {user} : « {title} », {nature}, projet GitLab {project}. La mission est déjà ouverte dans ce dossier (mission.json, vault, workflow de sa nature).{description}\n\nOriente-moi : présente la mission et son workflow, dis-moi quels documents déposer et par quoi commencer. Ne lance pas d'étape tant que les documents d'entrée manquent.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.",
+    "resume": "Reprise de la mission « {title} » ({nature}) dans une nouvelle session. Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision et la prochaine action. Ne lance pas d'étape sans mon accord.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen."
+  },
+  "natures": {
+    "revue": "Revue de dossier d'architecture",
+    "avant-vente": "Avant-vente (réponse à un appel d'offres)"
+  },
+  "skeleton": {"mode": "mission-workspace"}
+}

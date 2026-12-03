@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Couche d'une session de mission (layers/<id>/layer.json)",
+  "description": "Ce qu'une couche ajoute à l'image de base des sessions : skills et agents d'OpenCode, consignes, commandes du shell, démarrage d'une mission, natures proposées par le hub et squelette d'une mission créée. Lu par la porte de la session (SESSION_LAYER) et par le hub (layers de hub.json).",
+  "type": "object",
+  "required": ["id", "label", "source", "skills", "rules", "shell", "kickoff", "natures", "skeleton"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,30}$", "description": "Identifiant, égal au nom du dossier de la couche."},
+    "label": {"type": "string", "minLength": 1, "description": "Nom montré dans le hub."},
+    "description": {"type": "string", "description": "Une phrase sur ce que la couche apporte."},
+    "source": {
+      "type": "object", "required": ["name", "version", "license", "url"], "additionalProperties": false,
+      "description": "Provenance relue avant d'ajouter ou de monter la couche : version épinglée dans l'image.",
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "license": {"type": "string", "minLength": 1},
+        "url": {"type": "string", "pattern": "^https://"}
+      }
+    },
+    "skills": {
+      "type": "object", "required": ["mode"], "additionalProperties": false,
+      "description": "Skills et agents copiés dans le dossier de configuration d'OpenCode de la porte (lecture seule pour l'agent) : myskills = install.py sync depuis SKILLS_SOURCE ; copy = dossiers de skills de path copiés tels quels.",
+      "properties": {
+        "mode": {"enum": ["myskills", "copy"]},
+        "path": {"type": "string", "pattern": "^/", "description": "mode copy : dossier de l'image qui contient un dossier par skill (SKILL.md)."},
+        "exclude": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}, "description": "mode copy : skills de path laissés de côté (hors du périmètre de la session)."}
+      }
+    },
+    "rules": {"type": "string", "pattern": "^[a-z0-9-]+\\.md$", "description": "Consignes de la session (AGENTS.md d'OpenCode), fichier du dossier de la couche."},
+    "shell": {
+      "type": "array", "minItems": 1,
+      "description": "Seules commandes du shell autorisées (motifs d'OpenCode) ; tout le reste est refusé. Aucun enchaînement ni redirection.",
+      "items": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_./ *\"-]+$"}
+    },
+    "kickoff": {
+      "type": "object", "required": ["start", "resume"], "additionalProperties": false,
+      "description": "Conversation ouverte par la porte : start pour une mission créée depuis le hub, resume pour une mission existante dans une nouvelle session. Champs : {user}, {title}, {nature}, {project}, {description}.",
+      "properties": {
+        "agent": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Agent d'OpenCode (défaut : agent par défaut d'OpenCode)."},
+        "start": {"type": "string", "minLength": 1},
+        "resume": {"type": "string", "minLength": 1}
+      }
+    },
+    "natures": {
+      "type": "object", "description": "Natures proposées à la création d'une mission (identifiant : libellé).",
+      "additionalProperties": false,
+      "patternProperties": {"^[a-z][a-z0-9-]{1,30}$": {"type": "string", "minLength": 1}}
+    },
+    "skeleton": {
+      "type": "object", "required": ["mode"], "additionalProperties": false,
+      "description": "Squelette d'une mission créée : mission-workspace = mission.py init de myskills ; files = fichiers donnés (champs {title}, {description}, {nature}).",
+      "properties": {
+        "mode": {"enum": ["mission-workspace", "files"]},
+        "files": {"type": "object", "additionalProperties": false,
+                  "patternProperties": {"^[A-Za-z0-9_][A-Za-z0-9_./-]*$": {"type": "string"}}}
+      }
+    }
+  }
+}

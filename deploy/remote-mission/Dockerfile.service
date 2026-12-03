@@ -11,6 +11,8 @@ RUN useradd --create-home --uid 10001 myskills
 COPY shared /opt/myskills/shared
 COPY skills /opt/myskills/skills
 COPY --chown=myskills deploy/remote-mission/service /opt/myskills/deploy/remote-mission/service
+# Manifestes des couches des sessions (natures, squelette d'une mission créée), en lecture seule.
+COPY deploy/remote-mission/layers /opt/myskills/deploy/remote-mission/layers
 USER myskills
 ENV PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
 

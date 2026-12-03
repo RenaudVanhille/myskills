@@ -1,27 +1,33 @@
-# Image d'une session du hub des missions (une app Container Apps ou un Deployment Kubernetes par
-# session) : tout ce que les skills de myskills utilisent, pour qu'une session travaille hors ligne
-# (modèles, paquets npm, navigateur, environnements Python préparés ici), et la porte de la session
-# (session_entry.py) pour point d'entrée. La porte tourne en root pour lancer OpenCode sous le compte
-# myskills : l'agent ne lit ni la clé de la session, ni le jeton de l'utilisateur, ni l'état git.
-# WORKSPACE et GIT_STATE sont montés sur deux volumes persistants (Azure Files, PVC, volumes Docker
-# en dev). Contexte de construction : la racine du dépôt myskills.
+# Images des sessions du hub des missions (une app Container Apps ou un Deployment Kubernetes par session) :
+# une base commune et une couche par méthode (layers/<id>/layer.json), chacune une cible de ce fichier.
+#
+#   base      OpenCode, uv et Python, git, ripgrep, la porte de la session (session_entry.py) et l'aperçu des
+#             fichiers ; aucune méthode. Pas une image de session à elle seule.
+#   bmad      base + BMAD Method (skills des phases amont, paquets Python de leurs scripts) : quelques centaines de Mo.
+#   myskills  base + tout ce que les skills de myskills utilisent (rendus, navigateur, LibreOffice, OCR, modèles
+#             locaux Docling et Whisper) : plusieurs Go. Cible par défaut (dernière du fichier).
+#
+# Chaque session travaille hors ligne : tout est préparé ici. La porte tourne en root pour lancer OpenCode sous
+# le compte myskills : l'agent ne lit ni la clé de la session, ni le jeton de l'utilisateur, ni l'état git.
+# WORKSPACE et GIT_STATE sont montés sur deux volumes persistants (Azure Files, PVC, volumes Docker en dev).
+# La couche de l'image (SESSION_LAYER) fixe skills, consignes, commandes du shell et démarrage.
+# Contexte de construction : la racine du dépôt myskills.
 #
 #   docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:X.Y.Z .
+#   docker build -f deploy/remote-mission/Dockerfile --target bmad -t registry.exemple.local/myskills/session-bmad:X.Y.Z .
 #
 # Arguments : versions épinglées (à relire à chaque mise à jour) et skill externe markdown-to-pptx
 # (dépôt git du plugin powerpoint-skill, facultatif : sans lui, l'export PowerPoint est signalé absent).
-FROM node:22-bookworm-slim
 
-ARG DRAWIO_VERSION=26.0.9
+# ---------------------------------------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS base
+
 # Agent : OpenCode 2.x (licence MIT, paquet @opencode/cli) par défaut ; Claude Code en plus si
 # CLAUDE_CODE_VERSION est donné. Seul le binaire de la plateforme est installé (le paquet @opencode/cli en
 # tire quatre, 1,1 Go) : linux-x64, ou linux-x64-baseline pour un processeur sans AVX2.
 ARG OPENCODE_VERSION=2.4.3
 ARG OPENCODE_TARGET=linux-x64
 ARG CLAUDE_CODE_VERSION=""
-ARG LIKEC4_VERSION=latest
-ARG MD2PPTX_REPO=""
-ARG MD2PPTX_REF=main
 # Aperçu des fichiers de la mission dans la session (Markdown, schémas Mermaid), servi par la porte.
 ARG MARKED_VERSION=18.2.0
 ARG DOMPURIFY_VERSION=3.4.17
@@ -31,30 +37,115 @@ ARG MERMAID_VERSION=12.3.0
 ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
+    UV_CACHE_DIR=/opt/uv/cache \
+    UV_TOOL_DIR=/opt/uv/tools \
+    UV_TOOL_BIN_DIR=/usr/local/bin \
+    UV_LINK_MODE=copy \
+    LANG=C.UTF-8
+
+# Outils système communs : git (porte de la session), ripgrep (outils glob et grep d'OpenCode : sans lui,
+# OpenCode le télécharge depuis GitHub, ce qui échoue hors ligne).
+RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Compte de l'agent et dossiers qu'il remplit à la construction, avant d'y écrire : un `chown -R` après
+# coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, cache uv).
+RUN useradd --create-home --uid 10001 myskills \
+    && mkdir -p /opt/uv/cache /work \
+    && chown myskills /opt/uv /opt/uv/cache /work
+
+# uv, Python, OpenCode. Cache npm vidé (inutile à l'usage).
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
+    && uv python install 3.12 \
+    && npm install -g "@opencode/cli-${OPENCODE_TARGET}@${OPENCODE_VERSION}" \
+    && ln -s "$(npm root -g)/@opencode/cli-${OPENCODE_TARGET}/bin/opencode" /usr/local/bin/opencode \
+    && opencode --version \
+    && if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; fi \
+    && npm cache clean --force \
+    && chown -R myskills /opt/uv \
+    && rm -rf /root/.cache /tmp/*
+
+# Porte de la session, manifestes des couches et validation des descriptions (spec_schema.py), à root :
+# l'agent (myskills) ne peut changer ni la porte, ni les pages qu'elle sert, ni les règles de sa couche.
+COPY shared/scripts/spec_schema.py /opt/myskills/shared/scripts/spec_schema.py
+COPY deploy/remote-mission /opt/myskills/deploy/remote-mission
+# Bibliothèques de l'aperçu (fichiers seuls, sans dépendances ; empreintes du registre vérifiées par npm pack).
+RUN mkdir -p /opt/myskills-viewer /tmp/viewer && cd /tmp/viewer \
+    && npm pack --silent "marked@${MARKED_VERSION}" "dompurify@${DOMPURIFY_VERSION}" "mermaid@${MERMAID_VERSION}" \
+    && tar -xzOf "marked-${MARKED_VERSION}.tgz" package/lib/marked.umd.js > /opt/myskills-viewer/marked.umd.js \
+    && tar -xzOf "dompurify-${DOMPURIFY_VERSION}.tgz" package/dist/purify.min.js > /opt/myskills-viewer/purify.min.js \
+    && tar -xzOf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js > /opt/myskills-viewer/mermaid.min.js \
+    && cd / && rm -rf /tmp/viewer && npm cache clean --force && chmod 644 /opt/myskills-viewer/* \
+    && chown -R root:root /opt/myskills && chmod -R go-w /opt/myskills \
+    && if [ -n "$LENS_PLUGIN_COMMIT" ]; then \
+         git init -q /tmp/lens && git -C /tmp/lens fetch -q --depth 1 https://github.com/BerriAI/litellm-lens-plugins.git "$LENS_PLUGIN_COMMIT" \
+         && git -C /tmp/lens checkout -q FETCH_HEAD && test "$(git -C /tmp/lens rev-parse HEAD)" = "$LENS_PLUGIN_COMMIT" \
+         && cp -r /tmp/lens/opencode /opt/litellm-lens-opencode && rm -rf /tmp/lens /opt/litellm-lens-opencode/test \
+         && chown -R root:root /opt/litellm-lens-opencode && chmod -R go-w /opt/litellm-lens-opencode; fi \
+    && mkdir -p /var/lib/myskills-git /workspace && chmod 700 /var/lib/myskills-git
+
+ENV WORKSPACE=/workspace \
+    GIT_STATE=/var/lib/myskills-git \
+    AGENT_USER=myskills \
+    VIEWER_LIBS=/opt/myskills-viewer \
+    PORT=8080
+EXPOSE 8080
+ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]
+
+# ---------------------------------------------------------------------------------------------------------
+# Couche BMAD (layers/bmad/layer.json) : skills de BMAD Method installés par son installeur, sans question,
+# dans un projet vide, puis gardés seuls dans /opt/layer/bmad/skills (la porte les copie pour OpenCode, sauf
+# ceux de l'implémentation). Leurs scripts se lancent par `uv run --no-cache` : leurs paquets (PyYAML, Jinja2)
+# sont téléchargés ici en roues, que uv trouve hors ligne par UV_FIND_LINKS, même sans cache. Cache uv de la
+# construction à part : celui de l'image (/opt/uv/cache) reste au compte de l'agent.
+FROM base AS bmad
+ARG BMAD_VERSION=7.1.0
+RUN export UV_CACHE_DIR=/tmp/bmad/uv-cache \
+    && mkdir -p /tmp/bmad /opt/layer/bmad \
+    && npx -y "bmad-method@${BMAD_VERSION}" install -d /tmp/bmad -m method -t opencode -y --copy --no-telemetry \
+    && test -f /tmp/bmad/.agents/skills/bmad/SKILL.md \
+    && mv /tmp/bmad/.agents/skills /opt/layer/bmad/skills \
+    && for script in /opt/layer/bmad/skills/*/scripts/*.py; do \
+           uv export --quiet --script "$script" --no-header --no-hashes --python 3.12; \
+       done | grep -vE '^[[:space:]]*(#|$)' | sort -u > /tmp/bmad/requirements.txt \
+    && uvx --python 3.12 pip download --quiet --only-binary=:all: -r /tmp/bmad/requirements.txt -d /opt/layer/bmad/wheels \
+    && chown -R root:root /opt/layer && chmod -R go-w /opt/layer \
+    && npm cache clean --force && rm -rf /tmp/bmad /root/.cache /root/.npm /tmp/*
+# À l'usage : rien ne se télécharge.
+ENV SESSION_LAYER=bmad \
+    UV_FIND_LINKS=/opt/layer/bmad/wheels \
+    UV_OFFLINE=1 \
+    OPENCODE_DISABLE_AUTOUPDATE=true \
+    OPENCODE_DISABLE_MODELS_FETCH=true \
+    OPENCODE_DISABLE_LSP_DOWNLOAD=true
+
+# ---------------------------------------------------------------------------------------------------------
+# Couche myskills (layers/myskills/layer.json) : cible par défaut.
+FROM base AS myskills
+
+ARG DRAWIO_VERSION=26.0.9
+ARG LIKEC4_VERSION=latest
+ARG MD2PPTX_REPO=""
+ARG MD2PPTX_REF=main
+
 # UV_TORCH_BACKEND=cpu : les nœuds n'ont pas de GPU ; uv prend torch et torchvision (tirés par Docling)
 # sur l'index CPU de PyTorch (hôtes download.pytorch.org et download-r2.pytorch.org, qui sert les roues :
 # à la construction seulement), sans les paquets NVIDIA/CUDA ni triton de PyPI (environnement Docling
 # de 5,9 Go à 1,5 Go). Gardé à l'usage, pour que uvx retrouve hors ligne l'environnement préparé ici.
 # MYSKILLS_BROWSER : un seul Chromium sans fenêtre pour les scripts et LikeC4 (voir le préchargement).
-ENV UV_TORCH_BACKEND=cpu \
+ENV SESSION_LAYER=myskills \
+    UV_TORCH_BACKEND=cpu \
     MYSKILLS_BROWSER=/opt/pw-browsers/chrome-headless-shell \
-    UV_PYTHON_INSTALL_DIR=/opt/uv/python \
-    UV_CACHE_DIR=/opt/uv/cache \
-    UV_TOOL_DIR=/opt/uv/tools \
-    UV_TOOL_BIN_DIR=/usr/local/bin \
-    UV_LINK_MODE=copy \
     XDG_CACHE_HOME=/opt/myskills-cache \
     PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
-    MYSKILLS_NO_SANDBOX=1 \
-    LANG=C.UTF-8
+    MYSKILLS_NO_SANDBOX=1
 
-# Outils système : git, ripgrep (outils glob et grep d'OpenCode : sans lui, OpenCode le télécharge depuis
-# GitHub, ce qui échoue hors ligne), OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des
-# .docx), écran virtuel pour draw.io (xvfb), Graphviz (mise en page de LikeC4, qui l'exige dans un
-# conteneur), polices des rendus, bibliothèques d'Electron,
-# libatomic1 (requise par le Node embarqué de Playwright, absente de l'image slim).
+# Outils système : OCR (Tesseract fr/en), LibreOffice sans interface (PDF, relecture des .docx), écran
+# virtuel pour draw.io (xvfb), Graphviz (mise en page de LikeC4, qui l'exige dans un conteneur), polices des
+# rendus, bibliothèques d'Electron, libatomic1 (requise par le Node embarqué de Playwright, absente de l'image slim).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git ripgrep ca-certificates curl xvfb xauth libatomic1 graphviz \
+        xvfb xauth libatomic1 graphviz \
         tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng \
         libreoffice-writer-nogui libreoffice-impress-nogui libreoffice-calc-nogui \
         fonts-dejavu fonts-liberation fonts-noto-core fonts-noto-color-emoji \
@@ -64,28 +155,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends /tmp/drawio.deb \
     && rm -rf /tmp/drawio.deb /var/lib/apt/lists/*
 
-# Compte de l'agent et dossiers qu'il remplit à la construction, avant d'y écrire : un `chown -R` après
-# coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, graphify, cache uv).
-RUN useradd --create-home --uid 10001 myskills \
-    && mkdir -p /opt/uv/cache /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work \
-    && chown myskills /opt/uv /opt/uv/cache /opt/myskills-cache /opt/pw-browsers /opt/md2pptx /work
+# Dossiers que l'agent remplit à la construction, avant d'y écrire (voir la base).
+RUN mkdir -p /opt/myskills-cache /opt/pw-browsers /opt/md2pptx \
+    && chown myskills /opt/myskills-cache /opt/pw-browsers /opt/md2pptx
 
-# uv, Python, OpenCode, LikeC4, graphify (skill externe de revue), dépendances de Chromium. À la
-# construction, uv lie les fichiers de son cache dans les environnements (liens physiques, dans la même
-# couche) au lieu de les copier : chaque paquet n'est stocké qu'une fois. Cache npm vidé (inutile à l'usage).
+# LikeC4, graphify (skill externe de revue), dépendances de Chromium. À la construction, uv lie les fichiers
+# de son cache dans les environnements (liens physiques, dans la même couche) au lieu de les copier : chaque
+# paquet n'est stocké qu'une fois.
 RUN export UV_LINK_MODE=hardlink \
-    && curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
-    && uv python install 3.12 \
-    && npm install -g "@opencode/cli-${OPENCODE_TARGET}@${OPENCODE_VERSION}" "likec4@${LIKEC4_VERSION}" \
-    && ln -s "$(npm root -g)/@opencode/cli-${OPENCODE_TARGET}/bin/opencode" /usr/local/bin/opencode \
-    && opencode --version \
-    && if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; fi \
+    && npm install -g "likec4@${LIKEC4_VERSION}" \
     && uv tool install graphifyy \
     && uvx playwright install-deps chromium \
     && npm cache clean --force \
     && chown -R myskills /opt/uv \
     && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/*
 
+# Dossiers de /opt/myskills créés par la base (à root) ouverts à l'agent le temps de la construction ;
+# la porte et les règles des couches repassent à root à la fin.
+RUN find /opt/myskills -type d -exec chown myskills {} +
 COPY --chown=myskills . /opt/myskills
 USER myskills
 WORKDIR /home/myskills
@@ -130,26 +217,7 @@ ENV UV_OFFLINE=1 \
     OPENCODE_DISABLE_MODELS_FETCH=true \
     OPENCODE_DISABLE_LSP_DOWNLOAD=true
 
+# Code de la porte à root (recopié par COPY . avec le reste du dépôt) : l'agent ne peut changer ni la porte
+# ni les pages qu'elle sert, ni les règles des couches.
 USER root
-RUN mkdir -p /var/lib/myskills-git /workspace && chmod 700 /var/lib/myskills-git
-# Bibliothèques de l'aperçu (fichiers seuls, sans dépendances ; empreintes du registre vérifiées par npm pack),
-# et code de la porte à root : l'agent (myskills) ne peut changer ni la porte ni les pages qu'elle sert.
-RUN mkdir -p /opt/myskills-viewer /tmp/viewer && cd /tmp/viewer \
-    && npm pack --silent "marked@${MARKED_VERSION}" "dompurify@${DOMPURIFY_VERSION}" "mermaid@${MERMAID_VERSION}" \
-    && tar -xzOf "marked-${MARKED_VERSION}.tgz" package/lib/marked.umd.js > /opt/myskills-viewer/marked.umd.js \
-    && tar -xzOf "dompurify-${DOMPURIFY_VERSION}.tgz" package/dist/purify.min.js > /opt/myskills-viewer/purify.min.js \
-    && tar -xzOf "mermaid-${MERMAID_VERSION}.tgz" package/dist/mermaid.min.js > /opt/myskills-viewer/mermaid.min.js \
-    && cd / && rm -rf /tmp/viewer && npm cache clean --force && chmod 644 /opt/myskills-viewer/* \
-    && chown -R root:root /opt/myskills/deploy && chmod -R go-w /opt/myskills/deploy \
-    && if [ -n "$LENS_PLUGIN_COMMIT" ]; then \
-         git init -q /tmp/lens && git -C /tmp/lens fetch -q --depth 1 https://github.com/BerriAI/litellm-lens-plugins.git "$LENS_PLUGIN_COMMIT" \
-         && git -C /tmp/lens checkout -q FETCH_HEAD && test "$(git -C /tmp/lens rev-parse HEAD)" = "$LENS_PLUGIN_COMMIT" \
-         && cp -r /tmp/lens/opencode /opt/litellm-lens-opencode && rm -rf /tmp/lens /opt/litellm-lens-opencode/test \
-         && chown -R root:root /opt/litellm-lens-opencode && chmod -R go-w /opt/litellm-lens-opencode; fi
-ENV WORKSPACE=/workspace \
-    GIT_STATE=/var/lib/myskills-git \
-    AGENT_USER=myskills \
-    VIEWER_LIBS=/opt/myskills-viewer \
-    PORT=8080
-EXPOSE 8080
-ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]
+RUN chown -R root:root /opt/myskills/deploy /opt/myskills/shared/scripts && chmod -R go-w /opt/myskills/deploy

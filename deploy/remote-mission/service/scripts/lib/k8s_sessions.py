@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import couches
 import telemetrie
 
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -124,14 +125,15 @@ class KubeBackend:
         return dict(record) if record else None
 
     # -- création ---------------------------------------------------------------------------------
-    def open(self, mission: str, user: str, sid: str, repo: str, base: str) -> dict:
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+        """Session de user sur mission : la sienne si elle existe, sinon créée (image et variables de la couche)."""
         with self.open_lock:
             for record in self.all():
                 if record["mission"] == mission and record["owner"] == user:
                     return record
             created = int(time.time())
             try:
-                for kind, body in self.resources(mission, user, sid, repo, base, created):
+                for kind, body in self.resources(mission, user, sid, repo, base, created, layer):
                     self.call("POST", self.path(kind), body)
             except KubeError:
                 self.stop(sid)  # rien de créé à moitié
@@ -142,11 +144,12 @@ class KubeBackend:
                 self.cache[sid] = record
             return dict(record)
 
-    def resources(self, mission: str, user: str, sid: str, repo: str, base: str, created: int) -> list[tuple[str, dict]]:
-        b, name, volumes = self.backend, name_of(sid), volumes_of(sid)
+    def resources(self, mission: str, user: str, sid: str, repo: str, base: str, created: int,
+                  layer: dict | None = None) -> list[tuple[str, dict]]:
+        b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
-                 "myskills/last-used": str(created)}
+                 "myskills/last-used": str(created), **({"myskills/layer": layer["id"]} if layer else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}

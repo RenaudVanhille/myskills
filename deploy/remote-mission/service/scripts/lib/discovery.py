@@ -13,6 +13,7 @@ import time
 from urllib.parse import quote, urlparse
 
 import access
+import couches
 
 _cache: dict[str, tuple[float, list]] = {}
 _lock = threading.Lock()
@@ -37,7 +38,8 @@ def _token(config: dict) -> str:
 def entry(config: dict, project: dict) -> dict:
     """Mission tirée d'un projet GitLab (forme de missions.<nom> de remote.json)."""
     found = {"_discovered": True, "repo": project["http_url_to_repo"], "web": project["web_url"],
-             "project": project["path_with_namespace"], "title": project.get("name") or project["path_with_namespace"]}
+             "project": project["path_with_namespace"], "title": project.get("name") or project["path_with_namespace"],
+             "layer": couches.of_topics(config, project.get("topics") or project.get("tag_list") or [])}
     if project.get("default_branch"):
         found["base"] = project["default_branch"]
     return found

@@ -1,0 +1,29 @@
+{
+  "$schema": "../layer.schema.json",
+  "id": "bmad",
+  "label": "BMAD Method",
+  "description": "Méthode BMAD pour les phases amont : idéation, analyse, PRD, UX et architecture ; sans les skills d'implémentation (développement, revue de code, tests, rétrospective), hors du périmètre et qui demandent git.",
+  "source": {"name": "bmad-method", "version": "7.1.0", "license": "MIT", "url": "https://github.com/bmad-code-org/BMAD-METHOD"},
+  "skills": {
+    "mode": "copy",
+    "path": "/opt/layer/bmad/skills",
+    "exclude": ["bmad-agent-dev", "bmad-build", "bmad-build-auto", "bmad-code-review", "bmad-qa-generate-e2e-tests",
+                "bmad-retrospective", "bmad-walkthrough"]
+  },
+  "rules": "regles.md",
+  "shell": ["uv run *", "ls", "ls *", "cat *", "head *", "tail *", "wc *"],
+  "kickoff": {
+    "start": "Nouvelle mission créée depuis le hub par {user} : « {title} », {nature}, projet GitLab {project}, menée avec la méthode BMAD.{description}\n\nCharge le skill bmad : présente la méthode pour ce projet (analyse, PRD, architecture, UX), dis-moi quels documents déposer et par quoi commencer. N'écris aucun livrable tant que je n'ai pas validé le plan.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier documents/. Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.",
+    "resume": "Reprise de la mission « {title} » ({nature}) dans une nouvelle session, méthode BMAD. Charge le skill bmad et fais le point : livrables faits, en cours, à faire, et la prochaine action. N'écris rien sans mon accord.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier documents/. Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen."
+  },
+  "natures": {
+    "produit": "Produit (analyse, PRD, architecture, UX)"
+  },
+  "skeleton": {
+    "mode": "files",
+    "files": {
+      "README.md": "# {title}\n\n{description}\n\nMission menée avec la méthode BMAD ({nature}). Les documents d'entrée vont dans documents/, les livrables de BMAD dans _bmad-output/.\n",
+      "documents/.gitkeep": ""
+    }
+  }
+}

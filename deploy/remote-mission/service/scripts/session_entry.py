@@ -30,8 +30,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    (session/<utilisateur>-secours-<date>), rien n'est écrasé. Le jeton ne sert qu'à cet appel :
    jamais écrit, jamais dans l'environnement de l'agent.
 6. Entrée : / mène à la dernière conversation de la mission, panneau des fichiers ouvert (une fois
-   par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent
-   KICKOFF_AGENT (orientation) : démarrage d'une mission créée depuis le hub (formulaire passé par la
+   par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent de
+   démarrage de la couche (orientation pour myskills) : démarrage d'une mission créée depuis le hub (formulaire passé par la
    première synchro, kickoff) ou reprise d'une mission existante (mission.json). Une fois par session.
 7. Fichiers : /_myskills/fichiers montre les fichiers de la mission (Markdown mis en forme, schémas
    Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
@@ -48,8 +48,10 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
 OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
-WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SKILLS_SOURCE (/opt/myskills : skills
-copiés pour OpenCode à chaque démarrage), SKILLS_MODELS (modèles par niveau, install.py --models),
+WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SESSION_LAYER (couche de l'image, défaut : myskills ;
+layers/<id>/layer.json : skills, consignes, commandes du shell, démarrage), SKILLS_SOURCE (/opt/myskills : skills
+de la couche myskills copiés pour OpenCode à chaque démarrage), KICKOFF_AGENT (agent du démarrage, défaut : celui
+de la couche), SKILLS_MODELS (modèles par niveau, install.py --models),
 VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50), LLM_TELEMETRY
 (facultative, posée par le hub : en-têtes de suivi et traces LiteLLM Lens vers LiteLLM, lib/telemetrie.py),
 LENS_PLUGIN (/opt/litellm-lens-opencode).
@@ -83,6 +85,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
+import couches  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -278,7 +281,6 @@ class Repo:
             give(self.work, self.agent)
 
 
-NATURES = {"revue": "revue de dossier d'architecture", "avant-vente": "avant-vente (réponse à un appel d'offres)"}
 
 
 ENTRY_JS = """(function () {
@@ -309,49 +311,19 @@ ENTRY_JS = """(function () {
 """
 
 
-# Consignes de la session, lues par OpenCode pour chaque agent et chaque sous-agent (AGENTS.md du dossier de
-# configuration) : le shell n'y accepte que les scripts des skills.
-SESSION_RULES = """# Session de mission à distance
-
-- Le shell n'accepte que les scripts des skills, `uv run "<chemin du script>" ...`, et la lecture : `ls`,
-  `cat`, `head`, `tail`, `wc`. Toute autre commande (`rm`, `mv`, `find`, `python`, `git`...), ou une ligne
-  qui en enchaîne une (`;`, `&&`, `|`), est refusée avec « Permission denied: shell » : ce refus ne vise
-  que cette commande ; les scripts des skills, eux, se lancent.
-- Lister ou chercher des fichiers : outils glob, grep et read de préférence.
-- Lire un document binaire (.docx, .pdf, .pptx, .xlsx, image, audio, vidéo) : skill doc-to-markdown. Un
-  format qu'il ne couvre pas (.odt, .vsdx, .msg, .eml, .zip...) : un court script Python de la seule
-  bibliothèque standard (zipfile, xml, email), écrit dans .myskills-tmp/ et lancé par `uv run` ; aucun
-  paquet ne s'installe dans la session.
-- Retirer un fichier : `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill mission-workspace).
-- Photo d'étape : quand l'utilisateur demande une photo (« prends une photo d'étape avant... »),
-  `mission.py photo DOSSIER --name "NOM PARLANT"` (skill mission-workspace) ; chaque étape validée en
-  prend une d'elle-même. Revenir à une photo se fait par le bouton Photos de la page, jamais par l'agent.
-- L'utilisateur n'a ni terminal ni explorateur : ses documents arrivent dans le dossier des documents
-  de la mission par le bouton Déposer. Ne lui demande jamais de lancer une commande.
-"""
+def current_layer() -> dict:
+    """Couche de l'image (SESSION_LAYER, défaut : myskills) : skills, consignes, shell, démarrage (lib/couches.py)."""
+    return couches.load(os.environ.get("SESSION_LAYER", couches.DEFAULT))
 
 
-# Session à distance : pas d'explorateur ni de terminal, les documents arrivent par le bouton Déposer.
-DROP = ("\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils "
-        "arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni "
-        "explorateur de fichiers ni terminal : ne me propose pas d'autre moyen.")
+def kickoff_text(info: dict, layer: dict | None = None) -> str:
+    """Premier message à l'agent : mission créée depuis le hub (formulaire) ou reprise, texte de la couche."""
+    return couches.kickoff_text(layer or current_layer(), info)
 
 
-def kickoff_text(info: dict) -> str:
-    """Premier message à l'agent : mission créée depuis le hub (formulaire) ou reprise (mission.json), champs bornés."""
-    field = lambda key, size: " ".join(str(info.get(key) or "").split())[:size]  # noqa: E731
-    title, nature, path, user = field("title", 80), field("nature", 20), field("project", 200), field("user", 100)
-    if info.get("resume"):
-        return (f"Reprise de la mission « {title} » ({NATURES.get(nature, nature)}) dans une nouvelle session. "
-                "Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision "
-                "et la prochaine action. Ne lance pas d'étape sans mon accord." + DROP)
-    text = (f"Nouvelle mission créée depuis le hub par {user} : « {title} », "
-            f"{NATURES.get(nature, nature)}, projet GitLab {path}. La mission est déjà ouverte dans ce dossier "
-            "(mission.json, vault, workflow de sa nature).")
-    if field("description", 500):
-        text += f"\n\nDescription donnée à la création : {field('description', 500)}"
-    return text + ("\n\nOriente-moi : présente la mission et son workflow, dis-moi quels documents déposer et par quoi "
-                   "commencer. Ne lance pas d'étape tant que les documents d'entrée manquent." + DROP)
+def project_name() -> str:
+    """Nom du projet GitLab de la mission (fin de MISSION_REPO), pour une mission sans mission.json."""
+    return Path(urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path).stem
 
 
 def chat_id(value: str) -> str:
@@ -612,7 +584,7 @@ class Gate(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 mission = {}
             if isinstance(mission, dict):
-                self.kickoff({"resume": True, "title": mission.get("name") or self.repo.work.name,
+                self.kickoff({"resume": True, "title": mission.get("name") or project_name() or self.repo.work.name,
                               "nature": mission.get("nature") or ""})
         return chat_id(self.repo.setting("kickoff-chat") or "")
 
@@ -716,18 +688,43 @@ def apply_telemetry(env: dict, folder: Path) -> None:
         lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
 
 
-def install_skills(env: dict, folder: Path) -> None:
-    """Skills et agents de myskills copiés pour OpenCode (SKILLS_SOURCE, à chaque démarrage) dans un dossier de
-    configuration de la porte (folder), lisible et non modifiable par l'agent : OPENCODE_CONFIG_DIR le désigne à
-    OpenCode à la place de ~/.config/opencode, qui est dans le HOME de l'agent. Un agent ne peut donc ni écrire une
-    configuration ou un agent aux règles élargies (shell), ni changer ceux de myskills : OpenCode recharge à chaud
-    ce qu'il trouve dans son dossier de configuration."""
+def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
+    """Skills et agents de la couche copiés pour OpenCode (à chaque démarrage) dans un dossier de configuration de
+    la porte (folder), lisible et non modifiable par l'agent : OPENCODE_CONFIG_DIR le désigne à OpenCode à la place
+    de ~/.config/opencode, qui est dans le HOME de l'agent. Un agent ne peut donc ni écrire une configuration ou un
+    agent aux règles élargies (shell), ni changer ceux de la couche : OpenCode recharge à chaud ce qu'il trouve dans
+    son dossier de configuration. Couche myskills : install.py sync depuis SKILLS_SOURCE ; couche copy : dossiers
+    de skills de l'image copiés tels quels. Consignes de la couche dans AGENTS.md."""
+    layer = layer or current_layer()
+    home = folder / "config"
+    home.mkdir(mode=0o755, exist_ok=True)
+    config = home / ".config" / "opencode"
+    if layer["skills"]["mode"] == "myskills":
+        install_myskills(env, home)
+    else:
+        source = Path(layer["skills"]["path"])
+        skipped = set(layer["skills"].get("exclude", []))
+        found = sorted(p for p in source.iterdir() if (p / "SKILL.md").is_file() and p.name not in skipped) \
+            if source.is_dir() else []
+        if not found:
+            log("skills_echec", erreur=f"aucun skill dans {source}")
+        for skill in found:
+            target = config / "skills" / skill.name
+            shutil.rmtree(target, ignore_errors=True)
+            shutil.copytree(skill, target, symlinks=False, ignore=shutil.ignore_patterns("__pycache__"))
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "AGENTS.md").write_text(couches.rules(layer), encoding="utf-8")
+    for item in [home, *home.rglob("*")]:
+        item.chmod(0o755 if item.is_dir() else 0o644)
+    env["OPENCODE_CONFIG_DIR"] = str(config)
+
+
+def install_myskills(env: dict, home: Path) -> None:
     source = Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills"))
     script = source / "scripts" / "install.py"
     if not script.is_file():
+        log("skills_echec", erreur=f"{script} absent")
         return
-    home = folder / "config"
-    home.mkdir(mode=0o755, exist_ok=True)
     command = ["uv", "run", "--quiet", str(script), "sync", "--source", str(source), "--global", "--tools", "opencode"]
     if os.environ.get("SKILLS_MODELS"):
         command += ["--models", os.environ["SKILLS_MODELS"]]
@@ -737,16 +734,34 @@ def install_skills(env: dict, folder: Path) -> None:
             log("skills_echec", erreur=(done.stdout + done.stderr)[-300:])
     except (OSError, subprocess.SubprocessError) as error:
         log("skills_echec", erreur=str(error)[:300])
-    config = home / ".config" / "opencode"
-    config.mkdir(parents=True, exist_ok=True)
-    (config / "AGENTS.md").write_text(SESSION_RULES, encoding="utf-8")
-    for item in [home, *home.rglob("*")]:
-        item.chmod(0o755 if item.is_dir() else 0o644)
-    env["OPENCODE_CONFIG_DIR"] = str(config)
+
+
+def apply_layer(env: dict, folder: Path, layer: dict) -> None:
+    """Règles shell de la couche dans une copie de la configuration d'OpenCode (OPENCODE_CONFIG), hors de l'espace
+    et en lecture seule pour l'agent : seules les commandes de la couche passent, quelle que soit la configuration
+    montée. Sans configuration lisible, rien ne change (signalé)."""
+    source = env.get("OPENCODE_CONFIG", "")
+    try:
+        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
+    except (OSError, ValueError) as error:
+        log("avertissement", message=f"règles shell de la couche non appliquées, OPENCODE_CONFIG illisible : {error}"[:200])
+        return
+    if not isinstance(config, dict):
+        log("avertissement", message="règles shell de la couche non appliquées : OPENCODE_CONFIG absent")
+        return
+    target = folder / "opencode.json"
+    target.write_text(json.dumps(couches.with_shell(config, layer), ensure_ascii=False, indent=1), encoding="utf-8")
+    target.chmod(0o644)
+    env["OPENCODE_CONFIG"] = str(target)
+    log("couche", couche=layer["id"], shell=len(layer["shell"]))
 
 
 def serve() -> int:
     values, errors, warnings = settings()
+    try:
+        layer = current_layer()
+    except couches.LayerError as error:
+        errors.append(f"SESSION_LAYER : {error}")
     if errors:
         print(json.dumps({"command": "serve", "commits": 0, "errors": errors, "warnings": warnings}, ensure_ascii=False))
         return 1
@@ -808,22 +823,23 @@ def serve() -> int:
                 open_chat(info)
 
     def open_chat(info: dict) -> None:
-        agent_name = os.environ.get("KICKOFF_AGENT", "orientation")
+        agent_name = os.environ.get("KICKOFF_AGENT") or layer["kickoff"].get("agent", "")
+        body = {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}"}
+        if agent_name:  # sinon : agent par défaut d'OpenCode
+            body["agent"] = agent_name
         try:
-            code, answer = opencode_call(port, auth, "POST", "/api/session",
-                                         {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
-                                          "agent": agent_name})
+            code, answer = opencode_call(port, auth, "POST", "/api/session", body)
             chat = answer.get("data") if isinstance(answer, dict) else None
             if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
                 raise OSError(f"session OpenCode non créée (code {code})")
-            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": kickoff_text(info)})
+            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": kickoff_text(info, layer)})
             if code != 200:
                 raise OSError(f"message de démarrage refusé (code {code})")
         except (OSError, ValueError) as error:
             log("demarrage_echec", erreur=str(error)[:200])
             return
         repo.setting("kickoff-chat", chat["id"])
-        log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name, conversation=chat["id"])
+        log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name or "défaut", conversation=chat["id"])
 
     def launch(token: str = "", start_info: dict | None = None) -> None:
         """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
@@ -856,7 +872,8 @@ def serve() -> int:
                 give(values["workspace"], agent)
                 env.update(HOME=str(home), USER=agent, LOGNAME=agent)
                 options = {"user": agent, "group": agent, "extra_groups": []}
-            install_skills(env, generated)
+            install_skills(env, generated, layer)
+            apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
