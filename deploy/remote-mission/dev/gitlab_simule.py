@@ -13,7 +13,8 @@ myskills-mission), listés et lus par l'API, dépôts servis en HTTP (git http-b
 OAuth de l'utilisateur, adresse de clonage DEV_GIT_URL/groupe/projet.git (dev Kubernetes). Sinon
 les dépôts sont servis à part (chemins locaux dans dev/hub.json). Il accepte alors aussi la création
 d'une mission par le hub avec le jeton de groupe DEV_CREATE_TOKEN, dans les groupes DEV_GROUPS
-(défaut archi,avant-vente) : projet, commit du squelette, membre, suppression. Bibliothèque standard et git.
+(défaut archi,avant-vente) : projet (topics gardés, dont couche-<id> : méthode de la mission), commit du
+squelette, membre, suppression. Bibliothèque standard et git.
 
     python gitlab_simule.py --port 8929
 """
@@ -73,7 +74,8 @@ def projects(user: str | None = None) -> list[dict]:
         path, info = repo.relative_to(DEPOTS).as_posix()[:-4], meta(repo)
         user_level = member(info, user) if user else 50
         found.append({"id": ident(path), "path_with_namespace": path, "name": info.get("name") or path.rsplit("/", 1)[-1],
-                      "description": info.get("description", f"Mission de démonstration {path}"), "topics": [TOPIC],
+                      "description": info.get("description", f"Mission de démonstration {path}"),
+                      "topics": info.get("topics") or [TOPIC],
                       "archived": False, "default_branch": "main", "http_url_to_repo": f"{GIT_URL}/{path}.git",
                       "web_url": f"{GIT_URL}/{path}", "_repo": repo,
                       "permissions": {"project_access": {"access_level": user_level}, "group_access": None}})
@@ -226,6 +228,7 @@ class GitLab(BaseHTTPRequestHandler):
             repo.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "init", "--quiet", "--bare", "--initial-branch=main", str(repo)], check=True)
             (repo / META).write_text(json.dumps({"name": body.get("name"), "description": body.get("description", ""),
+                                                 "topics": [str(t) for t in body.get("topics") or []] or [TOPIC],
                                                  "members": {}}), encoding="utf-8")
             return self.reply(201, public(project(f"{group}/{name}")))
         found = project(unquote(path.split("/")[4])) if path.startswith("/api/v4/projects/") else None

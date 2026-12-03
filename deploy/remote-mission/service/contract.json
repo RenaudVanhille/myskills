@@ -187,6 +187,11 @@
                       "minLength": 1,
                       "description": "Image des sessions de la couche (défaut : backend.image)."
                     },
+                    "upstream": {
+                      "type": "string",
+                      "pattern": "^https?://",
+                      "description": "Backend static (dev) : session déjà lancée pour les missions de la couche (défaut : backend.upstream)."
+                    },
                     "session_env": {
                       "type": "object",
                       "additionalProperties": {

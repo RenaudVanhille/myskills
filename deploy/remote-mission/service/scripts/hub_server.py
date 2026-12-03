@@ -127,7 +127,8 @@ class Signer:
 
 
 class StaticBackend:
-    """Sessions servies par une interface déjà lancée (hub.backend.upstream) : poste seul, dev, tests.
+    """Sessions servies par une interface déjà lancée (hub.backend.upstream, ou upstream de la couche) : poste seul,
+    dev, tests.
 
     Les sessions (identifiant, mission, propriétaire) sont gardées dans un fichier JSON pour survivre
     à un redémarrage du hub. En production : AcaBackend (lib/aca_sessions.py), une app par session.
@@ -165,6 +166,8 @@ class StaticBackend:
                 if record["mission"] == mission and record["owner"] == user:
                     return record
             record = {"id": sid, "mission": mission, "owner": user, "created": int(time.time())}
+            if (layer or {}).get("upstream"):  # dev : une session déjà lancée par couche
+                record["upstream"] = layer["upstream"]
             data[record["id"]] = record
             self._write(data)
             return record
@@ -185,7 +188,7 @@ class StaticBackend:
 
     def upstream(self, record: dict) -> dict:
         """Adresse de la session, mot de passe de l'interface (sans porte) ou clé de signature (avec porte)."""
-        return {"url": self.backend["upstream"],
+        return {"url": record.get("upstream") or self.backend["upstream"],
                 "password": os.environ.get(self.backend.get("password_env", ""), ""),
                 "key": os.environ.get(self.backend.get("key_env", ""), "").encode()}
 

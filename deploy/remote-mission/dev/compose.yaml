@@ -9,7 +9,10 @@
 # (s-<id>.sessions.localhost) et le GitLab simulé (gitlab.localhost) répondent sur 127.0.0.1.
 # Le dépôt nu du volume « depot » tient lieu de GitLab pour la mission ; l'espace de la session
 # (volumes « espace » et « etat-git ») tient lieu d'Azure Files : il survit à un redémarrage de la
-# session. Une seule session en dev (backend static) : un compte, une mission à la fois.
+# session. Backend static : une session déjà lancée par méthode (couche), un compte et une mission à la
+# fois chacune : « session » (myskills, mission demo) et « session-bmad » (BMAD, mission demo-bmad,
+# projet BMAD posé et commité à la première ouverture). « docker compose up --build session-bmad hub »
+# ne construit que la petite image BMAD (le hub attend aussi « session »).
 name: myskills-hub-dev
 
 services:
@@ -48,14 +51,17 @@ services:
         condition: service_started
       session:
         condition: service_healthy   # dépôt de la mission créé, porte à l'écoute
+      session-bmad:
+        condition: service_healthy
 
-  session:  # pas de port publié : seul le hub l'appelle, par requêtes signées
+  session: &session  # pas de port publié : seul le hub l'appelle, par requêtes signées
     build:
       context: ../../..
       dockerfile: deploy/remote-mission/Dockerfile
+      target: myskills
     image: myskills/session:dev
     entrypoint: ["/etc/myskills/session_demarrer.sh"]
-    environment:
+    environment: &session-env
       SESSION_KEY: ${SESSION_KEY:-cle-de-la-session-en-dev-local-0123456789}
       OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD:-mot-de-passe-opencode-dev}
       MISSION_REPO: /depot/demo.git
@@ -84,6 +90,24 @@ services:
       interval: 10s
       start_period: 60s
 
+  session-bmad:  # couche BMAD (hub.json : layers.bmad.upstream)
+    <<: *session
+    build:
+      context: ../../..
+      dockerfile: deploy/remote-mission/Dockerfile
+      target: bmad
+    image: myskills/session-bmad:dev
+    environment:
+      <<: *session-env
+      MISSION_REPO: /depot/demo-bmad.git
+    volumes:
+      - ./opencode.${LLM_PROVIDER:-litellm}.json:/etc/myskills/opencode.json:ro
+      - ./models.${LLM_PROVIDER:-litellm}.json:/etc/myskills/models.json:ro
+      - ./session_demarrer.sh:/etc/myskills/session_demarrer.sh:ro
+      - depot:/depot
+      - espace-bmad:/workspace
+      - etat-git-bmad:/var/lib/myskills-git
+
   llm-simule:  # LLM simulé, aucun crédit ; inutilisé avec un vrai LiteLLM ou Azure AI Foundry
     image: python:3.12-slim
     command: ["python", "/app/llm_simule.py", "--port", "4000"]
@@ -94,3 +118,5 @@ volumes:
   depot:
   espace:
   etat-git:
+  espace-bmad:
+  etat-git-bmad:

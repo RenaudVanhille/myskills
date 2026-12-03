@@ -7,7 +7,8 @@
 #   bash deploy/remote-mission/dev/k8s/demarrer.sh --relier   # relie seulement (port-forward)
 #   bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
 #
-# Puis http://hub.localhost:8780 (comptes dev, alice, bob, lecteur). Prérequis : docker, kubectl,
+# Puis http://hub.localhost:8780 (comptes dev, alice, bob, lecteur). « Nouvelle mission » propose les deux
+# méthodes, myskills et BMAD (image session-bmad, construite aussi). Prérequis : docker, kubectl,
 # helm, et le contexte kubectl du cluster local sélectionné. Vrai GitLab ou Azure AI Foundry : .env à
 # côté de ce script (copie de .env.example).
 set -euo pipefail
@@ -93,9 +94,10 @@ echo "GitLab : ${GITLAB_URL:-simulé (gitlab.localhost:8929)} ; modèles : $mode
 
 echo "1/4 images (la première construction de l'image des sessions est longue)"
 docker build -q -t myskills/session:dev -f "$ROOT/deploy/remote-mission/Dockerfile" "$ROOT"
+docker build -q -t myskills/session-bmad:dev --target bmad -f "$ROOT/deploy/remote-mission/Dockerfile" "$ROOT"
 docker build -q -t myskills/hub:dev -f "$ROOT/deploy/remote-mission/Dockerfile.service" "$ROOT"
 docker build -q -t myskills/dev-simules:dev -f "$HERE/Dockerfile" "$ROOT"
-for image in myskills/session:dev myskills/hub:dev myskills/dev-simules:dev; do
+for image in myskills/session:dev myskills/session-bmad:dev myskills/hub:dev myskills/dev-simules:dev; do
   case "$CONTEXT" in
     kind-*) kind load docker-image "$image" --name "${CONTEXT#kind-}" ;;
     k3d-*) k3d image import "$image" -c "${CONTEXT#k3d-}" ;;
