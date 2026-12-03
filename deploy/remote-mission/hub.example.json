@@ -30,6 +30,7 @@
       "environment": "msk-env",
       "storage_account": "mskmissions",
       "image": "registry.exemple.local/myskills/session:X.Y.Z",
+      "gate_image": "registry.exemple.local/myskills/session-porte:X.Y.Z",
       "session_env": {
         "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
         "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"

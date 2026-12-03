@@ -32,10 +32,23 @@ REFRESH_SECONDS = 5
 CLEANUP_SECONDS = 600
 DEFAULT_MOUNT = "uid=10001,gid=10001,dir_mode=0700,file_mode=0600,nobrl"  # espace : compte de l'agent
 GIT_MOUNT = "uid=0,gid=0,dir_mode=0700,file_mode=0600,nobrl"                # état git : la porte (root) seule
+# Sans root (gate_image : image de la porte, USER 10002 ; image : celle de l'agent, USER 10001, groupe 10000 commun) :
+# Container Apps n'a pas de securityContext, chaque conteneur prend le compte de son image. Options SMB par volume.
+SPLIT_MOUNT = "uid=10001,gid=10000,dir_mode=0770,file_mode=0660,nobrl"   # espace : agent, porte par le groupe
+SPLIT_GIT_MOUNT = "uid=10002,gid=10002,dir_mode=0700,file_mode=0600,nobrl"  # état git : la porte seule
+LAUNCH_VOLUME = "/run/myskills"
+LAUNCH = f"{LAUNCH_VOLUME}/porte"
+AGENT_ENTRY = "/opt/myskills/deploy/remote-mission/service/scripts/agent_entry.py"
 
 
 class ArmError(RuntimeError):
     pass
+
+
+def gibi(total: str, part: str) -> str:
+    """Mémoire restante en Gi (« 2Gi » - « 0.5Gi » : « 1.5Gi »)."""
+    value = float(str(total).removesuffix("Gi")) - float(str(part).removesuffix("Gi"))
+    return f"{value:g}Gi"
 
 
 def name_of(sid: str) -> str:
@@ -197,9 +210,11 @@ class AcaBackend:
             ref = variable.lower().replace("_", "-")
             secrets[ref] = os.environ.get(source, "")
             env.append({"name": variable, "secretRef": ref})
+        split = bool(b.get("gate_image"))
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
                   "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git",
-                  "AGENT_USER": b.get("agent_user", "myskills"), **b.get("session_env", {}),
+                  **({"AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1"} if split
+                     else {"AGENT_USER": b.get("agent_user", "myskills")}), **b.get("session_env", {}),
                   **telemetrie.session_env(b, tags["mission"], user, sid, self.derive)}
         env += [{"name": k, "value": str(v)} for k, v in values.items()]
         configuration = {"activeRevisionsMode": "Single", "secrets": [{"name": k, "value": v} for k, v in secrets.items()],
@@ -208,21 +223,34 @@ class AcaBackend:
         if b.get("registry"):
             configuration["registries"] = [{"server": b["registry"]["server"], "identity": b["registry"]["identity"]}]
             identity = {"type": "UserAssigned", "userAssignedIdentities": {b["registry"]["identity"]: {}}}
+        cpu, memory = b.get("cpu", 1.0), b.get("memory", "2Gi")
+        mounts = [{"volumeName": "workspace", "mountPath": "/workspace"}, {"volumeName": "git", "mountPath": "/var/lib/myskills-git"}]
+        volumes = [{"name": "workspace", "storageType": "AzureFile", "storageName": volumes_of(sid)["workspace"],
+                    "mountOptions": b.get("mount_options", SPLIT_MOUNT if split else DEFAULT_MOUNT)},
+                   {"name": "git", "storageType": "AzureFile", "storageName": volumes_of(sid)["git"],
+                    "mountOptions": SPLIT_GIT_MOUNT if split else GIT_MOUNT}]
+        gate = {"name": "session", "image": b["gate_image"] if split else b["image"], "env": env,
+                "resources": {"cpu": cpu, "memory": memory},
+                "probes": [{"type": "Readiness", "httpGet": {"path": "/_gate/sante", "port": 8080}}], "volumeMounts": mounts}
+        containers = [gate]
+        if split:  # porte au plus petit palier, le reste à l'agent (somme : cpu et memory de la session)
+            gate_cpu, gate_memory = b.get("gate_cpu", 0.25), b.get("gate_memory", "0.5Gi")
+            gate["resources"] = {"cpu": gate_cpu, "memory": gate_memory}
+            mounts.append({"volumeName": "launch", "mountPath": LAUNCH_VOLUME})
+            volumes.append({"name": "launch", "storageType": "EmptyDir"})
+            containers.append({"name": "agent", "image": b["image"], "command": ["uv", "run", AGENT_ENTRY],
+                               "env": [{"name": "AGENT_LAUNCH", "value": LAUNCH}],
+                               "resources": {"cpu": round(cpu - gate_cpu, 2), "memory": gibi(memory, gate_memory)},
+                               "volumeMounts": [{"volumeName": "workspace", "mountPath": "/workspace"},
+                                                {"volumeName": "launch", "mountPath": LAUNCH_VOLUME}]})
         body = {"location": self.location, "tags": tags, "properties": {
             "environmentId": self.env_id, "workloadProfileName": b.get("workload_profile", "Consumption"),
             "configuration": configuration,
             "template": {
-                "containers": [{"name": "session", "image": b["image"], "env": env,
-                                "resources": {"cpu": b.get("cpu", 1.0), "memory": b.get("memory", "2Gi")},
-                                "probes": [{"type": "Readiness", "httpGet": {"path": "/_gate/sante", "port": 8080}}],
-                                "volumeMounts": [{"volumeName": "workspace", "mountPath": "/workspace"},
-                                                 {"volumeName": "git", "mountPath": "/var/lib/myskills-git"}]}],
+                "containers": containers,
                 "scale": {"minReplicas": b.get("min_replicas", 0), "maxReplicas": 1},
                 "terminationGracePeriodSeconds": 120,
-                "volumes": [{"name": "workspace", "storageType": "AzureFile", "storageName": volumes_of(sid)["workspace"],
-                             "mountOptions": b.get("mount_options", DEFAULT_MOUNT)},
-                            {"name": "git", "storageType": "AzureFile", "storageName": volumes_of(sid)["git"],
-                             "mountOptions": GIT_MOUNT}]}}}
+                "volumes": volumes}}}
         if identity:
             body["identity"] = identity
         return body
