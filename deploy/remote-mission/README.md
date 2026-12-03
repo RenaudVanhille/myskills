@@ -235,6 +235,10 @@ Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `l
   5 minutes (`sessions.idleMinutes`) pour la voir : `kubectl -n missions get deploy -w` montre la
   réplique passer à 0, puis à 1 à la requête suivante.
 - Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
+- Vrai GitLab et/ou Azure AI Foundry : `cp .env.example .env` dans `dev/k8s/` (ignoré par git) et
+  le remplir ; `demarrer.sh` le relit à chaque lancement (valeurs du chart et secrets `myskills-hub`,
+  `myskills-session`), une variable vide gardant le simulé. Après un changement de fournisseur de
+  modèles, supprimer les sessions déjà créées pour qu'elles repartent de la nouvelle configuration.
 
 ## Couches des sessions (myskills, BMAD...)
 
