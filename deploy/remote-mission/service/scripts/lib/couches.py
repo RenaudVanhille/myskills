@@ -58,8 +58,8 @@ def check(layer, folder: Path | None = None) -> list[str]:
         errors.append("skills/path : dossier des skills attendu en mode copy")
     if layer["skills"]["mode"] == "project" and not (layer["skills"].get("seed") and layer["skills"].get("marker")):
         errors.append("skills/seed, skills/marker : projet type et marqueur attendus en mode project")
-    if ".." in layer["skills"].get("marker", "").split("/"):
-        errors.append("skills/marker : chemin hors de la mission")
+    if any(".." in path.split("/") for path in [layer["skills"].get("marker", ""), *layer["skills"].get("fill", [])]):
+        errors.append("skills/marker, skills/fill : chemin hors de la mission")
     if layer["skeleton"]["mode"] == "files" and not layer["skeleton"].get("files"):
         errors.append("skeleton/files : au moins un fichier attendu en mode files")
     if not (folder / layer["id"] / layer["rules"]).is_file():

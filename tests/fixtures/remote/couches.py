@@ -65,10 +65,10 @@ def check_kickoff(myskills: dict, bmad: dict) -> None:
            and "Oriente-moi" in text and "Déposer" in text)
     expect("description bornée à 500 caractères", "x" * 500 in text and "x" * 501 not in text)
     text = couches.kickoff_text(bmad, {"title": "Appli", "nature": "produit", "project": "produit/appli", "user": "bob"})
-    expect("bmad : démarrage par bmad-help, sans description", "skill bmad-help" in text and "projet BMAD" in text
+    expect("bmad : démarrage par le skill bmad, sans description", "skill bmad :" in text and "projet BMAD" in text and "bmad-help" not in text
            and "produit (brief" in text and "Description donnée" not in text)
     text = couches.kickoff_text(bmad, {"resume": True, "title": "Appli", "nature": "produit"})
-    expect("bmad : reprise", text.startswith("Reprise de la mission « Appli »") and "bmad-help" in text)
+    expect("bmad : reprise", text.startswith("Reprise de la mission « Appli »") and "skill bmad " in text)
 
 
 def check_gate(temp: Path, bmad: dict) -> None:
@@ -125,8 +125,9 @@ def check_gate(temp: Path, bmad: dict) -> None:
 
 def check_seed(entry, temp: Path, bmad: dict) -> None:
     seed = temp / "projet-type"
-    for name, text in {"_bmad/config.toml": "[core]\n", ".agents/skills/bmad-help/SKILL.md": "---\nname: bmad-help\n---\nimage\n",
-                       ".opencode/commands/bmad-help.md": "@skills/bmad-help\n", "README.md": "readme de l'image\n"}.items():
+    for name, text in {"_bmad/config.toml": '[core]\nproject_name = "{project}"\noutput = "{project-root}/x"\n',
+                       ".agents/skills/bmad/SKILL.md": "---\nname: bmad\n---\nimage\n",
+                       "skills-lock.json": "{}\n", "README.md": "readme de l'image {project}\n"}.items():
         (seed / name).parent.mkdir(parents=True, exist_ok=True)
         (seed / name).write_text(text, encoding="utf-8")
     layer = {**bmad, "skills": {**bmad["skills"], "seed": str(seed)}}
@@ -139,18 +140,26 @@ def check_seed(entry, temp: Path, bmad: dict) -> None:
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=work, check=True)
     (work / ".git").rename(state)
     repo = entry.Repo(work, state, "session/alice", "")
-    expect("bmad : projet type non posé", entry.seed_project(repo, layer) is True)
+    previous = os.environ.get("MISSION_REPO")
+    os.environ["MISSION_REPO"] = "https://gitlab.exemple/equipe/portail-sinistres.git"
+    try:
+        seeded = entry.seed_project(repo, layer)
+    finally:
+        os.environ.pop("MISSION_REPO") if previous is None else os.environ.__setitem__("MISSION_REPO", previous)
+    expect("bmad : projet type non posé", seeded is True)
+    expect("bmad : {project} non rempli dans _bmad/config.toml (fill)",
+           (work / "_bmad" / "config.toml").read_text(encoding="utf-8")
+           == '[core]\nproject_name = "portail-sinistres"\noutput = "{project-root}/x"\n')
     expect("bmad : projet type incomplet ou fichier de la mission écrasé",
-           (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").is_file() and (work / "_bmad" / "config.toml").is_file()
-           and (work / ".opencode" / "commands" / "bmad-help.md").is_file()
+           (work / ".agents" / "skills" / "bmad" / "SKILL.md").is_file() and (work / "skills-lock.json").is_file()
            and (work / "README.md").read_text(encoding="utf-8") == "readme de la mission\n")
     log = repo.run("log", "--format=%s", "-1").stdout
     status = repo.run("status", "--porcelain").stdout
     expect(f"bmad : projet type non commité ({log.strip()} / {status!r})",
-           "méthode BMAD Method 6.12.4 installée" in log and not status.strip())
-    (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").write_text("version du dépôt\n", encoding="utf-8")
+           "méthode BMAD Method 7.1.0 installée" in log and not status.strip())
+    (work / ".agents" / "skills" / "bmad" / "SKILL.md").write_text("version du dépôt\n", encoding="utf-8")
     expect("bmad : version du dépôt écrasée", entry.seed_project(repo, layer) is False
-           and (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").read_text(encoding="utf-8") == "version du dépôt\n")
+           and (work / ".agents" / "skills" / "bmad" / "SKILL.md").read_text(encoding="utf-8") == "version du dépôt\n")
 
 
 def check_hub(temp: Path) -> None:

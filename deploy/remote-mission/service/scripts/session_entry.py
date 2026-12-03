@@ -818,7 +818,7 @@ def install_myskills(env: dict, home: Path) -> None:
 
 def seed_project(repo: "Repo", layer: dict) -> bool:
     """Couche project : une mission sans le marqueur de la méthode (_bmad pour BMAD) reçoit le projet type de l'image
-    (fichiers déjà là gardés), commité aussitôt ; une mission qui l'a garde sa version. True si la méthode est posée."""
+    (fichiers déjà là gardés ; {project} des fichiers de fill remplacé par le nom du projet GitLab), commité aussitôt ; une mission qui l'a garde sa version. True si la méthode est posée."""
     skills = layer["skills"]
     if skills["mode"] != "project" or (repo.work / skills["marker"]).exists():
         return False
@@ -826,8 +826,19 @@ def seed_project(repo: "Repo", layer: dict) -> bool:
     if not seed.is_dir():
         log("methode_absente", couche=layer["id"], projet=str(seed))
         return False
-    shutil.copytree(seed, repo.work, symlinks=False, dirs_exist_ok=True,
-                    copy_function=lambda src, dst: None if Path(dst).exists() else shutil.copy2(src, dst))
+    copied = set()
+
+    def copy(src, dst):
+        if not Path(dst).exists():
+            copied.add(Path(dst).resolve())
+            shutil.copy2(src, dst)
+
+    shutil.copytree(seed, repo.work, symlinks=False, dirs_exist_ok=True, copy_function=copy)
+    name = re.sub(r"[^A-Za-z0-9_.-]", "-", project_name()) or "mission"
+    for path in skills.get("fill", []):
+        target = repo.work / path
+        if target.resolve() in copied and target.is_file():
+            target.write_text(target.read_text(encoding="utf-8").replace("{project}", name), encoding="utf-8")
     hand_over(repo)
     name, email = repo.author
     repo.run("add", "-A")

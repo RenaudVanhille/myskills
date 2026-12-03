@@ -27,6 +27,7 @@
         "mode": {"enum": ["myskills", "copy", "project"]},
         "seed": {"type": "string", "pattern": "^/", "description": "mode project : projet type de l'image copié dans une mission qui n'a pas marker (fichiers existants gardés)."},
         "marker": {"type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$", "description": "mode project : chemin dont la présence dit que la mission a déjà la méthode (ex. _bmad)."},
+        "fill": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$"}, "description": "mode project : fichiers du projet type où {project} prend le nom du projet GitLab de la mission à la première copie (ex. _bmad/config.toml)."},
         "path": {"type": "string", "pattern": "^/", "description": "mode copy : dossier de l'image qui contient un dossier par skill (SKILL.md)."},
         "exclude": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}, "description": "mode copy : skills de path laissés de côté (hors du périmètre de la session)."}
       }

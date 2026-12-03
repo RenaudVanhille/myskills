@@ -1,7 +1,7 @@
 # Session de mission à distance, projet BMAD
 
-- La mission est un projet BMAD : skills (`.agents/skills`), commandes (`.opencode/commands`) et
-  configuration (`_bmad/`) sont ceux du dépôt. Commence par le skill `bmad-help` (`bmad` en BMAD 7).
+- La mission est un projet BMAD 7 : skills (`.agents/skills`) et configuration (`_bmad/`) sont ceux du
+  dépôt. Commence par le skill `bmad`, qui conseille et oriente vers les autres.
 - Session des phases amont : idéation, brief, PRD, UX, architecture, epics et stories, plan de tests.
   L'implémentation (développement, revue de code, génération de tests, rétrospective) est refusée dans
   cette session ; si l'utilisateur la demande, dis-le-lui au lieu de l'improviser.
@@ -10,9 +10,11 @@
   qui en enchaîne une (`;`, `&&`, `|`), est refusée avec « Permission denied: shell » : ce refus ne vise
   que cette commande.
 - Pas de git dans la session : l'historique est tenu par la session elle-même.
-- Pas de réseau ni d'installation : installer, mettre à jour ou ajouter un module BMAD est impossible ici ;
-  cela se fait sur le dépôt, hors de la session.
-- `opencode.json` et `.opencode/` sont tenus par la session, en lecture seule : n'y écris pas.
+- Pas de réseau ni d'installation : installer, mettre à jour ou ajouter un module BMAD (`npx skills ...`) est
+  impossible ici ; cela se fait sur le dépôt, hors de la session. Si `bmad` propose une mise à jour, dis-le
+  sans la lancer.
+- `opencode.json` et `.opencode/` sont tenus par la session, en lecture seule : n'y écris pas. Les
+  personnalisations de BMAD vont dans `_bmad/custom/`.
 - Lister ou chercher des fichiers : outils glob, grep et read de préférence.
 - Livrables dans `_bmad-output/` ; documents d'entrée dans `documents/`.
 - L'utilisateur n'a ni terminal ni explorateur : ses documents arrivent dans `documents/` par le bouton

@@ -3,7 +3,7 @@
 #
 #   base      OpenCode, uv et Python, git, ripgrep, la porte de la session (session_entry.py) et l'aperçu des
 #             fichiers ; aucune méthode. Pas une image de session à elle seule.
-#   bmad      base + projet type BMAD (bmm, tea) et paquets Python de ses scripts : environ 20 Mo de plus.
+#   bmad      base + projet type BMAD 7 (method, tea) et paquets Python de ses scripts : environ 20 Mo de plus.
 #   myskills  base + tout ce que les skills de myskills utilisent (rendus, navigateur, LibreOffice, OCR, modèles
 #             locaux Docling et Whisper) : plusieurs Go. Cible par défaut (dernière du fichier).
 #
@@ -94,28 +94,38 @@ EXPOSE 8080
 ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]
 
 # ---------------------------------------------------------------------------------------------------------
-# Couche BMAD (layers/bmad/layer.json) : la mission est un projet BMAD dont skills (.agents/skills), commandes
-# (.opencode/commands) et configuration (_bmad/) sont commités avec elle ; la session les lit dans le dépôt. L'image
-# garde un projet type (modules bmm et tea, réponses en français), installé ici sans question par l'installeur de
-# BMAD et copié par la porte dans une mission qui n'a pas encore _bmad. Les scripts de BMAD se lancent par
-# `uv run --no-cache` : leurs paquets (ruamel.yaml en 6.12) sont téléchargés ici en roues, que uv trouve hors ligne par
+# Couche BMAD (layers/bmad/layer.json) : la mission est un projet BMAD 7 dont skills (.agents/skills) et
+# configuration (_bmad/) sont commités avec elle ; la session les lit dans le dépôt. L'image garde un projet type
+# (modules method et tea, réponses en français), installé ici sans question par l'installeur de BMAD et copié par
+# la porte dans une mission qui n'a pas encore _bmad. Les scripts de BMAD se lancent par `uv run --no-cache` :
+# leurs paquets (PyYAML, Jinja2) sont téléchargés ici en roues, que uv trouve hors ligne par
 # UV_FIND_LINKS, même sans cache. Cache uv de la construction à part : celui de l'image reste au compte de l'agent.
 FROM base AS bmad
-ARG BMAD_VERSION=6.12.4
+ARG BMAD_VERSION=7.1.0
+# Projet type posé dans une mission sans _bmad : skills des modules method et tea (copiés, verrou skills-lock.json),
+# puis _bmad/ créé par setup.py de BMAD sans question (réponses par défaut, documents et échanges en français).
+# {project} de _bmad/config.toml prend le nom du projet GitLab à la première copie (fill de la couche).
 RUN export UV_CACHE_DIR=/tmp/bmad-uv \
     && mkdir -p /opt/layer/bmad/projet \
     && cd /opt/layer/bmad/projet \
-    && npx -y "bmad-method@${BMAD_VERSION}" install --directory . --modules bmm,tea --tools opencode --yes \
-           --user-name "Équipe" --communication-language "Français" --document-output-language "Français" \
-    && test -f .agents/skills/bmad-help/SKILL.md && test -d _bmad && test -d .opencode/commands \
-    && for script in .agents/skills/*/scripts/*.py _bmad/scripts/*.py; do \
+    && npx -y "bmad-method@${BMAD_VERSION}" install -d . -m method,tea -t opencode -y --copy --no-telemetry \
+    && test -f .agents/skills/bmad/SKILL.md \
+    && printf '[modules."core-tools"]\n"design_system" = ""\n[modules."method"]\n"repo_topology" = "monorepo"\n' > /tmp/bmad-answers.toml \
+    && uv run --quiet --no-cache .agents/skills/bmad/scripts/setup.py --project-root . --skill .agents/skills/bmad \
+           --root .agents/skills --module-answers /tmp/bmad-answers.toml > /dev/null \
+    && test -f _bmad/config.toml \
+    && sed -i -e 's/^project_name = .*/project_name = "{project}"/' \
+           -e 's/^\[core\]$/[core]\ncommunication_language = "Français"\ndocument_output_language = "Français"/' _bmad/config.toml \
+    && grep -q '^project_name = "{project}"' _bmad/config.toml \
+    && for script in .agents/skills/*/scripts/*.py _bmad/scripts/*.py _bmad/*/scripts/*.py; do \
            [ -f "$script" ] && uv export --quiet --script "$script" --no-header --no-hashes --python 3.12 2>/dev/null; \
        done | grep -vE '^[[:space:]]*(#|$)' | sort -u > /tmp/bmad-requirements.txt \
     && uvx --python 3.12 pip download --quiet --only-binary=:all: -r /tmp/bmad-requirements.txt -d /opt/layer/bmad/wheels \
     && chown -R root:root /opt/layer && chmod -R go-w /opt/layer \
-    && npm cache clean --force && rm -rf /tmp/bmad-uv /tmp/bmad-requirements.txt /root/.cache /root/.npm
-# À l'usage : rien ne se télécharge.
+    && npm cache clean --force && rm -rf /tmp/bmad-uv /tmp/bmad-requirements.txt /tmp/bmad-answers.toml /root/.cache /root/.npm
+# À l'usage : rien ne se télécharge (UV_PYTHON : les roues sont celles de Python 3.12).
 ENV SESSION_LAYER=bmad \
+    UV_PYTHON=3.12 \
     UV_FIND_LINKS=/opt/layer/bmad/wheels \
     UV_OFFLINE=1 \
     OPENCODE_DISABLE_AUTOUPDATE=true \
