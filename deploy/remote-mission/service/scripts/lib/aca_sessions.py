@@ -140,7 +140,8 @@ class AcaBackend:
                     continue
                 found[tags["sid"]] = {"id": tags["sid"], "mission": tags.get("mission", ""), "owner": tags.get("owner", ""),
                                       "created": int(tags.get("created") or 0), "app": app["name"],
-                                      "last_used": int(tags.get("last_used") or tags.get("created") or 0)}
+                                      "last_used": int(tags.get("last_used") or tags.get("created") or 0),
+                                      "sealed": tags.get("sealed") == "1"}
             path = page.get("nextLink") or ""
             if path and not path.startswith(self.arm.base + "/"):
                 raise ArmError("nextLink hors d'Azure Resource Manager")
@@ -191,12 +192,13 @@ class AcaBackend:
                 "accessMode": "ReadWrite"}}})
         created = int(time.time())
         tags = {"myskills": "session", "sid": sid, "owner": user, "mission": mission, "created": str(created),
-                "last_used": str(created)}
+                "last_used": str(created), "sealed": "1"}  # porte qui déchiffre le jeton (relay.seal)
         if layer:
             tags["layer"] = layer["id"]
         self.arm.call("PUT", f"{self.group}/providers/Microsoft.App/containerApps/{name}", APP_API,
                       self.app_body(name, tags, user, sid, repo, base, layer))
-        record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name, "last_used": created}
+        record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name, "last_used": created,
+                  "sealed": True}
         with self.lock:
             self.cache[sid] = record
         return record

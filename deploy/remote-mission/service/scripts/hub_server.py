@@ -384,8 +384,13 @@ class Hub:
         login = self.login_of(record["owner"])
         if not login:
             return None
-        data = {"token": login["token"], "name": login["name"], "publish": publish,
+        data = {"name": login["name"], "publish": publish,
                 "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}
+        key = self.backend.upstream(record).get("key") if record.get("sealed", True) else b""
+        if key:  # jeton chiffré avec la clé de la session ; sessions créées avant (sealed False) : en clair
+            data["sealed_token"] = relay.seal(key, login["token"])
+        else:
+            data["token"] = login["token"]
         message = " ".join(str(message or "").split())[:200]
         if message:
             data["message"] = message

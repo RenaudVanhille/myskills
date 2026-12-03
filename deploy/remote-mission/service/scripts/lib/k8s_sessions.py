@@ -114,7 +114,8 @@ class KubeBackend:
             created = int(notes.get("myskills/created") or 0)
             found[sid] = {"id": sid, "mission": notes.get("myskills/mission", ""), "owner": notes.get("myskills/owner", ""),
                           "created": created, "app": meta["name"], "last_used": int(notes.get("myskills/last-used") or created),
-                          "awake": (item.get("spec") or {}).get("replicas", 1) > 0}
+                          "awake": (item.get("spec") or {}).get("replicas", 1) > 0,
+                          "sealed": notes.get("myskills/sealed") == "1"}
         with self.lock:
             self.cache, self.loaded = found, time.monotonic()
 
@@ -150,7 +151,7 @@ class KubeBackend:
             except KubeError:
                 self.stop(sid)  # rien de créé à moitié
                 raise
-            record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid),
+            record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid), "sealed": True,
                       "last_used": created, "awake": True}
             with self.lock:
                 self.cache[sid] = record
@@ -161,7 +162,8 @@ class KubeBackend:
         b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
-                 "myskills/last-used": str(created), **({"myskills/layer": layer["id"]} if layer else {})}
+                 "myskills/last-used": str(created), "myskills/sealed": "1",  # porte qui déchiffre le jeton (relay.seal)
+                 **({"myskills/layer": layer["id"]} if layer else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}

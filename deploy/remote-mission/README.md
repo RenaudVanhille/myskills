@@ -136,7 +136,9 @@ flowchart LR
 - **Publication** : seulement à l'appel du hub, donc l'utilisateur présent. La porte valide, récupère la
   branche GitLab, fusionne si elle a avancé (IDE local) et pousse avec le jeton de l'appel. En cas de
   conflit, le travail part sur `session/<utilisateur>-secours-<date>` sans rien écraser, et les publications
-  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent.
+  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent. Il part chiffré avec la clé de
+  la session (`relay.seal` : flux HMAC-SHA256 et contrôle), jamais en clair sur le réseau interne entre le hub
+  et la session ; une session créée avant ce chiffrement (sans l'étiquette `sealed`) le reçoit encore en clair.
 
 ### Backend `aca`
 

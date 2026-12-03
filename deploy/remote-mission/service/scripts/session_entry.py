@@ -748,8 +748,9 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(400, {"error": "empreinte du corps invalide"})
         try:
             data = json.loads(body)
-            token = str(data["token"])
-        except (ValueError, KeyError, TypeError):
+            # Jeton chiffré par le hub avec la clé de la session (relay.seal) ; en clair : hub d'avant ce chiffrement.
+            token = relay.unseal(self.key, data["sealed_token"]) if "sealed_token" in data else str(data["token"])
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             return self.json(400, {"error": "corps illisible"})
         if data.get("name") and data.get("email"):
             self.repo.author = (str(data["name"]), str(data["email"]))

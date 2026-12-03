@@ -179,7 +179,11 @@ class Upstream(BaseHTTPRequestHandler):
             ok = relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "POST", self.path) \
                 and hashlib.sha256(body).hexdigest() == self.path.split("?h=")[1]
             if ok:
-                TOKENS.append(json.loads(body))
+                received = json.loads(body)
+                if "sealed_token" in received:  # jeton chiffré avec la clé de la session, jamais en clair
+                    received["token"] = relay.unseal(SESSION_KEY, received.pop("sealed_token"))
+                    received["sealed"] = b"tok-" not in body
+                TOKENS.append(received)
             body = json.dumps({"ready": ok, "published": ok and GATE["published"], "error": GATE["error"],
                                "unpublished": 0 if GATE["published"] else 2, "rescue": False,
                                "branch": "session/alice", "last_publish": None}).encode()
@@ -320,6 +324,7 @@ try:
     expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
     expect("entrée : session non synchronisée avec le jeton de l'utilisateur",
            until(lambda: any(t.get("token") == "tok-alice" and t.get("publish") for t in TOKENS)))
+    expect("jeton de l'utilisateur en clair vers la session", TOKENS and all(t.get("sealed") for t in TOKENS))
     expect("auteur des commits absent de la synchro", TOKENS and TOKENS[-1].get("name") == "Alice")
     expect("relais : cookie de session posé par l'interface transmis au navigateur",
            not any(c.startswith("msk") for c in cookies) and any(c.startswith("ui=1") for c in cookies))
