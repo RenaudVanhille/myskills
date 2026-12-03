@@ -9,7 +9,6 @@ fichiers cachés (.git, .myskills-tmp...) et les liens symboliques ne sont ni li
 import json
 import os
 import re
-import shutil
 import unicodedata
 from pathlib import Path
 
@@ -154,7 +153,9 @@ class Files:
             temp.rename(final)
         finally:
             temp.unlink(missing_ok=True)
-        if self.agent:
+        if self.agent:  # le lien qu'un agent poserait à la place du fichier est changé, jamais sa cible
+            import pwd  # Linux seulement (porte de la session)
+            account = pwd.getpwnam(self.agent)
             for path in [final, *created]:
-                shutil.chown(path, self.agent, self.agent)
+                os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
         return final.relative_to(self.root()).as_posix()

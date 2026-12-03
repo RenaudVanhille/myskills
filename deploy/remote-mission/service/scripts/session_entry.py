@@ -73,6 +73,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -137,6 +138,10 @@ class Repo:
         self.ready = threading.Event()
 
     def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
+        unsafe = state_unsafe(self.state) if self.agent and os.geteuid() == 0 else ""
+        if unsafe:  # configuration git changée par l'agent : un filtre ou un crochet s'exécuterait en root
+            log("etat_git_refuse", raison=unsafe)
+            raise RuntimeError(f"état git de la porte refusé : {unsafe}")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
         # GIT_OPTIONAL_LOCKS=0 : un « git status » de la sauvegarde automatique (hors verrou) ne prend pas
         # index.lock, qui ferait échouer le « git add » d'une publication lancée au même moment.
@@ -344,9 +349,64 @@ def opencode_call(port: int, auth: str, method: str, path: str, body: dict | Non
 
 
 def give(path: Path, user: str) -> None:
-    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire)."""
-    for item in [path, *path.rglob("*")]:
-        shutil.chown(item, user, user)
+    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire).
+
+    Un lien symbolique posé par l'agent est changé lui-même, jamais sa cible, et la porte ne descend pas dans
+    un dossier lié : sinon, un lien vers l'état git (ou tout autre fichier) le donnerait à l'agent."""
+    import pwd  # Linux seulement (porte de la session)
+    account = pwd.getpwnam(user)
+    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+    if path.is_symlink():
+        return
+    for folder, dirs, files in os.walk(path, followlinks=False):
+        for name in dirs + files:
+            os.chown(os.path.join(folder, name), account.pw_uid, account.pw_gid, follow_symlinks=False)
+
+
+def state_unsafe(state: Path) -> str:
+    """Raison pour laquelle l'état git ne peut pas servir à la porte en root (vide : sûr) : lien, ou dossier
+    qui n'est pas à root ou que d'autres peuvent écrire. L'agent qui le posséderait y écrirait une configuration (filtre, crochet)
+    exécutée par la porte. Lire l'état ne donne rien de plus que les fichiers de la mission : seule l'écriture compte."""
+    try:
+        info = os.lstat(state)
+    except FileNotFoundError:
+        return ""
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return f"{state} n'est pas un dossier"
+    if info.st_uid != 0 or info.st_mode & 0o022:
+        return f"{state} n'est pas à root sans écriture pour les autres (propriétaire {info.st_uid}, droits {oct(info.st_mode & 0o777)})"
+    return ""
+
+
+# Réglages que la porte écrit dans l'état git ; tout autre (filtre, pilote de diff ou de fusion, alias, gpg,
+# include, credential, url, core.pager, core.sshCommand...) peut exécuter une commande en root : retiré au démarrage.
+STATE_KEYS = re.compile(r"^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|worktree)"
+                        r"|remote\.origin\.(?:url|fetch)|myskills\.[a-z-]+)$")
+
+
+def own_state(state: Path) -> list[str]:
+    """État git rendu à root (0700 à la racine), liens compris sans les suivre, et configuration réduite aux
+    réglages de la porte : au démarrage de la porte. Rend les réglages retirés."""
+    os.chown(state, 0, 0, follow_symlinks=False)
+    state.chmod(0o700)
+    for folder, dirs, files in os.walk(state, followlinks=False):
+        for name in dirs + files:
+            os.chown(os.path.join(folder, name), 0, 0, follow_symlinks=False)
+    config = state / "config"
+    if config.is_symlink():
+        config.unlink()
+    if not config.is_file():
+        return []
+    listed = subprocess.run(["git", "config", "--file", str(config), "--name-only", "--list"], capture_output=True,
+                            text=True, encoding="utf-8", env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                                                              "PATH": os.environ.get("PATH", "")})
+    removed = sorted({key for key in listed.stdout.split() if not STATE_KEYS.match(key)})
+    for key in removed:
+        subprocess.run(["git", "config", "--file", str(config), "--unset-all", key], capture_output=True,
+                       env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ.get("PATH", "")})
+    if removed:
+        log("configuration_git_nettoyee", reglages=removed[:20])
+    return removed
 
 
 # Configuration d'OpenCode lue dans le projet et ses dossiers parents. OpenCode 2.x les charge même avec
@@ -375,13 +435,17 @@ def guard(repo: "Repo") -> list[str]:
         elif target.exists():
             removed += [p.relative_to(work).as_posix() for p in target.rglob("*") if not p.is_dir()]
             shutil.rmtree(target)
-        if not target.exists():
-            target.write_text("{}\n", encoding="utf-8")
+        if not os.path.lexists(target):  # sans suivre un lien posé entre-temps par l'agent
+            with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w",
+                      encoding="utf-8") as out:
+                out.write("{}\n")
     folder = work / ".opencode"
     if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
         removed.append(".opencode")
         folder.unlink()
     folder.mkdir(exist_ok=True)
+    if folder.is_symlink():  # lien posé entre-temps par l'agent : la porte n'en vide pas la cible
+        raise RuntimeError(".opencode remplacé par un lien pendant la pose des gardes")
     for item in list(folder.iterdir()):
         if item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink():
             for inner in sorted(item.rglob("*"), reverse=True):
@@ -409,10 +473,12 @@ def guard(repo: "Repo") -> list[str]:
     if repo.agent and os.geteuid() == 0:  # gardes à root ; le reste de la mission à l'agent
         for item in [folder, *folder.rglob("*")]:
             os.chown(item, 0, 0, follow_symlinks=False)
-            item.chmod(0o755 if item.is_dir() else 0o644)
+            if not item.is_symlink():  # chmod suit les liens
+                item.chmod(0o755 if item.is_dir() else 0o644)
         for name in PROJECT_CONFIG:
             os.chown(work / name, 0, 0, follow_symlinks=False)
-            (work / name).chmod(0o644)
+            if not (work / name).is_symlink():
+                (work / name).chmod(0o644)
         os.chown(work, 0, 0)
         work.chmod(0o1777)
         os.chown(work.parent, 0, 0)
@@ -827,17 +893,28 @@ def seed_project(repo: "Repo", layer: dict) -> bool:
         log("methode_absente", couche=layer["id"], projet=str(seed))
         return False
     copied = set()
-
-    def copy(src, dst):
-        if not Path(dst).exists():
-            copied.add(Path(dst).resolve())
-            shutil.copy2(src, dst)
-
-    shutil.copytree(seed, repo.work, symlinks=False, dirs_exist_ok=True, copy_function=copy)
+    # Copie à la main plutôt que copytree : un lien de l'agent (dossier ou fichier, même cassé) n'est jamais suivi,
+    # sinon la porte (root) écrirait le projet type hors de la mission.
+    for folder, dirs, files in os.walk(seed, followlinks=False):
+        rel = Path(folder).relative_to(seed)
+        target_dir = repo.work / rel
+        if target_dir.is_symlink() or (target_dir.exists() and not target_dir.is_dir()):
+            log("methode_lien_ignore", chemin=rel.as_posix()[:200])
+            dirs[:] = []
+            continue
+        target_dir.mkdir(exist_ok=True)
+        for name in files:
+            source, dst = Path(folder) / name, target_dir / name
+            if source.is_symlink() or os.path.lexists(dst):
+                continue
+            with source.open("rb") as src, open(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644),
+                                                "wb") as out:
+                shutil.copyfileobj(src, out)
+            copied.add(dst)
     name = re.sub(r"[^A-Za-z0-9_.-]", "-", project_name()) or "mission"
     for path in skills.get("fill", []):
         target = repo.work / path
-        if target.resolve() in copied and target.is_file():
+        if target in copied and not target.is_symlink() and target.is_file():
             target.write_text(target.read_text(encoding="utf-8").replace("{project}", name), encoding="utf-8")
     hand_over(repo)
     name, email = repo.author
@@ -882,8 +959,7 @@ def serve() -> int:
     branch, agent = values["branch"], values["agent"]
     if agent:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
         values["state"].mkdir(parents=True, exist_ok=True)
-        os.chown(values["state"], 0, 0)
-        values["state"].chmod(0o700)
+        own_state(values["state"])
     repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
     stop = threading.Event()
@@ -969,6 +1045,7 @@ def serve() -> int:
                 repo.setting("base-commit", repo.head())
                 log("copie", branch=branch, etat=how)
             else:
+                repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
                 log("reprise", branch=repo.target)
             repo.last_error = ""
             seed_project(repo, layer)
