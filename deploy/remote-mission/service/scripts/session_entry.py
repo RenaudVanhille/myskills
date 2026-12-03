@@ -779,6 +779,8 @@ def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
     config = home / ".config" / "opencode"
     if layer["skills"]["mode"] == "myskills":
         install_myskills(env, home)
+    elif layer["skills"]["mode"] == "project":
+        pass  # skills et commandes du dépôt de la mission : un skill global passerait devant celui du projet
     else:
         source = Path(layer["skills"]["path"])
         skipped = set(layer["skills"].get("exclude", []))
@@ -812,6 +814,27 @@ def install_myskills(env: dict, home: Path) -> None:
             log("skills_echec", erreur=(done.stdout + done.stderr)[-300:])
     except (OSError, subprocess.SubprocessError) as error:
         log("skills_echec", erreur=str(error)[:300])
+
+
+def seed_project(repo: "Repo", layer: dict) -> bool:
+    """Couche project : une mission sans le marqueur de la méthode (_bmad pour BMAD) reçoit le projet type de l'image
+    (fichiers déjà là gardés), commité aussitôt ; une mission qui l'a garde sa version. True si la méthode est posée."""
+    skills = layer["skills"]
+    if skills["mode"] != "project" or (repo.work / skills["marker"]).exists():
+        return False
+    seed = Path(skills["seed"])
+    if not seed.is_dir():
+        log("methode_absente", couche=layer["id"], projet=str(seed))
+        return False
+    shutil.copytree(seed, repo.work, symlinks=False, dirs_exist_ok=True,
+                    copy_function=lambda src, dst: None if Path(dst).exists() else shutil.copy2(src, dst))
+    hand_over(repo)
+    name, email = repo.author
+    repo.run("add", "-A")
+    repo.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m",
+             f"session : méthode {layer['label']} {layer['source']['version']} installée", check=False)
+    log("methode_installee", couche=layer["id"], version=layer["source"]["version"])
+    return True
 
 
 def apply_layer(env: dict, folder: Path, layer: dict) -> None:
@@ -937,6 +960,7 @@ def serve() -> int:
             else:
                 log("reprise", branch=repo.target)
             repo.last_error = ""
+            seed_project(repo, layer)
             env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
             # Seule la configuration d'OpenCode de la session compte : celle du projet est neutralisée par les gardes
             # (guard) ; la variable reste pour les versions d'OpenCode qui la respectent.

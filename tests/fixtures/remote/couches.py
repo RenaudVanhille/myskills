@@ -1,8 +1,9 @@
 """Couches des sessions (lib/couches.py) : manifestes myskills et BMAD valides, manifeste fautif refusé avec
 le chemin de l'erreur ; texte de démarrage de chaque couche (formulaire, reprise, description bornée) ;
 règles shell de la couche à la place de celles de la configuration montée (autres règles gardées), dans
-une copie en lecture seule ; skills d'une couche copy copiés dans le dossier de la porte avec ses
-consignes ; hub : couches et natures proposées à la création, squelette de fichiers de BMAD, couche d'une
+une copie en lecture seule, skills hors périmètre refusés ; skills d'une couche copy copiés dans le dossier
+de la porte avec ses consignes ; couche project : rien de global, projet type posé et commité dans une mission
+qui n'a pas le marqueur (fichiers de la mission gardés), version du dépôt gardée sinon ; hub : couches et natures proposées à la création, squelette de fichiers de BMAD, couche d'une
 mission tirée de son topic (défaut : default_layer, sinon myskills), image et variables de la couche dans le
 Deployment Kubernetes, couche inconnue refusée par check.
 
@@ -37,8 +38,8 @@ def expect(label: str, condition: bool) -> None:
 def check_manifests(temp: Path) -> tuple[dict, dict]:
     myskills, bmad = couches.load("myskills"), couches.load("bmad")
     expect("myskills : démarrage par l'agent d'orientation", myskills["kickoff"].get("agent") == "orientation")
-    expect("bmad : agent par défaut d'OpenCode, skills copiés", "agent" not in bmad["kickoff"]
-           and bmad["skills"]["mode"] == "copy")
+    expect("bmad : agent par défaut d'OpenCode, skills et commandes du dépôt", "agent" not in bmad["kickoff"]
+           and bmad["skills"]["mode"] == "project" and bmad["skills"]["marker"] == "_bmad")
     expect("bmad : pas de git ni de npx dans le shell", not any(c.split()[0] in ("git", "npx", "node") for c in bmad["shell"]))
     folder = temp / "layers"
     (folder / "faux").mkdir(parents=True)
@@ -64,10 +65,10 @@ def check_kickoff(myskills: dict, bmad: dict) -> None:
            and "Oriente-moi" in text and "Déposer" in text)
     expect("description bornée à 500 caractères", "x" * 500 in text and "x" * 501 not in text)
     text = couches.kickoff_text(bmad, {"title": "Appli", "nature": "produit", "project": "produit/appli", "user": "bob"})
-    expect("bmad : démarrage par le skill bmad, sans description", "skill bmad" in text and "méthode BMAD" in text
-           and "produit (analyse" in text and "Description donnée" not in text)
+    expect("bmad : démarrage par bmad-help, sans description", "skill bmad-help" in text and "projet BMAD" in text
+           and "produit (brief" in text and "Description donnée" not in text)
     text = couches.kickoff_text(bmad, {"resume": True, "title": "Appli", "nature": "produit"})
-    expect("bmad : reprise", text.startswith("Reprise de la mission « Appli »") and "skill bmad" in text)
+    expect("bmad : reprise", text.startswith("Reprise de la mission « Appli »") and "bmad-help" in text)
 
 
 def check_gate(temp: Path, bmad: dict) -> None:
@@ -88,6 +89,9 @@ def check_gate(temp: Path, bmad: dict) -> None:
            shell[0] == ("*", "deny") and ("git *", "allow") not in shell and ("uv run *", "allow") in shell
            and {"action": "edit", "resource": "*", "effect": "allow"} in copy["permissions"]
            and copy["model"] == {"providerID": "litellm"})
+    denied = {r["resource"] for r in copy["permissions"] if r["action"] == "skill" and r["effect"] == "deny"}
+    expect(f"bmad : skills d'implémentation non refusés ({sorted(denied)[:3]})",
+           {"bmad-build", "bmad-agent-dev", "bmad-code-review"} <= denied and "bmad-prd" not in denied)
     expect("configuration copiée hors du fichier monté, en lecture seule pour l'agent",
            Path(env["OPENCODE_CONFIG"]).parent == porte and not Path(env["OPENCODE_CONFIG"]).stat().st_mode & 0o022
            and "git *" in mounted.read_text(encoding="utf-8"))
@@ -99,7 +103,7 @@ def check_gate(temp: Path, bmad: dict) -> None:
     (source / "pas-un-skill").mkdir()
     (source / "bmad-build").mkdir()
     (source / "bmad-build" / "SKILL.md").write_text("---\nname: bmad-build\n---\n", encoding="utf-8")
-    layer = {**bmad, "skills": {**bmad["skills"], "path": str(source)}}
+    layer = {**bmad, "skills": {"mode": "copy", "path": str(source), "exclude": ["bmad-build"]}}
     env = {}
     entry.install_skills(env, porte, layer)
     config = Path(env.get("OPENCODE_CONFIG_DIR", "/absent"))
@@ -107,9 +111,46 @@ def check_gate(temp: Path, bmad: dict) -> None:
            (config / "skills" / "bmad" / "scripts" / "aide.py").is_file() and not (config / "skills" / "pas-un-skill").exists()
            and not (config / "skills" / "bmad-build").exists())
     rules = (config / "AGENTS.md").read_text(encoding="utf-8") if (config / "AGENTS.md").is_file() else ""
-    expect("bmad : consignes de la couche (pas de git)", "méthode BMAD" in rules and "Pas de git" in rules)
+    expect("bmad : consignes de la couche (pas de git)", "projet BMAD" in rules and "Pas de git" in rules)
     expect("bmad : configuration en lecture seule pour l'agent",
            all(not (p.stat().st_mode & 0o022) for p in [config, *config.rglob("*")]))
+    env = {}
+    (temp / "porte-projet").mkdir()
+    entry.install_skills(env, temp / "porte-projet", bmad)
+    config = Path(env.get("OPENCODE_CONFIG_DIR", "/absent"))
+    expect("bmad (project) : aucun skill global, qui passerait devant ceux du dépôt",
+           (config / "AGENTS.md").is_file() and not (config / "skills").exists())
+    check_seed(entry, temp, bmad)
+
+
+def check_seed(entry, temp: Path, bmad: dict) -> None:
+    seed = temp / "projet-type"
+    for name, text in {"_bmad/config.toml": "[core]\n", ".agents/skills/bmad-help/SKILL.md": "---\nname: bmad-help\n---\nimage\n",
+                       ".opencode/commands/bmad-help.md": "@skills/bmad-help\n", "README.md": "readme de l'image\n"}.items():
+        (seed / name).parent.mkdir(parents=True, exist_ok=True)
+        (seed / name).write_text(text, encoding="utf-8")
+    layer = {**bmad, "skills": {**bmad["skills"], "seed": str(seed)}}
+    work, state = temp / "m" / "mission", temp / "m-etat"
+    work.mkdir(parents=True)
+    (work / "README.md").write_text("readme de la mission\n", encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "init", "-q"], cwd=work, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=work, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=work, check=True)
+    (work / ".git").rename(state)
+    repo = entry.Repo(work, state, "session/alice", "")
+    expect("bmad : projet type non posé", entry.seed_project(repo, layer) is True)
+    expect("bmad : projet type incomplet ou fichier de la mission écrasé",
+           (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").is_file() and (work / "_bmad" / "config.toml").is_file()
+           and (work / ".opencode" / "commands" / "bmad-help.md").is_file()
+           and (work / "README.md").read_text(encoding="utf-8") == "readme de la mission\n")
+    log = repo.run("log", "--format=%s", "-1").stdout
+    status = repo.run("status", "--porcelain").stdout
+    expect(f"bmad : projet type non commité ({log.strip()} / {status!r})",
+           "méthode BMAD Method 6.12.4 installée" in log and not status.strip())
+    (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").write_text("version du dépôt\n", encoding="utf-8")
+    expect("bmad : version du dépôt écrasée", entry.seed_project(repo, layer) is False
+           and (work / ".agents" / "skills" / "bmad-help" / "SKILL.md").read_text(encoding="utf-8") == "version du dépôt\n")
 
 
 def check_hub(temp: Path) -> None:
@@ -117,7 +158,7 @@ def check_hub(temp: Path) -> None:
               "discovery": {"topic": "myskills-mission"}}
     groups = creation.choices(config)
     expect(f"création : couches et natures ({groups})", [g[0] for g in groups] == ["myskills", "bmad"]
-           and ("bmad/produit", "Produit (analyse, PRD, architecture, UX)") in groups[1][2])
+           and ("bmad/produit", "Produit (brief, PRD, UX, architecture, plan de tests)") in groups[1][2])
     files = {f["file_path"]: base64.b64decode(f["content"]).decode() for f in
              creation.skeleton("produit", "Appli mobile", couches.load("bmad"), "Refonte de l'appli")}
     expect(f"squelette BMAD ({sorted(files)})", sorted(files) == ["README.md", "documents/.gitkeep"]

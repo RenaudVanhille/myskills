@@ -3,7 +3,7 @@
 #
 #   base      OpenCode, uv et Python, git, ripgrep, la porte de la session (session_entry.py) et l'aperçu des
 #             fichiers ; aucune méthode. Pas une image de session à elle seule.
-#   bmad      base + BMAD Method (skills des phases amont, paquets Python de leurs scripts) : quelques centaines de Mo.
+#   bmad      base + projet type BMAD (bmm, tea) et paquets Python de ses scripts : environ 20 Mo de plus.
 #   myskills  base + tout ce que les skills de myskills utilisent (rendus, navigateur, LibreOffice, OCR, modèles
 #             locaux Docling et Whisper) : plusieurs Go. Cible par défaut (dernière du fichier).
 #
@@ -94,24 +94,26 @@ EXPOSE 8080
 ENTRYPOINT ["uv", "run", "/opt/myskills/deploy/remote-mission/service/scripts/session_entry.py", "serve"]
 
 # ---------------------------------------------------------------------------------------------------------
-# Couche BMAD (layers/bmad/layer.json) : skills de BMAD Method installés par son installeur, sans question,
-# dans un projet vide, puis gardés seuls dans /opt/layer/bmad/skills (la porte les copie pour OpenCode, sauf
-# ceux de l'implémentation). Leurs scripts se lancent par `uv run --no-cache` : leurs paquets (PyYAML, Jinja2)
-# sont téléchargés ici en roues, que uv trouve hors ligne par UV_FIND_LINKS, même sans cache. Cache uv de la
-# construction à part : celui de l'image (/opt/uv/cache) reste au compte de l'agent.
+# Couche BMAD (layers/bmad/layer.json) : la mission est un projet BMAD dont skills (.agents/skills), commandes
+# (.opencode/commands) et configuration (_bmad/) sont commités avec elle ; la session les lit dans le dépôt. L'image
+# garde un projet type (modules bmm et tea, réponses en français), installé ici sans question par l'installeur de
+# BMAD et copié par la porte dans une mission qui n'a pas encore _bmad. Les scripts de BMAD se lancent par
+# `uv run --no-cache` : leurs paquets (ruamel.yaml en 6.12) sont téléchargés ici en roues, que uv trouve hors ligne par
+# UV_FIND_LINKS, même sans cache. Cache uv de la construction à part : celui de l'image reste au compte de l'agent.
 FROM base AS bmad
-ARG BMAD_VERSION=7.1.0
-RUN export UV_CACHE_DIR=/tmp/bmad/uv-cache \
-    && mkdir -p /tmp/bmad /opt/layer/bmad \
-    && npx -y "bmad-method@${BMAD_VERSION}" install -d /tmp/bmad -m method -t opencode -y --copy --no-telemetry \
-    && test -f /tmp/bmad/.agents/skills/bmad/SKILL.md \
-    && mv /tmp/bmad/.agents/skills /opt/layer/bmad/skills \
-    && for script in /opt/layer/bmad/skills/*/scripts/*.py; do \
-           uv export --quiet --script "$script" --no-header --no-hashes --python 3.12; \
-       done | grep -vE '^[[:space:]]*(#|$)' | sort -u > /tmp/bmad/requirements.txt \
-    && uvx --python 3.12 pip download --quiet --only-binary=:all: -r /tmp/bmad/requirements.txt -d /opt/layer/bmad/wheels \
+ARG BMAD_VERSION=6.12.4
+RUN export UV_CACHE_DIR=/tmp/bmad-uv \
+    && mkdir -p /opt/layer/bmad/projet \
+    && cd /opt/layer/bmad/projet \
+    && npx -y "bmad-method@${BMAD_VERSION}" install --directory . --modules bmm,tea --tools opencode --yes \
+           --user-name "Équipe" --communication-language "Français" --document-output-language "Français" \
+    && test -f .agents/skills/bmad-help/SKILL.md && test -d _bmad && test -d .opencode/commands \
+    && for script in .agents/skills/*/scripts/*.py _bmad/scripts/*.py; do \
+           [ -f "$script" ] && uv export --quiet --script "$script" --no-header --no-hashes --python 3.12 2>/dev/null; \
+       done | grep -vE '^[[:space:]]*(#|$)' | sort -u > /tmp/bmad-requirements.txt \
+    && uvx --python 3.12 pip download --quiet --only-binary=:all: -r /tmp/bmad-requirements.txt -d /opt/layer/bmad/wheels \
     && chown -R root:root /opt/layer && chmod -R go-w /opt/layer \
-    && npm cache clean --force && rm -rf /tmp/bmad /root/.cache /root/.npm /tmp/*
+    && npm cache clean --force && rm -rf /tmp/bmad-uv /tmp/bmad-requirements.txt /root/.cache /root/.npm
 # À l'usage : rien ne se télécharge.
 ENV SESSION_LAYER=bmad \
     UV_FIND_LINKS=/opt/layer/bmad/wheels \

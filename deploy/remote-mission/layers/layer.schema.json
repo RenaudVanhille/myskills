@@ -22,12 +22,18 @@
     },
     "skills": {
       "type": "object", "required": ["mode"], "additionalProperties": false,
-      "description": "Skills et agents copiés dans le dossier de configuration d'OpenCode de la porte (lecture seule pour l'agent) : myskills = install.py sync depuis SKILLS_SOURCE ; copy = dossiers de skills de path copiés tels quels.",
+      "description": "Où OpenCode trouve skills et agents. myskills = install.py sync depuis SKILLS_SOURCE ; copy = dossiers de skills de path copiés tels quels ; dans les deux cas, dans le dossier de configuration d'OpenCode de la porte (lecture seule pour l'agent, prioritaire sur le projet). project = ceux commités dans la mission (.agents/skills, .opencode/commands), rien de global : la version du dépôt fait foi ; une mission sans marker reçoit à la première copie le projet type seed de l'image, commité avec elle.",
       "properties": {
-        "mode": {"enum": ["myskills", "copy"]},
+        "mode": {"enum": ["myskills", "copy", "project"]},
+        "seed": {"type": "string", "pattern": "^/", "description": "mode project : projet type de l'image copié dans une mission qui n'a pas marker (fichiers existants gardés)."},
+        "marker": {"type": "string", "pattern": "^[A-Za-z0-9_.][A-Za-z0-9_./-]*$", "description": "mode project : chemin dont la présence dit que la mission a déjà la méthode (ex. _bmad)."},
         "path": {"type": "string", "pattern": "^/", "description": "mode copy : dossier de l'image qui contient un dossier par skill (SKILL.md)."},
         "exclude": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}, "description": "mode copy : skills de path laissés de côté (hors du périmètre de la session)."}
       }
+    },
+    "deny_skills": {
+      "type": "array", "description": "Skills refusés dans la session (règles skill d'OpenCode, motifs d'identifiant) : hors du périmètre de la couche, même présents dans le dépôt.",
+      "items": {"type": "string", "pattern": "^[a-z0-9*][a-z0-9*-]*$"}
     },
     "rules": {"type": "string", "pattern": "^[a-z0-9-]+\\.md$", "description": "Consignes de la session (AGENTS.md d'OpenCode), fichier du dossier de la couche."},
     "shell": {

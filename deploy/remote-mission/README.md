@@ -245,7 +245,8 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | Champ | Rôle |
 | --- | --- |
 | `source` | provenance épinglée (nom, version, licence, adresse), relue avant d'ajouter ou de monter la couche |
-| `skills` | `myskills` (`install.py sync`) ou `copy` (dossiers de skills de l'image, `exclude` pour en laisser de côté), copiés dans le dossier de configuration d'OpenCode de la porte, en lecture seule pour l'agent |
+| `skills` | `myskills` (`install.py sync`) ou `copy` (dossiers de skills de l'image, `exclude` pour en laisser de côté), copiés dans le dossier de configuration d'OpenCode de la porte, en lecture seule pour l'agent ; `project` : ceux commités dans la mission (la version du dépôt fait foi), projet type `seed` de l'image posé dans une mission qui n'a pas `marker` |
+| `deny_skills` | skills refusés dans la session (règles `skill` d'OpenCode), même présents dans le dépôt |
 | `rules` | consignes de la session (AGENTS.md d'OpenCode) |
 | `shell` | seules commandes autorisées : la porte remplace les règles shell de la configuration montée |
 | `kickoff` | agent et premier message (création, reprise) |
@@ -254,7 +255,7 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | Couche | Image | Contenu |
 | --- | --- | --- |
 | `myskills` | `--target myskills` (défaut), plusieurs Go | skills et agents de myskills, rendus, LibreOffice, OCR, Docling, Whisper |
-| `bmad` | `--target bmad`, base + 5 Mo | BMAD Method 7.1.0, phases amont (idéation, analyse, PRD, UX, architecture) ; sans les skills d'implémentation, qui demandent git |
+| `bmad` | `--target bmad`, base + environ 20 Mo | la mission est un projet BMAD (bmm et tea) : `.agents/skills`, `.opencode/commands` et `_bmad/` commités avec elle ; projet type BMAD 6.12.4 posé et commité à la première session d'une mission qui n'a pas `_bmad` ; démarrage par `bmad-help` ; phases amont seulement, skills d'implémentation refusés |
 
 Dans `hub.json`, `layers` donne l'image de chaque couche (`{"myskills": {}, "bmad": {"image": "..."}}`)
 et `default_layer` celle des missions sans topic `couche-<id>` (défaut : myskills). Le formulaire
@@ -425,6 +426,6 @@ lire les volumes et d'entrer dans les pods du namespace.
 - Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
   publication.
 - Couche `bmad` : l'image n'a pas encore été construite (pas de démon Docker dans l'environnement de
-  développement) ; installation, roues des scripts et copie des skills vérifiées hors image. Le
-  routeur `bmad` sait aussi installer et mettre à jour BMAD (`npx`), ce que la session refuse : à
-  surveiller au premier essai réel. Le chart ne précharge que l'image de la couche par défaut.
+  développement) ; installation, roues des scripts et projet type vérifiés hors image. Installer ou
+  mettre à jour BMAD (`npx`) est refusé dans la session : cela se fait sur le dépôt. Le chart ne
+  précharge que l'image de la couche par défaut.

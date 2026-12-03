@@ -56,6 +56,10 @@ def check(layer, folder: Path | None = None) -> list[str]:
         return errors
     if layer["skills"]["mode"] == "copy" and not layer["skills"].get("path"):
         errors.append("skills/path : dossier des skills attendu en mode copy")
+    if layer["skills"]["mode"] == "project" and not (layer["skills"].get("seed") and layer["skills"].get("marker")):
+        errors.append("skills/seed, skills/marker : projet type et marqueur attendus en mode project")
+    if ".." in layer["skills"].get("marker", "").split("/"):
+        errors.append("skills/marker : chemin hors de la mission")
     if layer["skeleton"]["mode"] == "files" and not layer["skeleton"].get("files"):
         errors.append("skeleton/files : au moins un fichier attendu en mode files")
     if not (folder / layer["id"] / layer["rules"]).is_file():
@@ -76,9 +80,11 @@ def shell_permissions(layer: dict) -> list[dict]:
 
 
 def with_shell(config: dict, layer: dict) -> dict:
-    """Configuration d'OpenCode dont les règles shell sont celles de la couche (les autres règles gardées)."""
+    """Configuration d'OpenCode dont les règles shell sont celles de la couche (les autres règles gardées), skills hors
+    du périmètre de la couche refusés (deny_skills)."""
     kept = [rule for rule in config.get("permissions") or [] if not (isinstance(rule, dict) and rule.get("action") == "shell")]
-    return {**config, "permissions": kept + shell_permissions(layer)}
+    denied = [{"action": "skill", "resource": name, "effect": "deny"} for name in layer.get("deny_skills", [])]
+    return {**config, "permissions": kept + shell_permissions(layer) + denied}
 
 
 def _field(info: dict, key: str, size: int) -> str:
