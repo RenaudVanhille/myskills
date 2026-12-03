@@ -1,0 +1,36 @@
+---
+title: "Déploiement sur Kubernetes (chart Helm)"
+---
+flowchart LR
+  subgraph g1["Namespace du hub"]
+    ing["Ingress hub.host et *.sessionsDomain"]
+    hub["Deployment hub (compte de service, Role)"]
+    s["Deployment s-ID et Service (1 ou 0 réplique)"]
+    sec[("Secret de session (clé, mot de passe)")]
+    w[("PVC w-ID 5 Gio")]
+    g[("PVC g-ID 1 Gio")]
+    pre["DaemonSet prepull"]
+  end
+  u(["Navigateur"])
+  api["API Kubernetes"]
+  gl["GitLab"]
+  llm["LiteLLM ou Foundry"]
+  u -->|"HTTPS"| ing
+  ing -->|"tout le trafic"| hub
+  hub -->|"HTTP signé HMAC"| s
+  hub -->|"crée, met à l'échelle, supprime"| api
+  hub -->|"OAuth, API"| gl
+  s -->|"lit"| sec
+  s -->|"monte"| w
+  s -->|"monte"| g
+  s -->|"git HTTPS"| gl
+  s -->|"HTTPS"| llm
+  pre -.->|"précharge l'image"| s
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class sec,w,g db
+  class api,gl,llm external
+  class u person
+  class ing,hub,s,pre system

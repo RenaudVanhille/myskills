@@ -1,0 +1,32 @@
+---
+title: "Un tour avec l'agent : relais, filtre, appels de modèles, commit local"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Session
+    participant porte as Porte (root)
+    participant oc as OpenCode et agent
+  end
+  box Tiers
+    participant llm as LiteLLM ou Foundry
+  end
+  u->>hub: POST /api/session/<id>/prompt (cookie de session)
+  Note over hub: cookie vérifié, cookie du hub retiré
+  hub->>porte: relaie, X-Myskills-Signature HMAC (heure, méthode, chemin)
+  Note over porte: signature (401 sinon) puis filtre OpenCode : terminal, shell, config, chemins hors espace refusés (403)
+  porte->>oc: relaie, mot de passe Basic ajouté
+  loop tant que l'agent travaille (sous-agents au modèle de leur niveau)
+    oc->>llm: appel de modèle (clé de la session, en-têtes de télémétrie facultatifs)
+    llm-->>oc: réponse en flux
+    oc->>oc: outils : lecture, écriture dans l'espace, uv run des skills
+  end
+  oc-)porte: événements en flux /api/event (SSE)
+  porte-)u: flux relayé par le hub, avec filesystem.changed ajoutés par la porte
+  Note over porte: fichiers calmes depuis QUIET_SECONDS (20 s) : commit local dans l'état git, rien sur le réseau
+  opt télémétrie Lens activée
+    oc-)llm: trace du tour vers /v1/traces (contenu compris)
+  end

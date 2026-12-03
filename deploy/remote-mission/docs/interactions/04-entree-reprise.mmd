@@ -1,0 +1,32 @@
+---
+title: "Entrer dans une session existante (reprise)"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Tiers
+    participant gl as GitLab
+  end
+  box Session
+    participant porte as Porte (root)
+    participant oc as OpenCode et agent
+  end
+  u->>hub: GET /entrer/<id> (bouton Reprendre)
+  hub->>gl: mission connue et rôle Developer
+  hub-->>u: 303 vers /_hub/entrer?ticket
+  u->>hub: échange du ticket, cookie de session
+  hub-)porte: POST /_gate/synchro (jeton) : publie ce que la visite précédente a laissé
+  porte->>gl: fetch, fusion si la branche a avancé, push
+  u->>hub: GET / sur l'hôte de la session
+  hub->>porte: relaie, signé HMAC
+  porte->>oc: GET /api/session : dernière conversation de la mission
+  alt aucune conversation dans cette session
+    porte->>oc: conversation de reprise : l'agent fait le point (une fois par session)
+  else conversation trouvée
+    Note over porte: entree.js ouvre cette conversation, panneau des fichiers
+  end
+  porte-->>u: page d'OpenCode, boutons Photos, Déposer, Déconnecter injectés
+  Note over u,hub: cookie de session expiré (session_cookie_minutes) : retour par /entrer/<id>, droits GitLab revérifiés

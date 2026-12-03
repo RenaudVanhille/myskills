@@ -1,0 +1,131 @@
+{
+ "title": "Connexion par GitLab (SSO OAuth PKCE)",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET / sans cookie",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "page Se connecter avec GitLab",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /connexion",
+   "kind": "call"
+  },
+  {
+   "note": "state et verifier PKCE gardés 10 min en mémoire",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 vers /oauth/authorize (read_api write_repository, S256)",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "gl",
+   "label": "s'authentifie (SSO de l'entreprise), consent",
+   "kind": "call"
+  },
+  {
+   "from": "gl",
+   "to": "u",
+   "label": "303 vers /oauth/callback?code&state",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /oauth/callback",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "POST /oauth/token (code, verifier, secret OAuth)",
+   "kind": "call"
+  },
+  {
+   "from": "gl",
+   "to": "hub",
+   "label": "jeton OAuth de l'utilisateur",
+   "kind": "reply"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "GET /user",
+   "kind": "call"
+  },
+  {
+   "from": "gl",
+   "to": "hub",
+   "label": "login, nom, courriel de commit",
+   "kind": "reply"
+  },
+  {
+   "note": "connexion en mémoire : jeton, au plus login_hours, journal connexion",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 / et cookie __Host-msk signé (HttpOnly, SameSite Lax)",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "GET /projects?topic=…&min_access_level=20 (jeton de l'utilisateur)",
+   "kind": "call"
+  },
+  {
+   "from": "gl",
+   "to": "hub",
+   "label": "missions visibles, droits",
+   "kind": "reply"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "accueil : missions, sessions, état de publication",
+   "kind": "reply"
+  }
+ ]
+}

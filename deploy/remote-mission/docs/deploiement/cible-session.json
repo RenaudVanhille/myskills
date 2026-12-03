@@ -1,0 +1,109 @@
+{
+ "title": "Session cible après l'audit de sécurité (prévu)",
+ "type": "flowchart",
+ "direction": "TD",
+ "nodes": [
+  {
+   "id": "hub",
+   "label": "Hub",
+   "kind": "system"
+  },
+  {
+   "id": "porte",
+   "label": "Conteneur porte, uid 10002 : signature, filtre, git, relais LLM",
+   "kind": "system"
+  },
+  {
+   "id": "agent",
+   "label": "Conteneur agent, uid 10001 : OpenCode et skills",
+   "kind": "system"
+  },
+  {
+   "id": "w",
+   "label": "Espace w-ID (groupe 10000, 0770)",
+   "kind": "db"
+  },
+  {
+   "id": "g",
+   "label": "État git g-ID (porte seule)",
+   "kind": "db"
+  },
+  {
+   "id": "gardes",
+   "label": "Gardes OpenCode : montages en lecture seule dans l'agent",
+   "kind": "alert"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Session sans root",
+   "nodes": [
+    "porte",
+    "agent",
+    "w",
+    "g",
+    "gardes"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "HTTP signé, jeton GitLab",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "agent",
+   "label": "localhost, mot de passe",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "porte",
+   "label": "modèles, sans clé",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "llm",
+   "label": "HTTPS, clé de session",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git HTTPS, jeton de l'appel",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "g",
+   "label": "historique",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "w",
+   "label": "commits, dépôts",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "w",
+   "label": "lit, écrit",
+   "async": false
+  }
+ ]
+}

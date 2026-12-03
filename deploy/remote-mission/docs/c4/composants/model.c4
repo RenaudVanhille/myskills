@@ -1,0 +1,157 @@
+model {
+  consultant = person "Membre de la mission" "Travaille sur une mission avec l'agent, dans son navigateur, sans rien installer"
+  admin = person "Administrateur" "Installe le hub, gère secrets, images et quotas"
+  gitlab = external "GitLab" "Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue"
+  llm = external "LiteLLM ou Azure AI Foundry" "Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives"
+  plateforme = external "Azure Container Apps ou Kubernetes" "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+  missions = system "Missions à distance" "Hub exposé et une session par utilisateur et par mission" {
+    hub = container "Hub" "Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session" {
+      technology "Python, hub_server.py"
+      aiguillage = component "Aiguillage" "Hôte du hub ou hôte s-<id> d'une session" {
+        technology "Handler.dispatch"
+      }
+      connexion = component "Connexion GitLab" "State, PKCE, jeton OAuth en mémoire, cookie msk signé" {
+        technology "OAuth PKCE"
+      }
+      accueil = component "Accueil et formulaires" "Missions, ouvrir, reprendre, publier, arrêter, supprimer" {
+        technology "HTML, CSRF"
+      }
+      droits = component "Droits et découverte" "Missions par topic, rôle Reporter ou Developer, jeton read_api du hub" {
+        technology "access.py, discovery.py"
+      }
+      creation = component "Nouvelle mission" "Projet privé, squelette de la couche, topic couche-<id>, jeton de groupe" {
+        technology "creation.py, couches.py"
+      }
+      entree = component "Entrée" "Ticket à usage unique échangé contre un cookie lié à la session et à l'utilisateur" {
+        technology "ticket 60 s, cookie __Host-msk_s"
+      }
+      relaishub = component "Relais" "Signe HMAC chaque requête vers la porte (interface, SSE, /_gate/), retire le cookie du hub, page d'attente" {
+        technology "relay.py"
+      }
+      synchro = component "Synchro" "Copie puis publication avec le jeton de l'utilisateur ; état de sauvegarde" {
+        technology "/_gate/synchro, /_gate/etat"
+      }
+      controle = component "Contrôle périodique" "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)" {
+        technology "sweep"
+      }
+      backend = component "Backend des sessions" "Crée, réveille, endort et supprime app ou Deployment et volumes ; étiquettes = état" {
+        technology "aca_sessions.py, k8s_sessions.py"
+      }
+    }
+    porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, tient l'état git, publie vers GitLab" {
+      technology "Python, session_entry.py (root)"
+      signature = component "Contrôle de signature" "Refuse toute requête sans HMAC valide de la clé de session (401)" {
+        technology "relay.verify"
+      }
+      filtre = component "Filtre OpenCode" "Refuse terminal, shell, config, écriture, chemins hors espace (403)" {
+        technology "opencode_routes.py"
+      }
+      relaisporte = component "Relais OpenCode" "Mot de passe ajouté, boutons injectés, entrée sur la dernière conversation" {
+        technology "relay.forward"
+      }
+      arbre = component "Événements de fichiers" "Ajoute filesystem.changed au flux /api/event" {
+        technology "arbre.py"
+      }
+      fichiers = component "Fichiers et dépôt" "Aperçu en lecture seule, dépôt de documents (nouveaux seulement)" {
+        technology "fichiers.py, pages /_myskills/"
+      }
+      photos = component "Photos d'étape" "Commits nommés, demandes de l'agent, retour sans réécrire l'historique" {
+        technology "photos.py"
+      }
+      depot = component "Historique git" "Copie, commits automatiques, fusion, push, branche de secours" {
+        technology "Repo"
+      }
+      lanceur = component "Lanceur" "Gardes, skills et règles de la couche, config OpenCode, démarrage de l'agent" {
+        technology "launch, couches.py, telemetrie.py"
+      }
+    }
+    opencode = container "OpenCode web et agent" "Interface web et agent, sur 127.0.0.1 avec mot de passe ; skills et scripts de la couche (uv run)" {
+      technology "OpenCode 2.4.3 (compte myskills)"
+    }
+    espace = database "Espace de la session" "Fichiers de la mission, conversation, HOME de l'agent" {
+      technology "volume w-<id>"
+    }
+    etatgit = database "État git" "Historique local de la porte, jamais lu par l'agent" {
+      technology "volume g-<id>, 0700"
+    }
+  }
+
+  consultant -> missions.hub.aiguillage "se connecte, ouvre ses sessions, travaille" {
+    technology "HTTPS"
+  }
+  consultant -> gitlab "s'authentifie, relit et fusionne la MR" {
+    technology "HTTPS"
+  }
+  admin -> plateforme "déploie le hub, les images et les secrets" {
+    technology "Bicep, Helm"
+  }
+  missions.hub.aiguillage -> missions.hub.accueil "hôte du hub"
+  missions.hub.aiguillage -> missions.hub.connexion "/connexion, /oauth/callback"
+  missions.hub.aiguillage -> missions.hub.entree "hôte s-<id> : /_hub/entrer"
+  missions.hub.aiguillage -> missions.hub.relaishub "hôte s-<id> : le reste"
+  missions.hub.connexion -> gitlab "autorise, échange le code, lit /user" {
+    technology "OAuth 2 PKCE"
+  }
+  missions.hub.accueil -> missions.hub.connexion "lit la connexion et son jeton"
+  missions.hub.accueil -> missions.hub.droits "missions visibles, droit d'écriture"
+  missions.hub.accueil -> missions.hub.creation "Nouvelle mission"
+  missions.hub.accueil -> missions.hub.backend "ouvre, arrête, supprime"
+  missions.hub.accueil -> missions.hub.synchro "Publier, état affiché"
+  missions.hub.accueil -> missions.hub.entree "délivre un ticket"
+  missions.hub.droits -> gitlab "projets par topic, rôle de l'utilisateur" {
+    technology "API REST"
+  }
+  missions.hub.creation -> gitlab "crée projet, squelette, membre" {
+    technology "API REST, jeton de groupe"
+  }
+  missions.hub.entree -[async]-> missions.hub.synchro "lance la copie ou la publication"
+  missions.hub.relaishub -> missions.hub.backend "adresse interne, réveil"
+  missions.hub.relaishub -> missions.porte.signature "relaie l'interface et les appels /_gate/" {
+    technology "HTTP signé HMAC, SSE"
+  }
+  missions.hub.synchro -> missions.hub.relaishub "appels /_gate/ signés (jeton dans le corps)" {
+    technology "relay.sign"
+  }
+  missions.hub.controle -> missions.hub.droits "revérifie les propriétaires"
+  missions.hub.controle -> missions.hub.backend "supprime, endort"
+  missions.hub.backend -> plateforme "crée apps ou Deployments, volumes, secrets" {
+    technology "ARM ou API Kubernetes"
+  }
+  missions.porte.signature -> missions.porte.depot "/_gate/synchro, /_gate/etat"
+  missions.porte.signature -> missions.porte.fichiers "/_myskills/"
+  missions.porte.signature -> missions.porte.filtre "le reste"
+  missions.porte.filtre -> missions.porte.relaisporte "requête admise"
+  missions.porte.relaisporte -> missions.opencode "relaie, mot de passe" {
+    technology "HTTP 127.0.0.1"
+  }
+  missions.porte.relaisporte -> missions.porte.arbre "flux /api/event"
+  missions.porte.arbre -> missions.opencode "lit le flux d'événements" {
+    technology "SSE"
+  }
+  missions.porte.fichiers -> missions.espace "lit, dépose un document"
+  missions.porte.fichiers -> missions.porte.photos "prendre, revenir"
+  missions.porte.photos -> missions.porte.depot "commit nommé, retour"
+  missions.porte.photos -> missions.espace "lit les demandes de l'agent"
+  missions.porte.depot -> missions.porte.lanceur "espace prêt"
+  missions.porte.depot -> missions.espace "valide les fichiers"
+  missions.porte.depot -> missions.etatgit "historique local"
+  missions.porte.depot -> gitlab "clone, fetch, push" {
+    technology "HTTPS git, jeton de l'appel"
+  }
+  missions.porte.lanceur -> missions.opencode "lance sous le compte de l'agent"
+  missions.opencode -> missions.espace "lit, écrit, conversation"
+  missions.opencode -> llm "appels de modèles" {
+    technology "HTTPS, clé virtuelle"
+  }
+}
+
+views {
+  view hub of missions.hub {
+    title "Hub : composants (niveau 3)"
+    include *
+  }
+  view porte of missions.porte {
+    title "Porte de la session : composants (niveau 3)"
+    include *
+  }
+}

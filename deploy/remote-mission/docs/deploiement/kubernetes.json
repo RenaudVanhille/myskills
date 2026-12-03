@@ -1,0 +1,144 @@
+{
+ "title": "Déploiement sur Kubernetes (chart Helm)",
+ "type": "flowchart",
+ "direction": "LR",
+ "nodes": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "kind": "person"
+  },
+  {
+   "id": "ing",
+   "label": "Ingress hub.host et *.sessionsDomain",
+   "kind": "system"
+  },
+  {
+   "id": "hub",
+   "label": "Deployment hub (compte de service, Role)",
+   "kind": "system"
+  },
+  {
+   "id": "s",
+   "label": "Deployment s-ID et Service (1 ou 0 réplique)",
+   "kind": "system"
+  },
+  {
+   "id": "sec",
+   "label": "Secret de session (clé, mot de passe)",
+   "kind": "db"
+  },
+  {
+   "id": "w",
+   "label": "PVC w-ID 5 Gio",
+   "kind": "db"
+  },
+  {
+   "id": "g",
+   "label": "PVC g-ID 1 Gio",
+   "kind": "db"
+  },
+  {
+   "id": "pre",
+   "label": "DaemonSet prepull",
+   "kind": "system"
+  },
+  {
+   "id": "api",
+   "label": "API Kubernetes",
+   "kind": "external"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Namespace du hub",
+   "nodes": [
+    "ing",
+    "hub",
+    "s",
+    "sec",
+    "w",
+    "g",
+    "pre"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "u",
+   "to": "ing",
+   "label": "HTTPS",
+   "async": false
+  },
+  {
+   "from": "ing",
+   "to": "hub",
+   "label": "tout le trafic",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "s",
+   "label": "HTTP signé HMAC",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "api",
+   "label": "crée, met à l'échelle, supprime",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "OAuth, API",
+   "async": false
+  },
+  {
+   "from": "s",
+   "to": "sec",
+   "label": "lit",
+   "async": false
+  },
+  {
+   "from": "s",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "s",
+   "to": "g",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "s",
+   "to": "gl",
+   "label": "git HTTPS",
+   "async": false
+  },
+  {
+   "from": "s",
+   "to": "llm",
+   "label": "HTTPS",
+   "async": false
+  },
+  {
+   "from": "pre",
+   "to": "s",
+   "label": "précharge l'image",
+   "async": true
+  }
+ ]
+}

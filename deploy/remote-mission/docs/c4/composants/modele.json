@@ -1,0 +1,441 @@
+{
+ "title": "Missions à distance : composants",
+ "elements": [
+  {
+   "id": "consultant",
+   "kind": "person",
+   "label": "Membre de la mission",
+   "description": "Travaille sur une mission avec l'agent, dans son navigateur, sans rien installer"
+  },
+  {
+   "id": "admin",
+   "kind": "person",
+   "label": "Administrateur",
+   "description": "Installe le hub, gère secrets, images et quotas"
+  },
+  {
+   "id": "gitlab",
+   "kind": "external",
+   "label": "GitLab",
+   "description": "Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue"
+  },
+  {
+   "id": "llm",
+   "kind": "external",
+   "label": "LiteLLM ou Azure AI Foundry",
+   "description": "Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives"
+  },
+  {
+   "id": "plateforme",
+   "kind": "external",
+   "label": "Azure Container Apps ou Kubernetes",
+   "description": "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+  },
+  {
+   "id": "missions",
+   "kind": "system",
+   "label": "Missions à distance",
+   "description": "Hub exposé et une session par utilisateur et par mission",
+   "elements": [
+    {
+     "id": "hub",
+     "kind": "container",
+     "label": "Hub",
+     "tech": "Python, hub_server.py",
+     "description": "Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session",
+     "elements": [
+      {
+       "id": "aiguillage",
+       "kind": "component",
+       "label": "Aiguillage",
+       "tech": "Handler.dispatch",
+       "description": "Hôte du hub ou hôte s-<id> d'une session"
+      },
+      {
+       "id": "connexion",
+       "kind": "component",
+       "label": "Connexion GitLab",
+       "tech": "OAuth PKCE",
+       "description": "State, PKCE, jeton OAuth en mémoire, cookie msk signé"
+      },
+      {
+       "id": "accueil",
+       "kind": "component",
+       "label": "Accueil et formulaires",
+       "tech": "HTML, CSRF",
+       "description": "Missions, ouvrir, reprendre, publier, arrêter, supprimer"
+      },
+      {
+       "id": "droits",
+       "kind": "component",
+       "label": "Droits et découverte",
+       "tech": "access.py, discovery.py",
+       "description": "Missions par topic, rôle Reporter ou Developer, jeton read_api du hub"
+      },
+      {
+       "id": "creation",
+       "kind": "component",
+       "label": "Nouvelle mission",
+       "tech": "creation.py, couches.py",
+       "description": "Projet privé, squelette de la couche, topic couche-<id>, jeton de groupe"
+      },
+      {
+       "id": "entree",
+       "kind": "component",
+       "label": "Entrée",
+       "tech": "ticket 60 s, cookie __Host-msk_s",
+       "description": "Ticket à usage unique échangé contre un cookie lié à la session et à l'utilisateur"
+      },
+      {
+       "id": "relaishub",
+       "kind": "component",
+       "label": "Relais",
+       "tech": "relay.py",
+       "description": "Signe HMAC chaque requête vers la porte (interface, SSE, /_gate/), retire le cookie du hub, page d'attente"
+      },
+      {
+       "id": "synchro",
+       "kind": "component",
+       "label": "Synchro",
+       "tech": "/_gate/synchro, /_gate/etat",
+       "description": "Copie puis publication avec le jeton de l'utilisateur ; état de sauvegarde"
+      },
+      {
+       "id": "controle",
+       "kind": "component",
+       "label": "Contrôle périodique",
+       "tech": "sweep",
+       "description": "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)"
+      },
+      {
+       "id": "backend",
+       "kind": "component",
+       "label": "Backend des sessions",
+       "tech": "aca_sessions.py, k8s_sessions.py",
+       "description": "Crée, réveille, endort et supprime app ou Deployment et volumes ; étiquettes = état"
+      }
+     ]
+    },
+    {
+     "id": "porte",
+     "kind": "container",
+     "label": "Porte de la session",
+     "tech": "Python, session_entry.py (root)",
+     "description": "Vérifie la signature du hub, filtre OpenCode, tient l'état git, publie vers GitLab",
+     "elements": [
+      {
+       "id": "signature",
+       "kind": "component",
+       "label": "Contrôle de signature",
+       "tech": "relay.verify",
+       "description": "Refuse toute requête sans HMAC valide de la clé de session (401)"
+      },
+      {
+       "id": "filtre",
+       "kind": "component",
+       "label": "Filtre OpenCode",
+       "tech": "opencode_routes.py",
+       "description": "Refuse terminal, shell, config, écriture, chemins hors espace (403)"
+      },
+      {
+       "id": "relaisporte",
+       "kind": "component",
+       "label": "Relais OpenCode",
+       "tech": "relay.forward",
+       "description": "Mot de passe ajouté, boutons injectés, entrée sur la dernière conversation"
+      },
+      {
+       "id": "arbre",
+       "kind": "component",
+       "label": "Événements de fichiers",
+       "tech": "arbre.py",
+       "description": "Ajoute filesystem.changed au flux /api/event"
+      },
+      {
+       "id": "fichiers",
+       "kind": "component",
+       "label": "Fichiers et dépôt",
+       "tech": "fichiers.py, pages /_myskills/",
+       "description": "Aperçu en lecture seule, dépôt de documents (nouveaux seulement)"
+      },
+      {
+       "id": "photos",
+       "kind": "component",
+       "label": "Photos d'étape",
+       "tech": "photos.py",
+       "description": "Commits nommés, demandes de l'agent, retour sans réécrire l'historique"
+      },
+      {
+       "id": "depot",
+       "kind": "component",
+       "label": "Historique git",
+       "tech": "Repo",
+       "description": "Copie, commits automatiques, fusion, push, branche de secours"
+      },
+      {
+       "id": "lanceur",
+       "kind": "component",
+       "label": "Lanceur",
+       "tech": "launch, couches.py, telemetrie.py",
+       "description": "Gardes, skills et règles de la couche, config OpenCode, démarrage de l'agent"
+      }
+     ]
+    },
+    {
+     "id": "opencode",
+     "kind": "container",
+     "label": "OpenCode web et agent",
+     "tech": "OpenCode 2.4.3 (compte myskills)",
+     "description": "Interface web et agent, sur 127.0.0.1 avec mot de passe ; skills et scripts de la couche (uv run)"
+    },
+    {
+     "id": "espace",
+     "kind": "database",
+     "label": "Espace de la session",
+     "tech": "volume w-<id>",
+     "description": "Fichiers de la mission, conversation, HOME de l'agent"
+    },
+    {
+     "id": "etatgit",
+     "kind": "database",
+     "label": "État git",
+     "tech": "volume g-<id>, 0700",
+     "description": "Historique local de la porte, jamais lu par l'agent"
+    }
+   ]
+  }
+ ],
+ "relations": [
+  {
+   "from": "consultant",
+   "to": "aiguillage",
+   "label": "se connecte, ouvre ses sessions, travaille",
+   "tech": "HTTPS"
+  },
+  {
+   "from": "consultant",
+   "to": "gitlab",
+   "label": "s'authentifie, relit et fusionne la MR",
+   "tech": "HTTPS"
+  },
+  {
+   "from": "admin",
+   "to": "plateforme",
+   "label": "déploie le hub, les images et les secrets",
+   "tech": "Bicep, Helm"
+  },
+  {
+   "from": "aiguillage",
+   "to": "accueil",
+   "label": "hôte du hub"
+  },
+  {
+   "from": "aiguillage",
+   "to": "connexion",
+   "label": "/connexion, /oauth/callback"
+  },
+  {
+   "from": "aiguillage",
+   "to": "entree",
+   "label": "hôte s-<id> : /_hub/entrer"
+  },
+  {
+   "from": "aiguillage",
+   "to": "relaishub",
+   "label": "hôte s-<id> : le reste"
+  },
+  {
+   "from": "connexion",
+   "to": "gitlab",
+   "label": "autorise, échange le code, lit /user",
+   "tech": "OAuth 2 PKCE"
+  },
+  {
+   "from": "accueil",
+   "to": "connexion",
+   "label": "lit la connexion et son jeton"
+  },
+  {
+   "from": "accueil",
+   "to": "droits",
+   "label": "missions visibles, droit d'écriture"
+  },
+  {
+   "from": "accueil",
+   "to": "creation",
+   "label": "Nouvelle mission"
+  },
+  {
+   "from": "accueil",
+   "to": "backend",
+   "label": "ouvre, arrête, supprime"
+  },
+  {
+   "from": "accueil",
+   "to": "synchro",
+   "label": "Publier, état affiché"
+  },
+  {
+   "from": "accueil",
+   "to": "entree",
+   "label": "délivre un ticket"
+  },
+  {
+   "from": "droits",
+   "to": "gitlab",
+   "label": "projets par topic, rôle de l'utilisateur",
+   "tech": "API REST"
+  },
+  {
+   "from": "creation",
+   "to": "gitlab",
+   "label": "crée projet, squelette, membre",
+   "tech": "API REST, jeton de groupe"
+  },
+  {
+   "from": "entree",
+   "to": "synchro",
+   "label": "lance la copie ou la publication",
+   "async": true
+  },
+  {
+   "from": "relaishub",
+   "to": "backend",
+   "label": "adresse interne, réveil"
+  },
+  {
+   "from": "relaishub",
+   "to": "signature",
+   "label": "relaie l'interface et les appels /_gate/",
+   "tech": "HTTP signé HMAC, SSE"
+  },
+  {
+   "from": "synchro",
+   "to": "relaishub",
+   "label": "appels /_gate/ signés (jeton dans le corps)",
+   "tech": "relay.sign"
+  },
+  {
+   "from": "controle",
+   "to": "droits",
+   "label": "revérifie les propriétaires"
+  },
+  {
+   "from": "controle",
+   "to": "backend",
+   "label": "supprime, endort"
+  },
+  {
+   "from": "backend",
+   "to": "plateforme",
+   "label": "crée apps ou Deployments, volumes, secrets",
+   "tech": "ARM ou API Kubernetes"
+  },
+  {
+   "from": "signature",
+   "to": "depot",
+   "label": "/_gate/synchro, /_gate/etat"
+  },
+  {
+   "from": "signature",
+   "to": "fichiers",
+   "label": "/_myskills/"
+  },
+  {
+   "from": "signature",
+   "to": "filtre",
+   "label": "le reste"
+  },
+  {
+   "from": "filtre",
+   "to": "relaisporte",
+   "label": "requête admise"
+  },
+  {
+   "from": "relaisporte",
+   "to": "opencode",
+   "label": "relaie, mot de passe",
+   "tech": "HTTP 127.0.0.1"
+  },
+  {
+   "from": "relaisporte",
+   "to": "arbre",
+   "label": "flux /api/event"
+  },
+  {
+   "from": "arbre",
+   "to": "opencode",
+   "label": "lit le flux d'événements",
+   "tech": "SSE"
+  },
+  {
+   "from": "fichiers",
+   "to": "espace",
+   "label": "lit, dépose un document"
+  },
+  {
+   "from": "fichiers",
+   "to": "photos",
+   "label": "prendre, revenir"
+  },
+  {
+   "from": "photos",
+   "to": "depot",
+   "label": "commit nommé, retour"
+  },
+  {
+   "from": "photos",
+   "to": "espace",
+   "label": "lit les demandes de l'agent"
+  },
+  {
+   "from": "depot",
+   "to": "lanceur",
+   "label": "espace prêt"
+  },
+  {
+   "from": "depot",
+   "to": "espace",
+   "label": "valide les fichiers"
+  },
+  {
+   "from": "depot",
+   "to": "etatgit",
+   "label": "historique local"
+  },
+  {
+   "from": "depot",
+   "to": "gitlab",
+   "label": "clone, fetch, push",
+   "tech": "HTTPS git, jeton de l'appel"
+  },
+  {
+   "from": "lanceur",
+   "to": "opencode",
+   "label": "lance sous le compte de l'agent"
+  },
+  {
+   "from": "opencode",
+   "to": "espace",
+   "label": "lit, écrit, conversation"
+  },
+  {
+   "from": "opencode",
+   "to": "llm",
+   "label": "appels de modèles",
+   "tech": "HTTPS, clé virtuelle"
+  }
+ ],
+ "views": [
+  {
+   "id": "hub",
+   "title": "Hub : composants (niveau 3)",
+   "of": "hub"
+  },
+  {
+   "id": "porte",
+   "title": "Porte de la session : composants (niveau 3)",
+   "of": "porte"
+  }
+ ]
+}

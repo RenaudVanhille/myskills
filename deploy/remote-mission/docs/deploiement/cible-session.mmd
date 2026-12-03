@@ -1,0 +1,30 @@
+---
+title: "Session cible après l'audit de sécurité (prévu)"
+---
+flowchart TD
+  subgraph g1["Session sans root"]
+    porte["Conteneur porte, uid 10002 : signature, filtre, git, relais LLM"]
+    agent["Conteneur agent, uid 10001 : OpenCode et skills"]
+    w[("Espace w-ID (groupe 10000, 0770)")]
+    g[("État git g-ID (porte seule)")]
+    gardes["Gardes OpenCode : montages en lecture seule dans l'agent"]
+  end
+  hub["Hub"]
+  gl["GitLab"]
+  llm["LiteLLM ou Foundry"]
+  hub -->|"HTTP signé, jeton GitLab"| porte
+  porte -->|"localhost, mot de passe"| agent
+  agent -->|"modèles, sans clé"| porte
+  porte -->|"HTTPS, clé de session"| llm
+  porte -->|"git HTTPS, jeton de l'appel"| gl
+  porte -->|"historique"| g
+  porte -->|"commits, dépôts"| w
+  agent -->|"lit, écrit"| w
+  classDef alert fill:#fee2e2,stroke:#b91c1c,color:#1f2937
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class gardes alert
+  class w,g db
+  class gl,llm external
+  class hub,porte,agent system

@@ -1,0 +1,125 @@
+{
+ "title": "Un tour avec l'agent : relais, filtre, appels de modèles, commit local",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (root)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "OpenCode et agent",
+   "box": "Session"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /api/session/<id>/prompt (cookie de session)",
+   "kind": "call"
+  },
+  {
+   "note": "cookie vérifié, cookie du hub retiré",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, X-Myskills-Signature HMAC (heure, méthode, chemin)",
+   "kind": "call"
+  },
+  {
+   "note": "signature (401 sinon) puis filtre OpenCode : terminal, shell, config, chemins hors espace refusés (403)",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "relaie, mot de passe Basic ajouté",
+   "kind": "call"
+  },
+  {
+   "block": "loop",
+   "branches": [
+    {
+     "when": "tant que l'agent travaille (sous-agents au modèle de leur niveau)",
+     "messages": [
+      {
+       "from": "oc",
+       "to": "llm",
+       "label": "appel de modèle (clé de la session, en-têtes de télémétrie facultatifs)",
+       "kind": "call"
+      },
+      {
+       "from": "llm",
+       "to": "oc",
+       "label": "réponse en flux",
+       "kind": "reply"
+      },
+      {
+       "from": "oc",
+       "to": "oc",
+       "label": "outils : lecture, écriture dans l'espace, uv run des skills",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "oc",
+   "to": "porte",
+   "label": "événements en flux /api/event (SSE)",
+   "kind": "async"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "flux relayé par le hub, avec filesystem.changed ajoutés par la porte",
+   "kind": "async"
+  },
+  {
+   "note": "fichiers calmes depuis QUIET_SECONDS (20 s) : commit local dans l'état git, rien sur le réseau",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "block": "opt",
+   "branches": [
+    {
+     "when": "télémétrie Lens activée",
+     "messages": [
+      {
+       "from": "oc",
+       "to": "llm",
+       "label": "trace du tour vers /v1/traces (contenu compris)",
+       "kind": "async"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+---
+title: "Déploiement sur Azure Container Apps"
+---
+flowchart LR
+  subgraph g1["Environnement Container Apps (VNet, NSG)"]
+    hub["App hub (ingress externe, identité managée)"]
+    s["App s-ID par session (ingress interne, 0 à 1 réplique)"]
+  end
+  subgraph g2["Compte de stockage"]
+    w[("Azure Files w-ID (uid 10001)")]
+    g[("Azure Files g-ID (root, 0700)")]
+  end
+  u(["Navigateur"])
+  arm["Azure Resource Manager"]
+  gl["GitLab"]
+  llm["LiteLLM ou Foundry"]
+  acr["Registre d'images"]
+  u -->|"HTTPS hub et *.sessions"| hub
+  hub -->|"HTTP interne signé HMAC"| s
+  hub -->|"apps, partages, stockages (Contributeur)"| arm
+  hub -->|"OAuth, API"| gl
+  s -->|"monte"| w
+  s -->|"monte"| g
+  s -->|"git HTTPS"| gl
+  s -->|"HTTPS"| llm
+  acr -->|"image de la couche"| s
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class w,g db
+  class arm,gl,llm,acr external
+  class u person
+  class hub,s system

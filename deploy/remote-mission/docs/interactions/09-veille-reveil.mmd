@@ -1,0 +1,33 @@
+---
+title: "Déconnecter, veille et réveil d'une session"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Session
+    participant porte as Porte (root)
+  end
+  box Tiers
+    participant pf as ACA ou Kubernetes
+  end
+  u->>hub: POST /_hub/quitter (bouton Déconnecter, X-Myskills-Quitter)
+  hub->>porte: synchro : publication (schéma 7)
+  alt Kubernetes
+    hub->>pf: replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)
+  else Container Apps
+    Note over pf: min_replicas 0 : la plateforme met l'app à zéro sans requête
+  end
+  pf-)porte: SIGTERM : commit « arrêt de la session »
+  hub-->>u: cookie de session oublié, retour à l'accueil
+  Note over pf: volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation
+  u->>hub: plus tard : Reprendre (schéma 4)
+  alt Kubernetes
+    hub->>pf: replicas 1 (upstream)
+  else Container Apps
+    hub->>pf: première requête : la plateforme démarre l'app
+  end
+  hub-->>u: page d'attente rechargée tant que la porte ne répond pas
+  pf-)porte: démarre, espace repris tel quel, sans GitLab

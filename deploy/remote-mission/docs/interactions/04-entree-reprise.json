@@ -1,0 +1,127 @@
+{
+ "title": "Entrer dans une session existante (reprise)",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (root)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "OpenCode et agent",
+   "box": "Session"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /entrer/<id> (bouton Reprendre)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "mission connue et rôle Developer",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 vers /_hub/entrer?ticket",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "échange du ticket, cookie de session",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "POST /_gate/synchro (jeton) : publie ce que la visite précédente a laissé",
+   "kind": "async"
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "fetch, fusion si la branche a avancé, push",
+   "kind": "call"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET / sur l'hôte de la session",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé HMAC",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "GET /api/session : dernière conversation de la mission",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "aucune conversation dans cette session",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "oc",
+       "label": "conversation de reprise : l'agent fait le point (une fois par session)",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "conversation trouvée",
+     "messages": [
+      {
+       "note": "entree.js ouvre cette conversation, panneau des fichiers",
+       "over": [
+        "porte"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "page d'OpenCode, boutons Photos, Déposer, Déconnecter injectés",
+   "kind": "reply"
+  },
+  {
+   "note": "cookie de session expiré (session_cookie_minutes) : retour par /entrer/<id>, droits GitLab revérifiés",
+   "over": [
+    "u",
+    "hub"
+   ]
+  }
+ ]
+}

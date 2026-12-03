@@ -1,0 +1,30 @@
+---
+title: "Connexion par GitLab (SSO OAuth PKCE)"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Tiers
+    participant gl as GitLab
+  end
+  u->>hub: GET / sans cookie
+  hub-->>u: page Se connecter avec GitLab
+  u->>hub: GET /connexion
+  Note over hub: state et verifier PKCE gardés 10 min en mémoire
+  hub-->>u: 303 vers /oauth/authorize (read_api write_repository, S256)
+  u->>gl: s'authentifie (SSO de l'entreprise), consent
+  gl-->>u: 303 vers /oauth/callback?code&state
+  u->>hub: GET /oauth/callback
+  hub->>gl: POST /oauth/token (code, verifier, secret OAuth)
+  gl-->>hub: jeton OAuth de l'utilisateur
+  hub->>gl: GET /user
+  gl-->>hub: login, nom, courriel de commit
+  Note over hub: connexion en mémoire : jeton, au plus login_hours, journal connexion
+  hub-->>u: 303 / et cookie __Host-msk signé (HttpOnly, SameSite Lax)
+  u->>hub: GET /
+  hub->>gl: GET /projects?topic=…&min_access_level=20 (jeton de l'utilisateur)
+  gl-->>hub: missions visibles, droits
+  hub-->>u: accueil : missions, sessions, état de publication
