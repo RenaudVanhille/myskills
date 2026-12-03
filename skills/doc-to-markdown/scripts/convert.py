@@ -248,6 +248,10 @@ BLOCKED_LINE = re.compile(r"^MYSKILLS_BLOCKED (.+)$", re.M)
 
 # Version de Docling épinglée : ses modèles (DOCLING_MODELS) sont épinglés pour elle.
 DOCLING_VERSION = "2.144.0"
+# RapidOCR, dépendance de Docling, n'est jamais installé (AGENTS.md : il télécharge ses modèles depuis
+# ModelScope ; Docling est réglé sur Tesseract) ; OpenCV, que Docling importe sans le déclarer (il venait
+# avec RapidOCR), est ajouté en version sans interface.
+DOCLING_OVERRIDES = Path(__file__).with_name("docling-overrides.txt")
 # Dossier attendu par Docling (--artifacts-path) -> modèle de model-sources.json.
 DOCLING_MODELS = {"docling-project--docling-layout-heron": "docling-layout-heron",
                   "docling-project--docling-models": "docling-tableformer"}
@@ -263,7 +267,8 @@ def docling_command() -> tuple[list[str] | None, bool]:
     """Commande Docling, et si ses flux réseau sont filtrés (uvx) ou non (docling installé seul)."""
     if shutil.which("uvx"):
         guard = str(Path(model_store.__file__).parent)  # lib/ de check-prerequisites, où vit model_store
-        return ["uvx", "--from", f"docling=={DOCLING_VERSION}", "python", "-c", DOCLING_GUARDED, guard], True
+        return ["uvx", "--from", f"docling=={DOCLING_VERSION}", "--overrides", str(DOCLING_OVERRIDES),
+                "--with", "opencv-python-headless", "python", "-c", DOCLING_GUARDED, guard], True
     if shutil.which("docling"):
         return ["docling"], False
     return None, False
