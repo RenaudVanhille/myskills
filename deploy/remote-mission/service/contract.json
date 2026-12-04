@@ -64,6 +64,11 @@
                     "minLength": 1,
                     "description": "Branche de départ d'une nouvelle session (défaut : main)."
                   },
+                  "budget_usd": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Budget LLM d'une session de cette mission en dollars, à la place de hub.backend.budget.max_usd."
+                  },
                   "title": {
                     "type": "string",
                     "minLength": 1,
@@ -461,6 +466,48 @@
                           "type": "string",
                           "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
                         },
+                        "budget": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "api",
+                            "max_usd"
+                          ],
+                          "description": "Coût LLM et budget par session (lib/budget.py, mode LiteLLM seulement) : une clé virtuelle LiteLLM par session, créée par le hub avec un budget en dollars et donnée à la session à la place de la clé partagée ; LiteLLM refuse les appels une fois le budget atteint. Coût affiché sur la carte de la session et sommé sur chaque mission.",
+                          "properties": {
+                            "api": {
+                              "type": "string",
+                              "pattern": "^https://|^http://(127\\.0\\.0\\.1|localhost)[:/]",
+                              "description": "Adresse de LiteLLM (API d'administration), en https."
+                            },
+                            "admin_key_env": {
+                              "type": "string",
+                              "description": "Variable du hub qui porte la clé d'administration LiteLLM (défaut : LITELLM_ADMIN_KEY)."
+                            },
+                            "key_env": {
+                              "type": "string",
+                              "pattern": "^[A-Z_][A-Z0-9_]*$",
+                              "description": "Variable de la session qui reçoit sa clé, celle citée par la configuration d'OpenCode ({env:...}) (défaut : LITELLM_API_KEY)."
+                            },
+                            "max_usd": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Budget d'une session en dollars (budget_usd d'une mission de la configuration le remplace)."
+                            },
+                            "duration": {
+                              "type": "string",
+                              "pattern": "^[0-9]+[smhd]$",
+                              "description": "Remise à zéro du budget (ex. 30d) ; absent : budget pour toute la vie de la session."
+                            },
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Modèles permis à la clé (défaut : ceux de LiteLLM)."
+                            }
+                          }
+                        },
                         "telemetry": {
                           "type": "object",
                           "additionalProperties": false,
@@ -622,6 +669,48 @@
                           "type": "string",
                           "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
                           "description": "ConfigMap monté en lecture seule sur /etc/myskills dans les sessions (opencode.json, models.json)."
+                        },
+                        "budget": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "api",
+                            "max_usd"
+                          ],
+                          "description": "Coût LLM et budget par session (lib/budget.py, mode LiteLLM seulement) : une clé virtuelle LiteLLM par session, créée par le hub avec un budget en dollars et donnée à la session à la place de la clé partagée ; LiteLLM refuse les appels une fois le budget atteint. Coût affiché sur la carte de la session et sommé sur chaque mission.",
+                          "properties": {
+                            "api": {
+                              "type": "string",
+                              "pattern": "^https://|^http://(127\\.0\\.0\\.1|localhost)[:/]",
+                              "description": "Adresse de LiteLLM (API d'administration), en https."
+                            },
+                            "admin_key_env": {
+                              "type": "string",
+                              "description": "Variable du hub qui porte la clé d'administration LiteLLM (défaut : LITELLM_ADMIN_KEY)."
+                            },
+                            "key_env": {
+                              "type": "string",
+                              "pattern": "^[A-Z_][A-Z0-9_]*$",
+                              "description": "Variable de la session qui reçoit sa clé, celle citée par la configuration d'OpenCode ({env:...}) (défaut : LITELLM_API_KEY)."
+                            },
+                            "max_usd": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "description": "Budget d'une session en dollars (budget_usd d'une mission de la configuration le remplace)."
+                            },
+                            "duration": {
+                              "type": "string",
+                              "pattern": "^[0-9]+[smhd]$",
+                              "description": "Remise à zéro du budget (ex. 30d) ; absent : budget pour toute la vie de la session."
+                            },
+                            "models": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Modèles permis à la clé (défaut : ceux de LiteLLM)."
+                            }
+                          }
                         },
                         "telemetry": {
                           "type": "object",

@@ -22,6 +22,7 @@ from urllib.parse import urlencode, urlparse
 
 import couches
 import egress
+import budget
 import telemetrie
 
 APP_API = "2024-03-01"
@@ -223,6 +224,9 @@ class AcaBackend:
             ref = variable.lower().replace("_", "-")
             secrets[ref] = os.environ.get(source, "")
             env.append({"name": variable, "secretRef": ref})
+        for variable, key in budget.session_secret(b, sid, self.derive).items():  # clé LiteLLM de la session (budget)
+            secrets["llm-budget-key"] = key
+            env = [e for e in env if e["name"] != variable] + [{"name": variable, "secretRef": "llm-budget-key"}]
         split = bool(b.get("gate_image"))
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
                   "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git",

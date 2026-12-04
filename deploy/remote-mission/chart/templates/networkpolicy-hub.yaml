@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# Hub : entrée depuis le contrôleur d'Ingress ; sortie vers DNS, l'API du cluster, GitLab et les sessions.
+# Hub : entrée depuis le contrôleur d'Ingress ; sortie vers DNS, l'API du cluster, GitLab, les sessions et LiteLLM (budgets).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -29,4 +29,11 @@ spec:
         - podSelector:
             matchLabels: {app: myskills-session}
       ports: [{port: 8080}]
+    {{- if and (.Values.litellm.budget | default dict).enabled (not (include "myskills.foundry" .)) }}
+    - to:  # budgets LLM : API d'administration de LiteLLM (clés des sessions)
+        {{- range .Values.litellm.cidrs }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      ports: [{port: {{ .Values.litellm.port }}}]
+    {{- end }}
 {{- end }}
