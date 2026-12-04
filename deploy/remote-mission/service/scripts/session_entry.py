@@ -31,7 +31,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    l'utilisateur, nom et courriel de l'auteur) valide, fusionne la branche de GitLab si elle a
    avancé (IDE local) et pousse ; en cas de conflit, le travail part sur une branche de secours
    (session/<utilisateur>-secours-<date>), rien n'est écrasé. Le jeton ne sert qu'à cet appel :
-   jamais écrit, jamais dans l'environnement de l'agent.
+   jamais écrit, jamais dans l'environnement de l'agent. Publier depuis le hub ouvre aussi une demande
+   de fusion GitLab vers la branche de base (options de push, sans autre droit que write_repository).
 6. Entrée : / mène à la dernière conversation de la mission, panneau des fichiers ouvert (une fois
    par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent de
    démarrage de la couche (orientation pour myskills) : démarrage d'une mission créée depuis le hub (formulaire passé par la
@@ -202,6 +203,7 @@ class Repo:
         remote = self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self.branch}", check=False).returncode == 0
         self.run("update-ref", f"refs/heads/{self.branch}", f"origin/{self.branch}" if remote else f"origin/{base}")
         self.run("symbolic-ref", "HEAD", f"refs/heads/{self.branch}")
+        self.setting("base", base)
         if any(self.work.iterdir()):
             self.run("reset", "--quiet")  # fichiers déjà là (volume repris sans état git) : gardés
         else:
@@ -282,11 +284,26 @@ class Repo:
             return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
                     "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
                     "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None,
-                    "progress": self.progress()}
+                    "progress": self.progress(), "merge_request": self.merge_request()}
 
-    def publish(self, token: str, message: str = "") -> None:
+    def merge_request(self) -> int | None:
+        """Numéro de la demande de fusion GitLab de la branche poussée (lu dans la réponse du dernier push)."""
+        number = self.setting("merge-request")
+        return int(number) if number.isdigit() and self.setting("merge-request-branch") == self.target else None
+
+    def push_options(self, message: str) -> list[str]:
+        """Options de push GitLab : demande de fusion ouverte (ou reprise) vers la branche de base de la mission,
+        vers la branche de la session pour une branche de secours. Jamais de suppression de la branche source."""
+        base = self.branch if self.target != self.branch else (self.setting("base") or os.environ.get("MISSION_BASE", "main"))
+        name = " ".join(self.author[0].split())[:80]
+        title = message or f"Session de {name}"
+        return ["-o", "merge_request.create", "-o", f"merge_request.target={base}", "-o", f"merge_request.title={title}"]
+
+    def publish(self, token: str, message: str = "", merge_request: bool = False) -> None:
         """Commit (message de l'utilisateur s'il y en a un), fusion de la branche de GitLab si elle a avancé,
-        push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé."""
+        push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé.
+        merge_request : demande de fusion GitLab ouverte au push (options de push, droit write_repository seul) ;
+        un serveur sans options de push reçoit le push simple."""
         with self.lock:
             try:
                 self._commit("publication", message)
@@ -297,7 +314,7 @@ class Repo:
                 if fetched.returncode == 0 and self.run("merge-base", "--is-ancestor", remote, "HEAD",
                                                         check=False).returncode:
                     self.merge(remote)
-                self.run("push", "--quiet", "origin", f"HEAD:refs/heads/{self.target}", token=token)
+                self.push(token, self.push_options(message) if merge_request else [])
                 self.run("update-ref", f"refs/remotes/origin/{self.target}", "HEAD")
                 self.setting("published-at", str(int(time.time())))
                 self.last_error = ""
@@ -305,6 +322,20 @@ class Repo:
             except RuntimeError as error:
                 self.last_error = str(error)[:300]
                 raise
+
+    def push(self, token: str, options: list[str]) -> None:
+        ref = f"HEAD:refs/heads/{self.target}"
+        pushed = self.run("push", *options, "origin", ref, check=False, token=token)
+        if pushed.returncode and options and "push options" in pushed.stderr:  # serveur sans options de push
+            log("options_push_refusees")
+            pushed = self.run("push", "origin", ref, check=False, token=token)
+        if pushed.returncode:
+            raise RuntimeError(f"git push : {(pushed.stderr or pushed.stdout).strip()[-300:]}")
+        found = re.search(r"/-/merge_requests/(\d{1,9})\b", pushed.stderr)  # GitLab : lien de la demande de fusion
+        if found:
+            self.setting("merge-request", found.group(1))
+            self.setting("merge-request-branch", self.target)
+            log("demande_de_fusion", numero=int(found.group(1)), branch=self.target)
 
     def merge(self, remote: str) -> None:
         name, email = self.author
@@ -782,7 +813,8 @@ class Gate(BaseHTTPRequestHandler):
                 kickoff = data.get("kickoff")
                 self.start(token, kickoff if isinstance(kickoff, dict) else None)
             if data.get("publish", True):
-                self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200])
+                self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200],
+                                  data.get("merge_request") is True)
         except RuntimeError as error:
             log("synchro_echec", erreur=str(error)[:200])
         state = self.repo.status()
