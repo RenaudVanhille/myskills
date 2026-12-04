@@ -162,6 +162,11 @@ d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, com
 le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
 Contributeur sur le groupe de ressources et lecture des clés du compte de stockage.
 
+Sorties DNS : Container Apps résout par le DNS d'Azure (168.63.129.16), que le NSG ne filtre pas, et une
+requête DNS peut porter un extrait de la mission. À poser sur le VNet de l'environnement : une politique de
+sécurité DNS d'Azure (DNS security policy) qui ne répond qu'aux noms de GitLab, des modèles et d'Azure
+(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub.
+
 Configuration d'exemple : `hub.example.json`.
 
 ### Backend `kubernetes` (chart Helm)
@@ -176,7 +181,10 @@ d'attente. L'utilisateur peut aussi l'arrêter lui-même (bouton « Arrêter » 
 publie son travail, met la réplique à zéro et garde l'espace. Le pod de session n'a ni jeton de compte de
 service, ni root, ni capacité, ni élévation de privilèges : porte (uid 10002, `sessions.gateResources`) et
 agent (uid 10001, `sessions.resources`) en deux conteneurs, volumes au groupe de la session (`fsGroup`
-10000), état git dans `g-<id>/etat`, monté par la porte seule.
+10000), état git dans `g-<id>/etat`, monté par la porte seule. Sessions sans DNS : une requête DNS peut porter
+un extrait de la mission jusqu'à un serveur extérieur malgré la NetworkPolicy. Les adresses de GitLab et des
+modèles vont donc dans `/etc/hosts` du pod (`sessions.hostAliases`, `dnsPolicy: None`). Le chart refuse une
+NetworkPolicy sans elles, sauf `sessions.clusterDns: true` (à éviter).
 NetworkPolicy : une session n'est joignable que par le hub, et ne sort que vers GitLab et les modèles.
 Le compte de service du hub crée et supprime Deployments, Services, Secrets et PVC du namespace, sans
 pouvoir lire les Secrets. Installation : section « Installer sur Kubernetes ».

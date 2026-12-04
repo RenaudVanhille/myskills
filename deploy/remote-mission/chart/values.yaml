@@ -136,6 +136,12 @@ sessions:
   gateResources:      # porte
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
+  # Sessions sans DNS : une requête DNS peut porter un extrait de la mission jusqu'à un serveur extérieur, même
+  # quand la NetworkPolicy ferme tout le reste. Seule la porte joint deux hôtes (GitLab, modèles) : leurs
+  # adresses sont écrites dans /etc/hosts du pod, qui n'a pas de serveur DNS. Obligatoire avec la NetworkPolicy,
+  # sauf clusterDns: true (DNS du cluster ouvert aux sessions, à éviter).
+  hostAliases: []     # ex. [{ip: 10.0.0.10, hostnames: [gitlab.exemple.local]}, {ip: 10.1.0.5, hostnames: [litellm.exemple.local]}]
+  clusterDns: false
   # Plafond du namespace : sessions éveillées en même temps (+ hub, préchargement).
   quota:
     enabled: true

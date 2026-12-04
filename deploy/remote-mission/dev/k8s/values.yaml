@@ -47,6 +47,7 @@ litellm:
 
 sessions:
   idleMinutes: 5     # pour voir la mise en veille et le réveil
+  clusterDns: true   # GitLab et LLM simulés joints par leur nom de Service
   size: 1Gi
   gitSize: 256Mi
   resources:
