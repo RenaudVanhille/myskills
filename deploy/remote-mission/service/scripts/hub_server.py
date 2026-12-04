@@ -83,6 +83,7 @@ BACKEND_ERRORS = (aca_sessions.ArmError, k8s_sessions.KubeError)
 SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
+MAX_STATES = 10_000  # connexions GitLab en cours (state OAuth), les plus anciennes retirées au-delà
 FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
 
 
@@ -253,7 +254,12 @@ class Hub:
     def login_start(self) -> str:
         state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
         with self.lock:
-            self.states[state] = {"verifier": verifier, "exp": time.time() + 600}
+            now = time.time()
+            # connexions jamais terminées : purgées, et plafonnées (un GET /connexion en boucle ne remplit pas la mémoire)
+            self.states = {k: v for k, v in self.states.items() if v["exp"] > now}
+            while len(self.states) >= MAX_STATES:
+                self.states.pop(next(iter(self.states)))
+            self.states[state] = {"verifier": verifier, "exp": now + 600}
         challenge = b64(hashlib.sha256(verifier.encode()).digest())
         return f"{self.gitlab}/oauth/authorize?" + urlencode({
             "client_id": self.hub["gitlab"]["client_id"], "redirect_uri": self.url + "/oauth/callback",
@@ -1357,6 +1363,9 @@ def check(config: dict, base: Path) -> list[str]:
     if url.hostname and (url.hostname == domain or url.hostname.endswith("." + domain)):
         errors.append("hub/sessions_domain : l'hôte du hub ne doit pas être dans le domaine des sessions")
     local = url.hostname in ("localhost", "127.0.0.1") or (url.hostname or "").endswith(".localhost")
+    if config.get("discovery") and not config["discovery"].get("group", "").strip("/") and not local:
+        errors.append("discovery/group : groupe GitLab des missions attendu hors de la machine ; sans lui, tout compte "
+                      "GitLab qui pose le topic sur un projet à lui crée une mission et consomme sessions et budget LLM")
     if not local and (url.scheme != "https" or not hub.get("secure_cookies", True)):
         errors.append("hub/url : https et secure_cookies attendus hors de la machine")
     backend = hub["backend"]

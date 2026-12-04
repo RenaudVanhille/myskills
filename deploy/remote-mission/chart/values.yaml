@@ -32,7 +32,9 @@ gitlab:
   cidrs: [10.0.0.10/32]
   discovery:
     topic: myskills-mission
-    group: ""
+    # Groupe des missions, sous-groupes compris : obligatoire hors dev local (sans lui, tout compte GitLab qui pose le
+    # topic sur un projet à lui crée une mission).
+    group: missions
   readLevel: 20    # Reporter : voir la mission
   writeLevel: 30   # Developer : ouvrir une session
   # Nouvelle mission depuis le hub : groupes où créer les projets (vide : désactivé). Le hub crée avec un
