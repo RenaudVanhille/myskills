@@ -704,6 +704,10 @@
                 "progress": {
                   "type": "boolean",
                   "description": "Avancement des missions sur l'accueil (workflow, zone, étape en cours) : celui de la session de l'utilisateur, lu par sa porte, sinon celui de la branche principale dans GitLab, lu avec son jeton (défaut : true)."
+                },
+                "merge_requests": {
+                  "type": "boolean",
+                  "description": "Le bouton Publier ouvre ou met à jour la demande de fusion GitLab de la branche de la session vers la branche de base (vers la branche de la session pour une branche de secours), par options de push, sans droit au-delà de write_repository ; lien sur la carte de la session (défaut : true)."
                 }
               }
             },

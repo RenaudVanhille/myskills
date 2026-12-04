@@ -95,6 +95,12 @@ flowchart LR
   Un champ facultatif à côté du bouton donne le message du commit (une ligne, 200 caractères) ; vide, ou
   sans changement à valider, le commit garde « session : publication ». Le journal du hub note qu'un
   message a été donné, jamais son contenu.
+  Le bouton ouvre aussi la demande de fusion GitLab de la branche de la session vers la branche de base de
+  la mission (ou la met à jour si elle existe), titrée par ce message, sinon « Session de <nom> » : la porte
+  pousse avec les options de push de GitLab (`merge_request.create`, `merge_request.target`), sans autre droit
+  que `write_repository` ni suppression de la branche à la fusion. Le lien « Demande de fusion !N » s'affiche
+  sur la carte de la session. Une branche de secours vise la branche de la session. Un serveur sans options de
+  push reçoit le push simple ; `hub.merge_requests: false` coupe la demande.
 - **Avancement** (`lib/avancement.py`) : sous chaque mission, la page d'accueil donne une ligne par workflow
   (trois au plus) : « Avant-vente · Solutioning · étape 5 sur 9, Architecture cible : en attente de
   validation », ou à reprendre, en cours, à démarrer, terminé, avec les étapes menées en parallèle. Pour la

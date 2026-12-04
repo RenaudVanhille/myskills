@@ -382,6 +382,15 @@ class Hub:
                 out.update(dict(pool.map(fetch, pending[:100])))
         return out
 
+    def merge_request_url(self, mission: str, state: dict | None) -> str:
+        """Lien de la demande de fusion de la session (numéro donné par la porte, revérifié) ; vide sinon."""
+        number = (state or {}).get("merge_request")
+        if isinstance(number, bool) or not isinstance(number, int) or not 0 < number < 10 ** 9:
+            return ""
+        found = self.config.get("missions", {}).get(mission)
+        project = access.project_of(found) if found else mission
+        return f"{self.hub['gitlab']['url'].rstrip('/')}/{quote(project, safe='/')}/-/merge_requests/{number}"
+
     def gate(self, record: dict, method: str, path: str, timeout: float = 150, body: bytes = b"") -> dict | None:
         """Appel signé à la porte de la session (/_gate/etat, /_gate/synchro) ; None sans porte."""
         target = self.backend.upstream(record)
@@ -414,12 +423,14 @@ class Hub:
         except (*BACKEND_ERRORS, OSError) as error:
             audit("usage_non_note", session=record["id"], erreur=str(error)[:200])
 
-    def synchro(self, record: dict, publish: bool = True, message: str = "") -> dict | None:
+    def synchro(self, record: dict, publish: bool = True, message: str = "", merge_request: bool = False) -> dict | None:
         """Copie (première fois) puis publication de la session avec le jeton de son propriétaire.
 
         Le jeton part dans le corps de l'appel signé (empreinte du corps dans le chemin) et ne sert
         qu'à cet appel : la session ne le garde pas. Sans connexion valide du propriétaire, rien.
         message : message du commit de publication (une ligne, 200 caractères), facultatif.
+        merge_request : bouton Publier ; la porte ouvre (ou reprend) la demande de fusion GitLab de la branche
+        de la session, sauf hub.merge_requests: false.
         """
         login = self.login_of(record["owner"])
         if not login:
@@ -434,6 +445,8 @@ class Hub:
         message = " ".join(str(message or "").split())[:200]
         if message:
             data["message"] = message
+        if merge_request and publish and self.hub.get("merge_requests", True):
+            data["merge_request"] = True
         if record["id"] in self.kickoffs:
             data["kickoff"] = self.kickoffs[record["id"]]
         body = json.dumps(data).encode()
@@ -664,6 +677,7 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "flag": '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "merge": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10"/><path d="M6 7c0 6 6 6 12 10"/>',
 }
 
 
@@ -739,7 +753,7 @@ section{display:flex;flex-direction:column;gap:16px}
 .status{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--chip);color:var(--chip-ink)}
 .status svg{flex:none;margin-top:3px}.status.ok{background:var(--ok-bg);color:var(--ok)}.status.warn{background:var(--warn-bg);color:var(--warn)}
 .status.err{background:var(--danger-bg);color:var(--danger)}.status .hint{color:var(--text);opacity:.8;font-size:13px;margin-top:2px}
-.meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}.meta span{display:inline-flex;align-items:center;gap:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}.meta span,.meta a{display:inline-flex;align-items:center;gap:6px}
 .expire{font-size:13px;color:var(--warn);display:flex;gap:6px;align-items:center}
 .steps{display:flex;flex-direction:column;gap:2px;margin-top:6px}.progress{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:flex-start}
 .progress svg{flex:none;margin-top:2px}.progress.wait{color:var(--warn)}
@@ -1047,6 +1061,9 @@ class Handler(BaseHTTPRequestHandler):
         if s.get("awake") and hasattr(self.hub.backend, "sleep"):  # ACA : mise à zéro par la plateforme
             stop = (f'<form method="post" action="/sessions/{sid}/arreter">{token}<button>{icon("pause")}'
                     '<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
+        link = self.hub.merge_request_url(s["mission"], state)
+        review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
+                  f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
         used = s.get("last_used") or s["created"]
         days = self.hub.hub.get("retention_days", 21)
         left = used + days * 86400 - time.time()
@@ -1055,13 +1072,13 @@ class Handler(BaseHTTPRequestHandler):
         return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
 <div class="status {kind}">{icon(kind)}<div><div>{html.escape(text)}</div>{todo}</div></div>
-{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span></div>{expiry}
+{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer{icon("arrow")}</a>
 <details class="pop"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier">{token}
 <label for="m-{sid}">Message du commit <span class="muted">(facultatif)</span></label>
 <input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
-<span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}.</span>
+<span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}{" ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""}.</span>
 <button class="btn primary">Publier sur GitLab</button></form></div></details>
 <details class="pop"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
 <div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer">{token}<button class="danger-item">{icon("trash")}
@@ -1223,7 +1240,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         record = self.own(sid, login)
         if not record:
             return self.send(403, "session introuvable\n".encode())
-        state = self.hub.synchro(record, message=message)
+        state = self.hub.synchro(record, message=message, merge_request=True)
         if not state or not state.get("published"):
             why = (state or {}).get("error") or "session sans porte ou injoignable"
             branch = self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"]
