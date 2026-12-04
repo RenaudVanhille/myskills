@@ -37,6 +37,8 @@ ARG MERMAID_VERSION=12.3.0
 ARG LENS_PLUGIN_COMMIT=30861bba9ee7c22dcfd4ae4c6da3d3258bd906ff
 
 # Caches hors du HOME (le HOME de l'agent est sur le volume de la session) : partagés, en lecture seule à l'usage.
+# Python et outils de uv à root : seul le cache (environnements des scripts) est à l'agent ; la porte ne s'en sert
+# pas (UV_NO_CACHE), un Python ou un outil changé par l'agent ne s'exécuterait jamais pour elle.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
     UV_CACHE_DIR=/opt/uv/cache \
     UV_TOOL_DIR=/opt/uv/tools \
@@ -57,7 +59,7 @@ RUN groupadd --gid 10000 session \
     && useradd --create-home --uid 10001 --groups session myskills \
     && useradd --uid 10002 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --groups session porte \
     && mkdir -p /opt/uv/cache /work \
-    && chown myskills /opt/uv /opt/uv/cache /work
+    && chown myskills /opt/uv/cache /work
 
 # uv, Python, OpenCode. Cache npm vidé (inutile à l'usage).
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
@@ -67,7 +69,7 @@ RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
     && opencode --version \
     && if [ -n "$CLAUDE_CODE_VERSION" ]; then npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; fi \
     && npm cache clean --force \
-    && chown -R myskills /opt/uv \
+    && chown -R myskills /opt/uv/cache \
     && rm -rf /root/.cache /tmp/*
 
 # Porte de la session, manifestes des couches et validation des descriptions (spec_schema.py), à root :
@@ -188,7 +190,7 @@ RUN export UV_LINK_MODE=hardlink \
     && uv tool install graphifyy \
     && uvx playwright install-deps chromium \
     && npm cache clean --force \
-    && chown -R myskills /opt/uv \
+    && chown -R myskills /opt/uv/cache \
     && rm -rf /var/lib/apt/lists/* /root/.cache /tmp/*
 
 # Dossiers de /opt/myskills créés par la base (à root) ouverts à l'agent le temps de la construction ;
@@ -238,7 +240,8 @@ ENV UV_OFFLINE=1 \
     OPENCODE_DISABLE_MODELS_FETCH=true \
     OPENCODE_DISABLE_LSP_DOWNLOAD=true
 
-# Code de la porte à root (recopié par COPY . avec le reste du dépôt) : l'agent ne peut changer ni la porte
-# ni les pages qu'elle sert, ni les règles des couches.
+# Tout le dépôt à root (recopié par COPY . avec le reste du dépôt, environ 15 Mo) : l'agent ne peut changer ni la
+# porte, ni les pages qu'elle sert, ni les règles des couches, ni les skills et install.py que la porte lance
+# (install.py sync à chaque démarrage). Caches de la construction (/opt/myskills-cache, cache uv) gardés à l'agent.
 USER root
-RUN chown -R root:root /opt/myskills/deploy /opt/myskills/shared/scripts && chmod -R go-w /opt/myskills/deploy
+RUN chown -R root:root /opt/myskills && chmod -R go-w /opt/myskills

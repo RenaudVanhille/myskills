@@ -180,7 +180,8 @@ class KubeBackend:
                   "WORKSPACE": "/workspace",
                   # Sans root : état git dans un sous-dossier du volume, au seul compte de la porte (la racine du
                   # volume est au groupe de la session, fsGroup).
-                  **({"GIT_STATE": "/var/lib/myskills-git/etat", "AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1"}
+                  **({"GIT_STATE": "/var/lib/myskills-git/etat", "AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1",
+                        "HOME": "/tmp"}
                      if split else {"GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills")}),
                   **b.get("session_env", {}),
                   **telemetrie.session_env(b, mission, user, sid, self.derive)}
@@ -196,8 +197,8 @@ class KubeBackend:
         agent_mounts = [{"name": "workspace", "mountPath": "/workspace"},
                         {"name": "launch", "mountPath": LAUNCH_VOLUME, "readOnly": True}]
         if split:
-            mounts.append({"name": "launch", "mountPath": LAUNCH_VOLUME})
-            pod_volumes.append({"name": "launch", "emptyDir": {}})
+            mounts += [{"name": "launch", "mountPath": LAUNCH_VOLUME}, {"name": "gate-tmp", "mountPath": "/tmp"}]
+            pod_volumes += [{"name": "launch", "emptyDir": {}}, {"name": "gate-tmp", "emptyDir": {"sizeLimit": "1Gi"}}]
             if b.get("config_map"):
                 agent_mounts.append({"name": "config", "mountPath": "/etc/myskills", "readOnly": True})
         if b.get("ca_secret"):
@@ -217,7 +218,9 @@ class KubeBackend:
             "envFrom": [{"secretRef": {"name": name}}] + ([{"secretRef": {"name": b["session_secret"]}}] if b.get("session_secret") else []),
             "ports": [{"containerPort": 8080}],
             "readinessProbe": {"httpGet": {"path": "/_gate/sante", "port": 8080}, "periodSeconds": 5},
-            "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}, **non_root(GATE_UID)}
+            # Porte : système de fichiers de l'image en lecture seule, /tmp à part (uv sans cache, fichiers temporaires).
+            "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]},
+                                "readOnlyRootFilesystem": True, **non_root(GATE_UID)}
             if split else {"runAsUser": 0, "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"], "add": CAPABILITIES}},
             "volumeMounts": mounts}
         containers = [container]
