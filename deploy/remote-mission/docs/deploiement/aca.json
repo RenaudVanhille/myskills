@@ -1,0 +1,147 @@
+{
+ "title": "Déploiement sur Azure Container Apps",
+ "type": "flowchart",
+ "direction": "LR",
+ "nodes": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "kind": "person"
+  },
+  {
+   "id": "hub",
+   "label": "App hub (ingress externe, identité managée)",
+   "kind": "system"
+  },
+  {
+   "id": "porte",
+   "label": "Conteneur porte (gate_image, compte porte)",
+   "kind": "system"
+  },
+  {
+   "id": "agent",
+   "label": "Conteneur agent (image de la couche, compte myskills)",
+   "kind": "system"
+  },
+  {
+   "id": "w",
+   "label": "Azure Files w-ID (uid 10001, groupe 10000)",
+   "kind": "db"
+  },
+  {
+   "id": "g",
+   "label": "Azure Files g-ID (porte seule, 0700)",
+   "kind": "db"
+  },
+  {
+   "id": "arm",
+   "label": "Azure Resource Manager",
+   "kind": "external"
+  },
+  {
+   "id": "dns",
+   "label": "DNS Azure (politique de sécurité DNS)",
+   "kind": "external"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Environnement Container Apps (VNet, NSG)",
+   "nodes": [
+    "hub"
+   ]
+  },
+  {
+   "label": "App s-ID par session, même environnement (0 à 1 réplique)",
+   "nodes": [
+    "porte",
+    "agent"
+   ]
+  },
+  {
+   "label": "Compte de stockage",
+   "nodes": [
+    "w",
+    "g"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "HTTPS hub et *.sessions",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "HTTP interne signé HMAC",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "arm",
+   "label": "apps, partages, stockages",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "OAuth, API",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "agent",
+   "label": "localhost",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "g",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git HTTPS",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "llm",
+   "label": "HTTPS, clé",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "dns",
+   "label": "noms autorisés seulement",
+   "async": false
+  }
+ ]
+}

@@ -1,0 +1,130 @@
+{
+ "title": "Déconnecter, veille et réveil d'une session",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "pf",
+   "label": "ACA ou Kubernetes",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /_hub/quitter (bouton Déconnecter, X-Myskills-Quitter)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "synchro : publication (schéma 7)",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "Kubernetes",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "pf",
+       "label": "replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "Container Apps",
+     "messages": [
+      {
+       "note": "min_replicas 0 : la plateforme met l'app à zéro sans requête",
+       "over": [
+        "pf"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "pf",
+   "to": "porte",
+   "label": "SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête",
+   "kind": "async"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "cookie de session oublié, retour à l'accueil",
+   "kind": "reply"
+  },
+  {
+   "note": "volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation",
+   "over": [
+    "pf"
+   ]
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "plus tard : Reprendre (schéma 4)",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "Kubernetes",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "pf",
+       "label": "replicas 1 (upstream)",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "Container Apps",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "pf",
+       "label": "première requête : la plateforme démarre l'app",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "page d'attente rechargée tant que la porte ne répond pas",
+   "kind": "reply"
+  },
+  {
+   "from": "pf",
+   "to": "porte",
+   "label": "démarre, espace repris tel quel, sans GitLab",
+   "kind": "async"
+  }
+ ]
+}

@@ -1,0 +1,149 @@
+{
+ "title": "Un tour avec l'agent : relais, filtre, appels de modèles par la porte, commit local",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "Agent OpenCode (uid 10001)",
+   "box": "Session"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /api/session/<id>/prompt (cookie de session)",
+   "kind": "call"
+  },
+  {
+   "note": "cookie vérifié, cookie du hub retiré",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, X-Myskills-Signature HMAC (heure, méthode, chemin)",
+   "kind": "call"
+  },
+  {
+   "note": "signature (401 sinon) puis filtre OpenCode : terminal, shell, config, chemins hors espace refusés (403)",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "relaie, mot de passe Basic ajouté",
+   "kind": "call"
+  },
+  {
+   "block": "loop",
+   "branches": [
+    {
+     "when": "tant que l'agent travaille (sous-agents au modèle de leur niveau)",
+     "messages": [
+      {
+       "from": "oc",
+       "to": "porte",
+       "label": "appel de modèle au relais LLM 127.0.0.1:8081, clé de substitution",
+       "kind": "call"
+      },
+      {
+       "note": "relais : API du fournisseur, modèle déclaré, outils de l'agent seulement (web, code, MCP du fournisseur refusés)",
+       "over": [
+        "porte"
+       ]
+      },
+      {
+       "from": "porte",
+       "to": "llm",
+       "label": "appel avec la vraie clé, en-têtes de télémétrie facultatifs",
+       "kind": "call"
+      },
+      {
+       "from": "llm",
+       "to": "porte",
+       "label": "réponse en flux",
+       "kind": "reply"
+      },
+      {
+       "from": "porte",
+       "to": "oc",
+       "label": "réponse en flux",
+       "kind": "reply"
+      },
+      {
+       "from": "oc",
+       "to": "oc",
+       "label": "outils : lecture, écriture dans l'espace, uv run des skills",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "oc",
+   "to": "porte",
+   "label": "événements en flux /api/event (SSE)",
+   "kind": "async"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "flux relayé par le hub, avec filesystem.changed ajoutés par la porte",
+   "kind": "async"
+  },
+  {
+   "note": "fichiers calmes depuis QUIET_SECONDS (20 s) : commit local dans l'état git, rien sur le réseau",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "block": "opt",
+   "branches": [
+    {
+     "when": "télémétrie Lens activée",
+     "messages": [
+      {
+       "from": "oc",
+       "to": "porte",
+       "label": "trace du tour (/v1/traces seulement)",
+       "kind": "async"
+      },
+      {
+       "from": "porte",
+       "to": "llm",
+       "label": "trace avec la clé (contenu compris)",
+       "kind": "async"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

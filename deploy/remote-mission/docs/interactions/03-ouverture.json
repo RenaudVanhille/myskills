@@ -1,0 +1,162 @@
+{
+ "title": "Ouverture d'une session : création, copie, démarrage de l'agent",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  },
+  {
+   "id": "pf",
+   "label": "ACA ou Kubernetes",
+   "box": "Tiers"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "Agent OpenCode (uid 10001)",
+   "box": "Session"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /sessions (mission, CSRF)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "droit d'écriture : rôle Developer (jeton read_api du hub)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "pf",
+   "label": "crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 https://s-<id>.<domaine>/_hub/entrer?ticket (60 s)",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /_hub/entrer?ticket (hôte de la session)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 / et cookie __Host-msk_s lié à (session, utilisateur)",
+   "kind": "reply"
+  },
+  {
+   "note": "en parallèle : prepare() répète la synchro tant que la session n'est pas prête",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "page « Votre session démarre », rechargée toutes les 5 s",
+   "kind": "reply"
+  },
+  {
+   "from": "pf",
+   "to": "porte",
+   "label": "démarre les conteneurs porte et agent, volumes montés",
+   "kind": "async"
+  },
+  {
+   "block": "loop",
+   "branches": [
+    {
+     "when": "jusqu'à prête (300 s au plus)",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "porte",
+       "label": "POST /_gate/synchro?h=empreinte (HMAC ; jeton chiffré, nom, courriel, kickoff)",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git clone, branche session/<utilisateur> reprise ou créée (jeton de l'appel)",
+   "kind": "call"
+  },
+  {
+   "note": "jeton déchiffré (relay.seal), projet type de la couche si absent, gardes, skills et règles, config OpenCode vers le relais LLM",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "écrit launch.json (dossier partagé) : agent_entry.py lance OpenCode sur 127.0.0.1",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "conversation de démarrage : agent de la couche et formulaire",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "hub",
+   "label": "200 prête, état de publication",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET / (rechargement)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé HMAC",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "entrée sur la dernière conversation, panneau des fichiers ouvert",
+   "kind": "reply"
+  }
+ ]
+}

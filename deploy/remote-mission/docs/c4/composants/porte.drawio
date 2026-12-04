@@ -1,0 +1,205 @@
+<mxfile host="LikeC4" modified="2026-12-04T09:26:26.401Z" agent="LikeC4" version="1.0" etag="" type="device">
+  <diagram name="Porte de la session : composants (niveau 3)" id="likec4-porte">
+    <mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;likec4ViewTitle=Porte%20de%20la%20session%20%3A%20composants%20(niveau%203);" vertex="1" parent="0">
+          <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
+        </mxCell>
+        <mxCell id="4" value="" style="align=left;verticalAlign=top;overflow=fill;whiteSpace=wrap;html=1;shape=rectangle;rounded=0;container=1;collapsible=0;startSize=0;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;strokeWidth=1;dashed=1;fillOpacity=15;likec4Description=V%C3%A9rifie%20la%20signature%20du%20hub%2C%20filtre%20OpenCode%2C%20garde%20l'%C3%A9tat%20git%2C%20le%20jeton%20et%20la%20cl%C3%A9%20du%20mod%C3%A8le%2C%20publie%20vers%20GitLab;likec4Technology=Python%2C%20session_entry.py%20(conteneur%20uid%2010002);likec4Opacity=15;likec4StrokeWidth=1;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+          <mxGeometry height="1932" width="942" x="-501" y="-663" as="geometry" />
+        </mxCell>
+        <mxCell id="10000" value="Porte de la session" style="shape=text;html=1;fillColor=none;strokeColor=none;align=left;verticalAlign=top;fontSize=13;fontStyle=1;fontColor=#74c0fc;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" vertex="1" parent="4">
+          <mxGeometry x="8" y="8" width="152" height="18" as="geometry" />
+        </mxCell>
+        <UserObject label="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Hub&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session&lt;/span&gt;&lt;/div&gt;" link="data:page/id,likec4-hub" id="2">
+          <mxCell parent="1" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;link=data%3Apage%2Fid%2Clikec4-hub;likec4Description=Seul%20point%20expos%C3%A9%20%3A%20connexion%20GitLab%2C%20accueil%2C%20cycle%20de%20vie%20des%20sessions%2C%20relais%20vers%20chaque%20session;likec4Technology=Python%2C%20hub_server.py;likec4NavigateTo=hub;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Hub&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session&lt;/span&gt;&lt;/div&gt;" vertex="1">
+            <mxGeometry height="180" width="320" x="-190" y="-966" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="3" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;OpenCode web et agent&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Interface web et agent sur 127.0.0.1 avec mot de passe, sans clé ni jeton ; skills et scripts de la couche (uv run)&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;likec4Description=Interface%20web%20et%20agent%20sur%20127.0.0.1%20avec%20mot%20de%20passe%2C%20sans%20cl%C3%A9%20ni%20jeton%20%3B%20skills%20et%20scripts%20de%20la%20couche%20(uv%20run);likec4Technology=OpenCode%202.4.3%2C%20agent_entry.py%20(conteneur%20uid%2010001);likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" vertex="1" parent="1">
+          <mxGeometry height="180" width="320" x="-861" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="5" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fafafa;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;GitLab&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#737373;strokeColor=#525252;fontColor=#fafafa;strokeWidth=1;dashed=1;likec4Description=Comptes%20et%20SSO%20(OAuth)%2C%20droits%20par%20projet%2C%20d%C3%A9p%C3%B4ts%20des%20missions%2C%20MR%20et%20revue;likec4Border=dashed;likec4StrokeWidth=1;likec4ColorName=gray;likec4Size=md;likec4StrokeColor=%23525252;" vertex="1" parent="1">
+          <mxGeometry height="180" width="320" x="481" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="6" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f8fafc;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Espace de la session&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Fichiers de la mission, conversation, HOME de l'agent ; partagé avec la porte&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=cylinder3;whiteSpace=wrap;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#428a4f;strokeColor=#2d5d39;fontColor=#f8fafc;likec4Description=Fichiers%20de%20la%20mission%2C%20conversation%2C%20HOME%20de%20l'agent%20%3B%20partag%C3%A9%20avec%20la%20porte;likec4Technology=volume%20w-%3Cid%3E%2C%20groupe%2010000;likec4ColorName=green;likec4Size=md;likec4StrokeColor=%232d5d39;" vertex="1" parent="1">
+          <mxGeometry height="180" width="320" x="1341" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="7" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f8fafc;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;État git&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Historique local de la porte, non monté dans le conteneur de l'agent&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=cylinder3;whiteSpace=wrap;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#428a4f;strokeColor=#2d5d39;fontColor=#f8fafc;likec4Description=Historique%20local%20de%20la%20porte%2C%20non%20mont%C3%A9%20dans%20le%20conteneur%20de%20l'agent;likec4Technology=volume%20g-%3Cid%3E%2C%200700;likec4ColorName=green;likec4Size=md;likec4StrokeColor=%232d5d39;" vertex="1" parent="1">
+          <mxGeometry height="180" width="320" x="911" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="8" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fafafa;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;LiteLLM ou Azure AI Foundry&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#737373;strokeColor=#525252;fontColor=#fafafa;strokeWidth=1;dashed=1;likec4Description=Passerelle%20des%20mod%C3%A8les%20(cl%C3%A9%20virtuelle%2C%20budget)%20%3B%20traces%20Lens%20facultatives;likec4Border=dashed;likec4StrokeWidth=1;likec4ColorName=gray;likec4Size=md;likec4StrokeColor=%23525252;" vertex="1" parent="1">
+          <mxGeometry height="180" width="320" x="-148" y="1387" as="geometry" />
+        </mxCell>
+        <mxCell id="9" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Contrôle de signature&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Refuse toute requête sans HMAC valide de la clé de session (401)&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Refuse%20toute%20requ%C3%AAte%20sans%20HMAC%20valide%20de%20la%20cl%C3%A9%20de%20session%20(401);likec4Technology=relay.verify;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="311" y="61" as="geometry" />
+        </mxCell>
+        <mxCell id="10" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Filtre OpenCode&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Refuse terminal, shell, config, écriture, chemins hors espace (403)&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Refuse%20terminal%2C%20shell%2C%20config%2C%20%C3%A9criture%2C%20chemins%20hors%20espace%20(403);likec4Technology=opencode_routes.py;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="40" y="386" as="geometry" />
+        </mxCell>
+        <mxCell id="11" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Fichiers et dépôt&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Aperçu en lecture seule, dépôt de documents nouveaux, liens symboliques jamais suivis&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Aper%C3%A7u%20en%20lecture%20seule%2C%20d%C3%A9p%C3%B4t%20de%20documents%20nouveaux%2C%20liens%20symboliques%20jamais%20suivis;likec4Technology=fichiers.py%2C%20pages%20%2F_myskills%2F;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="582" y="386" as="geometry" />
+        </mxCell>
+        <mxCell id="12" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Relais OpenCode&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Mot de passe ajouté, boutons injectés, CSP limitée à la session, entrée sur la dernière conversation&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Mot%20de%20passe%20ajout%C3%A9%2C%20boutons%20inject%C3%A9s%2C%20CSP%20limit%C3%A9e%20%C3%A0%20la%20session%2C%20entr%C3%A9e%20sur%20la%20derni%C3%A8re%20conversation;likec4Technology=relay.forward;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="40" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="13" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Photos d'étape&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Commits nommés, demandes de l'agent, retour sans réécrire l'historique&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Commits%20nomm%C3%A9s%2C%20demandes%20de%20l'agent%2C%20retour%20sans%20r%C3%A9%C3%A9crire%20l'historique;likec4Technology=photos.py;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="582" y="711" as="geometry" />
+        </mxCell>
+        <mxCell id="14" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Événements de fichiers&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Ajoute filesystem.changed au flux /api/event&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Ajoute%20filesystem.changed%20au%20flux%20%2Fapi%2Fevent;likec4Technology=arbre.py;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="40" y="1036" as="geometry" />
+        </mxCell>
+        <mxCell id="15" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Historique git&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Copie, commits automatiques, fusion, push, secours ; jeton déchiffré le temps de l'appel, état git contrôlé&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Copie%2C%20commits%20automatiques%2C%20fusion%2C%20push%2C%20secours%20%3B%20jeton%20d%C3%A9chiffr%C3%A9%20le%20temps%20de%20l'appel%2C%20%C3%A9tat%20git%20contr%C3%B4l%C3%A9;likec4Technology=Repo;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="582" y="1036" as="geometry" />
+        </mxCell>
+        <mxCell id="16" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Lanceur&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Gardes, skills et règles de la couche, config OpenCode réécrite vers le relais, launch.json pour l'agent&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Gardes%2C%20skills%20et%20r%C3%A8gles%20de%20la%20couche%2C%20config%20OpenCode%20r%C3%A9%C3%A9crite%20vers%20le%20relais%2C%20launch.json%20pour%20l'agent;likec4Technology=launch%2C%20couches.py%2C%20telemetrie.py;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="353" y="1374" as="geometry" />
+        </mxCell>
+        <mxCell id="17" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f0f9ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Relais LLM&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Ajoute la clé ; API du fournisseur, modèles déclarés et outils de l'agent seulement (web, code, MCP du fournisseur refusés)&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#0284c7;strokeColor=#0369a1;fontColor=#f0f9ff;likec4Description=Ajoute%20la%20cl%C3%A9%20%3B%20API%20du%20fournisseur%2C%20mod%C3%A8les%20d%C3%A9clar%C3%A9s%20et%20outils%20de%20l'agent%20seulement%20(web%2C%20code%2C%20MCP%20du%20fournisseur%20refus%C3%A9s);likec4Technology=llm_relay.py%2C%20127.0.0.1%3A8081;likec4ColorName=sky;likec4Size=md;likec4StrokeColor=%230369a1;" vertex="1" parent="4">
+          <mxGeometry height="180" width="320" x="353" y="1712" as="geometry" />
+        </mxCell>
+        <mxCell id="18" value="relaie l'interface et les appels /_gate/" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTP%20sign%C3%A9%20HMAC%2C%20SSE;" edge="1" parent="1" source="2" target="9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="19" value="appels de modèles sans clé" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.967;entryX=0;entryY=0.078;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTP%20127.0.0.1%3A8081;" edge="1" parent="1" source="3" target="17">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-540" y="885" />
+              <mxPoint x="-537" y="887" />
+              <mxPoint x="-532" y="889" />
+              <mxPoint x="-529" y="890" />
+              <mxPoint x="-445" y="931" />
+              <mxPoint x="-257" y="1017" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="20" value="le reste" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.269;exitY=1;entryX=0.753;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="10">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-134" y="-386" />
+              <mxPoint x="-194" y="-315" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="21" value="/_myskills/" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.731;exitY=1;entryX=0.247;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="11">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="74" y="-386" />
+              <mxPoint x="134" y="-315" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="22" value="/_gate/synchro, /_gate/etat" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.466;exitY=1;entryX=0.141;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="9" target="15">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-57" y="-269" />
+              <mxPoint x="-37" y="84" />
+              <mxPoint x="41" y="264" />
+              <mxPoint x="94" y="334" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="23" value="requête admise" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="10" target="12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="24" value="flux /api/event" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="12" target="14">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="25" value="prendre, revenir" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="11" target="13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="26" value="commit nommé, retour" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="13" target="15">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="27" value="espace prêt" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.313;exitY=1;entryX=0.706;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="15" target="16">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="171" y="568" />
+              <mxPoint x="150" y="597" />
+              <mxPoint x="113" y="651" />
+              <mxPoint x="89" y="687" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="28" value="routes et clés des fournisseurs" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="16" target="17">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="29" value="relaie, mot de passe" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0;exitY=0.878;entryX=0.463;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTP%20127.0.0.1;" edge="1" parent="1" source="12" target="3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-522" y="238" />
+              <mxPoint x="-624" y="321" />
+              <mxPoint x="-695" y="440" />
+              <mxPoint x="-719" y="614" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="30" value="lit le flux d'événements" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.169;exitY=1;entryX=0.856;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=SSE;" edge="1" parent="1" source="14" target="3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-425" y="568" />
+              <mxPoint x="-464" y="601" />
+              <mxPoint x="-527" y="653" />
+              <mxPoint x="-568" y="688" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="31" value="lit, dépose un document" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.772;entryX=0.419;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="11" target="6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="637" y="-61" />
+              <mxPoint x="1132" y="194" />
+              <mxPoint x="1362" y="435" />
+              <mxPoint x="1448" y="611" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="32" value="lit les demandes de l'agent" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.906;entryX=0.075;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="13" target="6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="592" y="297" />
+              <mxPoint x="1023" y="508" />
+              <mxPoint x="1248" y="636" />
+              <mxPoint x="1329" y="685" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="33" value="clone, fetch, push" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.831;exitY=1;entryX=0.144;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS%20git%2C%20jeton%20de%20l'appel;" edge="1" parent="1" source="15" target="5">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="411" y="606" />
+              <mxPoint x="490" y="673" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="34" value="valide les fichiers" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.672;entryX=0;entryY=0.089;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="15" target="6">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="610" y="534" />
+              <mxPoint x="1081" y="645" />
+              <mxPoint x="1298" y="714" />
+              <mxPoint x="1319" y="722" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="35" value="historique local" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=1;exitY=0.833;entryX=0;entryY=0.078;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="15" target="7">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="472" y="549" />
+              <mxPoint x="584" y="592" />
+              <mxPoint x="705" y="641" />
+              <mxPoint x="844" y="699" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="36" value="décrit le lancement (launch.json)" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=dossier%20partag%C3%A9%20AGENT_LAUNCH;" edge="1" parent="1" source="16" target="3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="37" value="appels filtrés, avec la clé" style="endArrow=block;startArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS%2C%20SSE;" edge="1" parent="1" source="17" target="8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

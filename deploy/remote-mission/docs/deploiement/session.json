@@ -1,0 +1,127 @@
+{
+ "title": "Une session : deux conteneurs sans root",
+ "type": "flowchart",
+ "direction": "TD",
+ "nodes": [
+  {
+   "id": "hub",
+   "label": "Hub",
+   "kind": "system"
+  },
+  {
+   "id": "porte",
+   "label": "Conteneur porte, uid 10002 : signature, filtre, état git, relais LLM",
+   "kind": "system"
+  },
+  {
+   "id": "agent",
+   "label": "Conteneur agent, uid 10001 : agent_entry.py, OpenCode et skills",
+   "kind": "system"
+  },
+  {
+   "id": "lanc",
+   "label": "Dossier de lancement (launch.json, écrit par la porte)",
+   "kind": "db"
+  },
+  {
+   "id": "w",
+   "label": "Espace w-ID (groupe 10000)",
+   "kind": "db"
+  },
+  {
+   "id": "g",
+   "label": "État git g-ID (porte seule)",
+   "kind": "db"
+  },
+  {
+   "id": "gardes",
+   "label": "Gardes OpenCode : montages en lecture seule dans l'agent",
+   "kind": "alert"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Session sans root",
+   "nodes": [
+    "porte",
+    "agent",
+    "lanc",
+    "w",
+    "g",
+    "gardes"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "HTTP signé, jeton chiffré",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "lanc",
+   "label": "écrit",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "lanc",
+   "label": "lit",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "agent",
+   "label": "127.0.0.1:4096, mot de passe",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "porte",
+   "label": "modèles par 127.0.0.1:8081, sans clé",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "llm",
+   "label": "HTTPS, clé",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git, jeton en mémoire",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "g",
+   "label": "historique",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "w",
+   "label": "commits, dépôts",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "w",
+   "label": "lit, écrit",
+   "async": false
+  }
+ ]
+}

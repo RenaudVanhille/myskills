@@ -1,0 +1,88 @@
+{
+ "title": "Déposer un document dans la mission",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "Agent OpenCode (uid 10001)",
+   "box": "Session"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "bouton Déposer : GET /_myskills/fichiers (onglet à part)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "page des fichiers (bibliothèques de l'image, CSP sans script tiers)",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "PUT /_myskills/api/depot?nom&dossier (X-Myskills-Depot, même origine)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé",
+   "kind": "call"
+  },
+  {
+   "note": "extension admise, UPLOAD_MAX_MB, fichier nouveau seulement, dossier des documents de mission.json",
+   "over": [
+    "porte"
+   ]
+  },
+  {
+   "from": "porte",
+   "to": "porte",
+   "label": "écrit le fichier dans l'espace (fichier temporaire puis renommage, aucun lien suivi), lisible par l'agent",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "201 chemin, phrase à écrire à l'agent",
+   "kind": "reply"
+  },
+  {
+   "from": "porte",
+   "to": "u",
+   "label": "filesystem.changed : le fichier apparaît dans le panneau d'OpenCode",
+   "kind": "async"
+  },
+  {
+   "from": "u",
+   "to": "oc",
+   "label": "« convertis le document déposé… » (schéma 5)",
+   "kind": "call"
+  }
+ ]
+}

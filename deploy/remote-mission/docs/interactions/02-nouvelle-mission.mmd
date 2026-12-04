@@ -1,0 +1,26 @@
+---
+title: "Nouvelle mission avec choix de la méthode (couche)"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Tiers
+    participant gl as GitLab
+  end
+  u->>hub: GET /missions/nouvelle
+  hub-->>u: formulaire : nom, groupe, méthode (myskills, BMAD), nature, description
+  u->>hub: POST /missions (Origin, jeton anti-CSRF)
+  hub->>gl: rôle de l'utilisateur sur le groupe (jeton read_api du hub)
+  alt rôle inférieur à creation.level
+    hub-->>u: refus, journal creation_refusee
+  else rôle suffisant
+    hub->>gl: crée le projet privé, topics missions et couche-<id> (jeton de groupe)
+    hub->>gl: un commit sur main : squelette de la couche (mission.py init ou skeleton)
+    hub->>gl: utilisateur Maintainer du projet
+    Note over hub: un échec en route supprime le projet
+    hub->>hub: ouvre la session (schéma 3), formulaire gardé pour le démarrage
+  end
+  hub-->>u: 303 vers l'hôte de la session avec un ticket

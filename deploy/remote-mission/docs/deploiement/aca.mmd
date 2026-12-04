@@ -1,0 +1,39 @@
+---
+title: "Déploiement sur Azure Container Apps"
+---
+flowchart LR
+  subgraph g1["Environnement Container Apps (VNet, NSG)"]
+    hub["App hub (ingress externe, identité managée)"]
+  end
+  subgraph g2["App s-ID par session, même environnement (0 à 1 réplique)"]
+    porte["Conteneur porte (gate_image, compte porte)"]
+    agent["Conteneur agent (image de la couche, compte myskills)"]
+  end
+  subgraph g3["Compte de stockage"]
+    w[("Azure Files w-ID (uid 10001, groupe 10000)")]
+    g[("Azure Files g-ID (porte seule, 0700)")]
+  end
+  u(["Navigateur"])
+  arm["Azure Resource Manager"]
+  dns["DNS Azure (politique de sécurité DNS)"]
+  gl["GitLab"]
+  llm["LiteLLM ou Foundry"]
+  u -->|"HTTPS hub et *.sessions"| hub
+  hub -->|"HTTP interne signé HMAC"| porte
+  hub -->|"apps, partages, stockages"| arm
+  hub -->|"OAuth, API"| gl
+  porte -->|"localhost"| agent
+  porte -->|"monte"| g
+  porte -->|"monte"| w
+  agent -->|"monte"| w
+  porte -->|"git HTTPS"| gl
+  porte -->|"HTTPS, clé"| llm
+  porte -->|"noms autorisés seulement"| dns
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class w,g db
+  class arm,dns,gl,llm external
+  class u person
+  class hub,porte,agent system

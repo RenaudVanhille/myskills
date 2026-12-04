@@ -1,0 +1,41 @@
+---
+title: "Déploiement sur Kubernetes (chart Helm)"
+---
+flowchart LR
+  subgraph g1["Namespace du hub"]
+    ing["Ingress hub.host et *.sessionsDomain"]
+    hub["Deployment hub (compte de service, Role)"]
+    sec[("Secret de session")]
+    w[("PVC w-ID 5 Gio (fsGroup 10000)")]
+    g[("PVC g-ID 1 Gio (porte seule)")]
+    pre["DaemonSet prepull"]
+  end
+  subgraph g2["Pod s-ID du namespace, sans root ni DNS (hostAliases)"]
+    porte["Conteneur porte (uid 10002)"]
+    agent["Conteneur agent (uid 10001)"]
+  end
+  u(["Navigateur"])
+  api["API Kubernetes"]
+  gl["GitLab"]
+  llm["LiteLLM ou Foundry"]
+  u -->|"HTTPS"| ing
+  ing -->|"tout le trafic"| hub
+  hub -->|"HTTP signé HMAC"| porte
+  hub -->|"crée, met à l'échelle, supprime"| api
+  hub -->|"OAuth, API"| gl
+  porte -->|"localhost"| agent
+  porte -->|"lit"| sec
+  porte -->|"monte"| g
+  porte -->|"monte"| w
+  agent -->|"monte"| w
+  porte -->|"git HTTPS"| gl
+  porte -->|"HTTPS, clé"| llm
+  pre -.->|"précharge l'image"| agent
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class sec,w,g db
+  class api,gl,llm external
+  class u person
+  class ing,hub,porte,agent,pre system

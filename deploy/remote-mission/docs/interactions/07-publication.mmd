@@ -1,0 +1,31 @@
+---
+title: "Publier vers GitLab"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Session
+    participant porte as Porte (uid 10002)
+  end
+  box Tiers
+    participant gl as GitLab
+  end
+  u->>hub: POST /sessions/<id>/publier (message facultatif, CSRF)
+  Note over hub: jeton OAuth du propriétaire chiffré avec la clé de la session (relay.seal), jamais en clair sur le réseau interne
+  hub->>porte: POST /_gate/synchro?h=sha256(corps) (HMAC , jeton chiffré, nom, courriel, message)
+  porte->>porte: commit des changements, au nom de l'utilisateur
+  porte->>gl: git fetch session/<utilisateur> (jeton déchiffré en mémoire, crochets et config git coupés)
+  alt la branche a avancé (IDE local)
+    porte->>porte: fusion
+  else conflit
+    porte->>gl: push vers session/<utilisateur>-secours-<date>, rien n'est écrasé
+  else sinon
+    porte->>gl: git push session/<utilisateur>
+  end
+  gl-->>porte: droits vérifiés au push, journal d'audit au nom de l'utilisateur
+  porte-->>hub: état : publiée le…, changements restants, erreur
+  hub-->>u: accueil mis à jour
+  Note over u,gl: aussi à chaque entrée, à Déconnecter, à Arrêter et avant Supprimer, la MR se fusionne dans GitLab par une personne

@@ -15,6 +15,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
+| `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
 ## Fonctionnement
 

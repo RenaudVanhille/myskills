@@ -1,0 +1,98 @@
+{
+ "title": "Contrôle périodique du hub",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  },
+  {
+   "id": "pf",
+   "label": "ACA ou Kubernetes",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "block": "loop",
+   "branches": [
+    {
+     "when": "toutes les sweep_minutes (10)",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "pf",
+       "label": "liste des sessions (étiquettes : propriétaire, mission, dernier usage)",
+       "kind": "call"
+      },
+      {
+       "block": "alt",
+       "branches": [
+        {
+         "when": "inutilisée depuis retention_days (21 j)",
+         "messages": [
+          {
+           "from": "hub",
+           "to": "pf",
+           "label": "supprime app ou Deployment et volumes, publié ou non",
+           "kind": "call"
+          }
+         ]
+        },
+        {
+         "when": "sinon",
+         "messages": [
+          {
+           "from": "hub",
+           "to": "gl",
+           "label": "rôle Developer du propriétaire (jeton read_api)",
+           "kind": "call"
+          },
+          {
+           "block": "opt",
+           "branches": [
+            {
+             "when": "droit retiré",
+             "messages": [
+              {
+               "note": "entrée coupée tout de suite (403), session gardée",
+               "over": [
+                "hub"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "block": "opt",
+       "branches": [
+        {
+         "when": "Kubernetes, sans requête depuis idle_minutes",
+         "messages": [
+          {
+           "from": "hub",
+           "to": "pf",
+           "label": "replicas 0",
+           "kind": "call"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

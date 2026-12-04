@@ -1,0 +1,69 @@
+model {
+  consultant = person "Membre de la mission" "Travaille sur une mission avec l'agent, dans son navigateur, sans rien installer"
+  admin = person "Administrateur" "Installe le hub, gère secrets, images et quotas"
+  gitlab = external "GitLab" "Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue"
+  llm = external "LiteLLM ou Azure AI Foundry" "Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives"
+  plateforme = external "Azure Container Apps ou Kubernetes" "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+  missions = system "Missions à distance" "Hub exposé et une session par utilisateur et par mission" {
+    hub = container "Hub" "Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session" {
+      technology "Python, hub_server.py"
+    }
+    porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab" {
+      technology "Python, session_entry.py (conteneur uid 10002)"
+    }
+    opencode = container "OpenCode web et agent" "Interface web et agent sur 127.0.0.1 avec mot de passe, sans clé ni jeton ; skills et scripts de la couche (uv run)" {
+      technology "OpenCode 2.4.3, agent_entry.py (conteneur uid 10001)"
+    }
+    espace = database "Espace de la session" "Fichiers de la mission, conversation, HOME de l'agent ; partagé avec la porte" {
+      technology "volume w-<id>, groupe 10000"
+    }
+    etatgit = database "État git" "Historique local de la porte, non monté dans le conteneur de l'agent" {
+      technology "volume g-<id>, 0700"
+    }
+  }
+
+  consultant -> missions.hub "se connecte, ouvre ses sessions, y travaille" {
+    technology "HTTPS, hub et *.sessions"
+  }
+  consultant -> gitlab "s'authentifie (SSO), relit et fusionne la MR" {
+    technology "HTTPS"
+  }
+  admin -> plateforme "déploie hub, images, secrets" {
+    technology "Bicep, Helm"
+  }
+  missions.hub -> gitlab "OAuth PKCE, droits, missions, création" {
+    technology "API REST"
+  }
+  missions.hub -> plateforme "crée, réveille, endort, supprime les sessions" {
+    technology "ARM ou API Kubernetes"
+  }
+  missions.hub -> missions.porte "relaie l'interface ; copie, publication (jeton chiffré)" {
+    technology "HTTP signé HMAC, SSE"
+  }
+  missions.porte -> missions.opencode "décrit le lancement, relaie l'interface, mot de passe" {
+    technology "launch.json, HTTP 127.0.0.1"
+  }
+  missions.porte -> missions.etatgit "historique local"
+  missions.porte -> missions.espace "commits, dépôts, photos, gardes"
+  missions.porte -> gitlab "clone, fetch, push" {
+    technology "HTTPS git, jeton de l'appel"
+  }
+  missions.opencode -> missions.espace "lit, écrit, conversation"
+  missions.opencode -> missions.porte "appels de modèles sans clé" {
+    technology "HTTP 127.0.0.1:8081"
+  }
+  missions.porte -> llm "appels de modèles filtrés, avec la clé" {
+    technology "HTTPS"
+  }
+}
+
+views {
+  view contexte {
+    title "Missions à distance : contexte (niveau 1)"
+    include *
+  }
+  view conteneurs of missions {
+    title "Missions à distance : conteneurs (niveau 2)"
+    include *
+  }
+}
