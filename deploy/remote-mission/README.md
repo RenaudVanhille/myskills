@@ -14,6 +14,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
+| `infra/aca/` | infrastructure Container Apps en Bicep (`main.bicep`, `main.parameters.example.json`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 
 ## Fonctionnement
@@ -160,14 +161,48 @@ Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la ses
 d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, comme les secrets du LLM
 (`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
 le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
-Contributeur sur le groupe de ressources et lecture des clés du compte de stockage.
+personnalisé limité à ce qu'il appelle (`infra/aca/main.bicep`), pas Contributeur.
 
 Sorties DNS : Container Apps résout par le DNS d'Azure (168.63.129.16), que le NSG ne filtre pas, et une
 requête DNS peut porter un extrait de la mission. À poser sur le VNet de l'environnement : une politique de
 sécurité DNS d'Azure (DNS security policy) qui ne répond qu'aux noms de GitLab, des modèles et d'Azure
-(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub.
+(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub : `infra/aca/main.bicep` la pose.
 
 Configuration d'exemple : `hub.example.json`.
+
+### Infrastructure en Bicep (`infra/aca/`)
+
+`main.bicep` crée tout l'environnement dans un groupe de ressources, à l'identique à chaque déploiement :
+
+- **Réseau des sessions et du hub** : un environnement Container Apps (profil Consumption) dans un sous-réseau
+  délégué. Son NSG laisse sortir vers le sous-réseau lui-même, les liens privés, le relais, GitLab et les modèles
+  (`gitlabCidrs`, `llmCidrs`, port 443), et vers la plateforme (images de Microsoft, Entra ID, ARM). Le reste du
+  réseau et Internet sont refusés.
+- **DNS** : une politique de sécurité DNS sur ce réseau. `allowedDomains` et les domaines d'Azure se résolvent, tout
+  autre nom est bloqué (`dnsDefaultAction`). `Alert` sert seulement à diagnostiquer un premier déploiement.
+- **Registre et stockage** : par liens privés seulement. Registre Premium sans compte admin, poussée limitée à
+  `registryAllowedIps`. Compte Azure Files sans accès public. Une session ne peut donc écrire ni dans le compte ni
+  dans le registre d'un tiers.
+- **Journaux** : envoyés par la plateforme (diagnostics vers Log Analytics), sans sortie du sous-réseau.
+- **Relais de sortie** : dans un réseau à part, appairé, hors de la politique DNS (il résout les domaines de chaque
+  mission). Environnement interne, ingress TCP. Son NSG l'empêche de joindre le réseau des sessions et ne le laisse
+  sortir qu'en 443.
+- **Identités** : celle du hub porte un rôle personnalisé (apps, stockages de l'environnement, partages, clés du
+  compte, étiquettes, attribution de l'identité de tirage). L'identité de tirage n'a que `AcrPull`.
+- **Hub et relais** : `hub.json` leur est remis en secret monté (`/etc/myskills/hub.json`). C'est `hubConfig`,
+  complété par l'environnement, le stockage, les identités, le registre et l'adresse du relais. Les secrets viennent
+  de `hubSecrets` et `egressSecret`.
+
+```bash
+cp infra/aca/main.parameters.example.json main.parameters.json   # à remplir, hors du dépôt (secrets)
+az deployment group create -g rg-missions -f infra/aca/main.bicep -p @main.parameters.json deployApps=false
+# pousser les images (hub, session, porte) vers la sortie registryServer, depuis une adresse de registryAllowedIps
+az deployment group create -g rg-missions -f infra/aca/main.bicep -p @main.parameters.json
+```
+
+Ensuite, pointer le DNS du hub vers la sortie `hubFqdn` et lancer la recette de sécurité (`recette.py`).
+`main.bicep` est compilé et contrôlé par le cas `mission-distance-infra-aca`, mais il n'a pas encore été déployé sur
+Azure.
 
 ### Backend `kubernetes` (chart Helm)
 
@@ -464,7 +499,7 @@ Internet sur `egress.ports` hors plages internes (`egress.exceptCidrs`), plus le
 Container Apps : le relais est une app à part, dans un **sous-réseau distinct** de celui des sessions (le NSG ne
 distingue pas deux apps du même environnement), avec un ingress **TCP** (le CONNECT ne passe pas par l'ingress HTTP)
 sur une adresse interne fixe ; le NSG des sessions ne laisse sortir que vers lui, celui du relais vers Internet en 443.
-Le relais n'est pas encore décrit en Bicep.
+`infra/aca/main.bicep` le décrit (réseau appairé à part, adresse remplie dans `egress.proxy`).
 
 Limite : un domaine permis reste un canal de sortie si l'on peut y écrire ; ne garder au catalogue que ce dont les
 missions ont besoin. Les outils de l'agent qui ignorent `HTTPS_PROXY` (fetch de Node.js) ne sortent pas.
@@ -516,6 +551,10 @@ lire les volumes et d'entrer dans les pods du namespace.
 
 ## Limites connues
 
+- Container Apps : le hub et les sessions partagent un environnement, donc le même NSG. Les sessions peuvent joindre
+  ARM et Entra ID, dont le hub a besoin. Sans identifiant, elles n'en tirent rien, mais un agent qui recevrait les
+  identifiants d'un tiers pourrait écrire dans son abonnement. La parade serait de mettre le hub dans un
+  environnement à part, la session étant alors jointe par son nom interne (piste S4).
 - Pas encore essayé sur Azure ni sur un cluster réel : chaque morceau est testé face à des API simulées
   (Azure Resource Manager, API Kubernetes, GitLab), et le dev local de bout en bout sans Docker.
 - Backend `aca` : chaque session gardée (jusqu'à `retention_days` d'inactivité) reste une app de

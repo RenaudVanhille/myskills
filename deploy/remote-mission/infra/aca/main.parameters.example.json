@@ -1,0 +1,108 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "prefix": {
+      "value": "myskills"
+    },
+    "gitlabCidrs": {
+      "value": [
+        "10.0.0.10/32"
+      ]
+    },
+    "llmCidrs": {
+      "value": [
+        "10.0.0.20/32"
+      ]
+    },
+    "allowedDomains": {
+      "value": [
+        "gitlab.exemple.local",
+        "litellm.exemple.local"
+      ]
+    },
+    "registryAllowedIps": {
+      "value": [
+        "203.0.113.10/32"
+      ]
+    },
+    "hubImage": {
+      "value": "<registryServer>/myskills/hub:X.Y.Z"
+    },
+    "hubConfig": {
+      "value": {
+        "missions": {},
+        "allowed_hosts": [
+          "gitlab.exemple.local"
+        ],
+        "access": {
+          "provider": "gitlab",
+          "api": "https://gitlab.exemple.local/api/v4",
+          "token_env": "GITLAB_ACCESS_TOKEN",
+          "read_level": 20,
+          "write_level": 30
+        },
+        "discovery": {
+          "topic": "myskills-mission",
+          "group": "archi"
+        },
+        "hub": {
+          "url": "https://missions.exemple.local",
+          "sessions_domain": "sessions.exemple.local",
+          "secret_env": "HUB_SECRET",
+          "gitlab": {
+            "url": "https://gitlab.exemple.local",
+            "client_id": "identifiant-application-oauth",
+            "client_secret_env": "HUB_GITLAB_SECRET"
+          },
+          "backend": {
+            "kind": "aca",
+            "image": "<registryServer>/myskills/session:X.Y.Z",
+            "gate_image": "<registryServer>/myskills/session-porte:X.Y.Z",
+            "session_env": {
+              "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
+              "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"
+            },
+            "session_secrets": {
+              "LITELLM_API_KEY": "SESSION_LLM_KEY"
+            },
+            "telemetry": {
+              "litellm": false,
+              "lens": false,
+              "user": "pseudonyme"
+            }
+          },
+          "sweep_minutes": 10,
+          "retention_days": 21
+        },
+        "egress": {
+          "proxy": "http://relais-rempli-par-le-deploiement:3128",
+          "gate": [
+            "gitlab.exemple.local",
+            "litellm.exemple.local"
+          ],
+          "catalog": {
+            "pypi": {
+              "label": "Registre PyPI",
+              "domains": [
+                "pypi.org",
+                "files.pythonhosted.org"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "hubSecrets": {
+      "value": {
+        "HUB_SECRET": "<openssl rand -hex 32>",
+        "HUB_GITLAB_SECRET": "<secret de l'application OAuth>",
+        "GITLAB_ACCESS_TOKEN": "<jeton read_api du compte de service>",
+        "SESSION_LLM_KEY": "<clé virtuelle LiteLLM>"
+      }
+    },
+    "egressSecret": {
+      "value": "<openssl rand -hex 32, distinct de HUB_SECRET>"
+    }
+  }
+}
