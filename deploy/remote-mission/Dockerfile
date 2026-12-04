@@ -50,8 +50,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-
     && rm -rf /var/lib/apt/lists/*
 
 # Compte de l'agent et dossiers qu'il remplit à la construction, avant d'y écrire : un `chown -R` après
-# coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, cache uv).
-RUN useradd --create-home --uid 10001 myskills \
+# coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, cache uv). Compte de la porte
+# (porte, uid 10002) pour une session sans root, porte et agent en deux conteneurs ; groupe de la session (10000)
+# commun aux deux, pour l'espace de la mission. Image de la porte sur Azure Container Apps : Dockerfile.porte.
+RUN groupadd --gid 10000 session \
+    && useradd --create-home --uid 10001 --groups session myskills \
+    && useradd --uid 10002 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --groups session porte \
     && mkdir -p /opt/uv/cache /work \
     && chown myskills /opt/uv /opt/uv/cache /work
 

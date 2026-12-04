@@ -187,6 +187,11 @@
                       "minLength": 1,
                       "description": "Image des sessions de la couche (défaut : backend.image)."
                     },
+                    "gate_image": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Azure Container Apps sans root : image de la porte de la couche (même construction, USER porte ; défaut : backend.gate_image)."
+                    },
                     "upstream": {
                       "type": "string",
                       "pattern": "^https?://",
@@ -403,7 +408,22 @@
                         "agent_user": {
                           "type": "string",
                           "pattern": "^[a-z_][a-z0-9_-]*$",
-                          "description": "Compte de l'agent dans la session (défaut : myskills)."
+                          "description": "Porte en root seulement (sans gate_image) : compte de l'agent dans la session (défaut : myskills)."
+                        },
+                        "gate_image": {
+                          "type": "string",
+                          "minLength": 3,
+                          "description": "Image de la porte (cible -porte du Dockerfile, USER porte uid 10002), version épinglée : session sans root, porte et agent (image, USER myskills) en deux conteneurs. Absente : porte en root dans un seul conteneur (à éviter)."
+                        },
+                        "gate_cpu": {
+                          "type": "number",
+                          "minimum": 0.25,
+                          "description": "Sans root : vCPU de la porte, pris sur cpu (défaut : 0,25)."
+                        },
+                        "gate_memory": {
+                          "type": "string",
+                          "pattern": "^[0-9.]+Gi$",
+                          "description": "Sans root : mémoire de la porte, prise sur memory (défaut : 0.5Gi)."
                         },
                         "cpu": {
                           "type": "number",
@@ -507,7 +527,15 @@
                         "agent_user": {
                           "type": "string",
                           "pattern": "^[a-z_][a-z0-9_-]*$",
-                          "description": "Compte de l'agent dans la session (défaut : myskills)."
+                          "description": "Porte en root seulement (root_gate) : compte de l'agent dans la session (défaut : myskills)."
+                        },
+                        "root_gate": {
+                          "type": "boolean",
+                          "description": "true : ancienne session à un conteneur, porte en root qui change de compte pour l'agent (à éviter). Défaut false : porte (uid 10002) et agent (uid 10001) en deux conteneurs sans root, groupe de la session 10000."
+                        },
+                        "gate_resources": {
+                          "type": "object",
+                          "description": "Sans root : requests et limits du conteneur de la porte (défaut : 50m et 128Mi demandés, 512Mi au plus) ; resources va à l'agent."
                         },
                         "namespace": {
                           "type": "string",
@@ -726,10 +754,10 @@
     },
     {
       "name": "session_entry.py",
-      "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent (AGENT_USER), sans la clé de la session ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton Photos, à chaque validation d'étape et à la demande de l'agent (dossier MYSKILLS_PHOTO_INBOX, lu sans suivre de lien) ; retour à une photo par un nouveau commit, refusé tant que l'agent travaille.",
+      "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent, sans la clé de la session : lancé par la porte en root (AGENT_USER) ou, sans root (AGENT_LAUNCH), décrit dans un dossier partagé et lancé par agent_entry.py dans le conteneur de l'agent, état git au seul compte de la porte et gardes remises si l'agent les retire ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton Photos, à chaque validation d'étape et à la demande de l'agent (dossier MYSKILLS_PHOTO_INBOX, lu sans suivre de lien) ; retour à une photo par un nouveau commit, refusé tant que l'agent travaille.",
       "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
       "options": {
-        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER, PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS) ; rapport à l'arrêt"
+        "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER (porte en root) ou AGENT_LAUNCH (porte sans root, pod à deux conteneurs), PORT, OPENCODE_PORT, OPENCODE_COMMAND, WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS) ; rapport à l'arrêt"
       },
       "exit_codes": {
         "0": "session arrêtée, travail validé dans l'espace",
@@ -769,6 +797,54 @@
             "commits": {
               "type": "integer",
               "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "agent_entry.py",
+      "role": "Lanceur d'OpenCode dans le conteneur de l'agent (pod de session à deux conteneurs, sans root) : attend le lancement écrit par la porte (AGENT_LAUNCH/launch.json : commande, dossier, variables, contrôlés), lance OpenCode sous le compte du conteneur avec le masque 002 (fichiers au groupe de la session), le relance s'il s'arrête ou à un nouveau lancement, l'arrête si le fichier disparaît et à SIGTERM.",
+      "usage": "uv run deploy/remote-mission/service/scripts/agent_entry.py",
+      "options": {},
+      "exit_codes": {
+        "0": "lanceur arrêté (SIGTERM)",
+        "1": "jamais (lancement invalide signalé et ignoré)"
+      },
+      "report": {
+        "format": "json",
+        "description": "Un objet à l'arrêt : nombre de lancements d'OpenCode.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "starts",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "agent"
+              ]
+            },
+            "starts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }

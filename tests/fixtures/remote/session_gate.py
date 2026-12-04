@@ -250,8 +250,9 @@ def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict
 
 
 def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None,
-            message: str = "") -> tuple[int, dict]:
-    body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
+            message: str = "", sealed: bool = True, key: str = KEY) -> tuple[int, dict]:
+    secret = {"sealed_token": relay.seal(key.encode(), token)} if sealed else {"token": token}  # chiffré par le hub
+    body = json.dumps({**secret, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
                        **({"kickoff": kickoff} if kickoff else {}), **({"message": message} if message else {})})
     return signed(port, "POST", "/_gate/synchro?h=" + hashlib.sha256(body.encode()).hexdigest(), body)
 
@@ -361,6 +362,8 @@ def main() -> int:
         wrong = "/_gate/synchro?h=" + "0" * 64
         expect("synchro à empreinte fausse acceptée",
                request(port, "POST", wrong, relay.sign(KEY.encode(), "POST", wrong), body)[0] == 400)
+        code, _ = synchro(port, key="e" * 40)
+        expect(f"jeton chiffré avec une autre clé accepté ({code})", code == 400)
         code, answer = synchro(port, kickoff={"title": "Portail sinistres", "nature": "revue", "project": "archi/portail",
                                               "user": "alice", "description": "Revue du portail"})
         expect(f"copie et publication refusées ({code} {answer})", code == 200 and answer.get("ready") is True)
@@ -401,7 +404,7 @@ def main() -> int:
         expect("commit local absent", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("unpublished", 0) >= 1
                                             and not signed(port, "GET", "/_gate/etat")[1].get("dirty")))
         expect("commit local poussé sans publication", "note.md" not in tree("session/alice", origin))
-        code, answer = synchro(port)
+        code, answer = synchro(port, sealed=False)  # hub d'avant le chiffrement du jeton
         expect(f"publication refusée ({code})", code == 200 and answer.get("published") is True and answer.get("last_publish"))
         expect("publication absente de GitLab", "note.md" in tree("session/alice", origin))
         expect("commit non signé du nom de l'utilisateur",

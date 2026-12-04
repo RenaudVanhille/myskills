@@ -129,9 +129,13 @@ sessions:
   size: 5Gi
   gitSize: 1Gi
   storageClass: ""    # classe chiffrée au repos de préférence
-  resources:
+  # Deux conteneurs sans root par session : agent (OpenCode, scripts des skills) et porte (relais, git).
+  resources:          # agent
     requests: {cpu: 250m, memory: 1Gi}
     limits: {memory: 4Gi}
+  gateResources:      # porte
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
   # Plafond du namespace : sessions éveillées en même temps (+ hub, préchargement).
   quota:
     enabled: true
@@ -139,7 +143,7 @@ sessions:
     maxVolumes: 200   # deux volumes par session gardée (21 jours), éveillée ou non
     nodes: 10         # nœuds du cluster : un pod de préchargement par nœud compte dans le quota
     storage: 1Ti
-    memory: 84Gi
+    memory: 94Gi       # 20 sessions x (4Gi agent + 512Mi porte) + hub et préchargement
 
 # Image des sessions préchargée sur chaque nœud (DaemonSet) : l'ouverture d'une session ne télécharge
 # pas plusieurs Go. Relancé à chaque changement de image.tag.

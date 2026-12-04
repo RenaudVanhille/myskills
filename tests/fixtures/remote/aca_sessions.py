@@ -215,6 +215,27 @@ def main() -> int:
     expect("état git accessible à l'agent", "uid=0" in volumes.get("git", {}).get("mountOptions", "")
            and "uid=10001" in volumes.get("workspace", {}).get("mountOptions", ""))
     expect("échelle ou région", template.get("scale", {}).get("maxReplicas") == 1 and app.get("location") == "francecentral")
+    # Sans root (gate_image) : porte et agent en deux conteneurs, chacun sous le compte de son image.
+    split = json.loads(json.dumps(CONFIG))
+    split["hub"]["backend"]["gate_image"] = "registry.exemple.local/myskills/session-porte:1.0.0"
+    body = hub_server.Hub(split, OUT).backend.app_body("s-x", {"mission": "archi/portail"}, "bob", "c" * 32, "r", "main")
+    pair = {c["name"]: c for c in body["properties"]["template"]["containers"]}
+    gate, agent = pair.get("session", {}), pair.get("agent", {})
+    gate_env = {e["name"]: e.get("value") for e in gate.get("env", [])}
+    split_volumes = {v["name"]: v for v in body["properties"]["template"]["volumes"]}
+    expect("porte sans root : images ou lancement", gate.get("image", "").endswith("session-porte:1.0.0")
+           and agent.get("image", "").endswith("session:1.0.0") and gate_env.get("AGENT_USER") == ""
+           and gate_env.get("AGENT_LAUNCH") == aca_sessions.LAUNCH and agent.get("command", [])[-1:] == [aca_sessions.AGENT_ENTRY])
+    expect("agent avec l'état git ou un secret", {m["volumeName"] for m in agent.get("volumeMounts", [])} == {"workspace", "launch"}
+           and all("secretRef" not in e for e in agent.get("env", [])))
+    expect("partages sans root : comptes", "uid=10002" in split_volumes["git"]["mountOptions"]
+           and "gid=10000" in split_volumes["workspace"]["mountOptions"] and "0770" in split_volumes["workspace"]["mountOptions"])
+    expect("ressources de la porte et de l'agent", gate.get("resources") == {"cpu": 0.25, "memory": "0.5Gi"}
+           and agent.get("resources") == {"cpu": 0.75, "memory": "1.5Gi"})
+    split["layers"] = {"myskills": {}, "bmad": {"image": "registry.exemple.local/myskills/session-bmad:1.0.0"}}
+    expect("couche sans image de la porte acceptée", any("layers/bmad/gate_image" in e for e in hub_server.check(split, OUT)))
+    split["layers"]["bmad"]["gate_image"] = "registry.exemple.local/myskills/session-bmad-porte:1.0.0"
+    expect("couche avec image de la porte refusée", hub_server.check(split, OUT) == [])
     backend.touch(sid)
     expect("dernier usage non noté", RESOURCES.get(f"{APPS}/{name}/providers/Microsoft.Resources/tags/default", {})
            .get("properties", {}).get("tags", {}).get("last_used"))
