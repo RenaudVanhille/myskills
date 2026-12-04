@@ -141,8 +141,9 @@ def backend_for(backend: dict, layer: dict | None) -> dict:
     if not layer:
         return backend
     merged = dict(backend)
-    if layer.get("image"):
-        merged["image"] = layer["image"]
+    for key in ("image", "gate_image"):
+        if layer.get(key):
+            merged[key] = layer[key]
     if layer.get("session_env"):
         merged["session_env"] = {**backend.get("session_env", {}), **layer["session_env"]}
     return merged

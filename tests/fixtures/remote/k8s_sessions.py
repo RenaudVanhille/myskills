@@ -143,22 +143,34 @@ def main() -> int:
     expect("classe de stockage ignorée", all(c["spec"].get("storageClassName") == "chiffre" for c in claims.values()))
     deployment = resource("deployments", name)
     pod = deployment.get("spec", {}).get("template", {}).get("spec", {})
-    container = (pod.get("containers") or [{}])[0]
+    containers = {c["name"]: c for c in pod.get("containers", [])}
+    container, agent = containers.get("session", {}), containers.get("agent", {})
     env = {e["name"]: e.get("value") for e in container.get("env", [])}
     expect("Deployment absent ou plusieurs répliques", deployment.get("spec", {}).get("replicas") == 1
            and deployment["spec"]["strategy"]["type"] == "Recreate")
     expect("jeton du compte de service monté", pod.get("automountServiceAccountToken") is False)
-    security = container.get("securityContext", {})
-    expect("porte sans contrôle des privilèges", security.get("allowPrivilegeEscalation") is False
-           and security.get("capabilities", {}).get("drop") == ["ALL"] and "SETUID" in security["capabilities"]["add"]
-           and "SYS_ADMIN" not in security["capabilities"]["add"])
+    security, agent_security = container.get("securityContext", {}), agent.get("securityContext", {})
+    expect("porte en root ou avec des capacités", security.get("allowPrivilegeEscalation") is False
+           and security.get("capabilities") == {"drop": ["ALL"]} and security.get("runAsUser") == 10002
+           and security.get("runAsNonRoot") is True)
+    expect("agent en root ou avec des capacités", agent_security.get("runAsUser") == 10001
+           and agent_security.get("capabilities") == {"drop": ["ALL"]} and agent_security.get("allowPrivilegeEscalation") is False)
+    expect("pod sans groupe de la session", pod.get("securityContext", {}).get("fsGroup") == 10000
+           and pod["securityContext"].get("runAsNonRoot") is True)
+    agent_mounts = {m["mountPath"]: m for m in agent.get("volumeMounts", [])}
+    expect("agent avec l'état git, un Secret ou le lancement en écriture", "/var/lib/myskills-git" not in agent_mounts
+           and not agent.get("envFrom") and agent_mounts.get("/run/myskills", {}).get("readOnly") is True
+           and agent.get("command", [])[-1:] == [k8s_sessions.AGENT_ENTRY])
     expect("secret en clair dans les variables", "SESSION_KEY" not in env and "OPENCODE_SERVER_PASSWORD" not in env
            and hub.signer.token("session-key", sid) not in json.dumps(container.get("env")))
     expect("Secrets non chargés", [s["secretRef"]["name"] for s in container.get("envFrom", [])] == [name, "myskills-session"])
-    expect("branche ou agent", env.get("MISSION_BRANCH") == "session/alice" and env.get("AGENT_USER") == "myskills"
+    expect("branche ou lancement de l'agent", env.get("MISSION_BRANCH") == "session/alice" and env.get("AGENT_USER") == ""
+           and env.get("AGENT_LAUNCH") == k8s_sessions.LAUNCH and env.get("GIT_STATE") == "/var/lib/myskills-git/etat"
            and env.get("LITELLM_BASE_URL") == "https://litellm.exemple.local/v1")
     expect("télémétrie LLM active sans être demandée", "LLM_TELEMETRY" not in env)
-    expect("volumes non montés", {m["mountPath"] for m in container.get("volumeMounts", [])} == {"/workspace", "/var/lib/myskills-git"})
+    expect("volumes non montés", {m["mountPath"] for m in container.get("volumeMounts", [])}
+           == {"/workspace", "/var/lib/myskills-git", "/run/myskills", "/tmp"})
+    expect("porte avec un système de fichiers modifiable", security.get("readOnlyRootFilesystem") is True)
     expect("sonde de la porte absente", container.get("readinessProbe", {}).get("httpGet", {}).get("path") == "/_gate/sante")
     expect("propriétaire non noté", deployment["metadata"]["annotations"].get("myskills/owner") == "alice")
     expect("Service interne absent", resource("services", name).get("spec", {}).get("ports", [{}])[0].get("targetPort") == 8080)
@@ -219,7 +231,31 @@ def main() -> int:
                  if k == "deployments")
     spec = items["deployments"]["spec"]["template"]["spec"]
     variables = {e["name"] for e in spec["containers"][0]["env"]}
-    expect("autorité interne ignorée", spec["initContainers"] and {"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} <= variables)
+    expect("autorité interne ignorée", spec["initContainers"] and {"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} <= variables
+           and {"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} <= {e["name"] for e in spec["containers"][1]["env"]}
+           and spec["initContainers"][0]["securityContext"].get("runAsUser") == 10002)
+    expect("DNS coupé sans hostAliases demandé", "dnsPolicy" not in spec and "hostAliases" not in spec)
+    # Sessions sans DNS : adresses de GitLab et des modèles dans /etc/hosts du pod.
+    quiet = json.loads(json.dumps(CONFIG))
+    quiet["hub"]["backend"]["host_aliases"] = [{"ip": "10.0.0.10", "hostnames": ["gitlab.exemple.local"]}]
+    items = dict((k, v) for k, v in hub_server.Hub(quiet, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1)
+                 if k == "deployments")
+    spec = items["deployments"]["spec"]["template"]["spec"]
+    expect("session sans DNS : DNS du cluster ou hôtes", spec.get("dnsPolicy") == "None"
+           and spec.get("dnsConfig") == {"nameservers": ["127.0.0.1"]} and spec.get("hostAliases") == quiet["hub"]["backend"]["host_aliases"])
+    policy = (SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates" / "networkpolicy-sessions.yaml").read_text(encoding="utf-8")
+    expect("chart : DNS des sessions ouvert sans clusterDns", "{{- if .Values.sessions.clusterDns }}\n    {{- include \"myskills.dnsEgress\"" in policy
+           and "sessions.hostAliases vide" in policy)
+    # Ancienne session à un conteneur (root_gate) : porte en root qui change de compte, capacités réduites.
+    old = json.loads(json.dumps(CONFIG))
+    old["hub"]["backend"]["root_gate"] = True
+    items = dict((k, v) for k, v in hub_server.Hub(old, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1)
+                 if k == "deployments")
+    spec = items["deployments"]["spec"]["template"]["spec"]
+    security = spec["containers"][0]["securityContext"]
+    expect("porte en root : capacités ou conteneurs", len(spec["containers"]) == 1 and security.get("runAsUser") == 0
+           and "SETUID" in security["capabilities"]["add"] and "SYS_ADMIN" not in security["capabilities"]["add"]
+           and {e["name"]: e.get("value") for e in spec["containers"][0]["env"]}.get("AGENT_USER") == "myskills")
 
     # Suppression : toutes les ressources.
     expect("suppression non signalée", backend.stop(sid) is True)
@@ -237,6 +273,12 @@ def main() -> int:
     expect("création à moitié laissée", not [k for k in STORE if ("e" * 30) in k])
     expect("jeton refusé par l'API simulée", STATE["bad_token"] == 0)
 
+    # Image : Python, outils de uv et dépôt à root (l'agent ne garde que les caches) ; comptes de la porte et de la session.
+    dockerfile = (SKILLS.parent / "deploy" / "remote-mission" / "Dockerfile").read_text(encoding="utf-8")
+    expect("image : uv ou dépôt laissés à l'agent", "chown -R myskills /opt/uv " not in dockerfile
+           and "chown -R myskills /opt/uv \\" not in dockerfile and "chown myskills /opt/uv /" not in dockerfile
+           and dockerfile.rstrip().endswith("RUN chown -R root:root /opt/myskills && chmod -R go-w /opt/myskills")
+           and "--uid 10002" in dockerfile and "--gid 10000 session" in dockerfile)
     # Chart Helm : un seul objet Kubernetes par fichier de templates/.
     for template in sorted((SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates").glob("*.yaml")):
         kinds = [line for line in template.read_text(encoding="utf-8").splitlines() if line.startswith("kind:")]

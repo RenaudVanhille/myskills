@@ -384,8 +384,13 @@ class Hub:
         login = self.login_of(record["owner"])
         if not login:
             return None
-        data = {"token": login["token"], "name": login["name"], "publish": publish,
+        data = {"name": login["name"], "publish": publish,
                 "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}
+        key = self.backend.upstream(record).get("key") if record.get("sealed", True) else b""
+        if key:  # jeton chiffré avec la clé de la session ; sessions créées avant (sealed False) : en clair
+            data["sealed_token"] = relay.seal(key, login["token"])
+        else:
+            data["token"] = login["token"]
         message = " ".join(str(message or "").split())[:200]
         if message:
             data["message"] = message
@@ -1216,7 +1221,10 @@ def check(config: dict, base: Path) -> list[str]:
             errors.append(f"hub/backend/{'management_url' if backend['kind'] == 'aca' else 'api'} : https attendu hors de la machine")
     elif backend.get("key_env") is None and not local:
         errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
-    for name in config.get("layers") or {}:
+    for name, spec in (config.get("layers") or {}).items():
+        if backend["kind"] == "aca" and backend.get("gate_image") and spec.get("image") and not spec.get("gate_image"):
+            errors.append(f"layers/{name}/gate_image : image de la porte de la couche attendue avec son image "
+                          "(sinon la porte n'a ni ses manifestes ni son projet type)")
         try:
             couches.load(name)
         except couches.LayerError as error:

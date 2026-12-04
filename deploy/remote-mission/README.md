@@ -34,8 +34,8 @@ flowchart LR
   H -->|ARM, identité managée,<br>ou API du cluster :<br>sessions et volumes| A[Azure Container Apps<br>ou Kubernetes]
   H -->|requêtes signées HMAC<br>publication : jeton de l'utilisateur| P
   subgraph S[Session : une app par utilisateur et par mission]
-    P[Porte<br>session_entry.py, root] -->|127.0.0.1, mot de passe| O[OpenCode web<br>compte myskills]
-    P --- GS[(Volume g-ID<br>état git, root seul)]
+    P[Conteneur porte<br>session_entry.py, uid 10002] -->|127.0.0.1, mot de passe| O[Conteneur agent<br>OpenCode, uid 10001]
+    P --- GS[(Volume g-ID<br>état git, porte seule)]
     O --- W[(Volume w-ID<br>mission, conversation)]
   end
   P -->|clone, fusion, push<br>avec le jeton de l'appel| G
@@ -121,23 +121,40 @@ flowchart LR
   mission ou la modifierait sans l'agent : terminal, commandes shell, appairage et tunnel, identifiants et
   intégrations, écriture de fichiers ou de configuration, initialisation d'un dépôt git, dossier ou fichier
   hors de l'espace (paramètres, en-têtes, pièces jointes `file:`), règles de permission élargies.
-- **Agent isolé** : la porte tourne en root et lance OpenCode sous le compte `myskills` (`AGENT_USER`), sans la
-  clé de la session, sans jeton, sans accès à l'état git ; la porte ignore la configuration système et
-  globale de git et coupe les crochets : rien de ce que l'agent écrit ne s'exécute quand elle valide et
-  pousse. Skills et agents de myskills sont copiés pour OpenCode dans son `HOME` à chaque démarrage.
+- **Agent isolé, sans root** : porte et agent tournent dans deux conteneurs du même pod, sous deux comptes
+  de l'image (`porte`, uid 10002 ; `myskills`, uid 10001) et le groupe de la session (10000) pour l'espace.
+  Seule la porte a la clé de la session, le jeton de l'appel en cours et l'état git (volume que le
+  conteneur de l'agent ne monte pas). Elle écrit le lancement d'OpenCode (commande, dossier, variables)
+  dans un dossier partagé, à elle seule, et `agent_entry.py` le lance dans le conteneur de l'agent
+  (`AGENT_LAUNCH`). La porte ignore la configuration système et globale de git, coupe les crochets et refuse
+  un état git qui n'est plus à elle : rien de ce que l'agent écrit ne s'exécute quand elle valide et pousse.
+  Une garde de la configuration du projet retirée par l'agent est remise au tour suivant de la sauvegarde
+  automatique. L'ancienne session à un conteneur (porte en root qui change de compte, `AGENT_USER`) reste
+  possible (`root_gate` sur Kubernetes, sans `gate_image` sur Container Apps), à éviter.
+- **Clé du modèle dans la porte** : OpenCode appelle le modèle par le relais LLM de la porte
+  (`127.0.0.1:8081`, `lib/llm_relay.py`), qui ajoute la clé (LiteLLM, Azure AI Foundry) ; l'agent n'en reçoit
+  qu'une valeur de substitution. Le relais ne laisse passer que l'API du modèle, les modèles déclarés et les
+  outils de l'agent : recherche ou lecture web, exécution de code et MCP du fournisseur sont refusés (ils
+  feraient sortir la mission par le modèle). `LLM_RELAY=0` le coupe.
 - **Commits locaux** : dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de
   l'agent donne un commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à
   l'arrêt (SIGTERM). Rien ne part sur le réseau sans l'utilisateur.
 - **Publication** : seulement à l'appel du hub, donc l'utilisateur présent. La porte valide, récupère la
   branche GitLab, fusionne si elle a avancé (IDE local) et pousse avec le jeton de l'appel. En cas de
   conflit, le travail part sur `session/<utilisateur>-secours-<date>` sans rien écraser, et les publications
-  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent.
+  suivantes y vont. Le jeton n'est jamais écrit sur disque ni donné à l'agent. Il part chiffré avec la clé de
+  la session (`relay.seal` : flux HMAC-SHA256 et contrôle), jamais en clair sur le réseau interne entre le hub
+  et la session ; une session créée avant ce chiffrement (sans l'étiquette `sealed`) le reçoit encore en clair.
 
 ### Backend `aca`
 
 Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azure seulement), sessions en
-ingress interne. Le hub crée par session deux partages Azure Files (`w-<id>` pour l'espace, monté pour
-l'uid 10001 ; `g-<id>` pour l'état git, monté pour root, droits 0700/0600), leurs stockages dans
+ingress interne. Container Apps n'a pas de `securityContext` : chaque conteneur prend le compte de son
+image, d'où une image de la porte (`gate_image`, construite par `Dockerfile.porte` depuis l'image de la
+session, compte `porte`) à côté de celle de l'agent (`image`), et une par couche (`layers.<id>.gate_image`).
+La porte prend `gate_cpu` et `gate_memory` (0,25 vCPU et 0,5 Gi) sur `cpu` et `memory`. Le hub crée par
+session deux partages Azure Files (`w-<id>` pour l'espace, monté pour l'uid 10001 et le groupe 10000, droits
+0770/0660 ; `g-<id>` pour l'état git, monté pour la porte seule, droits 0700/0600), leurs stockages dans
 l'environnement et l'app `s-<id>`, étiquetée `myskills=session`, `sid`, `owner`, `mission`, `created`,
 `last_used` : ces étiquettes font foi, le hub n'a pas d'autre état. Les partages sont chiffrés au repos par
 Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la session et le mot de passe
@@ -145,6 +162,11 @@ d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, com
 (`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
 le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
 Contributeur sur le groupe de ressources et lecture des clés du compte de stockage.
+
+Sorties DNS : Container Apps résout par le DNS d'Azure (168.63.129.16), que le NSG ne filtre pas, et une
+requête DNS peut porter un extrait de la mission. À poser sur le VNet de l'environnement : une politique de
+sécurité DNS d'Azure (DNS security policy) qui ne répond qu'aux noms de GitLab, des modèles et d'Azure
+(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub.
 
 Configuration d'exemple : `hub.example.json`.
 
@@ -157,8 +179,13 @@ et un Service interne ; le Deployment, étiqueté `app=myskills-session` et anno
 mission, dates), fait foi. Kubernetes ne met pas un Deployment à zéro tout seul : le hub endort une
 session sans requête depuis `idle_minutes` (60) et la réveille à la requête suivante, derrière la page
 d'attente. L'utilisateur peut aussi l'arrêter lui-même (bouton « Arrêter » de l'accueil) : le hub
-publie son travail, met la réplique à zéro et garde l'espace. Le pod de session n'a ni jeton de compte de service ni élévation de privilèges ; la porte
-tourne en root avec les seules capacités utiles (changer de compte, donner l'espace à l'agent).
+publie son travail, met la réplique à zéro et garde l'espace. Le pod de session n'a ni jeton de compte de
+service, ni root, ni capacité, ni élévation de privilèges : porte (uid 10002, `sessions.gateResources`) et
+agent (uid 10001, `sessions.resources`) en deux conteneurs, volumes au groupe de la session (`fsGroup`
+10000), état git dans `g-<id>/etat`, monté par la porte seule. Sessions sans DNS : une requête DNS peut porter
+un extrait de la mission jusqu'à un serveur extérieur malgré la NetworkPolicy. Les adresses de GitLab et des
+modèles vont donc dans `/etc/hosts` du pod (`sessions.hostAliases`, `dnsPolicy: None`). Le chart refuse une
+NetworkPolicy sans elles, sauf `sessions.clusterDns: true` (à éviter).
 NetworkPolicy : une session n'est joignable que par le hub, et ne sort que vers GitLab et les modèles.
 Le compte de service du hub crée et supprime Deployments, Services, Secrets et PVC du namespace, sans
 pouvoir lire les Secrets. Installation : section « Installer sur Kubernetes ».
@@ -283,6 +310,9 @@ et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart :
 docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile --target bmad -t registry.exemple.local/myskills/session-bmad:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:0.2.0 .
+# Container Apps seulement : images de la porte (compte porte), une par image de session.
+docker build -f deploy/remote-mission/Dockerfile.porte --build-arg IMAGE=registry.exemple.local/myskills/session:0.2.0 \
+  -t registry.exemple.local/myskills/session-porte:0.2.0 deploy/remote-mission
 ```
 
 - **Hub** (`Dockerfile.service`) : Python, le hub et les bibliothèques partagées, quelques dizaines de Mo ;

@@ -14,6 +14,7 @@ import time
 from urllib.parse import urlparse
 
 HEADER = "X-Myskills-Signature"
+SEALED = "v1"  # version du chiffrement du jeton (seal)
 WINDOW = 60  # secondes d'écart admises entre le hub et la session
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
        "transfer-encoding", "upgrade", "host", "cookie", "authorization", "content-length", HEADER.lower()}
@@ -27,6 +28,42 @@ def _mac(key: bytes, stamp: str, method: str, path: str) -> str:
 def sign(key: bytes, method: str, path: str, now: float | None = None) -> str:
     stamp = str(int(now if now is not None else time.time()))
     return f"{stamp}.{_mac(key, stamp, method, path)}"
+
+
+def _stream(key: bytes, nonce: bytes, size: int) -> bytes:
+    """Flux pseudo-aléatoire : HMAC-SHA256 en mode compteur, clé propre au chiffrement dérivée de la clé de la session."""
+    sub = hmac.new(key, b"myskills-jeton", hashlib.sha256).digest()
+    blocks = (hmac.new(sub, nonce + n.to_bytes(4, "big"), hashlib.sha256).digest() for n in range((size + 31) // 32))
+    return b"".join(blocks)[:size]
+
+
+def _tag(key: bytes, nonce: bytes, sealed: bytes) -> bytes:
+    """Contrôle du jeton chiffré (clé distincte) : une autre clé de session est refusée nettement."""
+    sub = hmac.new(key, b"myskills-jeton-controle", hashlib.sha256).digest()
+    return hmac.new(sub, nonce + sealed, hashlib.sha256).digest()[:16]
+
+
+def seal(key: bytes, text: str) -> str:
+    """Jeton de l'utilisateur chiffré pour la porte de la session (clé de la session) : il ne passe plus en clair sur
+    le réseau entre le hub et la session (HTTP interne). Chiffré puis contrôlé (HMAC, clés dérivées distinctes) ;
+    l'appel lui-même est signé, empreinte du corps comprise (/_gate/synchro?h=)."""
+    import secrets
+    data, nonce = text.encode("utf-8"), secrets.token_bytes(16)
+    sealed = bytes(a ^ b for a, b in zip(data, _stream(key, nonce, len(data))))
+    encode = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()  # noqa: E731
+    return f"{SEALED}.{encode(nonce)}.{encode(sealed)}.{encode(_tag(key, nonce, sealed))}"
+
+
+def unseal(key: bytes, value: str) -> str:
+    """Jeton déchiffré (seal) ; ValueError si la valeur n'en est pas un."""
+    parts = str(value).split(".")
+    if len(parts) != 4 or parts[0] != SEALED:
+        raise ValueError("jeton chiffré illisible")
+    decode = lambda text: base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))  # noqa: E731
+    nonce, sealed, tag = decode(parts[1]), decode(parts[2]), decode(parts[3])
+    if len(nonce) != 16 or not hmac.compare_digest(tag, _tag(key, nonce, sealed)):
+        raise ValueError("jeton chiffré illisible (autre clé de session ?)")
+    return bytes(a ^ b for a, b in zip(sealed, _stream(key, nonce, len(sealed)))).decode("utf-8")
 
 
 def verify(key: bytes, value: str | None, method: str, path: str, now: float | None = None) -> bool:

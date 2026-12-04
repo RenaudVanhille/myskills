@@ -219,6 +219,7 @@ def check_dev(temp: Path) -> None:
     os.environ.setdefault("HUB_SECRET", "secret-de-test")
     found = [e for e in hub_server.check(config, temp / "dev") if "introuvable" not in e]  # dépôts du volume compose
     expect(f"dev/hub.json refusé ({found})", found == [])
+    config["workdir"] = str(temp / "dev" / "hub")  # /home/myskills/hub du conteneur compose : hors d'atteinte en CI
     hub = hub_server.Hub(config, temp / "dev")
     records = {name: hub.backend.open(name, "dev", name.replace("-", "") * 4, mission["repo"], "main",
                                       hub.layers[mission["layer"]]) for name, mission in config["missions"].items()}

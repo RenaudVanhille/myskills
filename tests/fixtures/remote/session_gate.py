@@ -65,6 +65,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
             body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
             self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https: blob:; connect-src *")
             self.end_headers(); self.wfile.write(body); return
         if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
             Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
@@ -144,8 +145,13 @@ def check_files(port: int, mission: Path) -> None:
     code, _, script = call(port, "GET", "/_myskills/static/fichiers.js")
     expect("fichiers : script absent", code == 200 and b"DOMPurify" in script)
     expect("fichiers : fichier statique hors liste servi", call(port, "GET", "/_myskills/static/../session_entry.py")[0] == 404)
-    code, _, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
+    code, headers, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
     expect("OpenCode : boutons Aperçu et Déposer non ajoutés", code == 200 and b"/_myskills/static/barre.js" in page)
+    # CSP d'OpenCode (images https:, connexions partout) : une image Markdown de l'agent ferait sortir la mission.
+    csp = {part.strip().split(" ", 1)[0]: part.strip() for part in headers.get("content-security-policy", "").split(";")}
+    expect(f"OpenCode : images ou connexions hors de la session admises ({csp})",
+           csp.get("img-src") == "img-src 'self' data: blob:" and csp.get("connect-src") == "connect-src 'self'"
+           and csp.get("script-src") == "script-src 'self' 'wasm-unsafe-eval'" and csp.get("object-src") == "object-src 'none'")
     (mission / ".cache-agent").write_text("caché\n", encoding="utf-8")
     (mission / "lien").symlink_to("/etc/hostname")
     code, _, body = call(port, "GET", "/_myskills/api/arbre")
@@ -244,8 +250,9 @@ def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict
 
 
 def synchro(port: int, token: str = TOKEN, publish: bool = True, kickoff: dict | None = None,
-            message: str = "") -> tuple[int, dict]:
-    body = json.dumps({"token": token, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
+            message: str = "", sealed: bool = True, key: str = KEY) -> tuple[int, dict]:
+    secret = {"sealed_token": relay.seal(key.encode(), token)} if sealed else {"token": token}  # chiffré par le hub
+    body = json.dumps({**secret, "name": "Alice Martin", "email": "alice@exemple.local", "publish": publish,
                        **({"kickoff": kickoff} if kickoff else {}), **({"message": message} if message else {})})
     return signed(port, "POST", "/_gate/synchro?h=" + hashlib.sha256(body.encode()).hexdigest(), body)
 
@@ -355,6 +362,8 @@ def main() -> int:
         wrong = "/_gate/synchro?h=" + "0" * 64
         expect("synchro à empreinte fausse acceptée",
                request(port, "POST", wrong, relay.sign(KEY.encode(), "POST", wrong), body)[0] == 400)
+        code, _ = synchro(port, key="e" * 40)
+        expect(f"jeton chiffré avec une autre clé accepté ({code})", code == 400)
         code, answer = synchro(port, kickoff={"title": "Portail sinistres", "nature": "revue", "project": "archi/portail",
                                               "user": "alice", "description": "Revue du portail"})
         expect(f"copie et publication refusées ({code} {answer})", code == 200 and answer.get("ready") is True)
@@ -395,7 +404,7 @@ def main() -> int:
         expect("commit local absent", until(lambda: signed(port, "GET", "/_gate/etat")[1].get("unpublished", 0) >= 1
                                             and not signed(port, "GET", "/_gate/etat")[1].get("dirty")))
         expect("commit local poussé sans publication", "note.md" not in tree("session/alice", origin))
-        code, answer = synchro(port)
+        code, answer = synchro(port, sealed=False)  # hub d'avant le chiffrement du jeton
         expect(f"publication refusée ({code})", code == 200 and answer.get("published") is True and answer.get("last_publish"))
         expect("publication absente de GitLab", "note.md" in tree("session/alice", origin))
         expect("commit non signé du nom de l'utilisateur",

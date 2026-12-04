@@ -15,7 +15,10 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    quand la porte tourne en root : l'agent ne lit ni la clé de la session ni l'état git
    (crochets, configuration ignorés et coupés par la porte). Skills, agents et configuration
    d'OpenCode sont dans un dossier de la porte (OPENCODE_CONFIG_DIR), en lecture seule pour l'agent :
-   il ne peut pas s'y donner d'autres droits.
+   il ne peut pas s'y donner d'autres droits. Sans root (AGENT_LAUNCH, pod à deux conteneurs), la porte
+   tourne sous son propre compte, seule avec la clé de la session, l'état git et le jeton de l'appel en cours ;
+   elle écrit le lancement d'OpenCode (commande, dossier, variables) dans ce dossier partagé, en lecture seule
+   pour l'agent, et agent_entry.py le lance dans le conteneur de l'agent (même réseau du pod).
 3. La porte écoute sur PORT : toute requête sans signature valide du hub (clé SESSION_KEY,
    lib/relay.py) est refusée ; sinon elle est relayée vers OpenCode web, mot de passe ajouté. Les
    fonctions qui sortiraient de la mission ou la modifieraient hors de l'agent sont refusées (403,
@@ -46,7 +49,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    commit, refusé tant que l'agent travaille.
 
 Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
-(défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER, PORT (8080),
+(défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER (porte en root) ou
+AGENT_LAUNCH (porte sans root, dossier partagé avec le conteneur de l'agent), PORT (8080),
 OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
 WATCH_SECONDS (5), QUIET_SECONDS (20), AUTOSAVE_SECONDS (300), SESSION_LAYER (couche de l'image, défaut : myskills ;
 layers/<id>/layer.json : skills, consignes, commandes du shell, démarrage), SKILLS_SOURCE (/opt/myskills : skills
@@ -73,6 +77,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -86,6 +91,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
 import couches  # noqa: E402
+import llm_relay  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -94,6 +100,11 @@ import telemetrie  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
+# Pod à deux conteneurs sans root (AGENT_LAUNCH) : la porte décrit le lancement d'OpenCode dans ce dossier partagé
+# (lecture seule pour l'agent), agent_entry.py le lance dans le conteneur de l'agent. Réglages propres à la porte retirés.
+LAUNCH_ENV = "AGENT_LAUNCH"
+LAUNCH_FILE = "launch.json"
+SPLIT_ONLY = ("UV_NO_CACHE", LAUNCH_ENV)
 HELPER = '!f() { echo username=oauth2; echo "password=$MYSKILLS_TOKEN"; }; f'
 MAX_BODY = 8192
 STATIC = HERE.parent / "static"
@@ -131,12 +142,19 @@ class Repo:
 
     def __init__(self, work: Path, state: Path, branch: str, agent: str = ""):
         self.work, self.state, self.branch, self.agent = work, state, branch, agent
+        # Propriétaire exigé de l'état git avant chaque commande : root quand la porte change de compte pour
+        # l'agent, la porte elle-même dans un pod à deux conteneurs (serve) ; None : poste seul, tests.
+        self.owner: int | None = 0 if agent and hasattr(os, "geteuid") and os.geteuid() == 0 else None
         self.author = ("myskills-session", "myskills-session@localhost")
         self.last_error = ""
         self.lock = threading.Lock()  # commits automatiques et demandes du hub
         self.ready = threading.Event()
 
     def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
+        unsafe = state_unsafe(self.state, self.owner) if self.owner is not None else ""
+        if unsafe:  # configuration git changée par l'agent : un filtre ou un crochet s'exécuterait dans la porte
+            log("etat_git_refuse", raison=unsafe)
+            raise RuntimeError(f"état git de la porte refusé : {unsafe}")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
         # GIT_OPTIONAL_LOCKS=0 : un « git status » de la sauvegarde automatique (hors verrou) ne prend pas
         # index.lock, qui ferait échouer le « git add » d'une publication lancée au même moment.
@@ -344,9 +362,68 @@ def opencode_call(port: int, auth: str, method: str, path: str, body: dict | Non
 
 
 def give(path: Path, user: str) -> None:
-    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire)."""
-    for item in [path, *path.rglob("*")]:
-        shutil.chown(item, user, user)
+    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire).
+
+    Un lien symbolique posé par l'agent est changé lui-même, jamais sa cible, et la porte ne descend pas dans
+    un dossier lié : sinon, un lien vers l'état git (ou tout autre fichier) le donnerait à l'agent."""
+    import pwd  # Linux seulement (porte de la session)
+    account = pwd.getpwnam(user)
+    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+    if path.is_symlink():
+        return
+    for folder, dirs, files in os.walk(path, followlinks=False):
+        for name in dirs + files:
+            os.chown(os.path.join(folder, name), account.pw_uid, account.pw_gid, follow_symlinks=False)
+
+
+def state_unsafe(state: Path, owner: int = 0) -> str:
+    """Raison pour laquelle l'état git ne peut pas servir à la porte (vide : sûr) : lien, ou dossier qui n'est pas
+    à owner (root, ou le compte de la porte sans root) ou que d'autres peuvent écrire. L'agent qui le posséderait y écrirait une configuration (filtre, crochet)
+    exécutée par la porte. Lire l'état ne donne rien de plus que les fichiers de la mission : seule l'écriture compte."""
+    try:
+        info = os.lstat(state)
+    except FileNotFoundError:
+        return ""
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return f"{state} n'est pas un dossier"
+    if info.st_uid != owner or info.st_mode & 0o022:
+        who = "root" if owner == 0 else f"la porte ({owner})"
+        return (f"{state} n'est pas à {who} sans écriture pour les autres (propriétaire {info.st_uid}, "
+                f"droits {oct(info.st_mode & 0o777)})")
+    return ""
+
+
+# Réglages que la porte écrit dans l'état git ; tout autre (filtre, pilote de diff ou de fusion, alias, gpg,
+# include, credential, url, core.pager, core.sshCommand...) peut exécuter une commande en root : retiré au démarrage.
+STATE_KEYS = re.compile(r"^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|worktree)"
+                        r"|remote\.origin\.(?:url|fetch)|myskills\.[a-z-]+)$")
+
+
+def own_state(state: Path) -> list[str]:
+    """État git rendu à root (0700 à la racine), liens compris sans les suivre, et configuration réduite aux
+    réglages de la porte : au démarrage de la porte. Sans root (pod à deux conteneurs), l'état reste au compte de
+    la porte, que l'agent n'a pas : seuls les droits et la configuration sont remis. Rend les réglages retirés."""
+    if os.geteuid() == 0:
+        os.chown(state, 0, 0, follow_symlinks=False)
+        for folder, dirs, files in os.walk(state, followlinks=False):
+            for name in dirs + files:
+                os.chown(os.path.join(folder, name), 0, 0, follow_symlinks=False)
+    state.chmod(0o700)
+    config = state / "config"
+    if config.is_symlink():
+        config.unlink()
+    if not config.is_file():
+        return []
+    listed = subprocess.run(["git", "config", "--file", str(config), "--name-only", "--list"], capture_output=True,
+                            text=True, encoding="utf-8", env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                                                              "PATH": os.environ.get("PATH", "")})
+    removed = sorted({key for key in listed.stdout.split() if not STATE_KEYS.match(key)})
+    for key in removed:
+        subprocess.run(["git", "config", "--file", str(config), "--unset-all", key], capture_output=True,
+                       env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ.get("PATH", "")})
+    if removed:
+        log("configuration_git_nettoyee", reglages=removed[:20])
+    return removed
 
 
 # Configuration d'OpenCode lue dans le projet et ses dossiers parents. OpenCode 2.x les charge même avec
@@ -369,19 +446,23 @@ def guard(repo: "Repo") -> list[str]:
     for name in PROJECT_CONFIG:
         target = work / name
         if target.is_symlink() or target.is_file():
-            if target.is_symlink() or target.read_bytes().strip() != b"{}":
+            if target.is_symlink() or target.stat().st_size > 64 or target.read_bytes().strip() != b"{}":
                 removed.append(name)
                 target.unlink()
         elif target.exists():
             removed += [p.relative_to(work).as_posix() for p in target.rglob("*") if not p.is_dir()]
             shutil.rmtree(target)
-        if not target.exists():
-            target.write_text("{}\n", encoding="utf-8")
+        if not os.path.lexists(target):  # sans suivre un lien posé entre-temps par l'agent
+            with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w",
+                      encoding="utf-8") as out:
+                out.write("{}\n")
     folder = work / ".opencode"
     if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
         removed.append(".opencode")
         folder.unlink()
     folder.mkdir(exist_ok=True)
+    if folder.is_symlink():  # lien posé entre-temps par l'agent : la porte n'en vide pas la cible
+        raise RuntimeError(".opencode remplacé par un lien pendant la pose des gardes")
     for item in list(folder.iterdir()):
         if item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink():
             for inner in sorted(item.rglob("*"), reverse=True):
@@ -409,17 +490,57 @@ def guard(repo: "Repo") -> list[str]:
     if repo.agent and os.geteuid() == 0:  # gardes à root ; le reste de la mission à l'agent
         for item in [folder, *folder.rglob("*")]:
             os.chown(item, 0, 0, follow_symlinks=False)
-            item.chmod(0o755 if item.is_dir() else 0o644)
+            if not item.is_symlink():  # chmod suit les liens
+                item.chmod(0o755 if item.is_dir() else 0o644)
         for name in PROJECT_CONFIG:
             os.chown(work / name, 0, 0, follow_symlinks=False)
-            (work / name).chmod(0o644)
+            if not (work / name).is_symlink():
+                (work / name).chmod(0o644)
         os.chown(work, 0, 0)
         work.chmod(0o1777)
         os.chown(work.parent, 0, 0)
         work.parent.chmod(0o755)
+    elif os.environ.get(LAUNCH_ENV):
+        # Sans root : gardes à la porte en lecture seule pour le groupe ; mission et espace au groupe de la session
+        # (porte et agent). L'agent peut supprimer une garde et la recréer : la porte la remet (guards_intact).
+        guarded = [(folder, 0o755), *((work / name, 0o644) for name in PROJECT_CONFIG)]
+        for item, mode in guarded + [(work, 0o2775), (work.parent, 0o2775)]:
+            chmod_nofollow(item, mode)
     if removed:
         log("configuration_projet_retiree", chemins=removed[:20], total=len(removed))
     return removed
+
+
+def chmod_nofollow(path: Path, mode: int) -> None:
+    """chmod sans suivre un lien que l'agent aurait posé entre-temps (sinon la porte changerait les droits de sa
+    cible : état git, lancement) ; sans effet sur un partage Azure Files (SMB), dont les droits sont fixés au montage."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)  # NONBLOCK : tube nommé de l'agent
+    except OSError:
+        return
+    try:
+        os.fchmod(fd, mode)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def guards_intact(work: Path) -> bool:
+    """Gardes de la configuration du projet toujours en place (vérifié à chaque tour de la sauvegarde automatique) :
+    sans root, l'agent peut les supprimer et les recréer, la porte les remet aussitôt (voir guard)."""
+    try:
+        for name in PROJECT_CONFIG:
+            target = work / name
+            if target.is_symlink() or not target.is_file() or target.stat().st_size > 64 \
+                    or target.read_bytes().strip() != b"{}":
+                return False
+        folder = work / ".opencode"
+        if folder.is_symlink() or not folder.is_dir():
+            return False
+        return all(item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink() for item in folder.iterdir())
+    except OSError:
+        return False
 
 
 def hand_over(repo: "Repo") -> None:
@@ -612,7 +733,9 @@ class Gate(BaseHTTPRequestHandler):
         if response.status == 200 and (response.getheader("Content-Type") or "").startswith("text/html"):
             body = body.replace(b"</head>", BAR + b"</head>", 1)
         headers = [(k, v) for k, v in response.getheaders()
-                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type"}]
+                   if k.lower() not in relay.HOP | {"content-length", "content-encoding", "content-type",
+                                                    "content-security-policy"}]
+        headers.append(("Content-Security-Policy", opencode_routes.page_csp(response.getheader("Content-Security-Policy"))))
         self.raw(response.status, body, response.getheader("Content-Type") or "application/octet-stream", headers)
 
     def synchro(self) -> None:
@@ -626,8 +749,9 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(400, {"error": "empreinte du corps invalide"})
         try:
             data = json.loads(body)
-            token = str(data["token"])
-        except (ValueError, KeyError, TypeError):
+            # Jeton chiffré par le hub avec la clé de la session (relay.seal) ; en clair : hub d'avant ce chiffrement.
+            token = relay.unseal(self.key, data["sealed_token"]) if "sealed_token" in data else str(data["token"])
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             return self.json(400, {"error": "corps illisible"})
         if data.get("name") and data.get("email"):
             self.repo.author = (str(data["name"]), str(data["email"]))
@@ -709,28 +833,46 @@ def settings() -> tuple[dict, list[str], list[str]]:
         errors.append("variable SESSION_KEY : 32 caractères au moins")
     agent, warnings = os.environ.get("AGENT_USER", ""), []
     root = hasattr(os, "geteuid") and os.geteuid() == 0
-    if agent and not root:
+    launch = os.environ.get(LAUNCH_ENV, "")
+    if launch and agent:
+        errors.append(f"{LAUNCH_ENV} et AGENT_USER s'excluent : l'agent a son propre conteneur ou la porte change de compte")
+    elif launch and root:
+        warnings.append(f"{LAUNCH_ENV} avec une porte en root : inutile, l'agent a déjà son propre conteneur")
+    elif agent and not root:
         errors.append("AGENT_USER demande une porte lancée en root (changement de compte de l'agent)")
-    elif not agent:
+    elif not agent and not launch:
         warnings.append("AGENT_USER absent : l'agent tourne sous le compte de la porte (poste seul, tests)")
     if os.environ.get("MISSION_BRANCH", "").strip("/") in ("", os.environ.get("MISSION_BASE", "main")):
         errors.append("MISSION_BRANCH : branche propre à la session attendue, distincte de MISSION_BASE")
     workspace = Path(os.environ.get("WORKSPACE", "/workspace"))
     return {"workspace": workspace, "state": Path(os.environ.get("GIT_STATE", "/var/lib/myskills-git")),
-            "branch": os.environ.get("MISSION_BRANCH", ""), "agent": agent}, errors, warnings
+            "branch": os.environ.get("MISSION_BRANCH", ""), "agent": agent,
+            "launch": Path(launch) if launch else None}, errors, warnings
 
 
-def listening(port: int, process: subprocess.Popen, seconds: float = 60) -> bool:
-    """Attend qu'OpenCode écoute (sinon les premières requêtes relayées échoueraient)."""
+def listening(port: int, process: subprocess.Popen | None, seconds: float = 60) -> bool:
+    """Attend qu'OpenCode écoute (sinon les premières requêtes relayées échoueraient) ; process None : OpenCode
+    lancé dans le conteneur de l'agent (même réseau du pod)."""
     end = time.monotonic() + seconds
-    while time.monotonic() < end and process.poll() is None:
+    while time.monotonic() < end and (process is None or process.poll() is None):
         try:
             socket.create_connection(("127.0.0.1", port), timeout=1).close()
             return True
         except OSError:
             time.sleep(0.2)
-    log("opencode_injoignable", port=port, code=process.poll())
+    log("opencode_injoignable", port=port, code=process.poll() if process else None)
     return False
+
+
+def write_launch(folder: Path, command: list[str], cwd: Path, env: dict) -> None:
+    """Lancement d'OpenCode décrit pour le conteneur de l'agent (agent_entry.py), écrit d'un coup : commande,
+    dossier et variables, jamais la clé de la session ni l'état git (GATE_ONLY)."""
+    spec = {"command": command, "cwd": str(cwd), "env": {k: v for k, v in env.items() if k not in SPLIT_ONLY},
+            "generation": time.time_ns()}
+    temp = folder / f".{LAUNCH_FILE}.tmp"
+    temp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    temp.chmod(0o644)
+    os.replace(temp, folder / LAUNCH_FILE)
 
 
 def apply_telemetry(env: dict, folder: Path) -> None:
@@ -764,6 +906,40 @@ def apply_telemetry(env: dict, folder: Path) -> None:
     env["OPENCODE_CONFIG"] = str(target)
     log("telemetrie", fournisseur=telemetrie.PROVIDER, entetes=sorted(copy["providers"][telemetrie.PROVIDER].get("headers") or {}),
         lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
+
+
+RELAYS: list = []  # relais LLM de la porte, lancé une fois
+
+
+def apply_relay(env: dict, folder: Path) -> None:
+    """Relais LLM (lib/llm_relay.py) : la configuration d'OpenCode générée appelle la porte, qui garde la clé du
+    modèle ; l'agent n'en reçoit qu'une valeur de substitution. LLM_RELAY=0 : désactivé (clé chez l'agent)."""
+    if env.get("LLM_RELAY", "1") == "0":
+        log("avertissement", message="relais LLM désactivé (LLM_RELAY=0) : la clé du modèle est lisible par l'agent")
+        return
+    source = env.get("OPENCODE_CONFIG", "")
+    try:
+        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
+    except (OSError, ValueError) as error:
+        log("avertissement", message=f"relais LLM non appliqué, OPENCODE_CONFIG illisible : {error}"[:200])
+        return
+    if not isinstance(config, dict):
+        return
+    port = int(env.get("LLM_RELAY_PORT", "8081"))
+    copy, routes, warnings = llm_relay.plan(config, env, port)
+    for warning in warnings:
+        log("avertissement", message=warning)
+    if not routes:
+        return
+    if not RELAYS:
+        RELAYS.append(llm_relay.Relay(port, routes, log))
+    else:
+        RELAYS[0].routes = routes
+    target = folder / "opencode.json"
+    target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
+    target.chmod(0o644)
+    env["OPENCODE_CONFIG"] = str(target)
+    log("relais_llm", port=port, fournisseurs=[r["prefix"][1:] for r in routes])
 
 
 def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
@@ -827,17 +1003,28 @@ def seed_project(repo: "Repo", layer: dict) -> bool:
         log("methode_absente", couche=layer["id"], projet=str(seed))
         return False
     copied = set()
-
-    def copy(src, dst):
-        if not Path(dst).exists():
-            copied.add(Path(dst).resolve())
-            shutil.copy2(src, dst)
-
-    shutil.copytree(seed, repo.work, symlinks=False, dirs_exist_ok=True, copy_function=copy)
+    # Copie à la main plutôt que copytree : un lien de l'agent (dossier ou fichier, même cassé) n'est jamais suivi,
+    # sinon la porte (root) écrirait le projet type hors de la mission.
+    for folder, dirs, files in os.walk(seed, followlinks=False):
+        rel = Path(folder).relative_to(seed)
+        target_dir = repo.work / rel
+        if target_dir.is_symlink() or (target_dir.exists() and not target_dir.is_dir()):
+            log("methode_lien_ignore", chemin=rel.as_posix()[:200])
+            dirs[:] = []
+            continue
+        target_dir.mkdir(exist_ok=True)
+        for name in files:
+            source, dst = Path(folder) / name, target_dir / name
+            if source.is_symlink() or os.path.lexists(dst):
+                continue
+            with source.open("rb") as src, open(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644),
+                                                "wb") as out:
+                shutil.copyfileobj(src, out)
+            copied.add(dst)
     name = re.sub(r"[^A-Za-z0-9_.-]", "-", project_name()) or "mission"
     for path in skills.get("fill", []):
         target = repo.work / path
-        if target.resolve() in copied and target.is_file():
+        if target in copied and not target.is_symlink() and target.is_file():
             target.write_text(target.read_text(encoding="utf-8").replace("{project}", name), encoding="utf-8")
     hand_over(repo)
     name, email = repo.author
@@ -879,19 +1066,34 @@ def serve() -> int:
         return 1
     for warning in warnings:
         log("avertissement", message=warning)
-    branch, agent = values["branch"], values["agent"]
-    if agent:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
+    branch, agent, split = values["branch"], values["agent"], values["launch"]
+    if split:  # fichiers de la porte au groupe de la session : l'agent les modifie, la porte lit les siens
+        os.umask(0o002)
+        split.mkdir(mode=0o755, parents=True, exist_ok=True)
+        unsafe = state_unsafe(split, os.geteuid())
+        if unsafe:  # dossier posé par l'agent (Azure Container Apps : volume partagé inscriptible par les deux)
+            print(json.dumps({"command": "serve", "commits": 0, "errors": [f"{LAUNCH_ENV} refusé : {unsafe}"],
+                              "warnings": warnings}, ensure_ascii=False))
+            return 1
+        (split / LAUNCH_FILE).unlink(missing_ok=True)  # lancement d'une porte précédente : OpenCode arrêté
+    if agent or split:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
         values["state"].mkdir(parents=True, exist_ok=True)
-        os.chown(values["state"], 0, 0)
-        values["state"].chmod(0o700)
+        own_state(values["state"])
     repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
+    if split:
+        repo.owner = os.geteuid()
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
     stop = threading.Event()
     commits = [0]
     bus = arbre.Bus()
     opencode: list[subprocess.Popen] = []
     starting = threading.Lock()
-    generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))  # configuration d'OpenCode générée, supprimée à l'arrêt
+    if split:  # configuration générée lue par le conteneur de l'agent (dossier partagé, en lecture seule pour lui)
+        generated = split / "opencode"
+        shutil.rmtree(generated, ignore_errors=True)
+        generated.mkdir()
+    else:  # configuration d'OpenCode générée, supprimée à l'arrêt
+        generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))
     generated.chmod(0o755)
     inbox = values["workspace"] / "home" / ".myskills-photos"  # demandes de photo des scripts de l'agent
     auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
@@ -909,6 +1111,12 @@ def serve() -> int:
                     log("photo", type=kind, source="agent")
                 except RuntimeError as error:
                     log("photo_echec", erreur=str(error)[:200])
+            if split and repo.work.is_dir() and not guards_intact(repo.work):
+                log("configuration_projet_modifiee")  # par l'agent : gardes remises (OpenCode n'en tient plus compte)
+                try:
+                    guard(repo)
+                except (OSError, RuntimeError) as error:
+                    log("garde_echec", erreur=str(error)[:200])
             now, mark = time.monotonic(), repo.changes()
             if mark != seen:  # fichiers ajoutés, changés ou supprimés : panneau des fichiers d'OpenCode à jour
                 bus.publish(arbre.payloads(arbre.changed(seen, mark, repo.work), repo.work))
@@ -969,6 +1177,7 @@ def serve() -> int:
                 repo.setting("base-commit", repo.head())
                 log("copie", branch=branch, etat=how)
             else:
+                repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
                 log("reprise", branch=repo.target)
             repo.last_error = ""
             seed_project(repo, layer)
@@ -979,20 +1188,31 @@ def serve() -> int:
             options: dict = {}
             inbox.mkdir(parents=True, exist_ok=True)
             env[photos.INBOX_ENV] = str(inbox)
-            if agent:
+            if agent or split:
                 home = values["workspace"] / "home"
                 home.mkdir(parents=True, exist_ok=True)
+                env["HOME"] = str(home)
+            if agent:
                 give(values["workspace"], agent)
-                env.update(HOME=str(home), USER=agent, LOGNAME=agent)
+                env.update(USER=agent, LOGNAME=agent)
                 options = {"user": agent, "group": agent, "extra_groups": []}
+            elif split:
+                for item in (values["workspace"], home):
+                    chmod_nofollow(item, 0o2775)
             guard(repo)
             install_skills(env, generated, layer)
             apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
+            apply_relay(env, generated)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
-            opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
-            listening(port, opencode[-1])
+            if split:  # OpenCode lancé par le conteneur de l'agent (agent_entry.py), qui peut démarrer après la porte
+                write_launch(split, command, repo.work, env)
+                log("lancement_ecrit", dossier=str(split))
+                listening(port, None, 300)
+            else:
+                opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
+                listening(port, opencode[-1])
             try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
                 opencode_call(port, auth, "GET", "/api/session", None, 120)
             except (OSError, ValueError) as error:
@@ -1027,7 +1247,10 @@ def serve() -> int:
             process.wait(timeout=20)
         except subprocess.TimeoutExpired:
             process.kill()
-    shutil.rmtree(generated, ignore_errors=True)
+    if split:
+        (split / LAUNCH_FILE).unlink(missing_ok=True)
+    else:
+        shutil.rmtree(generated, ignore_errors=True)
     try:
         commits[0] += repo.commit("arrêt de la session")
     except RuntimeError as error:

@@ -32,11 +32,23 @@ LABEL = "myskills-session"
 BUNDLE = "/etc/myskills-ca-bundle/ca.crt"  # autorités de l'image et autorité interne (backend.ca_secret)
 # La porte tourne en root pour lancer OpenCode sous le compte de l'agent et lui donner l'espace : ces
 # capacités seulement, sans élévation de privilèges.
-CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]
+CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"]  # porte en root (root_gate) seulement
+# Pod à deux conteneurs sans root (défaut) : porte (clé de la session, état git, jeton de publication) et agent
+# (OpenCode, scripts des skills) sous deux comptes de l'image, groupe commun de la session pour l'espace.
+GATE_UID, AGENT_UID, SESSION_GID = 10002, 10001, 10000
+LAUNCH_VOLUME = "/run/myskills"     # partagé ; lecture seule pour l'agent
+LAUNCH = f"{LAUNCH_VOLUME}/porte"    # dossier de la porte (0755, à elle seule) : lancement et configuration d'OpenCode
+AGENT_ENTRY = "/opt/myskills/deploy/remote-mission/service/scripts/agent_entry.py"
+GATE_RESOURCES = {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "512Mi"}}
 
 
 class KubeError(RuntimeError):
     pass
+
+
+def non_root(uid: int) -> dict:
+    """Compte d'un conteneur sans root : uid de l'image, groupe de la session."""
+    return {"runAsUser": uid, "runAsGroup": SESSION_GID, "runAsNonRoot": True}
 
 
 def name_of(sid: str) -> str:
@@ -102,7 +114,8 @@ class KubeBackend:
             created = int(notes.get("myskills/created") or 0)
             found[sid] = {"id": sid, "mission": notes.get("myskills/mission", ""), "owner": notes.get("myskills/owner", ""),
                           "created": created, "app": meta["name"], "last_used": int(notes.get("myskills/last-used") or created),
-                          "awake": (item.get("spec") or {}).get("replicas", 1) > 0}
+                          "awake": (item.get("spec") or {}).get("replicas", 1) > 0,
+                          "sealed": notes.get("myskills/sealed") == "1"}
         with self.lock:
             self.cache, self.loaded = found, time.monotonic()
 
@@ -138,7 +151,7 @@ class KubeBackend:
             except KubeError:
                 self.stop(sid)  # rien de créé à moitié
                 raise
-            record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid),
+            record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid), "sealed": True,
                       "last_used": created, "awake": True}
             with self.lock:
                 self.cache[sid] = record
@@ -149,7 +162,8 @@ class KubeBackend:
         b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
-                 "myskills/last-used": str(created), **({"myskills/layer": layer["id"]} if layer else {})}
+                 "myskills/last-used": str(created), "myskills/sealed": "1",  # porte qui déchiffre le jeton (relay.seal)
+                 **({"myskills/layer": layer["id"]} if layer else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}
@@ -161,8 +175,14 @@ class KubeBackend:
                 spec["storageClassName"] = b["storage_class"]
             claims.append(("persistentvolumeclaims", {"apiVersion": "v1", "kind": "PersistentVolumeClaim",
                                                       "metadata": {"name": claim, "labels": labels}, "spec": spec}))
+        split = not b.get("root_gate", False)
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
-                  "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills"),
+                  "WORKSPACE": "/workspace",
+                  # Sans root : état git dans un sous-dossier du volume, au seul compte de la porte (la racine du
+                  # volume est au groupe de la session, fsGroup).
+                  **({"GIT_STATE": "/var/lib/myskills-git/etat", "AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1",
+                        "HOME": "/tmp"}
+                     if split else {"GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills")}),
                   **b.get("session_env", {}),
                   **telemetrie.session_env(b, mission, user, sid, self.derive)}
         env = [{"name": k, "value": str(v)} for k, v in values.items()]
@@ -174,28 +194,52 @@ class KubeBackend:
             pod_volumes.append({"name": "config", "configMap": {"name": b["config_map"]}})
         init = []
         resources = b.get("resources", {"requests": {"cpu": "250m", "memory": "1Gi"}, "limits": {"memory": "4Gi"}})
+        agent_mounts = [{"name": "workspace", "mountPath": "/workspace"},
+                        {"name": "launch", "mountPath": LAUNCH_VOLUME, "readOnly": True}]
+        if split:
+            mounts += [{"name": "launch", "mountPath": LAUNCH_VOLUME}, {"name": "gate-tmp", "mountPath": "/tmp"}]
+            pod_volumes += [{"name": "launch", "emptyDir": {}}, {"name": "gate-tmp", "emptyDir": {"sizeLimit": "1Gi"}}]
+            if b.get("config_map"):
+                agent_mounts.append({"name": "config", "mountPath": "/etc/myskills", "readOnly": True})
         if b.get("ca_secret"):
             # Autorité interne (GitLab, LiteLLM) ajoutée aux autorités de l'image, pour git, Python et Node.
             env += [{"name": v, "value": BUNDLE} for v in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS")]
             mounts.append({"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle", "readOnly": True})
+            agent_mounts.append({"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle", "readOnly": True})
             pod_volumes += [{"name": "ca", "secret": {"secretName": b["ca_secret"]}}, {"name": "ca-bundle", "emptyDir": {}}]
             init.append({"name": "ca", "image": b["image"], "resources": resources,
                          "command": ["sh", "-c", f"cat /etc/ssl/certs/ca-certificates.crt /etc/myskills-ca/*.crt > {BUNDLE}"],
-                         "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
+                         "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]},
+                                             **(non_root(GATE_UID) if split else {})},
                          "volumeMounts": [{"name": "ca", "mountPath": "/etc/myskills-ca", "readOnly": True},
                                           {"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle"}]})
         container = {
-            "name": "session", "image": b["image"], "env": env, "resources": resources,
+            "name": "session", "image": b["image"], "env": env, "resources": b.get("gate_resources", GATE_RESOURCES) if split else resources,
             "envFrom": [{"secretRef": {"name": name}}] + ([{"secretRef": {"name": b["session_secret"]}}] if b.get("session_secret") else []),
             "ports": [{"containerPort": 8080}],
             "readinessProbe": {"httpGet": {"path": "/_gate/sante", "port": 8080}, "periodSeconds": 5},
-            "securityContext": {"runAsUser": 0, "allowPrivilegeEscalation": False,
-                                "capabilities": {"drop": ["ALL"], "add": CAPABILITIES}},
+            # Porte : système de fichiers de l'image en lecture seule, /tmp à part (uv sans cache, fichiers temporaires).
+            "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]},
+                                "readOnlyRootFilesystem": True, **non_root(GATE_UID)}
+            if split else {"runAsUser": 0, "allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"], "add": CAPABILITIES}},
             "volumeMounts": mounts}
-        pod = {"automountServiceAccountToken": False, "enableServiceLinks": False,
-               "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
-               "terminationGracePeriodSeconds": 120, "initContainers": init, "containers": [container],
+        containers = [container]
+        if split:  # agent : ni clé, ni état git, ni Secret ; OpenCode lancé d'après le lancement écrit par la porte
+            agent_env = [{"name": "AGENT_LAUNCH", "value": LAUNCH}]
+            if b.get("ca_secret"):
+                agent_env += [{"name": v, "value": BUNDLE} for v in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS")]
+            containers.append({
+                "name": "agent", "image": b["image"], "command": ["uv", "run", AGENT_ENTRY], "env": agent_env,
+                "resources": resources, "volumeMounts": agent_mounts,
+                "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}, **non_root(AGENT_UID)}})
+        pod_security = {"seccompProfile": {"type": "RuntimeDefault"}}
+        if split:  # volumes au groupe de la session (racine en 2775), une fois à la création
+            pod_security.update(runAsNonRoot=True, fsGroup=SESSION_GID, fsGroupChangePolicy="OnRootMismatch")
+        pod = {"automountServiceAccountToken": False, "enableServiceLinks": False, "securityContext": pod_security,
+               "terminationGracePeriodSeconds": 120, "initContainers": init, "containers": containers,
                "volumes": pod_volumes}
+        if b.get("host_aliases"):  # sans DNS : une requête DNS porterait un extrait de la mission hors du cluster
+            pod.update(hostAliases=b["host_aliases"], dnsPolicy="None", dnsConfig={"nameservers": ["127.0.0.1"]})
         if b.get("image_pull_secrets"):
             pod["imagePullSecrets"] = [{"name": n} for n in b["image_pull_secrets"]]
         for key in ("node_selector", "tolerations"):

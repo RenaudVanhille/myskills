@@ -28,7 +28,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $backend := dict "kind" "kubernetes" "image" (include "myskills.image" .) "namespace" .Release.Namespace
       "session_secret" $v.secrets.session "config_map" (printf "%s-sessions" (include "myskills.name" .))
       "idle_minutes" $v.sessions.idleMinutes "size" $v.sessions.size "git_size" $v.sessions.gitSize
-      "resources" $v.sessions.resources "session_env" $sessionEnv -}}
+      "resources" $v.sessions.resources "gate_resources" $v.sessions.gateResources "session_env" $sessionEnv -}}
+{{- if and (not $v.sessions.clusterDns) $v.sessions.hostAliases }}{{ $_ := set $backend "host_aliases" $v.sessions.hostAliases }}{{ end -}}
 {{- $t := $v.litellm.telemetry -}}
 {{- if and (or $t.enabled $t.lens) (not (include "myskills.foundry" .)) }}{{ $_ := set $backend "telemetry" (dict "litellm" (eq $t.enabled true) "lens" (eq $t.lens true) "lens_max_content" (int ($t.lensMaxContent | default 200000)) "user" ($t.user | default "pseudonyme") "tags" ($t.tags | default list)) }}{{ end -}}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}

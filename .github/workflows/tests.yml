@@ -114,9 +114,11 @@ jobs:
         run: |
           chart=deploy/remote-mission/chart
           helm lint "$chart"
-          foundry="--set llm.provider=foundry --set foundry.resource=essai --set foundry.cidrs={10.1.0.5/32}"
+          # Sessions sans DNS : adresses de GitLab et des modèles obligatoires (sauf dev, clusterDns: true).
+          dns="--set sessions.hostAliases[0].ip=192.0.2.20 --set sessions.hostAliases[0].hostnames={gitlab.exemple.local,litellm.exemple.local}"
+          foundry="$dns --set llm.provider=foundry --set foundry.resource=essai --set foundry.cidrs={10.1.0.5/32}"
           dev="-f deploy/remote-mission/dev/k8s/values.yaml"   # dev local sur Kubernetes
-          for options in "" "--set caSecret=autorite-interne --set sessions.storageClass=chiffre" "$foundry" "$dev"; do
+          for options in "$dns" "$dns --set caSecret=autorite-interne --set sessions.storageClass=chiffre" "$foundry" "$dev"; do
             helm template myskills "$chart" -n myskills $options > "$RUNNER_TEMP/rendu.yaml"
             uv run --with pyyaml python -c 'import sys, yaml; cm = next(d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "ConfigMap" and "hub.json" in d["data"]); open(sys.argv[2], "w", encoding="utf-8").write(cm["data"]["hub.json"])' "$RUNNER_TEMP/rendu.yaml" "$RUNNER_TEMP/hub.json"
             uv run deploy/remote-mission/service/scripts/hub_server.py check --config "$RUNNER_TEMP/hub.json"

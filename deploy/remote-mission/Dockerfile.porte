@@ -1,0 +1,10 @@
+# Image de la porte d'une session sans root sur Azure Container Apps, qui n'a pas de securityContext : chaque
+# conteneur prend le compte de son image. Même contenu que l'image de la session (couche, manifestes, projet
+# type), compte porte (uid 10002, groupe de la session 10000) par défaut. Sur Kubernetes, inutile : le hub
+# donne le compte de chaque conteneur (runAsUser).
+#
+#   docker build -f deploy/remote-mission/Dockerfile.porte --build-arg IMAGE=registry.exemple.local/myskills/session:X.Y.Z \
+#       -t registry.exemple.local/myskills/session-porte:X.Y.Z deploy/remote-mission
+ARG IMAGE
+FROM ${IMAGE}
+USER porte
