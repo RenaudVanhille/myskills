@@ -61,6 +61,7 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlparse
@@ -70,6 +71,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "lib"))
 sys.path.insert(2, str(HERE.parents[3] / "shared" / "scripts"))
 import access  # noqa: E402
+import avancement  # noqa: E402
 import aca_sessions  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
@@ -333,7 +335,7 @@ class Hub:
         if not discovery.enabled(self.config):
             rows = [{"path": name, "title": m.get("title") or name, "description": m.get("description") or "",
                      "write": access.check(self.config, name, login["user"], write=True) is None,
-                     "egress": egress.choices(self.config, m)}
+                     "egress": egress.choices(self.config, m), "branch": m.get("base") or "main"}
                     for name, m in self.config["missions"].items()
                     if access.check(self.config, name, login["user"], write=False) is None]
             return rows, []
@@ -346,7 +348,8 @@ class Hub:
                                         f"&archived=false&per_page=100&page={page}", login["token"]) or []
                 rows += [{"path": p["path_with_namespace"], "title": p.get("name") or p["path_with_namespace"],
                           "description": p.get("description") or "", "write": can_write(p, write_level),
-                          "egress": egress.of_topics(self.config, p.get("topics") or p.get("tag_list") or [])}
+                          "egress": egress.of_topics(self.config, p.get("topics") or p.get("tag_list") or []),
+                          "branch": p.get("default_branch") or "main"}
                          for p in batch if discovery.in_scope(self.config, p)]
                 if len(batch) < 100:
                     break
@@ -354,6 +357,30 @@ class Hub:
         except (OSError, ValueError) as error:
             return [], [f"GitLab : liste des missions illisible ({type(error).__name__})"]
         return sorted(rows, key=lambda r: r["path"]), []
+
+    def progress(self, missions: list[dict], own: dict, token: str) -> dict[str, list[dict]]:
+        """Avancement de chaque mission affichée : celui de la session de l'utilisateur s'il en a une (travail en
+        cours, lu par sa porte), sinon la branche principale dans GitLab, lue avec son jeton (en parallèle, gardé
+        avancement.CACHE_SECONDS). hub.progress: false le coupe."""
+        if not self.hub.get("progress", True):
+            return {}
+        out: dict[str, list[dict]] = {}
+        pending = []
+        for m in missions:
+            session = own.get(m["path"])
+            seen = self.saves.get(session["id"], {}).get("progress") if session else None
+            if seen is not None:
+                out[m["path"]] = avancement.clean(seen)
+            else:
+                pending.append(m)
+        project = {name: access.project_of(m) for name, m in self.config.get("missions", {}).items()}
+
+        def fetch(m: dict) -> tuple[str, list[dict]]:
+            return m["path"], avancement.from_gitlab(self.api, project.get(m["path"], m["path"]), m.get("branch") or "main", token)
+        if pending:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                out.update(dict(pool.map(fetch, pending[:100])))
+        return out
 
     def gate(self, record: dict, method: str, path: str, timeout: float = 150, body: bytes = b"") -> dict | None:
         """Appel signé à la porte de la session (/_gate/etat, /_gate/synchro) ; None sans porte."""
@@ -591,6 +618,13 @@ def save_state(state: dict | None, starting: bool = False) -> tuple[str, str]:
     return "warn", f"{count} changement{'s' if count > 1 else ''} non publié{'s' if count > 1 else ''}"
 
 
+def progress_lines(items: list[dict] | None) -> str:
+    """Avancement des workflows d'une mission, une ligne chacun (texte échappé : il vient des fichiers de la mission)."""
+    rows = "".join(f'<div class="progress{" wait" if i["status"] in ("en-revue", "a-reprendre") else ""}">'
+                   f'{icon("flag", 14)}<span>{html.escape(avancement.line(i))}</span></div>' for i in items or [])
+    return f'<div class="steps">{rows}</div>' if rows else ""
+
+
 def remedy(state: dict | None, branch: str) -> str:
     """Que faire, pour l'utilisateur, d'après le dernier état de la session (vide : rien à faire)."""
     if not state or "published" not in state:
@@ -628,6 +662,7 @@ ICONS = {
     "trash": '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
     "branch": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-6 4-11 8"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "flag": '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
 }
 
@@ -706,6 +741,8 @@ section{display:flex;flex-direction:column;gap:16px}
 .status.err{background:var(--danger-bg);color:var(--danger)}.status .hint{color:var(--text);opacity:.8;font-size:13px;margin-top:2px}
 .meta{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}.meta span{display:inline-flex;align-items:center;gap:6px}
 .expire{font-size:13px;color:var(--warn);display:flex;gap:6px;align-items:center}
+.steps{display:flex;flex-direction:column;gap:2px;margin-top:6px}.progress{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:flex-start}
+.progress svg{flex:none;margin-top:2px}.progress.wait{color:var(--warn)}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
 .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .badge.on{background:var(--ok-bg);color:var(--ok)}.badge.on::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
@@ -907,7 +944,9 @@ class Handler(BaseHTTPRequestHandler):
                  if (not needle or needle in f'{m["path"]} {m["title"]} {m.get("description") or ""}'.lower())
                  and (chosen == "toutes" or (chosen == "miennes" and m["path"] in own)
                       or (chosen == "equipe" and m["path"] in others))]
-        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf) for m in shown)
+        progress = self.hub.progress(shown, own, login["token"])
+        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf, progress.get(m["path"]))
+                       for m in shown)
         if not rows:
             rows = ('<div class="empty muted">Aucune mission ne correspond à votre recherche.</div>' if missions
                     else '<div class="empty muted">Aucune mission ne vous est ouverte dans GitLab.</div>')
@@ -1016,7 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
         return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
 <div class="status {kind}">{icon(kind)}<div><div>{html.escape(text)}</div>{todo}</div></div>
-<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span></div>{expiry}
+{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span></div>{expiry}
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer{icon("arrow")}</a>
 <details class="pop"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier">{token}
@@ -1029,7 +1068,7 @@ class Handler(BaseHTTPRequestHandler):
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 </article>"""
 
-    def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str) -> str:
+    def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None) -> str:
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
         if session:
@@ -1046,7 +1085,7 @@ class Handler(BaseHTTPRequestHandler):
             who = f'<div class="who muted small"><span class="faces">{faces}</span><span>{html.escape(label)}</span></div>'
         return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
 <span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
-{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}{self.exits_line(m)}</div></div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{progress_lines(progress)}{who}{self.exits_line(m)}</div></div>
 <div class="go">{action}</div></div>"""
 
     # -- sorties par domaine (egress) --------------------------------------------------------------
