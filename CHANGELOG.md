@@ -1,5 +1,39 @@
 # Journal des versions
 
+## [3.3.0](https://github.com/RenaudVanhille/myskills/compare/v3.2.0...v3.3.0) (2026-12-04)
+
+
+### Ajouts
+
+* **remote-mission:** avancement des missions sur l'accueil du hub ([#195](https://github.com/RenaudVanhille/myskills/issues/195)) ([73e9fbe](https://github.com/RenaudVanhille/myskills/commit/73e9fbea547d6bb369c9b09835327b02ab22836a))
+* **remote-mission:** couches des sessions, image de base commune et couche BMAD ([#177](https://github.com/RenaudVanhille/myskills/issues/177)) ([969642f](https://github.com/RenaudVanhille/myskills/commit/969642f5f9133823d2890a253a8e9ab66fb89c89))
+* **remote-mission:** coût LLM et budget par session avec LiteLLM ([#199](https://github.com/RenaudVanhille/myskills/issues/199)) ([11086b3](https://github.com/RenaudVanhille/myskills/commit/11086b39d01e7af6c7821f059a33113292db4c81))
+* **remote-mission:** demande de fusion GitLab à la publication ([#196](https://github.com/RenaudVanhille/myskills/issues/196)) ([360e98e](https://github.com/RenaudVanhille/myskills/commit/360e98eee12d380272d97b0a568a36fb02471f95))
+* **remote-mission:** dev local avec les méthodes myskills et BMAD ([#179](https://github.com/RenaudVanhille/myskills/issues/179)) ([b2ecfb5](https://github.com/RenaudVanhille/myskills/commit/b2ecfb5f7621aeedfc1676cb062bd87c9a022b61))
+* **remote-mission:** étapes réelles sur la page d'attente du réveil ([#197](https://github.com/RenaudVanhille/myskills/issues/197)) ([4952a6b](https://github.com/RenaudVanhille/myskills/commit/4952a6bef62f11558172b803b98ffa1d531201e7))
+* **remote-mission:** infrastructure Container Apps en Bicep (réseaux, DNS, liens privés, relais) ([#194](https://github.com/RenaudVanhille/myskills/issues/194)) ([2215407](https://github.com/RenaudVanhille/myskills/commit/22154078893049ba55df214ed60ce3331412f4f3))
+* **remote-mission:** recette de sécurité d'un déploiement réel (sonde de session, pages du hub) ([#193](https://github.com/RenaudVanhille/myskills/issues/193)) ([9769760](https://github.com/RenaudVanhille/myskills/commit/9769760a63ad4d6ef1021a143c1eaa8379fa5ac0))
+* **remote-mission:** relecteur invité en lecture seule ([#200](https://github.com/RenaudVanhille/myskills/issues/200)) ([757cf04](https://github.com/RenaudVanhille/myskills/commit/757cf04fe75f0619d37063f371794f79c0c3b701))
+* **remote-mission:** sorties des sessions par nom de domaine, réglées par mission ([#191](https://github.com/RenaudVanhille/myskills/issues/191)) ([d286d1f](https://github.com/RenaudVanhille/myskills/commit/d286d1fa004b5890ab8bdbafbb87e3b69003c0e9))
+* **remote-mission:** vault Obsidian navigable dans l'aperçu des fichiers ([#198](https://github.com/RenaudVanhille/myskills/issues/198)) ([ea8c745](https://github.com/RenaudVanhille/myskills/commit/ea8c745236077bde18e59a4100dd9662d9c08e61))
+
+
+### Corrections
+
+* **remote-mission:** clé du modèle gardée par la porte, relais LLM filtré ([#190](https://github.com/RenaudVanhille/myskills/issues/190)) ([b52c3f0](https://github.com/RenaudVanhille/myskills/commit/b52c3f00de0aec9f5a385cc62a419eac4357c817))
+* **remote-mission:** correctifs d'audit (groupe obligatoire, états OAuth, port 22, télémétrie) ([#192](https://github.com/RenaudVanhille/myskills/issues/192)) ([69a5a09](https://github.com/RenaudVanhille/myskills/commit/69a5a092d64a825de2baa85b294f1e7737861745))
+* **remote-mission:** images et connexions des pages d'OpenCode limitées à la session ([#188](https://github.com/RenaudVanhille/myskills/issues/188)) ([8a10602](https://github.com/RenaudVanhille/myskills/commit/8a10602b21c01280ad84b36da2854169a14b4888))
+* **remote-mission:** la porte ne suit plus les liens symboliques de l'agent ([#181](https://github.com/RenaudVanhille/myskills/issues/181)) ([037a936](https://github.com/RenaudVanhille/myskills/commit/037a936bd1eadb2cd79cefc34a49f9ebc7ded7ae))
+* **remote-mission:** Python, outils et dépôt de l'image à root, porte en lecture seule ([#186](https://github.com/RenaudVanhille/myskills/issues/186)) ([d958e9d](https://github.com/RenaudVanhille/myskills/commit/d958e9d9d549593cb61266f21eea4ef2373c7d09))
+* **remote-mission:** reprise d'une session après un redémarrage du hub ([#180](https://github.com/RenaudVanhille/myskills/issues/180)) ([54904e4](https://github.com/RenaudVanhille/myskills/commit/54904e45a891efd2d9dd606d66423c54b939ddac))
+* **remote-mission:** sessions sans DNS sur Kubernetes ([#187](https://github.com/RenaudVanhille/myskills/issues/187)) ([5d2433f](https://github.com/RenaudVanhille/myskills/commit/5d2433fab9e7d2c27c54d59905239f7d26322f6b))
+* **remote-mission:** sessions sans root et jeton de l'utilisateur chiffré ([#189](https://github.com/RenaudVanhille/myskills/issues/189)) ([a2f42ca](https://github.com/RenaudVanhille/myskills/commit/a2f42ca677006b9456f2a568ca6814d75a4c38ee))
+
+
+### Documentation
+
+* **remote-mission:** architecture au modèle C4 et séquences des interactions ([#182](https://github.com/RenaudVanhille/myskills/issues/182)) ([b4efc07](https://github.com/RenaudVanhille/myskills/commit/b4efc07f03f36c167dc271f601fb43ee4e220290))
+
 ## [3.2.0](https://github.com/RenaudVanhille/myskills/compare/v3.1.2...v3.2.0) (2026-12-03)
 
 
