@@ -98,7 +98,7 @@
        "kind": "component",
        "label": "Synchro",
        "tech": "/_gate/synchro, /_gate/etat",
-       "description": "Copie puis publication avec le jeton de l'utilisateur ; état de sauvegarde"
+       "description": "Copie puis publication, jeton de l'utilisateur chiffré avec la clé de la session (relay.seal) ; état de sauvegarde"
       },
       {
        "id": "controle",
@@ -120,8 +120,8 @@
      "id": "porte",
      "kind": "container",
      "label": "Porte de la session",
-     "tech": "Python, session_entry.py (root)",
-     "description": "Vérifie la signature du hub, filtre OpenCode, tient l'état git, publie vers GitLab",
+     "tech": "Python, session_entry.py (conteneur uid 10002)",
+     "description": "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab",
      "elements": [
       {
        "id": "signature",
@@ -142,7 +142,7 @@
        "kind": "component",
        "label": "Relais OpenCode",
        "tech": "relay.forward",
-       "description": "Mot de passe ajouté, boutons injectés, entrée sur la dernière conversation"
+       "description": "Mot de passe ajouté, boutons injectés, CSP limitée à la session, entrée sur la dernière conversation"
       },
       {
        "id": "arbre",
@@ -156,7 +156,7 @@
        "kind": "component",
        "label": "Fichiers et dépôt",
        "tech": "fichiers.py, pages /_myskills/",
-       "description": "Aperçu en lecture seule, dépôt de documents (nouveaux seulement)"
+       "description": "Aperçu en lecture seule, dépôt de documents nouveaux, liens symboliques jamais suivis"
       },
       {
        "id": "photos",
@@ -170,14 +170,21 @@
        "kind": "component",
        "label": "Historique git",
        "tech": "Repo",
-       "description": "Copie, commits automatiques, fusion, push, branche de secours"
+       "description": "Copie, commits automatiques, fusion, push, secours ; jeton déchiffré le temps de l'appel, état git contrôlé"
       },
       {
        "id": "lanceur",
        "kind": "component",
        "label": "Lanceur",
        "tech": "launch, couches.py, telemetrie.py",
-       "description": "Gardes, skills et règles de la couche, config OpenCode, démarrage de l'agent"
+       "description": "Gardes, skills et règles de la couche, config OpenCode réécrite vers le relais, launch.json pour l'agent"
+      },
+      {
+       "id": "relaisllm",
+       "kind": "component",
+       "label": "Relais LLM",
+       "tech": "llm_relay.py, 127.0.0.1:8081",
+       "description": "Ajoute la clé ; API du fournisseur, modèles déclarés et outils de l'agent seulement (web, code, MCP du fournisseur refusés)"
       }
      ]
     },
@@ -185,22 +192,22 @@
      "id": "opencode",
      "kind": "container",
      "label": "OpenCode web et agent",
-     "tech": "OpenCode 2.4.3 (compte myskills)",
-     "description": "Interface web et agent, sur 127.0.0.1 avec mot de passe ; skills et scripts de la couche (uv run)"
+     "tech": "OpenCode 2.4.3, agent_entry.py (conteneur uid 10001)",
+     "description": "Interface web et agent sur 127.0.0.1 avec mot de passe, sans clé ni jeton ; skills et scripts de la couche (uv run)"
     },
     {
      "id": "espace",
      "kind": "database",
      "label": "Espace de la session",
-     "tech": "volume w-<id>",
-     "description": "Fichiers de la mission, conversation, HOME de l'agent"
+     "tech": "volume w-<id>, groupe 10000",
+     "description": "Fichiers de la mission, conversation, HOME de l'agent ; partagé avec la porte"
     },
     {
      "id": "etatgit",
      "kind": "database",
      "label": "État git",
      "tech": "volume g-<id>, 0700",
-     "description": "Historique local de la porte, jamais lu par l'agent"
+     "description": "Historique local de la porte, non monté dans le conteneur de l'agent"
     }
    ]
   }
@@ -312,7 +319,7 @@
   {
    "from": "synchro",
    "to": "relaishub",
-   "label": "appels /_gate/ signés (jeton dans le corps)",
+   "label": "appels /_gate/ signés (jeton chiffré)",
    "tech": "relay.sign"
   },
   {
@@ -412,7 +419,8 @@
   {
    "from": "lanceur",
    "to": "opencode",
-   "label": "lance sous le compte de l'agent"
+   "label": "décrit le lancement (launch.json)",
+   "tech": "dossier partagé AGENT_LAUNCH"
   },
   {
    "from": "opencode",
@@ -420,10 +428,21 @@
    "label": "lit, écrit, conversation"
   },
   {
+   "from": "lanceur",
+   "to": "relaisllm",
+   "label": "routes et clés des fournisseurs"
+  },
+  {
    "from": "opencode",
+   "to": "relaisllm",
+   "label": "appels de modèles sans clé",
+   "tech": "HTTP 127.0.0.1:8081"
+  },
+  {
+   "from": "relaisllm",
    "to": "llm",
-   "label": "appels de modèles",
-   "tech": "HTTPS, clé virtuelle"
+   "label": "appels filtrés, avec la clé",
+   "tech": "HTTPS, SSE"
   }
  ],
  "views": [

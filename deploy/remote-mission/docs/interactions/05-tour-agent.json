@@ -1,5 +1,5 @@
 {
- "title": "Un tour avec l'agent : relais, filtre, appels de modèles, commit local",
+ "title": "Un tour avec l'agent : relais, filtre, appels de modèles par la porte, commit local",
  "type": "sequence",
  "participants": [
   {
@@ -14,12 +14,12 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
    "id": "oc",
-   "label": "OpenCode et agent",
+   "label": "Agent OpenCode (uid 10001)",
    "box": "Session"
   },
   {
@@ -67,12 +67,30 @@
      "messages": [
       {
        "from": "oc",
+       "to": "porte",
+       "label": "appel de modèle au relais LLM 127.0.0.1:8081, clé de substitution",
+       "kind": "call"
+      },
+      {
+       "note": "relais : API du fournisseur, modèle déclaré, outils de l'agent seulement (web, code, MCP du fournisseur refusés)",
+       "over": [
+        "porte"
+       ]
+      },
+      {
+       "from": "porte",
        "to": "llm",
-       "label": "appel de modèle (clé de la session, en-têtes de télémétrie facultatifs)",
+       "label": "appel avec la vraie clé, en-têtes de télémétrie facultatifs",
        "kind": "call"
       },
       {
        "from": "llm",
+       "to": "porte",
+       "label": "réponse en flux",
+       "kind": "reply"
+      },
+      {
+       "from": "porte",
        "to": "oc",
        "label": "réponse en flux",
        "kind": "reply"
@@ -113,8 +131,14 @@
      "messages": [
       {
        "from": "oc",
+       "to": "porte",
+       "label": "trace du tour (/v1/traces seulement)",
+       "kind": "async"
+      },
+      {
+       "from": "porte",
        "to": "llm",
-       "label": "trace du tour vers /v1/traces (contenu compris)",
+       "label": "trace avec la clé (contenu compris)",
        "kind": "async"
       }
      ]

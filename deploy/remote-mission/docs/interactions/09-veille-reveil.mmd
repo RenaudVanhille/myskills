@@ -8,7 +8,7 @@ sequenceDiagram
     participant hub as Hub
   end
   box Session
-    participant porte as Porte (root)
+    participant porte as Porte (uid 10002)
   end
   box Tiers
     participant pf as ACA ou Kubernetes
@@ -20,7 +20,7 @@ sequenceDiagram
   else Container Apps
     Note over pf: min_replicas 0 : la plateforme met l'app à zéro sans requête
   end
-  pf-)porte: SIGTERM : commit « arrêt de la session »
+  pf-)porte: SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête
   hub-->>u: cookie de session oublié, retour à l'accueil
   Note over pf: volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation
   u->>hub: plus tard : Reprendre (schéma 4)

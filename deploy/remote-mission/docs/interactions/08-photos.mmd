@@ -8,8 +8,8 @@ sequenceDiagram
     participant hub as Hub
   end
   box Session
-    participant porte as Porte (root)
-    participant oc as OpenCode et agent
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
   end
   alt bouton « Prendre une photo »
     u->>hub: POST /_myskills/api/photo?nom (X-Myskills-Photo)

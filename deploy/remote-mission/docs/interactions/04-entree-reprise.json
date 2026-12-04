@@ -19,12 +19,12 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
    "id": "oc",
-   "label": "OpenCode et agent",
+   "label": "Agent OpenCode (uid 10001)",
    "box": "Session"
   }
  ],

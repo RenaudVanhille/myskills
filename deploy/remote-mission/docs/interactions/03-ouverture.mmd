@@ -12,25 +12,25 @@ sequenceDiagram
     participant pf as ACA ou Kubernetes
   end
   box Session
-    participant porte as Porte (root)
-    participant oc as OpenCode et agent
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
   end
   u->>hub: POST /sessions (mission, CSRF)
   hub->>gl: droit d'écriture : rôle Developer (jeton read_api du hub)
-  hub->>pf: crée volumes w-<id> et g-<id>, secrets, app ou Deployment de l'image de la couche
+  hub->>pf: crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)
   hub-->>u: 303 https://s-<id>.<domaine>/_hub/entrer?ticket (60 s)
   u->>hub: GET /_hub/entrer?ticket (hôte de la session)
   hub-->>u: 303 / et cookie __Host-msk_s lié à (session, utilisateur)
   Note over hub: en parallèle : prepare() répète la synchro tant que la session n'est pas prête
   u->>hub: GET /
   hub-->>u: page « Votre session démarre », rechargée toutes les 5 s
-  pf-)porte: démarre le conteneur, volumes montés
+  pf-)porte: démarre les conteneurs porte et agent, volumes montés
   loop jusqu'à prête (300 s au plus)
-    hub->>porte: POST /_gate/synchro?h=empreinte (HMAC, jeton, nom, courriel, kickoff)
+    hub->>porte: POST /_gate/synchro?h=empreinte (HMAC , jeton chiffré, nom, courriel, kickoff)
   end
   porte->>gl: git clone, branche session/<utilisateur> reprise ou créée (jeton de l'appel)
-  Note over porte: projet type de la couche si absent, gardes, skills et règles en lecture seule pour l'agent
-  porte->>oc: lance opencode serve sur 127.0.0.1 (compte myskills, mot de passe)
+  Note over porte: jeton déchiffré (relay.seal), projet type de la couche si absent, gardes, skills et règles, config OpenCode vers le relais LLM
+  porte->>oc: écrit launch.json (dossier partagé) : agent_entry.py lance OpenCode sur 127.0.0.1
   porte->>oc: conversation de démarrage : agent de la couche et formulaire
   porte-->>hub: 200 prête, état de publication
   u->>hub: GET / (rechargement)

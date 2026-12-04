@@ -1,22 +1,25 @@
 ---
-title: "Session cible après l'audit de sécurité (prévu)"
+title: "Une session : deux conteneurs sans root"
 ---
 flowchart TD
   subgraph g1["Session sans root"]
-    porte["Conteneur porte, uid 10002 : signature, filtre, git, relais LLM"]
-    agent["Conteneur agent, uid 10001 : OpenCode et skills"]
-    w[("Espace w-ID (groupe 10000, 0770)")]
+    porte["Conteneur porte, uid 10002 : signature, filtre, état git, relais LLM"]
+    agent["Conteneur agent, uid 10001 : agent_entry.py, OpenCode et skills"]
+    lanc[("Dossier de lancement (launch.json, écrit par la porte)")]
+    w[("Espace w-ID (groupe 10000)")]
     g[("État git g-ID (porte seule)")]
     gardes["Gardes OpenCode : montages en lecture seule dans l'agent"]
   end
   hub["Hub"]
   gl["GitLab"]
   llm["LiteLLM ou Foundry"]
-  hub -->|"HTTP signé, jeton GitLab"| porte
-  porte -->|"localhost, mot de passe"| agent
-  agent -->|"modèles, sans clé"| porte
-  porte -->|"HTTPS, clé de session"| llm
-  porte -->|"git HTTPS, jeton de l'appel"| gl
+  hub -->|"HTTP signé, jeton chiffré"| porte
+  porte -->|"écrit"| lanc
+  agent -->|"lit"| lanc
+  porte -->|"127.0.0.1:4096, mot de passe"| agent
+  agent -->|"modèles par 127.0.0.1:8081, sans clé"| porte
+  porte -->|"HTTPS, clé"| llm
+  porte -->|"git, jeton en mémoire"| gl
   porte -->|"historique"| g
   porte -->|"commits, dépôts"| w
   agent -->|"lit, écrit"| w
@@ -25,6 +28,6 @@ flowchart TD
   classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
   classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   class gardes alert
-  class w,g db
+  class lanc,w,g db
   class gl,llm external
   class hub,porte,agent system

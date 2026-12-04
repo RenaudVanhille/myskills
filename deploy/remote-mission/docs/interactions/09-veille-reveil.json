@@ -14,7 +14,7 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
@@ -66,7 +66,7 @@
   {
    "from": "pf",
    "to": "porte",
-   "label": "SIGTERM : commit « arrêt de la session »",
+   "label": "SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête",
    "kind": "async"
   },
   {

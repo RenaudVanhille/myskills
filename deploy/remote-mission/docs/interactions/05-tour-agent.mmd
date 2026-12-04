@@ -1,5 +1,5 @@
 ---
-title: "Un tour avec l'agent : relais, filtre, appels de modèles, commit local"
+title: "Un tour avec l'agent : relais, filtre, appels de modèles par la porte, commit local"
 ---
 sequenceDiagram
   autonumber
@@ -8,8 +8,8 @@ sequenceDiagram
     participant hub as Hub
   end
   box Session
-    participant porte as Porte (root)
-    participant oc as OpenCode et agent
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
   end
   box Tiers
     participant llm as LiteLLM ou Foundry
@@ -20,13 +20,17 @@ sequenceDiagram
   Note over porte: signature (401 sinon) puis filtre OpenCode : terminal, shell, config, chemins hors espace refusés (403)
   porte->>oc: relaie, mot de passe Basic ajouté
   loop tant que l'agent travaille (sous-agents au modèle de leur niveau)
-    oc->>llm: appel de modèle (clé de la session, en-têtes de télémétrie facultatifs)
-    llm-->>oc: réponse en flux
+    oc->>porte: appel de modèle au relais LLM 127.0.0.1:8081, clé de substitution
+    Note over porte: relais : API du fournisseur, modèle déclaré, outils de l'agent seulement (web, code, MCP du fournisseur refusés)
+    porte->>llm: appel avec la vraie clé, en-têtes de télémétrie facultatifs
+    llm-->>porte: réponse en flux
+    porte-->>oc: réponse en flux
     oc->>oc: outils : lecture, écriture dans l'espace, uv run des skills
   end
   oc-)porte: événements en flux /api/event (SSE)
   porte-)u: flux relayé par le hub, avec filesystem.changed ajoutés par la porte
   Note over porte: fichiers calmes depuis QUIET_SECONDS (20 s) : commit local dans l'état git, rien sur le réseau
   opt télémétrie Lens activée
-    oc-)llm: trace du tour vers /v1/traces (contenu compris)
+    oc-)porte: trace du tour (/v1/traces seulement)
+    porte-)llm: trace avec la clé (contenu compris)
   end

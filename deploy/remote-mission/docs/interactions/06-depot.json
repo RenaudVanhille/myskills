@@ -14,12 +14,12 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
    "id": "oc",
-   "label": "OpenCode et agent",
+   "label": "Agent OpenCode (uid 10001)",
    "box": "Session"
   }
  ],
@@ -63,7 +63,7 @@
   {
    "from": "porte",
    "to": "porte",
-   "label": "écrit le fichier dans l'espace, propriétaire l'agent",
+   "label": "écrit le fichier dans l'espace (fichier temporaire puis renommage, aucun lien suivi), lisible par l'agent",
    "kind": "call"
   },
   {

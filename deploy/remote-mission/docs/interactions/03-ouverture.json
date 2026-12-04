@@ -24,12 +24,12 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
    "id": "oc",
-   "label": "OpenCode et agent",
+   "label": "Agent OpenCode (uid 10001)",
    "box": "Session"
   }
  ],
@@ -49,7 +49,7 @@
   {
    "from": "hub",
    "to": "pf",
-   "label": "crée volumes w-<id> et g-<id>, secrets, app ou Deployment de l'image de la couche",
+   "label": "crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)",
    "kind": "call"
   },
   {
@@ -91,7 +91,7 @@
   {
    "from": "pf",
    "to": "porte",
-   "label": "démarre le conteneur, volumes montés",
+   "label": "démarre les conteneurs porte et agent, volumes montés",
    "kind": "async"
   },
   {
@@ -103,7 +103,7 @@
       {
        "from": "hub",
        "to": "porte",
-       "label": "POST /_gate/synchro?h=empreinte (HMAC, jeton, nom, courriel, kickoff)",
+       "label": "POST /_gate/synchro?h=empreinte (HMAC ; jeton chiffré, nom, courriel, kickoff)",
        "kind": "call"
       }
      ]
@@ -117,7 +117,7 @@
    "kind": "call"
   },
   {
-   "note": "projet type de la couche si absent, gardes, skills et règles en lecture seule pour l'agent",
+   "note": "jeton déchiffré (relay.seal), projet type de la couche si absent, gardes, skills et règles, config OpenCode vers le relais LLM",
    "over": [
     "porte"
    ]
@@ -125,7 +125,7 @@
   {
    "from": "porte",
    "to": "oc",
-   "label": "lance opencode serve sur 127.0.0.1 (compte myskills, mot de passe)",
+   "label": "écrit launch.json (dossier partagé) : agent_entry.py lance OpenCode sur 127.0.0.1",
    "kind": "call"
   },
   {

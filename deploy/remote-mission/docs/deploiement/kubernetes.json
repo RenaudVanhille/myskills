@@ -19,23 +19,28 @@
    "kind": "system"
   },
   {
-   "id": "s",
-   "label": "Deployment s-ID et Service (1 ou 0 réplique)",
+   "id": "porte",
+   "label": "Conteneur porte (uid 10002)",
+   "kind": "system"
+  },
+  {
+   "id": "agent",
+   "label": "Conteneur agent (uid 10001)",
    "kind": "system"
   },
   {
    "id": "sec",
-   "label": "Secret de session (clé, mot de passe)",
+   "label": "Secret de session",
    "kind": "db"
   },
   {
    "id": "w",
-   "label": "PVC w-ID 5 Gio",
+   "label": "PVC w-ID 5 Gio (fsGroup 10000)",
    "kind": "db"
   },
   {
    "id": "g",
-   "label": "PVC g-ID 1 Gio",
+   "label": "PVC g-ID 1 Gio (porte seule)",
    "kind": "db"
   },
   {
@@ -65,11 +70,17 @@
    "nodes": [
     "ing",
     "hub",
-    "s",
     "sec",
     "w",
     "g",
     "pre"
+   ]
+  },
+  {
+   "label": "Pod s-ID du namespace, sans root ni DNS (hostAliases)",
+   "nodes": [
+    "porte",
+    "agent"
    ]
   }
  ],
@@ -88,7 +99,7 @@
   },
   {
    "from": "hub",
-   "to": "s",
+   "to": "porte",
    "label": "HTTP signé HMAC",
    "async": false
   },
@@ -105,38 +116,50 @@
    "async": false
   },
   {
-   "from": "s",
+   "from": "porte",
+   "to": "agent",
+   "label": "localhost",
+   "async": false
+  },
+  {
+   "from": "porte",
    "to": "sec",
    "label": "lit",
    "async": false
   },
   {
-   "from": "s",
-   "to": "w",
-   "label": "monte",
-   "async": false
-  },
-  {
-   "from": "s",
+   "from": "porte",
    "to": "g",
    "label": "monte",
    "async": false
   },
   {
-   "from": "s",
+   "from": "porte",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "porte",
    "to": "gl",
    "label": "git HTTPS",
    "async": false
   },
   {
-   "from": "s",
+   "from": "porte",
    "to": "llm",
-   "label": "HTTPS",
+   "label": "HTTPS, clé",
    "async": false
   },
   {
    "from": "pre",
-   "to": "s",
+   "to": "agent",
    "label": "précharge l'image",
    "async": true
   }

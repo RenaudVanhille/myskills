@@ -14,7 +14,7 @@
   },
   {
    "id": "porte",
-   "label": "Porte (root)",
+   "label": "Porte (uid 10002)",
    "box": "Session"
   },
   {
@@ -31,7 +31,7 @@
    "kind": "call"
   },
   {
-   "note": "jeton OAuth de la connexion du propriétaire, jamais écrit côté session",
+   "note": "jeton OAuth du propriétaire chiffré avec la clé de la session (relay.seal), jamais en clair sur le réseau interne",
    "over": [
     "hub"
    ]
@@ -39,7 +39,7 @@
   {
    "from": "hub",
    "to": "porte",
-   "label": "POST /_gate/synchro?h=sha256(corps) (HMAC, jeton, nom, courriel, message)",
+   "label": "POST /_gate/synchro?h=sha256(corps) (HMAC ; jeton chiffré, nom, courriel, message)",
    "kind": "call"
   },
   {
@@ -51,7 +51,7 @@
   {
    "from": "porte",
    "to": "gl",
-   "label": "git fetch session/<utilisateur> (jeton de l'appel, crochets et config git coupés)",
+   "label": "git fetch session/<utilisateur> (jeton déchiffré en mémoire, crochets et config git coupés)",
    "kind": "call"
   },
   {

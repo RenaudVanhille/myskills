@@ -11,8 +11,8 @@ sequenceDiagram
     participant gl as GitLab
   end
   box Session
-    participant porte as Porte (root)
-    participant oc as OpenCode et agent
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
   end
   u->>hub: GET /entrer/<id> (bouton Reprendre)
   hub->>gl: mission connue et rôle Developer

@@ -28,7 +28,7 @@ model {
       relaishub = component "Relais" "Signe HMAC chaque requête vers la porte (interface, SSE, /_gate/), retire le cookie du hub, page d'attente" {
         technology "relay.py"
       }
-      synchro = component "Synchro" "Copie puis publication avec le jeton de l'utilisateur ; état de sauvegarde" {
+      synchro = component "Synchro" "Copie puis publication, jeton de l'utilisateur chiffré avec la clé de la session (relay.seal) ; état de sauvegarde" {
         technology "/_gate/synchro, /_gate/etat"
       }
       controle = component "Contrôle périodique" "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)" {
@@ -38,40 +38,43 @@ model {
         technology "aca_sessions.py, k8s_sessions.py"
       }
     }
-    porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, tient l'état git, publie vers GitLab" {
-      technology "Python, session_entry.py (root)"
+    porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab" {
+      technology "Python, session_entry.py (conteneur uid 10002)"
       signature = component "Contrôle de signature" "Refuse toute requête sans HMAC valide de la clé de session (401)" {
         technology "relay.verify"
       }
       filtre = component "Filtre OpenCode" "Refuse terminal, shell, config, écriture, chemins hors espace (403)" {
         technology "opencode_routes.py"
       }
-      relaisporte = component "Relais OpenCode" "Mot de passe ajouté, boutons injectés, entrée sur la dernière conversation" {
+      relaisporte = component "Relais OpenCode" "Mot de passe ajouté, boutons injectés, CSP limitée à la session, entrée sur la dernière conversation" {
         technology "relay.forward"
       }
       arbre = component "Événements de fichiers" "Ajoute filesystem.changed au flux /api/event" {
         technology "arbre.py"
       }
-      fichiers = component "Fichiers et dépôt" "Aperçu en lecture seule, dépôt de documents (nouveaux seulement)" {
+      fichiers = component "Fichiers et dépôt" "Aperçu en lecture seule, dépôt de documents nouveaux, liens symboliques jamais suivis" {
         technology "fichiers.py, pages /_myskills/"
       }
       photos = component "Photos d'étape" "Commits nommés, demandes de l'agent, retour sans réécrire l'historique" {
         technology "photos.py"
       }
-      depot = component "Historique git" "Copie, commits automatiques, fusion, push, branche de secours" {
+      depot = component "Historique git" "Copie, commits automatiques, fusion, push, secours ; jeton déchiffré le temps de l'appel, état git contrôlé" {
         technology "Repo"
       }
-      lanceur = component "Lanceur" "Gardes, skills et règles de la couche, config OpenCode, démarrage de l'agent" {
+      lanceur = component "Lanceur" "Gardes, skills et règles de la couche, config OpenCode réécrite vers le relais, launch.json pour l'agent" {
         technology "launch, couches.py, telemetrie.py"
       }
+      relaisllm = component "Relais LLM" "Ajoute la clé ; API du fournisseur, modèles déclarés et outils de l'agent seulement (web, code, MCP du fournisseur refusés)" {
+        technology "llm_relay.py, 127.0.0.1:8081"
+      }
     }
-    opencode = container "OpenCode web et agent" "Interface web et agent, sur 127.0.0.1 avec mot de passe ; skills et scripts de la couche (uv run)" {
-      technology "OpenCode 2.4.3 (compte myskills)"
+    opencode = container "OpenCode web et agent" "Interface web et agent sur 127.0.0.1 avec mot de passe, sans clé ni jeton ; skills et scripts de la couche (uv run)" {
+      technology "OpenCode 2.4.3, agent_entry.py (conteneur uid 10001)"
     }
-    espace = database "Espace de la session" "Fichiers de la mission, conversation, HOME de l'agent" {
-      technology "volume w-<id>"
+    espace = database "Espace de la session" "Fichiers de la mission, conversation, HOME de l'agent ; partagé avec la porte" {
+      technology "volume w-<id>, groupe 10000"
     }
-    etatgit = database "État git" "Historique local de la porte, jamais lu par l'agent" {
+    etatgit = database "État git" "Historique local de la porte, non monté dans le conteneur de l'agent" {
       technology "volume g-<id>, 0700"
     }
   }
@@ -109,7 +112,7 @@ model {
   missions.hub.relaishub -> missions.porte.signature "relaie l'interface et les appels /_gate/" {
     technology "HTTP signé HMAC, SSE"
   }
-  missions.hub.synchro -> missions.hub.relaishub "appels /_gate/ signés (jeton dans le corps)" {
+  missions.hub.synchro -> missions.hub.relaishub "appels /_gate/ signés (jeton chiffré)" {
     technology "relay.sign"
   }
   missions.hub.controle -> missions.hub.droits "revérifie les propriétaires"
@@ -138,10 +141,16 @@ model {
   missions.porte.depot -> gitlab "clone, fetch, push" {
     technology "HTTPS git, jeton de l'appel"
   }
-  missions.porte.lanceur -> missions.opencode "lance sous le compte de l'agent"
+  missions.porte.lanceur -> missions.opencode "décrit le lancement (launch.json)" {
+    technology "dossier partagé AGENT_LAUNCH"
+  }
   missions.opencode -> missions.espace "lit, écrit, conversation"
-  missions.opencode -> llm "appels de modèles" {
-    technology "HTTPS, clé virtuelle"
+  missions.porte.lanceur -> missions.porte.relaisllm "routes et clés des fournisseurs"
+  missions.opencode -> missions.porte.relaisllm "appels de modèles sans clé" {
+    technology "HTTP 127.0.0.1:8081"
+  }
+  missions.porte.relaisllm -> llm "appels filtrés, avec la clé" {
+    technology "HTTPS, SSE"
   }
 }
 

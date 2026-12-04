@@ -1,4 +1,4 @@
-<mxfile host="LikeC4" modified="2026-12-03T23:45:46.923Z" agent="LikeC4" version="1.0" etag="" type="device">
+<mxfile host="LikeC4" modified="2026-12-04T09:26:13.403Z" agent="LikeC4" version="1.0" etag="" type="device">
   <diagram name="Missions à distance : contexte (niveau 1)" id="likec4-contexte">
     <mxGraphModel dx="800" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
@@ -7,21 +7,21 @@
           <mxGeometry x="0" y="0" width="800" height="600" as="geometry" />
         </mxCell>
         <mxCell id="2" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#FFE0C2;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Membre de la mission&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Travaille sur une mission avec l'agent, dans son navigateur, sans rien installer&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#A35829;strokeColor=#7E451D;fontColor=#FFE0C2;likec4Description=Travaille%20sur%20une%20mission%20avec%20l'agent%2C%20dans%20son%20navigateur%2C%20sans%20rien%20installer;likec4ColorName=amber;likec4Size=md;likec4StrokeColor=%237E451D;" vertex="1" parent="1">
-          <mxGeometry height="180" width="320" x="-56" y="-145" as="geometry" />
+          <mxGeometry height="180" width="320" x="-49" y="-145" as="geometry" />
         </mxCell>
         <mxCell id="3" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#FFE0C2;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Administrateur&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Installe le hub, gère secrets, images et quotas&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=actor;fillColor=#A35829;strokeColor=#7E451D;fontColor=#FFE0C2;likec4Description=Installe%20le%20hub%2C%20g%C3%A8re%20secrets%2C%20images%20et%20quotas;likec4ColorName=amber;likec4Size=md;likec4StrokeColor=%237E451D;" vertex="1" parent="1">
-          <mxGeometry height="180" width="320" x="690" y="-145" as="geometry" />
+          <mxGeometry height="180" width="320" x="683" y="-145" as="geometry" />
         </mxCell>
         <UserObject label="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Missions à distance&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Hub exposé et une session par utilisateur et par mission&lt;/span&gt;&lt;/div&gt;" link="data:page/id,likec4-conteneurs" id="4">
           <mxCell parent="1" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#3b82f6;strokeColor=#2563eb;fontColor=#eff6ff;link=data%3Apage%2Fid%2Clikec4-conteneurs;likec4Description=Hub%20expos%C3%A9%20et%20une%20session%20par%20utilisateur%20et%20par%20mission;likec4NavigateTo=conteneurs;likec4ColorName=primary;likec4Size=md;likec4StrokeColor=%232563eb;" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#eff6ff;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Missions à distance&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Hub exposé et une session par utilisateur et par mission&lt;/span&gt;&lt;/div&gt;" vertex="1">
-            <mxGeometry height="180" width="320" x="217" y="210" as="geometry" />
+            <mxGeometry height="180" width="320" x="224" y="210" as="geometry" />
           </mxCell>
         </UserObject>
         <mxCell id="5" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fafafa;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;GitLab&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#737373;strokeColor=#525252;fontColor=#fafafa;strokeWidth=1;dashed=1;likec4Description=Comptes%20et%20SSO%20(OAuth)%2C%20droits%20par%20projet%2C%20d%C3%A9p%C3%B4ts%20des%20missions%2C%20MR%20et%20revue;likec4Border=dashed;likec4StrokeWidth=1;likec4ColorName=gray;likec4Size=md;likec4StrokeColor=%23525252;" vertex="1" parent="1">
-          <mxGeometry height="180" width="320" x="-210" y="565" as="geometry" />
+          <mxGeometry height="180" width="320" x="-203" y="565" as="geometry" />
         </mxCell>
         <mxCell id="6" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fafafa;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;LiteLLM ou Azure AI Foundry&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#737373;strokeColor=#525252;fontColor=#fafafa;strokeWidth=1;dashed=1;likec4Description=Passerelle%20des%20mod%C3%A8les%20(cl%C3%A9%20virtuelle%2C%20budget)%20%3B%20traces%20Lens%20facultatives;likec4Border=dashed;likec4StrokeWidth=1;likec4ColorName=gray;likec4Size=md;likec4StrokeColor=%23525252;" vertex="1" parent="1">
-          <mxGeometry height="180" width="320" x="220" y="565" as="geometry" />
+          <mxGeometry height="180" width="320" x="227" y="565" as="geometry" />
         </mxCell>
         <mxCell id="7" value="&lt;div style=&quot;box-sizing:border-box;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fafafa;font-family:'IBM Plex Sans Variable',ui-sans-serif,system-ui,sans-serif;&quot;&gt;&lt;b style=&quot;font-size:19.2px;&quot;&gt;Azure Container Apps ou Kubernetes&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-weight:normal;font-size:19.2px;&quot;&gt;Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)&lt;/span&gt;&lt;/div&gt;" style="align=center;verticalAlign=middle;verticalLabelPosition=middle;labelPosition=center;fontSize=19.2;fontStyle=1;spacingTop=4;spacingLeft=2;spacingRight=2;spacingBottom=2;overflow=fill;whiteSpace=wrap;html=1;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;shape=rectangle;rounded=1;arcSize=12;fillColor=#737373;strokeColor=#525252;fontColor=#fafafa;strokeWidth=1;dashed=1;likec4Description=Ex%C3%A9cute%20et%20met%20en%20veille%20les%20sessions%20%3B%20volumes%20persistants%20(Azure%20Files%20ou%20PVC);likec4Border=dashed;likec4StrokeWidth=1;likec4ColorName=gray;likec4Size=md;likec4StrokeColor=%23525252;" vertex="1" parent="1">
           <mxGeometry height="180" width="320" x="670" y="565" as="geometry" />
@@ -29,66 +29,64 @@
         <mxCell id="8" value="s'authentifie (SSO), relit et fusionne la MR" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.391;exitY=1;entryX=0.528;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS;" edge="1" parent="1" source="2" target="5">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="52" y="79" />
-              <mxPoint x="23" y="170" />
-              <mxPoint x="-6" y="289" />
-              <mxPoint x="-33" y="470" />
+              <mxPoint x="59" y="79" />
+              <mxPoint x="30" y="170" />
+              <mxPoint x="1" y="289" />
+              <mxPoint x="-26" y="470" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="9" value="se connecte, ouvre ses sessions, y travaille" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.716;exitY=1;entryX=0.266;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS%2C%20hub%20et%20*.sessions;" edge="1" parent="1" source="2" target="4">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="187" y="53" />
-              <mxPoint x="218" y="94" />
-              <mxPoint x="244" y="127" />
-              <mxPoint x="258" y="145" />
-              <mxPoint x="280" y="174" />
-              <mxPoint x="295" y="193" />
+              <mxPoint x="194" y="53" />
+              <mxPoint x="225" y="94" />
+              <mxPoint x="251" y="127" />
+              <mxPoint x="265" y="145" />
+              <mxPoint x="287" y="174" />
+              <mxPoint x="302" y="193" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="10" value="déploie hub, images, secrets" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.494;exitY=1;entryX=0.509;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=Bicep%2C%20Helm;" edge="1" parent="1" source="3" target="7">
+        <mxCell id="10" value="déploie hub, images, secrets" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.494;exitY=1;entryX=0.506;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=Bicep%2C%20Helm;" edge="1" parent="1" source="3" target="7">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="847" y="81" />
-              <mxPoint x="843" y="209" />
-              <mxPoint x="839" y="341" />
-              <mxPoint x="838" y="389" />
-              <mxPoint x="835" y="472" />
-              <mxPoint x="834" y="531" />
+              <mxPoint x="840" y="79" />
+              <mxPoint x="838" y="192" />
+              <mxPoint x="835" y="386" />
+              <mxPoint x="833" y="509" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="11" value="[...]" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.166;exitY=1;entryX=0.863;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;" edge="1" parent="1" source="4" target="5">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="248" y="408" />
-              <mxPoint x="198" y="449" />
-              <mxPoint x="156" y="483" />
-              <mxPoint x="135" y="501" />
-              <mxPoint x="100" y="530" />
-              <mxPoint x="77" y="549" />
+              <mxPoint x="255" y="408" />
+              <mxPoint x="205" y="449" />
+              <mxPoint x="163" y="483" />
+              <mxPoint x="142" y="501" />
+              <mxPoint x="107" y="530" />
+              <mxPoint x="84" y="549" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="12" value="appels de modèles" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.45;exitY=1;entryX=0.444;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS%2C%20cl%C3%A9%20de%20la%20session;" edge="1" parent="1" source="4" target="6">
+        <mxCell id="12" value="appels de modèles filtrés, avec la clé" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.45;exitY=1;entryX=0.444;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=HTTPS;" edge="1" parent="1" source="4" target="6">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="357" y="420" />
-              <mxPoint x="354" y="478" />
-              <mxPoint x="357" y="517" />
-              <mxPoint x="360" y="542" />
+              <mxPoint x="364" y="420" />
+              <mxPoint x="361" y="478" />
+              <mxPoint x="364" y="517" />
+              <mxPoint x="367" y="542" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="13" value="crée, réveille, endort, supprime les sessions" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.813;exitY=1;entryX=0.063;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=ARM%20ou%20API%20Kubernetes;" edge="1" parent="1" source="4" target="7">
+        <mxCell id="13" value="crée, réveille, endort, supprime les sessions" style="endArrow=block;startArrow=none;html=1;rounded=0;curved=1;exitX=0.788;exitY=1;entryX=0.041;entryY=0;strokeColor=#8D8D8D;strokeWidth=2;dashed=1;fontColor=#C9C9C9;fontSize=12;align=center;verticalAlign=middle;labelBackgroundColor=none;fontFamily='IBM%20Plex%20Sans%20Variable'%2Cui-sans-serif%2Csystem-ui%2Csans-serif;likec4Technology=ARM%20ou%20API%20Kubernetes;" edge="1" parent="1" source="4" target="7">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="523" y="429" />
-              <mxPoint x="585" y="481" />
-              <mxPoint x="633" y="519" />
-              <mxPoint x="671" y="546" />
+              <mxPoint x="508" y="419" />
+              <mxPoint x="577" y="479" />
+              <mxPoint x="626" y="519" />
+              <mxPoint x="664" y="546" />
             </Array>
           </mxGeometry>
         </mxCell>

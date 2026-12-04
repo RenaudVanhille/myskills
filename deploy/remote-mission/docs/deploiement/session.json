@@ -1,5 +1,5 @@
 {
- "title": "Session cible après l'audit de sécurité (prévu)",
+ "title": "Une session : deux conteneurs sans root",
  "type": "flowchart",
  "direction": "TD",
  "nodes": [
@@ -10,17 +10,22 @@
   },
   {
    "id": "porte",
-   "label": "Conteneur porte, uid 10002 : signature, filtre, git, relais LLM",
+   "label": "Conteneur porte, uid 10002 : signature, filtre, état git, relais LLM",
    "kind": "system"
   },
   {
    "id": "agent",
-   "label": "Conteneur agent, uid 10001 : OpenCode et skills",
+   "label": "Conteneur agent, uid 10001 : agent_entry.py, OpenCode et skills",
    "kind": "system"
   },
   {
+   "id": "lanc",
+   "label": "Dossier de lancement (launch.json, écrit par la porte)",
+   "kind": "db"
+  },
+  {
    "id": "w",
-   "label": "Espace w-ID (groupe 10000, 0770)",
+   "label": "Espace w-ID (groupe 10000)",
    "kind": "db"
   },
   {
@@ -50,6 +55,7 @@
    "nodes": [
     "porte",
     "agent",
+    "lanc",
     "w",
     "g",
     "gardes"
@@ -60,31 +66,43 @@
   {
    "from": "hub",
    "to": "porte",
-   "label": "HTTP signé, jeton GitLab",
+   "label": "HTTP signé, jeton chiffré",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "lanc",
+   "label": "écrit",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "lanc",
+   "label": "lit",
    "async": false
   },
   {
    "from": "porte",
    "to": "agent",
-   "label": "localhost, mot de passe",
+   "label": "127.0.0.1:4096, mot de passe",
    "async": false
   },
   {
    "from": "agent",
    "to": "porte",
-   "label": "modèles, sans clé",
+   "label": "modèles par 127.0.0.1:8081, sans clé",
    "async": false
   },
   {
    "from": "porte",
    "to": "llm",
-   "label": "HTTPS, clé de session",
+   "label": "HTTPS, clé",
    "async": false
   },
   {
    "from": "porte",
    "to": "gl",
-   "label": "git HTTPS, jeton de l'appel",
+   "label": "git, jeton en mémoire",
    "async": false
   },
   {

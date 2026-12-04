@@ -48,29 +48,29 @@
      "id": "porte",
      "kind": "container",
      "label": "Porte de la session",
-     "tech": "Python, session_entry.py (root)",
-     "description": "Vérifie la signature du hub, filtre OpenCode, tient l'état git, publie vers GitLab"
+     "tech": "Python, session_entry.py (conteneur uid 10002)",
+     "description": "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab"
     },
     {
      "id": "opencode",
      "kind": "container",
      "label": "OpenCode web et agent",
-     "tech": "OpenCode 2.4.3 (compte myskills)",
-     "description": "Interface web et agent, sur 127.0.0.1 avec mot de passe ; skills et scripts de la couche (uv run)"
+     "tech": "OpenCode 2.4.3, agent_entry.py (conteneur uid 10001)",
+     "description": "Interface web et agent sur 127.0.0.1 avec mot de passe, sans clé ni jeton ; skills et scripts de la couche (uv run)"
     },
     {
      "id": "espace",
      "kind": "database",
      "label": "Espace de la session",
-     "tech": "volume w-<id>",
-     "description": "Fichiers de la mission, conversation, HOME de l'agent"
+     "tech": "volume w-<id>, groupe 10000",
+     "description": "Fichiers de la mission, conversation, HOME de l'agent ; partagé avec la porte"
     },
     {
      "id": "etatgit",
      "kind": "database",
      "label": "État git",
      "tech": "volume g-<id>, 0700",
-     "description": "Historique local de la porte, jamais lu par l'agent"
+     "description": "Historique local de la porte, non monté dans le conteneur de l'agent"
     }
    ]
   }
@@ -109,14 +109,14 @@
   {
    "from": "hub",
    "to": "porte",
-   "label": "relaie l'interface ; copie, publication (jeton dans le corps)",
+   "label": "relaie l'interface ; copie, publication (jeton chiffré)",
    "tech": "HTTP signé HMAC, SSE"
   },
   {
    "from": "porte",
    "to": "opencode",
-   "label": "lance (compte myskills), relaie, mot de passe",
-   "tech": "HTTP 127.0.0.1"
+   "label": "décrit le lancement, relaie l'interface, mot de passe",
+   "tech": "launch.json, HTTP 127.0.0.1"
   },
   {
    "from": "porte",
@@ -141,9 +141,15 @@
   },
   {
    "from": "opencode",
+   "to": "porte",
+   "label": "appels de modèles sans clé",
+   "tech": "HTTP 127.0.0.1:8081"
+  },
+  {
+   "from": "porte",
    "to": "llm",
-   "label": "appels de modèles",
-   "tech": "HTTPS, clé de la session"
+   "label": "appels de modèles filtrés, avec la clé",
+   "tech": "HTTPS"
   }
  ],
  "views": [
