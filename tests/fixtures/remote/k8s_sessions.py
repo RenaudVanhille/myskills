@@ -234,6 +234,18 @@ def main() -> int:
     expect("autorité interne ignorée", spec["initContainers"] and {"SSL_CERT_FILE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS"} <= variables
            and {"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} <= {e["name"] for e in spec["containers"][1]["env"]}
            and spec["initContainers"][0]["securityContext"].get("runAsUser") == 10002)
+    expect("DNS coupé sans hostAliases demandé", "dnsPolicy" not in spec and "hostAliases" not in spec)
+    # Sessions sans DNS : adresses de GitLab et des modèles dans /etc/hosts du pod.
+    quiet = json.loads(json.dumps(CONFIG))
+    quiet["hub"]["backend"]["host_aliases"] = [{"ip": "10.0.0.10", "hostnames": ["gitlab.exemple.local"]}]
+    items = dict((k, v) for k, v in hub_server.Hub(quiet, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1)
+                 if k == "deployments")
+    spec = items["deployments"]["spec"]["template"]["spec"]
+    expect("session sans DNS : DNS du cluster ou hôtes", spec.get("dnsPolicy") == "None"
+           and spec.get("dnsConfig") == {"nameservers": ["127.0.0.1"]} and spec.get("hostAliases") == quiet["hub"]["backend"]["host_aliases"])
+    policy = (SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates" / "networkpolicy-sessions.yaml").read_text(encoding="utf-8")
+    expect("chart : DNS des sessions ouvert sans clusterDns", "{{- if .Values.sessions.clusterDns }}\n    {{- include \"myskills.dnsEgress\"" in policy
+           and "sessions.hostAliases vide" in policy)
     # Ancienne session à un conteneur (root_gate) : porte en root qui change de compte, capacités réduites.
     old = json.loads(json.dumps(CONFIG))
     old["hub"]["backend"]["root_gate"] = True

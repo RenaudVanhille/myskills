@@ -238,6 +238,8 @@ class KubeBackend:
         pod = {"automountServiceAccountToken": False, "enableServiceLinks": False, "securityContext": pod_security,
                "terminationGracePeriodSeconds": 120, "initContainers": init, "containers": containers,
                "volumes": pod_volumes}
+        if b.get("host_aliases"):  # sans DNS : une requête DNS porterait un extrait de la mission hors du cluster
+            pod.update(hostAliases=b["host_aliases"], dnsPolicy="None", dnsConfig={"nameservers": ["127.0.0.1"]})
         if b.get("image_pull_secrets"):
             pod["imagePullSecrets"] = [{"name": n} for n in b["image_pull_secrets"]]
         for key in ("node_selector", "tolerations"):

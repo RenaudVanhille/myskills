@@ -652,6 +652,32 @@
                               "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
                             }
                           }
+                        },
+                        "host_aliases": {
+                          "type": "array",
+                          "description": "Sessions sans DNS : adresses de GitLab et des modèles dans /etc/hosts du pod (dnsPolicy None) ; une requête DNS porterait sinon un extrait de la mission hors du cluster. Absent : DNS du cluster.",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "ip",
+                              "hostnames"
+                            ],
+                            "properties": {
+                              "ip": {
+                                "type": "string",
+                                "minLength": 3
+                              },
+                              "hostnames": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
