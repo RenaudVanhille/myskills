@@ -18,9 +18,11 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /missions              crée le projet GitLab, le squelette, l'utilisateur Maintainer, puis ouvre la session
     POST /sessions              mission=groupe/projet : ouvre (ou reprend) la session, puis y entre
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
+    GET  /suivre/ID             relecteur invité : entrée en lecture seule (conversation, fichiers)
     POST /sessions/ID/publier   publie le travail de la session sur sa branche GitLab
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
+    POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
@@ -79,6 +81,7 @@ import aca_sessions  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
+import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
 import k8s_sessions  # noqa: E402
@@ -228,6 +231,7 @@ class Hub:
         self.used: dict[str, float] = {}      # session -> dernier usage noté
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
+        self.readers = relecteurs.Store(base / config.get("workdir", "clones") / "_hub_relecteurs.json")
         self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
@@ -518,6 +522,7 @@ class Hub:
         for record in self.backend.all():
             if time.time() - record.get("last_used", record["created"]) > days * 86400:
                 self.backend.stop(record["id"])
+                self.readers.drop(record["id"])
                 self.budget_close(record["id"])
                 audit("session_expiree", user=record["owner"], session=record["id"], mission=record["mission"])
                 removed += 1
@@ -606,20 +611,26 @@ class Hub:
             return True
         return discovery.enabled(self.config) and discovery.register(self.config, mission)
 
-    def ticket(self, sid: str, user: str) -> str:
+    def ticket(self, sid: str, user: str, role: str = relecteurs.OWNER) -> str:
         value = secrets.token_urlsafe(32)
         with self.lock:
             now = time.time()
             self.tickets = {k: v for k, v in self.tickets.items() if v["exp"] > now}
-            self.tickets[value] = {"sid": sid, "user": user, "exp": now + TICKET_SECONDS}
+            self.tickets[value] = {"sid": sid, "user": user, "role": role, "exp": now + TICKET_SECONDS}
         return value
 
-    def take_ticket(self, value: str, sid: str) -> str | None:
+    def take_ticket(self, value: str, sid: str) -> tuple[str | None, str]:
+        """(utilisateur, rôle) du ticket d'entrée, une fois ; (None, "") s'il est inconnu, expiré ou d'une autre session."""
         with self.lock:
             found = self.tickets.pop(value or "", None)
         if not found or found["exp"] < time.time() or found["sid"] != sid:
-            return None
-        return found["user"]
+            return None, ""
+        return found["user"], found.get("role", relecteurs.OWNER)
+
+    def reader_ok(self, record: dict | None, user: str) -> bool:
+        """Relecteur encore invité par le propriétaire et encore lecteur de la mission dans GitLab."""
+        return bool(record) and user in self.readers.of(record["id"]) and access.check(
+            self.config, record["mission"], user, write=False) is None
 
 
 def picked(config: dict, form: dict) -> list[str]:
@@ -720,9 +731,25 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "flag": '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     "coin": '<circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-5 0c0 3 5 2 5 5a2.5 2 0 0 1-5 0"/><path d="M12 6v2"/><path d="M12 16v2"/>',
     "merge": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10"/><path d="M6 7c0 6 6 6 12 10"/>',
 }
+
+
+def readers_pop(names: list[str], sid: str, token: str) -> str:
+    """Relecteurs de la session : liste, retrait et invitation (utilisateur GitLab qui voit la mission)."""
+    rows = "".join(f'<li><span>{html.escape(n)}</span><form method="post" action="/sessions/{sid}/relecteurs">{token}'
+                   f'<input type="hidden" name="nom" value="{html.escape(n)}"><input type="hidden" name="retirer" value="1">'
+                   f'<button class="btn small">Retirer</button></form></li>' for n in names)
+    listing = f'<ul class="readers">{rows}</ul>' if rows else '<p class="muted small">Aucun relecteur invité.</p>'
+    count = f' <span class="count">{len(names)}</span>' if names else ""
+    return f"""<details class="pop"><summary class="btn">{icon("eye")}Relecteurs{count}{icon("chevron", 14)}</summary>
+<div class="panel">{listing}<form method="post" action="/sessions/{sid}/relecteurs">{token}
+<label for="r-{sid}">Inviter un relecteur</label>
+<input id="r-{sid}" name="nom" maxlength="255" required placeholder="Nom d’utilisateur GitLab">
+<span class="muted small">Il suit la conversation et les fichiers en lecture seule, sans écrire à l’agent ; il doit pouvoir voir la mission dans GitLab.</span>
+<button class="btn primary">Inviter</button></form></div></details>"""
 
 
 def icon(name: str, size: int = 16) -> str:
@@ -804,6 +831,7 @@ section{display:flex;flex-direction:column;gap:16px}
 .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
 .badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .badge.on{background:var(--ok-bg);color:var(--ok)}.badge.on::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+.readers{list-style:none;margin:0 0 8px;padding:0}.readers li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
 .tag{padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink);font-size:12px;font-weight:500}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}form{display:inline;margin:0}
 .session .actions{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}.session .actions .primary{flex:1;justify-content:center}
@@ -934,6 +962,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.home(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/entrer/"):
             return self.enter(url.path.split("/")[2], login)
+        if self.command == "GET" and url.path.startswith("/suivre/"):
+            return self.follow(url.path.split("/")[2], login)
         if self.command == "GET" and url.path == "/missions/nouvelle":
             return self.new_mission(login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
@@ -960,6 +990,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.stop_session(parts[1], login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
                 return self.delete_session(parts[1], login, form.get("confirmer") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "relecteurs":
+                return self.invite(parts[1], login, form.get("nom", ""), form.get("retirer") == "1")
         return self.send(404, "inconnu\n".encode())
 
     def form(self, login_id: str) -> dict | None:
@@ -1002,6 +1034,12 @@ class Handler(BaseHTTPRequestHandler):
         cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf, spent.get(s["id"])) for s in mine)
         cards = (f'<div class="cards">{cards}</div>' if cards
                  else '<p class="muted">Aucune session ouverte. Ouvrez une mission ci-dessous pour commencer.</p>')
+        invited = set(self.hub.readers.sessions_for(login["user"]))
+        follow = "".join(self.reader_card(s, titles.get(s["mission"])) for s in sessions
+                         if s["id"] in invited and s["owner"] != login["user"] and s["mission"] in titles)
+        follow = (f'<section aria-labelledby="relire"><div class="head"><h2 id="relire">À relire</h2>'
+                  '<p class="muted small">Sessions où vous êtes invité à suivre le travail, en lecture seule.</p></div>'
+                  f'<div class="cards">{follow}</div></section>' if follow else "")
         needle = search.lower()
         shown = [m for m in missions
                  if (not needle or needle in f'{m["path"]} {m["title"]} {m.get("description") or ""}'.lower())
@@ -1032,7 +1070,7 @@ class Handler(BaseHTTPRequestHandler):
 <p class="muted">{len(mine)} session{"s" if len(mine) > 1 else ""} ouverte{"s" if len(mine) > 1 else ""} · {len(missions)} mission{"s" if len(missions) > 1 else ""} accessible{"s" if len(missions) > 1 else ""}</p></div>{new}</div>
 <section aria-labelledby="reprendre"><div class="head"><h2 id="reprendre">Reprendre</h2>
 <p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
-{cards}</section>
+{cards}</section>{follow}
 <section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions <span class="count">{len(shown)}</span></h2></div>
 <div class="tools"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
 <label class="sr" for="q">Rechercher une mission</label>
@@ -1130,10 +1168,18 @@ class Handler(BaseHTTPRequestHandler):
 <input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
 <span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}{" ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""}.</span>
 <button class="btn primary">Publier sur GitLab</button></form></div></details>
+{readers_pop(self.hub.readers.of(sid), sid, token)}
 <details class="pop"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
 <div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer">{token}<button class="danger-item">{icon("trash")}
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 </article>"""
+
+    def reader_card(self, s: dict, title: str | None) -> str:
+        """Session d'un autre où l'utilisateur est relecteur invité."""
+        return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
+<div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{html.escape(s["mission"])} · session de {html.escape(s["owner"])}</div></div></div>
+<span class="tag">Lecture seule</span></div>
+<div class="actions"><a class="btn primary" href="/suivre/{s["id"]}">{icon("eye")}Suivre{icon("arrow")}</a></div></article>"""
 
     def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None,
                     cost: float | None = None) -> str:
@@ -1291,6 +1337,37 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.fail("Session non ouverte", problem, 503)
         self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"]))
 
+    def follow(self, sid: str, login: dict) -> None:
+        """Relecteur invité : entrée en lecture seule (conversation et fichiers), jamais l'interface d'OpenCode."""
+        record = self.hub.backend.get(sid) if SID.match(sid or "") else None
+        if not self.hub.reader_ok(record, login["user"]):
+            audit("relecture_refusee", user=login["user"], session=sid)
+            return self.fail("Lecture impossible", "Vous n'êtes pas (ou plus) invité à relire cette session, ou GitLab "
+                             "ne vous ouvre plus la mission.", 403)
+        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"], relecteurs.READER))
+
+    def invite(self, sid: str, login: dict, name: str, remove: bool) -> None:
+        """Le propriétaire invite (ou retire) un relecteur : utilisateur GitLab qui peut voir la mission."""
+        record = self.own(sid, login)
+        name = name.strip().lstrip("@").lower()
+        if not record:
+            return self.send(403, "session introuvable\n".encode())
+        if not relecteurs.USER.match(name) or name == login["user"]:
+            return self.fail("Relecteur refusé", "Donnez le nom d'utilisateur GitLab d'une autre personne.", 400)
+        if remove:
+            self.hub.readers.remove(sid, name)
+            audit("relecteur_retire", user=login["user"], session=sid, relecteur=name)
+            return self.redirect("/")
+        refused = access.check(self.hub.config, record["mission"], name, write=False)
+        if refused:
+            return self.fail("Relecteur refusé", f"{name} ne peut pas voir cette mission dans GitLab : {refused}", 403)
+        try:
+            self.hub.readers.add(sid, name)
+        except ValueError as error:
+            return self.fail("Relecteur refusé", str(error), 400)
+        audit("relecteur_invite", user=login["user"], session=sid, relecteur=name, mission=record["mission"])
+        self.redirect("/")
+
     def own(self, sid: str, login: dict) -> dict | None:
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         return record if record and record["owner"] == login["user"] else None
@@ -1348,6 +1425,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         except BACKEND_ERRORS as error:
             audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
             return self.fail("Session non supprimée", str(error), 503)
+        self.hub.readers.drop(sid)
         self.hub.budget_close(sid)
         with self.hub.lock:
             self.hub.saves.pop(sid, None)
@@ -1359,13 +1437,16 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         url = urlparse(self.path)
         record = self.hub.backend.get(sid)
         if url.path == "/_hub/entrer":
-            user = self.hub.take_ticket(parse_qs(url.query).get("ticket", [""])[0], sid)
-            if not user or not record or record["owner"] != user:
+            user, role = self.hub.take_ticket(parse_qs(url.query).get("ticket", [""])[0], sid)
+            reader = role == relecteurs.READER
+            if not user or not record or (not self.hub.reader_ok(record, user) if reader else record["owner"] != user):
                 audit("ticket_refuse", session=sid)
                 return self.send(403, "ticket invalide ou expiré\n".encode())
             minutes = self.hub.hub.get("session_cookie_minutes", 60)
-            value = self.hub.signer.sign("session", {"s": sid, "u": user}, 60 * minutes)
-            audit("entree", user=user, session=sid, mission=record["mission"])
+            value = self.hub.signer.sign("session", {"s": sid, "u": user, **({"r": role} if reader else {})}, 60 * minutes)
+            audit("entree_relecteur" if reader else "entree", user=user, session=sid, mission=record["mission"])
+            if reader:  # lecture de la conversation, jamais l'interface d'OpenCode
+                return self.redirect("/_myskills/lecture", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
             threading.Thread(target=self.hub.prepare, args=(record,), daemon=True).start()  # copie ou publication
             return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
@@ -1373,6 +1454,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
         if url.path.startswith("/_gate/"):  # appels de la porte : réservés au hub, jamais relayés pour le navigateur
             return self.send(404, "inconnu\n".encode())
+        if data and data.get("r") == relecteurs.READER and data.get("s") == sid:
+            return self.read_only(record, data.get("u", ""), url.path)
         if not data or data.get("s") != sid or not record or record["owner"] != data.get("u"):
             if self.command == "GET" and "text/html" in (self.headers.get("Accept") or "") and record:
                 return self.redirect(f"{self.hub.url}/entrer/{sid}")
@@ -1380,6 +1463,20 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         if url.path == "/_hub/quitter":
             return self.leave(record)
         self.relay(record)
+
+    def read_only(self, record: dict | None, user: str, path: str) -> None:
+        """Relecteur : invitation et droit de lecture revus à chaque requête, lectures de la liste fermée seulement."""
+        if path == "/_hub/quitter":
+            return self.send(200, json.dumps({"next": self.hub.url + "/"}).encode(), "application/json",
+                             [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
+        if not self.hub.reader_ok(record, user):
+            return self.send(403, "lecture fermée : invitation retirée ou droit de lecture perdu dans GitLab\n".encode())
+        if path in ("/", ""):
+            return self.redirect("/_myskills/lecture")
+        if not relecteurs.allowed(self.command, path):
+            audit("relecteur_refuse", user=user, session=record["id"], methode=self.command, chemin=path[:80])
+            return self.send(403, "lecture seule : action réservée au propriétaire de la session\n".encode())
+        self.relay(record, reader=True)
 
     def leave(self, record: dict) -> None:
         """Déconnecter (bouton ajouté par la porte) : requête du script de la page, même origine, en-tête propre.
@@ -1405,10 +1502,11 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         self.send(200, json.dumps(answer, ensure_ascii=False).encode(), "application/json; charset=utf-8",
                   [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
 
-    def relay(self, record: dict) -> None:
+    def relay(self, record: dict, reader: bool = False) -> None:
         self.record = record  # page d'attente (unreachable) : étapes et durée du démarrage de cette session
-        self.hub.seen[record["id"]] = time.time()  # dernière requête : mise en veille après inactivité
-        if time.time() - self.hub.used.get(record["id"], 0) > 3600:  # dernier usage, pour la durée de conservation
+        if not reader:  # dernière requête du propriétaire : mise en veille après inactivité (un relecteur ne la retarde pas)
+            self.hub.seen[record["id"]] = time.time()
+        if not reader and time.time() - self.hub.used.get(record["id"], 0) > 3600:  # dernier usage, pour la durée de conservation
             self.hub.used[record["id"]] = time.time()
             threading.Thread(target=self.hub.touch, args=(record,), daemon=True).start()
         known = self.hub.saves.get(record["id"], {})
@@ -1417,7 +1515,9 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                 self.hub.saves.setdefault(record["id"], {})["checked"] = int(time.time())
             threading.Thread(target=self.hub.refresh, args=(record,), daemon=True).start()
         target = self.hub.backend.upstream(record)
-        headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", "")}
+        headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", ""),
+                   # rôle posé par le hub seul (celui du navigateur est retiré par relay.forward), vérifié par la porte
+                   relecteurs.ROLE_HEADER: relecteurs.READER if reader else relecteurs.OWNER}
         if target.get("password"):
             headers["Authorization"] = "Basic " + base64.b64encode(f"opencode:{target['password']}".encode()).decode()
         if target.get("key"):

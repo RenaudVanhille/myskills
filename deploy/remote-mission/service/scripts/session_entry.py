@@ -96,7 +96,9 @@ import demarrage  # noqa: E402
 import couches  # noqa: E402
 import egress  # noqa: E402
 import llm_relay  # noqa: E402
+import lecture  # noqa: E402
 import relay  # noqa: E402
+import relecteurs  # noqa: E402
 import vault_nav  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -635,6 +637,9 @@ class Gate(BaseHTTPRequestHandler):
             return self.synchro()
         if self.path.startswith("/_gate/"):
             return self.json(404, {"error": "inconnu"})
+        if self.reader() and not relecteurs.allowed(self.command, self.path):  # rôle posé par le hub, signé avec lui
+            log("refus_relecteur", path=self.path.split("?")[0][:80])
+            return self.json(403, {"error": "lecture seule : action réservée au propriétaire de la session"})
         if not self.repo.ready.is_set():
             return self.waiting()
         if self.command == "GET" and self.path == "/_myskills/entree.js":
@@ -659,6 +664,29 @@ class Gate(BaseHTTPRequestHandler):
             return arbre.stream(self, self.upstream, {"Authorization": self.auth}, self.bus)
         relay.forward(self, self.upstream, {"Authorization": self.auth})
         self.rfile = self.stream
+
+    def reader(self) -> bool:
+        """Requête d'un relecteur invité (en-tête de rôle posé par le hub, celui du navigateur retiré)."""
+        return self.headers.get(relecteurs.ROLE_HEADER) == relecteurs.READER
+
+    def reading(self, args: dict) -> None:
+        """Page de lecture : conversations de la mission et messages de celle choisie, en texte, sans script."""
+        port, work = int(self.upstream.rsplit(":", 1)[1]), str(self.repo.work)
+        try:
+            code, answer = opencode_call(port, self.auth, "GET", "/api/session?directory=" + urllib.parse.quote(work), None, 30)
+            listed = lecture.chats(answer if code == 200 else None, work)
+            wanted = args.get("c", "")
+            current = wanted if any(c["id"] == wanted for c in listed) else (listed[0]["id"] if listed else "")
+            read = []
+            if current:
+                code, answer = opencode_call(port, self.auth, "GET", f"/api/session/{current}/message?limit=200&order=desc",
+                                             None, 30)
+                read = lecture.messages(answer if code == 200 else None)
+        except (OSError, ValueError):
+            return self.json(502, {"error": "conversations illisibles : OpenCode injoignable"})
+        body = lecture.page(self.mission_name(), "", listed, current, read).encode("utf-8")
+        return self.raw(200, body, "text/html; charset=utf-8",
+                        [("Content-Security-Policy", lecture.CSP), ("Cache-Control", "no-store")])
 
     def allowed(self) -> bool:
         """Requête vers OpenCode admise (opencode_routes) ; le corps lu est rejoué pour le relais."""
@@ -688,6 +716,8 @@ class Gate(BaseHTTPRequestHandler):
         files = Files(self.repo.work, self.repo.agent)
         args = {k: v[0] for k, v in urllib.parse.parse_qs(query).items()}
         try:
+            if self.command == "GET" and path == "/_myskills/lecture":
+                return self.reading(args)
             if self.command == "GET" and path == "/_myskills/fichiers":
                 body, kind = self.assets["fichiers.html"]
                 return self.raw(200, body, kind, [("Content-Security-Policy", PAGE_CSP), ("Cache-Control", "no-store")])
@@ -697,7 +727,7 @@ class Gate(BaseHTTPRequestHandler):
             if self.command == "GET" and path == "/_myskills/api/arbre":
                 return self.json(200, {"files": files.tree(), "documents": files.documents(), "mission": self.mission_name(),
                                        "max_mb": self.upload_max // (1024 * 1024),
-                                       "preview": all(name in self.assets for name in LIBS)})
+                                       "preview": all(name in self.assets for name in LIBS), "lecture": self.reader()})
             if self.command == "GET" and path == "/_myskills/api/fichier":
                 body, kind, headers = files.read(args.get("f", ""))
                 return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])

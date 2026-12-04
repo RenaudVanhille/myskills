@@ -101,7 +101,10 @@ def forward(handler, upstream: str, headers: dict, keep_cookie=lambda name: True
         return _plain(handler, 411, "corps de requête à longueur connue attendu\n")
     length = int(handler.headers.get("Content-Length") or 0)
     body = Body(handler.rfile, length) if length else None  # en flux : un dépôt de document ne tient pas en mémoire
-    sent = {k: v for k, v in handler.headers.items() if k.lower() not in HOP}
+    # En-têtes posés par l'appelant (signature, rôle...) : ceux du navigateur du même nom sont retirés, quelle que
+    # soit leur casse, pour qu'il ne puisse ni les doubler ni les imiter.
+    ours = {k.lower() for k in headers}
+    sent = {k: v for k, v in handler.headers.items() if k.lower() not in HOP and k.lower() not in ours}
     cookies = [c.strip() for c in (handler.headers.get("Cookie") or "").split(";")
                if c.strip() and keep_cookie(c.strip().split("=", 1)[0])]
     if cookies:
