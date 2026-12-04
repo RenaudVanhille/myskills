@@ -11,6 +11,7 @@ conflit : branche de secours, retouche GitLab intacte ; photos d'étape (bouton,
 refusé pendant que l'agent travaille) ; mission créée depuis le hub : conversation
 de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle ;
 fonctions d'OpenCode hors de la mission (terminal, shell, identifiants, dossier extérieur) refusées.
+Relecteur invité (rôle du hub) : lectures seules, conversation en texte sans script.
 
 Usage : python session_gate.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -57,6 +58,13 @@ class H(BaseHTTPRequestHandler):
                      {"id": "ses_fille", "parentID": "ses_demarrage", "location": {"directory": os.getcwd()}, "time": {"updated": 8}}]
             body = json.dumps({"data": chats + ([{"id": "ses_demarrage", "location": {"directory": os.getcwd()},
                                                   "time": {"updated": 5}}] if started else [])}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if self.path.startswith("/api/session/ses_demarrage/message?"):  # messages lus pour un relecteur
+            body = json.dumps({"data": [
+                {"info": {"role": "assistant", "time": {"created": 1700000002000}},
+                 "parts": [{"type": "text", "text": "Réponse <script>alert(1)</script>"}, {"type": "tool", "tool": "read", "state": {"title": "mission.json"}}]},
+                {"info": {"role": "user", "time": {"created": 1700000001000}}, "parts": [{"type": "text", "text": "Fais la revue"}]}],
+                "cursor": None}).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path == "/api/session/active":  # agent au travail tant que le fichier .busy existe
             busy = Path(os.environ["FAKE_CALLS"] + ".busy").exists()
@@ -241,6 +249,27 @@ def check_routes(port: int, mission: Path) -> None:
     expect(f"porte : lecture dans la mission refusée ({code})", code == 200)
 
 
+def check_reader(port: int) -> None:
+    """Relecteur invité (rôle posé par le hub) : lectures de la liste fermée seulement, conversation en texte."""
+    role = {"X-Myskills-Role": "lecteur", "Accept": "text/html"}
+    for method, path in (("GET", "/"), ("GET", "/api?x=1"), ("GET", "/page"), ("PUT", "/_myskills/api/depot?nom=a.txt"),
+                         ("POST", "/_myskills/api/photo?nom=x"), ("POST", "/_myskills/api/retour?id=x"), ("GET", "/_myskills/entree.js")):
+        code, _, _ = call(port, method, path, b"", role)
+        expect(f"relecteur : {method} {path} accepté ({code})", code == 403)
+    code, headers, page = call(port, "GET", "/_myskills/lecture", b"", role)
+    text = page.decode("utf-8", "replace")
+    expect(f"relecteur : page de lecture refusée ({code})", code == 200 and "Lecture seule" in text)
+    expect("relecteur : script dans la page de lecture", "<script" not in text and "&lt;script&gt;" in text
+           and headers.get("content-security-policy", "").startswith("default-src 'none'"))
+    expect("relecteur : messages absents ou dans le désordre",
+           0 < text.find("Fais la revue") < text.find("Réponse") and "Outil : read · mission.json" in text)
+    expect("relecteur : formulaire dans la page de lecture", "<form" not in text and "<textarea" not in text)
+    code, _, tree = call(port, "GET", "/_myskills/api/arbre", b"", role)
+    expect(f"relecteur : fichiers non lisibles ou boutons d'écriture annoncés ({code})",
+           code == 200 and json.loads(tree).get("lecture") is True)
+    expect("propriétaire annoncé relecteur", json.loads(call(port, "GET", "/_myskills/api/arbre")[2]).get("lecture") is False)
+
+
 def signed(port: int, method: str, path: str, body: str = "") -> tuple[int, dict]:
     status, data = request(port, method, path, relay.sign(KEY.encode(), method, path), body)
     try:
@@ -390,6 +419,7 @@ def main() -> int:
         check_files(port, mission)
         check_routes(port, mission)
         check_photos(port, mission, workspace / "home" / ".myskills-photos")
+        check_reader(port)
 
         expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
         agent = json.loads((OUT / "agent-env.json").read_text(encoding="utf-8"))

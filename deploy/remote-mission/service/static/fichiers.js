@@ -26,6 +26,9 @@
       .then(function (data) {
         files = data.files || []; docs = data.documents || "documents"; maxMb = data.max_mb || 50;
         if (data.mission) { $("mission").textContent = data.mission; document.title = data.mission + " · fichiers"; }
+        if (data.lecture) {  // relecteur invité : ni dépôt ni photo, retour à la conversation en lecture
+          $("ouvrir-depot").hidden = true; $("ouvrir-photos").hidden = true; $("lire-conversation").hidden = false;
+        }
         known = {}; byName = {};
         files.forEach(function (f) {
           known[f.p] = f;

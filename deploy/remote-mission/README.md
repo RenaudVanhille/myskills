@@ -87,6 +87,16 @@ flowchart LR
   la photo et fait un commit « retour » : l'historique n'est jamais réécrit, un retour se défait. Refusé
   tant que l'agent travaille (`GET /api/session/active` d'OpenCode) ; la conversation n'est pas remise en
   arrière, la page donne la phrase à écrire à l'agent.
+- **Relecteurs invités** (`lib/relecteurs.py`, `lib/lecture.py`) : le propriétaire d'une session invite,
+  depuis sa carte (bouton Relecteurs), un utilisateur GitLab qui peut voir la mission (`read_level`), et le
+  retire quand il veut (dix au plus ; la session supprimée ou expirée emporte ses invitations, gardées par
+  le hub dans `_hub_relecteurs.json` de son dossier de travail). Le relecteur trouve la session sous « À
+  relire » et la suit (`/suivre/ID`) : cookie de rôle lecteur, invitation et droit de lecture revus à chaque
+  requête. Il ne voit que la conversation en texte (`/_myskills/lecture`, page sans script ni formulaire,
+  rechargée toute seule) et les fichiers de la mission, sans dépôt ni photo ; jamais l'interface d'OpenCode,
+  il ne peut pas écrire à l'agent. Le hub ne relaie pour lui que des lectures (GET) d'une liste fermée et
+  pose l'en-tête `X-Myskills-Role` (celui du navigateur est retiré), que la porte vérifie à son tour. Il
+  n'entre pas dans le dernier usage de la session ni ne retarde sa mise en veille.
 - **Publier** : bouton de la page d'accueil, et à chaque entrée. Le hub appelle la porte
   (`POST /_gate/synchro`, signé, corps couvert par son empreinte) avec le jeton GitLab de l'utilisateur, son
   nom et son courriel : les commits portent son nom, GitLab vérifie ses droits au push et son journal
@@ -445,6 +455,7 @@ compris, lu avec le jeton `read_api` du hub (`access`).
 | --- | --- |
 | Voir la mission sur l'accueil | Reporter (20, `read_level`) |
 | Ouvrir une session, y entrer | Developer (30, `write_level`) |
+| Suivre une session en relecteur invité | Reporter (20, `read_level`), revu à chaque requête |
 | Toutes les `sweep_minutes` | Developer : sinon l'entrée est coupée |
 | Publier | les droits de l'utilisateur, vérifiés par GitLab au push (son jeton) |
 | Créer une mission (`creation`) | Developer (30, `creation.level`) sur un groupe de `creation.groups` |

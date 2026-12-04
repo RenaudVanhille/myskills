@@ -9,6 +9,7 @@ publié (état affiché), session supprimée fermée ; nouvelle mission (jeton d
 sur le groupe, projet privé avec topic et squelette, utilisateur Maintainer, échec sans projet laissé,
 doublon signalé), arrêt de session refusé sans veille possible ; Déconnecter depuis la session (en-tête du
 bouton, même origine, cookie de la session) : publication, accueil, cookie de la session oublié.
+Relecteur invité : invitation par le propriétaire, entrée en lecture seule, lectures seules relayées, retrait.
 
 Usage : python hub.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -164,6 +165,7 @@ class Upstream(BaseHTTPRequestHandler):
             return
         body = json.dumps({"authorization": self.headers.get("Authorization"), "cookie": self.headers.get("Cookie"),
                            "host": self.headers.get("X-Forwarded-Host"), "path": self.path,
+                           "role": self.headers.get("X-Myskills-Role"),
                            "signed": relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "GET", self.path)}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -270,6 +272,44 @@ def open_session(hub: str, csrf: str, mission: str = "archi/portail", origin: st
     return request("POST", HUB_HOST, "/sessions", hub, urlencode({"mission": mission, "csrf": csrf}), headers)
 
 
+def check_readers(sid: str, host: str, alice: str, alice_csrf: str, bob: str, bob_csrf: str, carol: str) -> None:
+    """Relecteur invité : invitation par le propriétaire seul, entrée par /suivre, lectures seules, retrait immédiat."""
+    origin, path = {"Origin": f"http://{HUB_HOST}"}, f"/sessions/{sid}/relecteurs"
+    invite = lambda who, csrf, name, **more: request("POST", HUB_HOST, path, who, urlencode({"csrf": csrf, "nom": name, **more}), origin)[0]
+    expect("carol suit une session sans invitation", request("GET", HUB_HOST, f"/suivre/{sid}", carol)[0] == 403)
+    expect("bob invite sur la session d'alice", invite(bob, bob_csrf, "carol") == 403)
+    expect("invitation sans jeton anti-CSRF", invite(alice, "", "carol") == 403)
+    expect("alice s'invite elle-même", invite(alice, alice_csrf, "alice") == 400)
+    expect("utilisateur inconnu de GitLab invité", invite(alice, alice_csrf, "inconnu") == 403)
+    expect("invitation de carol refusée", invite(alice, alice_csrf, "@Carol") == 303)
+    expect("relecteurs absents de la carte d'alice", 'value="carol"' in request("GET", HUB_HOST, "/", alice)[3])
+    page = request("GET", HUB_HOST, "/", carol)[3]
+    expect("carol : session à relire absente de l'accueil", "À relire" in page and f"/suivre/{sid}" in page)
+    expect("carol entre en propriétaire", request("GET", HUB_HOST, f"/entrer/{sid}", carol)[0] == 403)
+    status, headers, _, _ = request("GET", HUB_HOST, f"/suivre/{sid}", carol)
+    entry = urlparse(headers.get("Location", ""))
+    expect(f"carol : suivre refusé ({status})", status == 303 and entry.path == "/_hub/entrer")
+    status, headers, cookies, _ = request("GET", host, f"{entry.path}?{entry.query}")
+    carol_s = cookie_of(cookies, "msk_s")
+    expect("carol : pas menée à la lecture", status == 303 and headers.get("Location") == "/_myskills/lecture" and bool(carol_s))
+    before = len(TOKENS)
+    status, _, _, body = request("GET", host, "/_myskills/lecture", carol_s, headers={"X-Myskills-Role": "proprietaire"})
+    seen = json.loads(body) if status == 200 else {}
+    expect(f"carol : lecture non relayée ({status})", status == 200 and seen.get("signed") is True)
+    expect("carol : rôle du navigateur gardé ou rôle de lecteur absent", seen.get("role") == "lecteur")
+    expect("carol : entrée du relecteur synchronisée comme le propriétaire", len(TOKENS) == before)
+    status, headers, _, _ = request("GET", host, "/", carol_s, headers={"Accept": "text/html"})
+    expect("carol : accueil de la session ouvert", status == 303 and headers.get("Location") == "/_myskills/lecture")
+    for method, where in (("GET", "/echo"), ("POST", "/post"), ("PUT", "/_myskills/api/depot?nom=a.txt"),
+                          ("POST", "/_myskills/api/photo"), ("GET", "/_myskills/api/fichier/../../etc")):
+        expect(f"carol : {method} {where} relayé", request(method, host, where, carol_s, "a=1" if method != "GET" else "")[0] == 403)
+    expect("carol : fichiers illisibles", request("GET", host, "/_myskills/api/arbre", carol_s)[0] == 200)
+    expect("retrait de carol refusé", invite(alice, alice_csrf, "carol", retirer="1") == 303)
+    expect("carol lit encore après son retrait", request("GET", host, "/_myskills/lecture", carol_s)[0] == 403)
+    expect("carol suit encore après son retrait", request("GET", HUB_HOST, f"/suivre/{sid}", carol)[0] == 403)
+    expect("session encore à relire chez carol", "À relire" not in request("GET", HUB_HOST, "/", carol)[3])
+
+
 hub_proc = subprocess.Popen([sys.executable, str(HUB_SCRIPT), "serve", "--config", str(OUT / "hub.json"), "--port", str(PORT)],
                             env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 try:
@@ -322,6 +362,7 @@ try:
            seen.get("authorization") == "Basic " + base64.b64encode(b"opencode:mot-de-passe").decode())
     expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
     expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
+    expect("relais : rôle du propriétaire absent", seen.get("role") == "proprietaire")
     expect("entrée : session non synchronisée avec le jeton de l'utilisateur",
            until(lambda: any(t.get("token") == "tok-alice" and t.get("publish") for t in TOKENS)))
     expect("jeton de l'utilisateur en clair vers la session", TOKENS and all(t.get("sealed") for t in TOKENS))
@@ -363,6 +404,7 @@ try:
     page = request("GET", HUB_HOST, "/?filtre=equipe&q=portail", bob)[3]
     expect("filtre « où d'autres travaillent » sans la mission d'alice", "archi/portail" in page and 'aria-current="page">Où' in page)
     expect("carol (Reporter) ouvre une session", open_session(carol, carol_csrf)[0] == 403)
+    check_readers(sid, session_host, alice, alice_csrf, bob, bob_csrf, carol)
 
     # Nouvelle mission : jeton de groupe côté hub, rôle Developer sur le groupe exigé, utilisateur Maintainer.
     post = {"Origin": f"http://{HUB_HOST}"}
