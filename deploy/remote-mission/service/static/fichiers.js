@@ -91,6 +91,7 @@
     view.scrollTop = 0;
     if (!known[path]) { view.appendChild(el("p", {class: "notice"}, "Fichier introuvable dans la mission.")); return; }
     if (kind === "md") return markdown(path, view);
+    if (kind === "base") return bases(path, view);
     if (IMG.indexOf(kind) >= 0) { var box = el("div", {class: "doc"}); box.appendChild(el("img", {class: "media", src: raw(path), alt: base(path)})); view.appendChild(box); return; }
     if (MEDIA.indexOf(kind) >= 0) { view.appendChild(el(/^(mp3|m4a|wav)$/.test(kind) ? "audio" : "video", {class: "media", src: raw(path), controls: ""})); return; }
     if (kind === "pdf") { view.appendChild(el("iframe", {class: "pdf", src: raw(path), title: base(path)})); return; }
@@ -156,7 +157,60 @@
       box.appendChild(content); view.appendChild(box);
       links(path, content); callouts(content);
       diagrams(content);
+      backlinks(path, box);
     });
+  }
+
+  // -- vault : rétroliens et tableaux (calculés par la porte, rendus en texte) ---------------------
+  function noteLink(path, title) {
+    return el("a", {href: "#f=" + encodeURIComponent(path), title: path}, title || base(path));
+  }
+
+  function backlinks(path, box) {
+    fetch(API + "retroliens?f=" + encodeURIComponent(path), {headers: {Accept: "application/json"}, cache: "no-store"})
+      .then(function (r) { return r.ok ? r.json() : {links: []}; })
+      .then(function (data) {
+        var items = data.links || [], sec = el("section", {class: "backlinks"});
+        sec.appendChild(el("h2", null, "Rétroliens" + (items.length ? " (" + items.length + ")" : "")));
+        if (!items.length) sec.appendChild(el("p", {class: "muted small"}, "Aucune note de la mission ne lie celle-ci."));
+        var ul = el("ul");
+        items.forEach(function (item) { var li = el("li"); li.appendChild(noteLink(item.p, item.title)); ul.appendChild(li); });
+        if (items.length) sec.appendChild(ul);
+        box.appendChild(sec);
+      })
+      .catch(function () { /* rétroliens facultatifs */ });
+  }
+
+  function bases(path, view) {
+    fetch(API + "tableau?f=" + encodeURIComponent(path), {headers: {Accept: "application/json"}, cache: "no-store"})
+      .then(function (r) { return r.json().then(function (data) { if (!r.ok) throw new Error(data.error || "code " + r.status); return data; }); })
+      .then(function (data) {
+        var box = el("article", {class: "doc"});
+        if (!(data.views || []).length) box.appendChild(el("p", {class: "muted"}, "Aucun tableau dans ce fichier."));
+        (data.views || []).forEach(function (v) {
+          box.appendChild(el("h2", null, v.name + " (" + (v.rows.length + (v.more || 0)) + ")"));
+          if (!v.rows.length) { box.appendChild(el("p", {class: "muted small"}, "Aucune note pour l’instant.")); return; }
+          var table = el("table"), head = el("tr");
+          v.columns.forEach(function (c) { head.appendChild(el("th", null, c)); });
+          table.appendChild(head);
+          v.rows.forEach(function (row) {
+            var tr = el("tr"), first = el("td");
+            first.appendChild(noteLink(row.p, row.title)); tr.appendChild(first);
+            row.cells.forEach(function (c) { tr.appendChild(el("td", null, c)); });
+            table.appendChild(tr);
+          });
+          box.appendChild(table);
+          if (v.more) box.appendChild(el("p", {class: "muted small"}, "… et " + v.more + " autres notes."));
+        });
+        view.appendChild(box);
+      })
+      .catch(function (e) {
+        view.appendChild(el("p", {class: "notice"}, (e.message || "Tableau illisible") + " : texte du fichier."));
+        fetch(raw(path)).then(function (r) { return r.text(); }).then(function (text) {
+          var box = el("div", {class: "doc"}), pre = el("pre");
+          pre.appendChild(el("code", null, text)); box.appendChild(pre); view.appendChild(box);
+        });
+      });
   }
 
   function unescapeUri(text) {  // marked encode les adresses (espaces, accents)

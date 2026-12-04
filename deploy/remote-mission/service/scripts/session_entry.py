@@ -96,6 +96,7 @@ import couches  # noqa: E402
 import egress  # noqa: E402
 import llm_relay  # noqa: E402
 import relay  # noqa: E402
+import vault_nav  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
 import photos  # noqa: E402
@@ -696,6 +697,17 @@ class Gate(BaseHTTPRequestHandler):
             if self.command == "GET" and path == "/_myskills/api/fichier":
                 body, kind, headers = files.read(args.get("f", ""))
                 return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])
+            if self.command == "GET" and path == "/_myskills/api/retroliens":  # vault : notes qui lient celle-ci
+                target = args.get("f", "")
+                files.resolve(target)
+                return self.json(200, {"links": vault_nav.backlinks(files, target)})
+            if self.command == "GET" and path == "/_myskills/api/tableau":  # vault : tableaux d'un fichier .base
+                if not args.get("f", "").endswith(".base"):
+                    raise FilesError(400, "fichier .base attendu")
+                try:
+                    return self.json(200, vault_nav.table(files, args["f"]))
+                except vault_nav.Unsupported as error:
+                    return self.json(422, {"error": f"tableau non pris en charge par l'aperçu ({error})"})
             if self.command == "PUT" and path == "/_myskills/api/depot":
                 return self.upload(files, args)
             if self.command == "GET" and path == "/_myskills/api/photos":
