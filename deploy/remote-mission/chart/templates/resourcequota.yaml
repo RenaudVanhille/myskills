@@ -8,7 +8,7 @@ metadata:
   labels: {{- include "myskills.labels" $ | nindent 4 }}
 spec:
   hard:
-    pods: {{ add .maxSessions .nodes 2 | quote }}
+    pods: {{ add .maxSessions .nodes 2 (ternary $.Values.egress.replicas 0 $.Values.egress.enabled) | quote }}   # + hub, relais de sortie
     persistentvolumeclaims: {{ .maxVolumes | quote }}
     requests.storage: {{ .storage }}
     limits.memory: {{ .memory }}

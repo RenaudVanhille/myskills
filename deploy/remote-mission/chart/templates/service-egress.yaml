@@ -1,0 +1,13 @@
+{{- if .Values.egress.enabled }}
+# Service du relais de sortie : le hub le résout et passe son adresse aux sessions, qui n'ont pas de DNS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "myskills.name" . }}-egress
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  selector: {app: myskills-egress, app.kubernetes.io/instance: {{ .Release.Name }}}
+  ports:
+    - port: {{ .Values.egress.port }}
+      targetPort: {{ .Values.egress.port }}
+{{- end }}

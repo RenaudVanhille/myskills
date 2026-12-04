@@ -37,6 +37,9 @@ spec:
           ports: [{containerPort: 8780}]
           envFrom:
             - secretRef: {name: {{ .Values.secrets.hub }}}
+            {{- if .Values.egress.enabled }}
+            - secretRef: {name: {{ .Values.secrets.egress }}}   # EGRESS_SECRET : jetons de sortie des sessions
+            {{- end }}
           {{- if .Values.caSecret }}
           env:
             - {name: SSL_CERT_FILE, value: /ca/ca-bundle.crt}

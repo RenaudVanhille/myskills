@@ -1,0 +1,33 @@
+{{- if and .Values.egress.enabled .Values.networkPolicy.enabled }}
+# Relais de sortie : entrée depuis les sessions seulement ; sortie vers le DNS du cluster et Internet sur
+# egress.ports, sans les plages internes, plus les adresses fixées de egress.hosts.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "myskills.name" . }}-egress
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app: myskills-egress, app.kubernetes.io/instance: {{ .Release.Name }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: myskills-session}
+      ports: [{port: {{ .Values.egress.port }}}]
+  egress:
+    {{- include "myskills.dnsEgress" . | nindent 4 }}
+    - to:
+        {{- range .Values.egress.internetCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+            except: {{- toYaml $.Values.egress.exceptCidrs | nindent 14 }}
+        {{- end }}
+        {{- range $name, $ip := .Values.egress.hosts }}
+        - ipBlock: {cidr: {{ $ip }}/32}
+        {{- end }}
+      ports:
+        {{- range .Values.egress.ports }}
+        - port: {{ . }}
+        {{- end }}
+{{- end }}

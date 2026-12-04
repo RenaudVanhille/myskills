@@ -480,7 +480,7 @@ sur `main` ; on ne les modifie jamais à la main (AGENTS.md, section 9).
 | `scripts/check_commit.py` | Vérifie un titre de PR ou un message de commit (Conventional Commits), lu par release-please |
 | `release-please-config.json`, `.release-please-manifest.json` | Release automatisée : sections du journal, fichiers dont la version monte, version publiée |
 | `scripts/install.py` | Installation et synchronisation depuis GitHub (`sync`, `status`) pour les cinq outils, en global ou par projet |
-| `deploy/remote-mission/` | Missions menées à distance, hors des skills : hub connecté par GitLab (`service/hub_server.py`), une session par utilisateur et par mission (OpenCode web, porte signée, espace persistant, publication au nom de l'utilisateur) sur Azure Container Apps ou Kubernetes (chart Helm), image avec les outils de tous les skills, dev local docker-compose ; contrat et tests dans `run.py` ([guide](deploy/remote-mission/README.md)) |
+| `deploy/remote-mission/` | Missions menées à distance, hors des skills : hub connecté par GitLab (`service/hub_server.py`), une session par utilisateur et par mission (OpenCode web, porte signée, espace persistant, publication au nom de l'utilisateur, sorties par nom de domaine réglées par mission via un relais de sortie) sur Azure Container Apps ou Kubernetes (chart Helm), image avec les outils de tous les skills, dev local docker-compose ; contrat et tests dans `run.py` ([guide](deploy/remote-mission/README.md)) |
 | `tests/` | Documents de test, résultats attendus, `run.py` (scripts), `judge.py` (agents et déclenchement des skills) et `cost.py` (coût des agents, historique dans `costs.csv`) |
 
 Vérification du plugin Claude Code : `claude plugin validate .`

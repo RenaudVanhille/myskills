@@ -15,13 +15,14 @@ Traces LiteLLM Lens (plugin) : leur adresse passe aussi par le relais (/v1/trace
 Bibliothèque standard seulement.
 """
 
-import http.client
 import json
 import re
 import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+
+import egress
 
 PLACEHOLDER = "relais-porte-{name}"
 ENV_REF = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -175,9 +176,9 @@ class Relay:
         upstream = urlparse(route["upstream"])
         if body:
             headers["Content-Length"] = str(len(body))
-        kind = http.client.HTTPSConnection if upstream.scheme == "https" else http.client.HTTPConnection
-        options = {"context": ssl.create_default_context()} if upstream.scheme == "https" else {}
-        conn = kind(upstream.hostname, upstream.port, timeout=self.timeout, **options)
+        # par le relais de sortie quand la porte en a un (HTTPS_PROXY, hors NO_PROXY), directement sinon
+        conn = egress.connection(route["upstream"], self.timeout,
+                                 ssl.create_default_context() if upstream.scheme == "https" else None)
         try:
             conn.request(handler.command, upstream.path.rstrip("/") + path + (f"?{target.query}" if target.query else ""),
                          body=body or None, headers=headers)

@@ -29,6 +29,7 @@ from urllib.parse import quote
 import access
 import couches
 import discovery
+import egress
 
 TITLE = re.compile(r"^[^\W_][\w .+-]{1,78}[^\W_]$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$")
@@ -121,9 +122,10 @@ def _skeleton(nature: str, title: str) -> list[dict]:
                 for f in sorted(folder.rglob("*")) if f.is_file()]
 
 
-def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "") -> str:
+def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "",
+           exits: list[str] | None = None) -> str:
     """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon. nature : « couche/nature »,
-    ou nature seule pour la couche par défaut."""
+    ou nature seule pour la couche par défaut. exits : entrées de egress.catalog ouvertes (topics sortie-<id>)."""
     rules = config["creation"]
     title, description = title.strip(), description.strip()[:500]
     if group not in rules["groups"]:
@@ -144,13 +146,16 @@ def create(config: dict, user: str, group: str, title: str, nature: str, descrip
         raise CreationError(f"droits sur le groupe illisibles : {error}") from error
     if not allowed:
         raise CreationError(f"rôle {access.LEVELS.get(rules.get('level', 30))} requis sur le groupe {group}")
+    unknown = sorted(set(exits or []) - set((config.get("egress") or {}).get("catalog", {})))
+    if unknown:
+        raise CreationError(f"sorties inconnues : {', '.join(unknown)}")
     files = skeleton(nature, title, layer, description)
     code, found = _call(config, "GET", f"/groups/{quote(group, safe='')}")
     if code != 200 or not isinstance(found, dict):
         raise CreationError(f"groupe {group} illisible avec le jeton de création (code {code})")
     code, project = _call(config, "POST", "/projects", {
         "name": title, "path": path, "namespace_id": found["id"], "description": description,
-        "visibility": "private", "topics": [config["discovery"]["topic"], couches.TOPIC + layer["id"]], "default_branch": "main",
+        "visibility": "private", "topics": [config["discovery"]["topic"], couches.TOPIC + layer["id"], *topics_of(config, exits)], "default_branch": "main",
         "initialize_with_readme": False})
     if code == 400 and "taken" in json.dumps(project):
         raise CreationError(f"une mission {group}/{path} existe déjà")
@@ -174,3 +179,37 @@ def create(config: dict, user: str, group: str, title: str, nature: str, descrip
     with discovery._lock:
         discovery._cache.clear()
     return project.get("path_with_namespace") or f"{group}/{path}"
+
+
+def topics_of(config: dict, exits: list[str] | None) -> list[str]:
+    catalog = (config.get("egress") or {}).get("catalog", {})
+    return [egress.TOPIC + key for key in catalog if key in set(exits or [])]
+
+
+def set_exits(config: dict, path: str, user: str, exits: list[str]) -> list[str]:
+    """Sorties d'une mission choisies par un mainteneur : topics sortie-<id> remplacés dans GitLab avec le jeton de
+    création (l'utilisateur n'a pas la portée api), les autres topics gardés. Renvoie le nouveau choix ;
+    CreationError sinon (rôle, entrée inconnue, mission hors des groupes de création)."""
+    catalog = (config.get("egress") or {}).get("catalog", {})
+    unknown = sorted(set(exits) - set(catalog))
+    if unknown:
+        raise CreationError(f"sorties inconnues : {', '.join(unknown)}")
+    try:
+        if access.level(config, path, user) < MAINTAINER:
+            raise CreationError("rôle Maintainer requis sur la mission pour choisir ses sorties")
+    except (PermissionError, OSError, ValueError) as error:
+        raise CreationError(f"droits illisibles : {error}") from error
+    code, project = _call(config, "GET", f"/projects/{quote(path, safe='')}")
+    if code != 200 or not isinstance(project, dict):
+        raise CreationError(f"mission illisible avec le jeton de création (code {code}) : choisissez ses sorties dans "
+                            f"GitLab (topics {egress.TOPIC}<id>)")
+    topics = [t for t in project.get("topics") or project.get("tag_list") or [] if not str(t).startswith(egress.TOPIC)]
+    code, _ = _call(config, "PUT", f"/projects/{project['id']}", {"topics": [*topics, *topics_of(config, exits)]})
+    if code != 200:
+        raise CreationError(f"sorties non enregistrées (code {code})")
+    known = config["missions"].get(path)
+    if known and known.get("_discovered"):
+        known["egress"] = [key for key in catalog if key in set(exits)]
+    with discovery._lock:
+        discovery._cache.clear()
+    return [key for key in catalog if key in set(exits)]
