@@ -956,6 +956,94 @@
       }
     },
     {
+      "name": "recette.py",
+      "role": "Recette de sécurité d'un déploiement réel. sonde, lancée dans un conteneur de session (kubectl exec, az containerapp exec) : compte non root sans capacité ni élévation, sans jeton Kubernetes ; pas de DNS externe ; Internet, métadonnées du cloud, API Kubernetes et cibles --interdit injoignables en direct ; relais de sortie : 407 sans jeton, 403 hors liste, IP en clair et métadonnées, 200 pour --permis, jeton de sa propre portée ; agent : aucun secret de la porte ou du hub ni vraie clé de modèle dans son environnement, celui d'OpenCode (launch.json) et ses processus (noms seulement), pas d'identité managée. web : hub sans script (CSP default-src 'none', frame-ancestors 'none', nosniff, cookies Secure et HttpOnly), session jamais ouverte sans connexion.",
+      "usage": "uv run deploy/remote-mission/service/scripts/recette.py sonde [--role agent|porte] [--interdit HOTE:PORT]... [--permis DOMAINE]... [--refuse DOMAINE]... [--nom NOM] [--launch DOSSIER] [--sans-processus] | web --hub URL [--session URL]...",
+      "options": {
+        "sonde": "contrôles depuis l'intérieur d'un conteneur de session",
+        "web": "contrôles des pages du hub et d'une session, de n'importe où",
+        "--role": "conteneur sondé : agent (défaut) ou porte",
+        "--interdit": "cible HOTE:PORT à trouver injoignable en direct, répétable (défaut : 1.1.1.1:443, 8.8.8.8:53, 169.254.169.254:80 et l'API Kubernetes)",
+        "--permis": "domaine (ou DOMAINE:PORT) que le relais doit laisser passer, répétable",
+        "--refuse": "domaine hors liste que le relais doit refuser, répétable (en plus de recette-refus.invalid)",
+        "--nom": "nom à ne pas pouvoir résoudre (défaut : example.com)",
+        "--launch": "dossier de launch.json de l'agent (défaut : AGENT_LAUNCH ou /run/myskills)",
+        "--sans-processus": "ne lit pas l'environnement des autres processus",
+        "--hub": "adresse du hub (web)",
+        "--session": "adresse d'une session, sans connexion (web), répétable"
+      },
+      "exit_codes": {
+        "0": "tous les contrôles passent (avertissements possibles)",
+        "1": "au moins un contrôle échoue, ou --hub manquant"
+      },
+      "report": {
+        "format": "json",
+        "description": "Rapport sur la sortie standard : un objet par contrôle, erreurs et avertissements ; noms de variables seulement, jamais leurs valeurs.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "role",
+            "checks",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "sonde",
+                "web"
+              ]
+            },
+            "role": {
+              "enum": [
+                "agent",
+                "porte",
+                null
+              ]
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "ok",
+                  "detail"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "session_entry.py",
       "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent, sans la clé de la session : lancé par la porte en root (AGENT_USER) ou, sans root (AGENT_LAUNCH), décrit dans un dossier partagé et lancé par agent_entry.py dans le conteneur de l'agent, état git au seul compte de la porte et gardes remises si l'agent les retire ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton Photos, à chaque validation d'étape et à la demande de l'agent (dossier MYSKILLS_PHOTO_INBOX, lu sans suivre de lien) ; retour à une photo par un nouveau commit, refusé tant que l'agent travaille. Relais LLM (lib/llm_relay.py, LLM_RELAY, LLM_RELAY_PORT) : OpenCode appelle le modèle par la porte, qui garde la clé (l'agent n'en a qu'une valeur de substitution) et refuse chemins hors de l'API, modèles non déclarés, outils exécutés par le fournisseur (recherche ou lecture web...) et MCP.",
       "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
