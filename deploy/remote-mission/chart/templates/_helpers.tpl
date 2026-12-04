@@ -32,6 +32,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if and (not $v.sessions.clusterDns) $v.sessions.hostAliases }}{{ $_ := set $backend "host_aliases" $v.sessions.hostAliases }}{{ end -}}
 {{- $t := $v.litellm.telemetry -}}
 {{- if and (or $t.enabled $t.lens) (not (include "myskills.foundry" .)) }}{{ $_ := set $backend "telemetry" (dict "litellm" (eq $t.enabled true) "lens" (eq $t.lens true) "lens_max_content" (int ($t.lensMaxContent | default 200000)) "user" ($t.user | default "pseudonyme") "tags" ($t.tags | default list)) }}{{ end -}}
+{{- $b := $v.litellm.budget | default dict -}}
+{{- if and $b.enabled (not (include "myskills.foundry" .)) }}{{ $budget := dict "api" ($b.adminUrl | default (trimSuffix "/v1" (trimSuffix "/" $v.litellm.url))) "max_usd" $b.maxUsd "key_env" "LITELLM_API_KEY" }}{{ if $b.duration }}{{ $_ := set $budget "duration" $b.duration }}{{ end }}{{ $_ := set $backend "budget" $budget }}{{ end -}}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
 {{- if $v.caSecret }}{{ $_ := set $backend "ca_secret" $v.caSecret }}{{ end -}}
 {{- if $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (list) }}{{ range $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (append $backend.image_pull_secrets .name) }}{{ end }}{{ end -}}

@@ -163,7 +163,7 @@ def main() -> int:
            and agent.get("command", [])[-1:] == [k8s_sessions.AGENT_ENTRY])
     expect("secret en clair dans les variables", "SESSION_KEY" not in env and "OPENCODE_SERVER_PASSWORD" not in env
            and hub.signer.token("session-key", sid) not in json.dumps(container.get("env")))
-    expect("Secrets non chargés", [s["secretRef"]["name"] for s in container.get("envFrom", [])] == [name, "myskills-session"])
+    expect("Secrets non chargés", [s["secretRef"]["name"] for s in container.get("envFrom", [])] == ["myskills-session", name])  # Secret de la session en dernier : sa clé LiteLLM l'emporte
     expect("branche ou lancement de l'agent", env.get("MISSION_BRANCH") == "session/alice" and env.get("AGENT_USER") == ""
            and env.get("AGENT_LAUNCH") == k8s_sessions.LAUNCH and env.get("GIT_STATE") == "/var/lib/myskills-git/etat"
            and env.get("LITELLM_BASE_URL") == "https://litellm.exemple.local/v1")

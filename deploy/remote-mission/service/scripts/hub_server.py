@@ -72,6 +72,8 @@ sys.path.insert(0, str(HERE / "lib"))
 sys.path.insert(2, str(HERE.parents[3] / "shared" / "scripts"))
 import access  # noqa: E402
 import avancement  # noqa: E402
+import budget  # noqa: E402
+import telemetrie  # noqa: E402
 import aca_sessions  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
@@ -382,6 +384,25 @@ class Hub:
                 out.update(dict(pool.map(fetch, pending[:100])))
         return out
 
+    def budget_open(self, sid: str, mission: str, user: str) -> None:
+        """Clé virtuelle LiteLLM de la session, avec son budget (hub.backend.budget) ; rien sans budget."""
+        backend = self.hub["backend"]
+        if budget.enabled(backend):
+            label = telemetrie.user_label((backend.get("telemetry") or {}).get("user", "pseudonyme"), user, self.signer.token)
+            budget.Client(backend).create(budget.key_of(self.signer.token, sid), sid, mission, label or "",
+                                          budget.limit(backend, self.config["missions"].get(mission)))
+
+    def budget_close(self, sid: str) -> None:
+        """Clé de la session retirée de LiteLLM (session supprimée, expirée ou pas créée) ; échec noté seulement."""
+        if budget.enabled(self.hub["backend"]):
+            try:
+                budget.Client(self.hub["backend"]).delete(budget.key_of(self.signer.token, sid))
+            except (OSError, PermissionError, ValueError) as error:
+                audit("budget_cle_non_retiree", session=sid, erreur=str(error)[:200])
+
+    def costs(self, records: list[dict]) -> dict[str, dict]:
+        return budget.costs(self.hub["backend"], self.signer.token, records)
+
     def merge_request_url(self, mission: str, state: dict | None) -> str:
         """Lien de la demande de fusion de la session (numéro donné par la porte, revérifié) ; vide sinon."""
         number = (state or {}).get("merge_request")
@@ -495,6 +516,7 @@ class Hub:
         for record in self.backend.all():
             if time.time() - record.get("last_used", record["created"]) > days * 86400:
                 self.backend.stop(record["id"])
+                self.budget_close(record["id"])
                 audit("session_expiree", user=record["owner"], session=record["id"], mission=record["mission"])
                 removed += 1
                 continue
@@ -638,6 +660,25 @@ def progress_lines(items: list[dict] | None) -> str:
     return f'<div class="steps">{rows}</div>' if rows else ""
 
 
+def cost_line(total: float | None) -> str:
+    """Coût LLM d'une mission : somme des clés de ses sessions ouvertes (budgets LiteLLM)."""
+    return (f'<div class="muted small">{icon("coin", 14)} Coût LLM des sessions ouvertes : {budget.dollars(total)}</div>'
+            if total is not None else "")
+
+
+def budget_line(cost: dict | None) -> str:
+    """Coût et budget LLM d'une session ; budget atteint : l'agent ne peut plus appeler le modèle."""
+    if not cost:
+        return ""
+    spent, top = cost["spend"], cost.get("max")
+    if top is not None and spent >= top:
+        return (f'<div class="status err">{icon("err")}<div><div>Budget LLM atteint : {budget.dollars(spent)} sur '
+                f'{budget.dollars(top)}</div><div class="hint">L’agent ne peut plus appeler le modèle. Publiez votre travail '
+                "et demandez à l’administrateur des missions de relever le budget.</div></div></div>")
+    share = f" sur {budget.dollars(top)}" if top else ""
+    return f'<div class="muted small">{icon("coin", 14)} Coût LLM : {budget.dollars(spent)}{share}</div>'
+
+
 def remedy(state: dict | None, branch: str) -> str:
     """Que faire, pour l'utilisateur, d'après le dernier état de la session (vide : rien à faire)."""
     if not state or "published" not in state:
@@ -677,6 +718,7 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "flag": '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
+    "coin": '<circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-5 0c0 3 5 2 5 5a2.5 2 0 0 1-5 0"/><path d="M12 6v2"/><path d="M12 16v2"/>',
     "merge": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10"/><path d="M6 7c0 6 6 6 12 10"/>',
 }
 
@@ -950,7 +992,12 @@ class Handler(BaseHTTPRequestHandler):
         for s in sessions:
             if s["owner"] != login["user"] and s["mission"] in titles:
                 others.setdefault(s["mission"], []).append(s["owner"])
-        cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf) for s in mine)
+        spent = self.hub.costs([s for s in sessions if s["mission"] in titles])
+        totals: dict[str, float] = {}
+        for s in sessions:
+            if s["id"] in spent:
+                totals[s["mission"]] = totals.get(s["mission"], 0.0) + spent[s["id"]]["spend"]
+        cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf, spent.get(s["id"])) for s in mine)
         cards = (f'<div class="cards">{cards}</div>' if cards
                  else '<p class="muted">Aucune session ouverte. Ouvrez une mission ci-dessous pour commencer.</p>')
         needle = search.lower()
@@ -959,7 +1006,8 @@ class Handler(BaseHTTPRequestHandler):
                  and (chosen == "toutes" or (chosen == "miennes" and m["path"] in own)
                       or (chosen == "equipe" and m["path"] in others))]
         progress = self.hub.progress(shown, own, login["token"])
-        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf, progress.get(m["path"]))
+        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf, progress.get(m["path"]),
+                                        totals.get(m["path"]))
                        for m in shown)
         if not rows:
             rows = ('<div class="empty muted">Aucune mission ne correspond à votre recherche.</div>' if missions
@@ -1046,7 +1094,7 @@ class Handler(BaseHTTPRequestHandler):
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})
 
-    def session_card(self, s: dict, title: str | None, csrf: str) -> str:
+    def session_card(self, s: dict, title: str | None, csrf: str, cost: dict | None = None) -> str:
         sid, mission = s["id"], html.escape(s["mission"])
         state = self.hub.saves.get(sid)
         kind, text = save_state(state, sid in self.hub.copying)
@@ -1072,7 +1120,7 @@ class Handler(BaseHTTPRequestHandler):
         return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
 <div class="status {kind}">{icon(kind)}<div><div>{html.escape(text)}</div>{todo}</div></div>
-{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
+{budget_line(cost)}{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
 <div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer{icon("arrow")}</a>
 <details class="pop"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier">{token}
@@ -1085,7 +1133,8 @@ class Handler(BaseHTTPRequestHandler):
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 </article>"""
 
-    def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None) -> str:
+    def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None,
+                    cost: float | None = None) -> str:
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
         if session:
@@ -1102,7 +1151,7 @@ class Handler(BaseHTTPRequestHandler):
             who = f'<div class="who muted small"><span class="faces">{faces}</span><span>{html.escape(label)}</span></div>'
         return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
 <span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
-{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{progress_lines(progress)}{who}{self.exits_line(m)}</div></div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{progress_lines(progress)}{who}{self.exits_line(m)}{cost_line(cost)}</div></div>
 <div class="go">{action}</div></div>"""
 
     # -- sorties par domaine (egress) --------------------------------------------------------------
@@ -1198,11 +1247,19 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             audit("session_echec", user=login["user"], mission=mission, erreur=f"sorties : {error}"[:200])
             return self.fail("Session non créée", f"Relais de sortie injoignable : {error}", 503)
         try:
+            self.hub.budget_open(sid, mission, login["user"])
+        except (OSError, PermissionError, ValueError) as error:
+            audit("session_echec", user=login["user"], mission=mission, erreur=f"budget LLM : {error}"[:200])
+            return self.fail("Session non créée", f"Budget LLM non créé dans LiteLLM : {error}", 503)
+        try:
             record = self.hub.backend.open(mission, login["user"], sid, info.get("repo", ""),
                                            info.get("base", "main"), layer, exits=exits)
         except BACKEND_ERRORS as error:
+            self.hub.budget_close(sid)
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
             return self.fail("Session non créée", str(error), 503)
+        if record["id"] != sid:  # session existante : sa clé est la sienne, celle préparée pour sid ne sert pas
+            self.hub.budget_close(sid)
         audit("session_ouverte", user=login["user"], mission=mission, session=record["id"], couche=layer["id"],
               **({"sorties": exits["domains"]} if exits else {}))
         if record["id"] != sid:  # session existante : ses sorties suivent le choix actuel de la mission
@@ -1289,6 +1346,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         except BACKEND_ERRORS as error:
             audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
             return self.fail("Session non supprimée", str(error), 503)
+        self.hub.budget_close(sid)
         with self.hub.lock:
             self.hub.saves.pop(sid, None)
         audit("session_supprimee", user=login["user"], session=sid, mission=record["mission"], confirmee=confirmed)
