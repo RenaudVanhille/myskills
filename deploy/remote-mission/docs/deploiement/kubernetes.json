@@ -1,0 +1,167 @@
+{
+ "title": "Déploiement sur Kubernetes (chart Helm)",
+ "type": "flowchart",
+ "direction": "LR",
+ "nodes": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "kind": "person"
+  },
+  {
+   "id": "ing",
+   "label": "Ingress hub.host et *.sessionsDomain",
+   "kind": "system"
+  },
+  {
+   "id": "hub",
+   "label": "Deployment hub (compte de service, Role)",
+   "kind": "system"
+  },
+  {
+   "id": "porte",
+   "label": "Conteneur porte (uid 10002)",
+   "kind": "system"
+  },
+  {
+   "id": "agent",
+   "label": "Conteneur agent (uid 10001)",
+   "kind": "system"
+  },
+  {
+   "id": "sec",
+   "label": "Secret de session",
+   "kind": "db"
+  },
+  {
+   "id": "w",
+   "label": "PVC w-ID 5 Gio (fsGroup 10000)",
+   "kind": "db"
+  },
+  {
+   "id": "g",
+   "label": "PVC g-ID 1 Gio (porte seule)",
+   "kind": "db"
+  },
+  {
+   "id": "pre",
+   "label": "DaemonSet prepull",
+   "kind": "system"
+  },
+  {
+   "id": "api",
+   "label": "API Kubernetes",
+   "kind": "external"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Namespace du hub",
+   "nodes": [
+    "ing",
+    "hub",
+    "sec",
+    "w",
+    "g",
+    "pre"
+   ]
+  },
+  {
+   "label": "Pod s-ID du namespace, sans root ni DNS (hostAliases)",
+   "nodes": [
+    "porte",
+    "agent"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "u",
+   "to": "ing",
+   "label": "HTTPS",
+   "async": false
+  },
+  {
+   "from": "ing",
+   "to": "hub",
+   "label": "tout le trafic",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "HTTP signé HMAC",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "api",
+   "label": "crée, met à l'échelle, supprime",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "OAuth, API",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "agent",
+   "label": "localhost",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "sec",
+   "label": "lit",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "g",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "agent",
+   "to": "w",
+   "label": "monte",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git HTTPS",
+   "async": false
+  },
+  {
+   "from": "porte",
+   "to": "llm",
+   "label": "HTTPS, clé",
+   "async": false
+  },
+  {
+   "from": "pre",
+   "to": "agent",
+   "label": "précharge l'image",
+   "async": true
+  }
+ ]
+}

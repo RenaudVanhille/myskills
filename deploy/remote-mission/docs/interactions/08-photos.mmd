@@ -1,0 +1,31 @@
+---
+title: "Photos d'étape : prendre, demander par l'agent, revenir"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Session
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
+  end
+  alt bouton « Prendre une photo »
+    u->>hub: POST /_myskills/api/photo?nom (X-Myskills-Photo)
+    hub->>porte: relaie, signé
+    porte->>porte: commit pied Myskills-Photo (vide si rien n'a changé)
+  else étape validée (journal.py) ou « prends une photo » dans la conversation
+    oc->>oc: mission.py photo : demande déposée dans MYSKILLS_PHOTO_INBOX
+    porte->>porte: lit la demande sans suivre de lien (WATCH_SECONDS), commit photo
+  end
+  u->>hub: POST /_myskills/api/retour?id (confirmé)
+  hub->>porte: relaie, signé
+  porte->>oc: GET /api/session/active
+  alt l'agent travaille
+    porte-->>u: 409 : attendre la fin de sa réponse
+  else agent au repos
+    porte->>porte: commit de l'état courant, fichiers suivis remis, commit « retour »
+    porte-->>u: fichiers changés (filesystem.changed), phrase à écrire à l'agent
+  end
+  Note over porte,oc: l'historique n'est jamais réécrit : un retour se défait, la conversation n'est pas remise en arrière

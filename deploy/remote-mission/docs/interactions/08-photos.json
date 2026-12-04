@@ -1,0 +1,131 @@
+{
+ "title": "Photos d'étape : prendre, demander par l'agent, revenir",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "oc",
+   "label": "Agent OpenCode (uid 10001)",
+   "box": "Session"
+  }
+ ],
+ "messages": [
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "bouton « Prendre une photo »",
+     "messages": [
+      {
+       "from": "u",
+       "to": "hub",
+       "label": "POST /_myskills/api/photo?nom (X-Myskills-Photo)",
+       "kind": "call"
+      },
+      {
+       "from": "hub",
+       "to": "porte",
+       "label": "relaie, signé",
+       "kind": "call"
+      },
+      {
+       "from": "porte",
+       "to": "porte",
+       "label": "commit pied Myskills-Photo (vide si rien n'a changé)",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "étape validée (journal.py) ou « prends une photo » dans la conversation",
+     "messages": [
+      {
+       "from": "oc",
+       "to": "oc",
+       "label": "mission.py photo : demande déposée dans MYSKILLS_PHOTO_INBOX",
+       "kind": "call"
+      },
+      {
+       "from": "porte",
+       "to": "porte",
+       "label": "lit la demande sans suivre de lien (WATCH_SECONDS), commit photo",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /_myskills/api/retour?id (confirmé)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "oc",
+   "label": "GET /api/session/active",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "l'agent travaille",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "u",
+       "label": "409 : attendre la fin de sa réponse",
+       "kind": "reply"
+      }
+     ]
+    },
+    {
+     "when": "agent au repos",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "porte",
+       "label": "commit de l'état courant, fichiers suivis remis, commit « retour »",
+       "kind": "call"
+      },
+      {
+       "from": "porte",
+       "to": "u",
+       "label": "fichiers changés (filesystem.changed), phrase à écrire à l'agent",
+       "kind": "reply"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "note": "l'historique n'est jamais réécrit : un retour se défait, la conversation n'est pas remise en arrière",
+   "over": [
+    "porte",
+    "oc"
+   ]
+  }
+ ]
+}

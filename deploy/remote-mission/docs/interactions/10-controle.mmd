@@ -1,0 +1,26 @@
+---
+title: "Contrôle périodique du hub"
+---
+sequenceDiagram
+  autonumber
+  box Exposé
+    participant hub as Hub
+  end
+  box Tiers
+    participant gl as GitLab
+    participant pf as ACA ou Kubernetes
+  end
+  loop toutes les sweep_minutes (10)
+    hub->>pf: liste des sessions (étiquettes : propriétaire, mission, dernier usage)
+    alt inutilisée depuis retention_days (21 j)
+      hub->>pf: supprime app ou Deployment et volumes, publié ou non
+    else sinon
+      hub->>gl: rôle Developer du propriétaire (jeton read_api)
+      opt droit retiré
+        Note over hub: entrée coupée tout de suite (403), session gardée
+      end
+    end
+    opt Kubernetes, sans requête depuis idle_minutes
+      hub->>pf: replicas 0
+    end
+  end

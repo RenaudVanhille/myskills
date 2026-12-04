@@ -8,3 +8,5 @@ Hub des missions installé dans {{ .Release.Namespace }} : https://{{ .Values.hu
 4. Sessions : une par utilisateur et par mission (Deployment s-<id>, deux volumes), endormies après
    {{ .Values.sessions.idleMinutes }} min sans requête, supprimées après {{ .Values.hub.retentionDays }} jours sans usage :
    kubectl -n {{ .Release.Namespace }} get deploy -l app=myskills-session
+5. Pod Security Admission sur le namespace (le chart ne le crée pas) :
+   kubectl label namespace {{ .Release.Namespace }} pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted

@@ -16,6 +16,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `infra/aca/` | infrastructure Container Apps en Bicep (`main.bicep`, `main.parameters.example.json`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
+| `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
 ## Fonctionnement
 
@@ -514,6 +515,9 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
 
    ```bash
    kubectl create namespace myskills
+   # Pod Security Admission : baseline imposé, restricted signalé (le chart ne crée pas le namespace)
+   kubectl label namespace myskills pod-security.kubernetes.io/enforce=baseline \
+     pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
    kubectl -n myskills create secret generic myskills-hub \
      --from-literal=HUB_SECRET="$(openssl rand -hex 32)" \
      --from-literal=HUB_GITLAB_SECRET="<secret de l'application OAuth>" \
@@ -530,7 +534,7 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
    ```
 
 3. **Valeurs** (`values.yaml` du chart, à copier) : `image`, `hubImage`, `gitlab.url`, `gitlab.cidrs`,
-   `gitlab.discovery`, `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
+   `gitlab.discovery` (`group` obligatoire : sans lui, `check` refuse un hub hors de la machine), `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
    `litellm.*` (ou `llm.provider: foundry` et `foundry.*`), `sessions.storageClass`,
    `kubernetes.apiCidrs` (`kubectl get endpoints kubernetes`).
 4. **Installation** :
@@ -548,6 +552,40 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
 
 Le contenu des missions reste dans les volumes des sessions : réserver aux administrateurs le droit de
 lire les volumes et d'entrer dans les pods du namespace.
+
+## Recette de sécurité (`recette.py`)
+
+À lancer après chaque déploiement et chaque changement de réseau : la configuration promet un isolement, la
+recette le vérifie depuis l'endroit attaqué. Ouvrir d'abord une session de test depuis le hub (une mission de
+test, un compte de test), puis :
+
+```bash
+S=/opt/myskills/deploy/remote-mission/service/scripts/recette.py
+# Kubernetes : l'agent (ce que voit le modèle), puis la porte
+kubectl -n myskills exec deploy/s-<id> -c agent -- uv run $S sonde --role agent \
+  --interdit <adresse d'une autre session>:8080 --interdit <adresse du hub>:8780 --permis pypi.org
+kubectl -n myskills exec deploy/s-<id> -c session -- uv run $S sonde --role porte --permis gitlab.exemple.fr
+# Container Apps
+az containerapp exec -g <groupe> -n s-<id> --container agent --command "uv run $S sonde --role agent"
+# De n'importe où : pages du hub, session sans connexion
+uv run deploy/remote-mission/service/scripts/recette.py web --hub https://missions.exemple.fr \
+  --session https://s-<id>.sessions.exemple.fr
+```
+
+| Contrôle | Sonde | Attendu |
+|---|---|---|
+| Compte, privilèges | agent, porte | uid non nul, `NoNewPrivs` 1, aucune capacité, pas de jeton Kubernetes ; racine en lecture seule (avertissement) |
+| Secrets | agent | ni clé de session, ni jeton GitLab, ni secret du hub ou du relais, ni vraie clé de modèle (`relais-porte-*` seulement), dans son environnement, celui d'OpenCode (`launch.json`) et celui de ses processus ; noms seulement dans le rapport |
+| Identité managée | agent | pas de `IDENTITY_ENDPOINT` : sinon l'agent peut demander un jeton Entra ID (piste S4) |
+| DNS | agent, porte | `example.com` (`--nom`) non résolu |
+| Sorties directes | agent, porte | `1.1.1.1:443`, `8.8.8.8:53`, `169.254.169.254:80` et l'API Kubernetes injoignables ; `--interdit` remplace cette liste (autre session, hub) |
+| Relais de sortie | agent, porte | jeton de sa propre portée ; 407 sans jeton ; 403 pour un domaine hors liste (`--refuse`), une adresse IP en clair, les métadonnées ; 200 pour chaque `--permis` |
+| Pages | web | hub : CSP `default-src 'none'` sans `script-src`, `frame-ancestors 'none'`, `nosniff`, cookies `Secure` et `HttpOnly` ; session : jamais 200 sans connexion |
+
+Rapport JSON (`checks`, `errors`, `warnings`), code 1 au premier écart. La sonde n'envoie rien : elle ouvre des
+connexions et les referme. Elle vise les sessions à deux conteneurs (porte sans root) : avec un seul conteneur,
+la porte est root par construction et la sonde de la porte le signale ; l'agent se sonde alors sous son compte
+(`runuser -u myskills -- uv run $S sonde --role agent`).
 
 ## Limites connues
 

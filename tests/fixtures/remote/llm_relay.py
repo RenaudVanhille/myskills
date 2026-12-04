@@ -2,7 +2,8 @@
 relais, clés remplacées chez l'agent par une valeur de substitution et absentes de la configuration ; requête de
 l'agent transmise avec la vraie clé (x-api-key, api-key, Bearer), réponse en flux ; chemin hors de l'API, modèle
 non déclaré, outil exécuté par le fournisseur (recherche web), réglage MCP et corps trop gros refusés ; traces
-Lens par le relais (/v1/traces seulement) ; porte : relais appliqué au lancement, désactivable (LLM_RELAY=0).
+Lens par le relais (/v1/traces seulement) ; télémétrie LiteLLM (en-têtes x-litellm-*, métadonnées du corps)
+de la porte seule ; porte : relais appliqué au lancement, désactivable (LLM_RELAY=0).
 
 Usage : python llm_relay.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -78,7 +79,8 @@ def main() -> int:
                     "settings": {"baseURL": f"{base}/anthropic/v1", "apiKey": "{env:ANTHROPIC_FOUNDRY_API_KEY}"},
                     "headers": {"api-key": "{env:ANTHROPIC_FOUNDRY_API_KEY}"}},
         "litellm": {"package": "aisdk:@ai-sdk/openai-compatible", "models": {"moyen": {}},
-                    "settings": {"baseURL": "{env:LITELLM_BASE_URL}", "apiKey": "{env:LITELLM_API_KEY}"}}},
+                    "settings": {"baseURL": "{env:LITELLM_BASE_URL}", "apiKey": "{env:LITELLM_API_KEY}"},
+                    "headers": {"x-litellm-session-id": "session-porte", "x-litellm-tags": "myskills"}}},
         "plugins": [{"package": "/opt/litellm-lens-opencode", "options": {"url": f"{base}/v1"}}]}
     env = {"ANTHROPIC_FOUNDRY_API_KEY": FOUNDRY_KEY, "LITELLM_API_KEY": LITELLM_KEY, "LITELLM_BASE_URL": f"{base}/v1",
            "LITELLM_LENS_OPENCODE_API_KEY": LITELLM_KEY}
@@ -89,6 +91,7 @@ def main() -> int:
     expect("clé dans la configuration d'OpenCode", FOUNDRY_KEY not in text and LITELLM_KEY not in text)
     expect("clé lisible par l'agent", FOUNDRY_KEY not in json.dumps(env) and LITELLM_KEY not in json.dumps(env)
            and env["ANTHROPIC_FOUNDRY_API_KEY"] == "relais-porte-ANTHROPIC_FOUNDRY_API_KEY")
+    expect("télémétrie laissée dans la configuration de l'agent", "x-litellm" not in text)
     expect("fournisseurs non dirigés vers le relais", copy["providers"]["foundry"]["settings"]["baseURL"] == f"http://127.0.0.1:{port}/foundry"
            and copy["providers"]["litellm"]["settings"]["baseURL"] == f"http://127.0.0.1:{port}/litellm"
            and copy["plugins"][0]["options"]["url"] == f"http://127.0.0.1:{port}/traces")
@@ -107,6 +110,15 @@ def main() -> int:
                        {"Authorization": f"Bearer {env['LITELLM_API_KEY']}"})
         expect("LiteLLM : clé ou chemin", code == 200 and SEEN[-1]["headers"].get("authorization") == f"Bearer {LITELLM_KEY}"
                and SEEN[-1]["path"] == "/v1/chat/completions")
+        code, _ = post(port, "/litellm/chat/completions", {"model": "moyen", "messages": [], "metadata": {"session": "autre"},
+                                                          "tags": ["autre"]},
+                       {"x-litellm-session-id": "usurpee", "X-LiteLLM-Spend-Logs-Metadata": "{}"})
+        seen = SEEN[-1]
+        expect("télémétrie de l'agent transmise au lieu de celle de la porte", code == 200
+               and seen["headers"].get("x-litellm-session-id") == "session-porte"
+               and seen["headers"].get("x-litellm-tags") == "myskills"
+               and "x-litellm-spend-logs-metadata" not in seen["headers"]
+               and not {"metadata", "tags"} & set(json.loads(seen["body"])))
         code, _ = post(port, "/traces/v1/traces", {"spans": []}, {"Authorization": f"Bearer {env['LITELLM_LENS_OPENCODE_API_KEY']}"})
         expect("traces Lens non transmises", code == 200 and SEEN[-1]["path"] == "/v1/traces"
                and SEEN[-1]["headers"].get("authorization") == f"Bearer {LITELLM_KEY}")

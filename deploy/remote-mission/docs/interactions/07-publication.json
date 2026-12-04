@@ -1,0 +1,121 @@
+{
+ "title": "Publier vers GitLab",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "porte",
+   "label": "Porte (uid 10002)",
+   "box": "Session"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /sessions/<id>/publier (message facultatif, CSRF)",
+   "kind": "call"
+  },
+  {
+   "note": "jeton OAuth du propriétaire chiffré avec la clé de la session (relay.seal), jamais en clair sur le réseau interne",
+   "over": [
+    "hub"
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "POST /_gate/synchro?h=sha256(corps) (HMAC ; jeton chiffré, nom, courriel, message)",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "porte",
+   "label": "commit des changements, au nom de l'utilisateur",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
+   "to": "gl",
+   "label": "git fetch session/<utilisateur> (jeton déchiffré en mémoire, crochets et config git coupés)",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "la branche a avancé (IDE local)",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "porte",
+       "label": "fusion",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "conflit",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "gl",
+       "label": "push vers session/<utilisateur>-secours-<date>, rien n'est écrasé",
+       "kind": "call"
+      }
+     ]
+    },
+    {
+     "when": "sinon",
+     "messages": [
+      {
+       "from": "porte",
+       "to": "gl",
+       "label": "git push session/<utilisateur>",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "gl",
+   "to": "porte",
+   "label": "droits vérifiés au push, journal d'audit au nom de l'utilisateur",
+   "kind": "reply"
+  },
+  {
+   "from": "porte",
+   "to": "hub",
+   "label": "état : publiée le…, changements restants, erreur",
+   "kind": "reply"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "accueil mis à jour",
+   "kind": "reply"
+  },
+  {
+   "note": "aussi à chaque entrée, à Déconnecter, à Arrêter et avant Supprimer, la MR se fusionne dans GitLab par une personne",
+   "over": [
+    "u",
+    "gl"
+   ]
+  }
+ ]
+}

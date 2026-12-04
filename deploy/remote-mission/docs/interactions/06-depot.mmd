@@ -1,0 +1,23 @@
+---
+title: "Déposer un document dans la mission"
+---
+sequenceDiagram
+  autonumber
+  actor u as Navigateur
+  box Exposé
+    participant hub as Hub
+  end
+  box Session
+    participant porte as Porte (uid 10002)
+    participant oc as Agent OpenCode (uid 10001)
+  end
+  u->>hub: bouton Déposer : GET /_myskills/fichiers (onglet à part)
+  hub->>porte: relaie, signé
+  porte-->>u: page des fichiers (bibliothèques de l'image, CSP sans script tiers)
+  u->>hub: PUT /_myskills/api/depot?nom&dossier (X-Myskills-Depot, même origine)
+  hub->>porte: relaie, signé
+  Note over porte: extension admise, UPLOAD_MAX_MB, fichier nouveau seulement, dossier des documents de mission.json
+  porte->>porte: écrit le fichier dans l'espace (fichier temporaire puis renommage, aucun lien suivi), lisible par l'agent
+  porte-->>u: 201 chemin, phrase à écrire à l'agent
+  porte-)u: filesystem.changed : le fichier apparaît dans le panneau d'OpenCode
+  u->>oc: « convertis le document déposé… » (schéma 5)

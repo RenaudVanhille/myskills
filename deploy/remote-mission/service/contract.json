@@ -172,7 +172,7 @@
                 "group": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
+                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service, refusé par check hors de la machine)."
                 },
                 "cache_seconds": {
                   "type": "integer",
@@ -938,6 +938,94 @@
                 "null"
               ],
               "description": "adresse d'écoute (serve)"
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "recette.py",
+      "role": "Recette de sécurité d'un déploiement réel. sonde, lancée dans un conteneur de session (kubectl exec, az containerapp exec) : compte non root sans capacité ni élévation, sans jeton Kubernetes ; pas de DNS externe ; Internet, métadonnées du cloud, API Kubernetes et cibles --interdit injoignables en direct ; relais de sortie : 407 sans jeton, 403 hors liste, IP en clair et métadonnées, 200 pour --permis, jeton de sa propre portée ; agent : aucun secret de la porte ou du hub ni vraie clé de modèle dans son environnement, celui d'OpenCode (launch.json) et ses processus (noms seulement), pas d'identité managée. web : hub sans script (CSP default-src 'none', frame-ancestors 'none', nosniff, cookies Secure et HttpOnly), session jamais ouverte sans connexion.",
+      "usage": "uv run deploy/remote-mission/service/scripts/recette.py sonde [--role agent|porte] [--interdit HOTE:PORT]... [--permis DOMAINE]... [--refuse DOMAINE]... [--nom NOM] [--launch DOSSIER] [--sans-processus] | web --hub URL [--session URL]...",
+      "options": {
+        "sonde": "contrôles depuis l'intérieur d'un conteneur de session",
+        "web": "contrôles des pages du hub et d'une session, de n'importe où",
+        "--role": "conteneur sondé : agent (défaut) ou porte",
+        "--interdit": "cible HOTE:PORT à trouver injoignable en direct, répétable (défaut : 1.1.1.1:443, 8.8.8.8:53, 169.254.169.254:80 et l'API Kubernetes)",
+        "--permis": "domaine (ou DOMAINE:PORT) que le relais doit laisser passer, répétable",
+        "--refuse": "domaine hors liste que le relais doit refuser, répétable (en plus de recette-refus.invalid)",
+        "--nom": "nom à ne pas pouvoir résoudre (défaut : example.com)",
+        "--launch": "dossier de launch.json de l'agent (défaut : AGENT_LAUNCH ou /run/myskills)",
+        "--sans-processus": "ne lit pas l'environnement des autres processus",
+        "--hub": "adresse du hub (web)",
+        "--session": "adresse d'une session, sans connexion (web), répétable"
+      },
+      "exit_codes": {
+        "0": "tous les contrôles passent (avertissements possibles)",
+        "1": "au moins un contrôle échoue, ou --hub manquant"
+      },
+      "report": {
+        "format": "json",
+        "description": "Rapport sur la sortie standard : un objet par contrôle, erreurs et avertissements ; noms de variables seulement, jamais leurs valeurs.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "role",
+            "checks",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "sonde",
+                "web"
+              ]
+            },
+            "role": {
+              "enum": [
+                "agent",
+                "porte",
+                null
+              ]
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "ok",
+                  "detail"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                }
+              }
             },
             "errors": {
               "type": "array",

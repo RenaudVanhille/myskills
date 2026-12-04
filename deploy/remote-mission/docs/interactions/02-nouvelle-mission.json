@@ -1,0 +1,104 @@
+{
+ "title": "Nouvelle mission avec choix de la méthode (couche)",
+ "type": "sequence",
+ "participants": [
+  {
+   "id": "u",
+   "label": "Navigateur",
+   "actor": true
+  },
+  {
+   "id": "hub",
+   "label": "Hub",
+   "box": "Exposé"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab",
+   "box": "Tiers"
+  }
+ ],
+ "messages": [
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "GET /missions/nouvelle",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "formulaire : nom, groupe, méthode (myskills, BMAD), nature, description",
+   "kind": "reply"
+  },
+  {
+   "from": "u",
+   "to": "hub",
+   "label": "POST /missions (Origin, jeton anti-CSRF)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "gl",
+   "label": "rôle de l'utilisateur sur le groupe (jeton read_api du hub)",
+   "kind": "call"
+  },
+  {
+   "block": "alt",
+   "branches": [
+    {
+     "when": "rôle inférieur à creation.level",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "u",
+       "label": "refus, journal creation_refusee",
+       "kind": "reply"
+      }
+     ]
+    },
+    {
+     "when": "rôle suffisant",
+     "messages": [
+      {
+       "from": "hub",
+       "to": "gl",
+       "label": "crée le projet privé, topics missions et couche-<id> (jeton de groupe)",
+       "kind": "call"
+      },
+      {
+       "from": "hub",
+       "to": "gl",
+       "label": "un commit sur main : squelette de la couche (mission.py init ou skeleton)",
+       "kind": "call"
+      },
+      {
+       "from": "hub",
+       "to": "gl",
+       "label": "utilisateur Maintainer du projet",
+       "kind": "call"
+      },
+      {
+       "note": "un échec en route supprime le projet",
+       "over": [
+        "hub"
+       ]
+      },
+      {
+       "from": "hub",
+       "to": "hub",
+       "label": "ouvre la session (schéma 3), formulaire gardé pour le démarrage",
+       "kind": "call"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "from": "hub",
+   "to": "u",
+   "label": "303 vers l'hôte de la session avec un ticket",
+   "kind": "reply"
+  }
+ ]
+}
