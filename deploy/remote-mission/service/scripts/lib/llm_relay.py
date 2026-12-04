@@ -11,6 +11,10 @@ remplace cette valeur par la vraie clé et transmet en flux (SSE), après contr�
   il ferait sortir la mission par le modèle ; seuls les outils de l'agent (custom, function) passent ;
 - corps borné (MAX_BODY).
 
+Télémétrie LiteLLM (en-têtes x-litellm-*, métadonnées du corps) : posée par la porte seule. Le relais retire celle
+que l'agent enverrait et met celle de la configuration générée par la porte : l'agent ne peut pas se faire passer
+pour une autre session ou un autre utilisateur dans les coûts.
+
 Traces LiteLLM Lens (plugin) : leur adresse passe aussi par le relais (/v1/traces seulement).
 Bibliothèque standard seulement.
 """
@@ -29,6 +33,8 @@ ENV_REF = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 ANTHROPIC_PATHS = ("/messages", "/messages/count_tokens")
 OPENAI_PATHS = ("/chat/completions", "/completions", "/embeddings", "/models", "/responses")
 TRACES_PATHS = ("/v1/traces",)
+TELEMETRY = "x-litellm-"  # en-têtes de suivi de LiteLLM : de la porte seulement
+BODY_TELEMETRY = ("metadata", "litellm_metadata", "tags")  # mêmes champs dans le corps (API compatible OpenAI)
 AGENT_TOOLS = {None, "custom", "function"}  # outils exécutés par l'agent ; tout autre type l'est par le fournisseur
 MAX_BODY = 32 * 1024 * 1024
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding",
@@ -61,9 +67,13 @@ def plan(config: dict, env: dict, port: int) -> tuple[dict, list[dict], list[str
         if missing:
             warnings.append(f"fournisseur {pid} : variables absentes {', '.join(missing)}")
         anthropic = "anthropic" in str(provider.get("package", ""))
+        headers = provider.get("headers") or {}
+        fixed = {k: expand(str(v), env) for k, v in headers.items() if k.lower().startswith(TELEMETRY)}
+        for key in fixed:  # posés par le relais : l'agent ne les voit ni ne les envoie
+            headers.pop(key)
         routes.append({"prefix": f"/{pid}", "upstream": base, "paths": ANTHROPIC_PATHS if anthropic else OPENAI_PATHS,
                        "models": set((provider.get("models") or {}).keys()), "tools": "anthropic" if anthropic else "openai",
-                       "secrets": {n: env.get(n, "") for n in names}})
+                       "secrets": {n: env.get(n, "") for n in names}, "fixed": fixed})
         secrets.update({n: env.get(n, "") for n in names})
         settings["baseURL"] = f"http://127.0.0.1:{port}/{pid}"
     for plugin in copy.get("plugins") or []:  # LiteLLM Lens : ${url sans /v1}/v1/traces, clé en variable
@@ -168,11 +178,16 @@ class Relay:
             return self.answer(handler, 403, f"relais de la porte : {reason}")
         headers = {}
         for key, value in handler.headers.items():
-            if key.lower() in HOP:
+            if key.lower() in HOP or key.lower().startswith(TELEMETRY):  # télémétrie : celle de la porte seule
                 continue
             for name, secret in route["secrets"].items():
                 value = value.replace(PLACEHOLDER.format(name=name), secret)
             headers[key] = value
+        headers.update(route.get("fixed") or {})
+        if route["tools"] == "openai" and body:  # métadonnées de suivi de LiteLLM dans le corps : retirées
+            data = json.loads(body)
+            if any(key in data for key in BODY_TELEMETRY):
+                body = json.dumps({k: v for k, v in data.items() if k not in BODY_TELEMETRY}).encode()
         upstream = urlparse(route["upstream"])
         if body:
             headers["Content-Length"] = str(len(body))

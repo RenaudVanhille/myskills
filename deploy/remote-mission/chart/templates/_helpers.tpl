@@ -131,7 +131,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
     {{- range .Values.gitlab.cidrs }}
     - ipBlock: {cidr: {{ . }}}
     {{- end }}
-  ports: [{port: 443}, {port: 22}]
+  ports: [{port: 443}]   # HTTPS seul : ni SSH ni autre port vers GitLab
 {{- else }}
 - to:
     {{- range .Values.egress.internetCidrs }}

@@ -165,6 +165,12 @@ def main() -> int:
     bad["hub"]["backend"]["management_url"] = "http://arm.exemple.local"
     errs = hub_server.check(bad, OUT)
     expect("ARM en http hors de la machine accepté", any("management_url" in e for e in errs))
+    exposed = json.loads(json.dumps(CONFIG))
+    exposed["hub"].update(url="https://hub.exemple.local", secure_cookies=True)
+    exposed["discovery"] = {"topic": "myskills-mission"}
+    expect("découverte sans groupe acceptée hors de la machine", any("discovery/group" in e for e in hub_server.check(exposed, OUT)))
+    exposed["discovery"]["group"] = "archi"
+    expect("découverte avec groupe refusée", not any("discovery/group" in e for e in hub_server.check(exposed, OUT)))
 
     # Apps étrangères : sans étiquette, et session d'un autre environnement.
     RESOURCES[f"{APPS}/autre"] = {"name": "autre", "tags": {}, "properties": {"environmentId": ENV_ID}}
@@ -173,6 +179,12 @@ def main() -> int:
     hub = hub_server.Hub(CONFIG, OUT)
     backend = hub.backend
     expect("backend aca non choisi", isinstance(backend, aca_sessions.AcaBackend))
+    hub.states["vieux"] = {"verifier": "v", "exp": 0}
+    limit, hub_server.MAX_STATES = hub_server.MAX_STATES, 5
+    for _ in range(12):
+        hub.login_start()
+    hub_server.MAX_STATES = limit
+    expect(f"états OAuth non purgés ou non plafonnés ({len(hub.states)})", len(hub.states) == 5 and "vieux" not in hub.states)
     sid = "a" * 32
     record = backend.open("archi/portail", "alice", sid, "https://gitlab.exemple.local/archi/portail.git", "main")
     name = aca_sessions.name_of(sid)

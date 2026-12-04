@@ -172,7 +172,7 @@
                 "group": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service)."
+                  "description": "Groupe GitLab où chercher, sous-groupes compris (défaut : toute l'instance visible du compte de service, refusé par check hors de la machine)."
                 },
                 "cache_seconds": {
                   "type": "integer",

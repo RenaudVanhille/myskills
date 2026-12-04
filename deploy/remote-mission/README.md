@@ -479,6 +479,9 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
 
    ```bash
    kubectl create namespace myskills
+   # Pod Security Admission : baseline imposé, restricted signalé (le chart ne crée pas le namespace)
+   kubectl label namespace myskills pod-security.kubernetes.io/enforce=baseline \
+     pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
    kubectl -n myskills create secret generic myskills-hub \
      --from-literal=HUB_SECRET="$(openssl rand -hex 32)" \
      --from-literal=HUB_GITLAB_SECRET="<secret de l'application OAuth>" \
@@ -495,7 +498,7 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
    ```
 
 3. **Valeurs** (`values.yaml` du chart, à copier) : `image`, `hubImage`, `gitlab.url`, `gitlab.cidrs`,
-   `gitlab.discovery`, `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
+   `gitlab.discovery` (`group` obligatoire : sans lui, `check` refuse un hub hors de la machine), `gitlab.creation` (facultatif), `gitlab.oauthClientId`, `hub.host`, `hub.sessionsDomain`, `hub.ingress`,
    `litellm.*` (ou `llm.provider: foundry` et `foundry.*`), `sessions.storageClass`,
    `kubernetes.apiCidrs` (`kubectl get endpoints kubernetes`).
 4. **Installation** :
