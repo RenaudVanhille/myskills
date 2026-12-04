@@ -91,6 +91,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
 import couches  # noqa: E402
+import llm_relay  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -907,6 +908,40 @@ def apply_telemetry(env: dict, folder: Path) -> None:
         lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
 
 
+RELAYS: list = []  # relais LLM de la porte, lancé une fois
+
+
+def apply_relay(env: dict, folder: Path) -> None:
+    """Relais LLM (lib/llm_relay.py) : la configuration d'OpenCode générée appelle la porte, qui garde la clé du
+    modèle ; l'agent n'en reçoit qu'une valeur de substitution. LLM_RELAY=0 : désactivé (clé chez l'agent)."""
+    if env.get("LLM_RELAY", "1") == "0":
+        log("avertissement", message="relais LLM désactivé (LLM_RELAY=0) : la clé du modèle est lisible par l'agent")
+        return
+    source = env.get("OPENCODE_CONFIG", "")
+    try:
+        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
+    except (OSError, ValueError) as error:
+        log("avertissement", message=f"relais LLM non appliqué, OPENCODE_CONFIG illisible : {error}"[:200])
+        return
+    if not isinstance(config, dict):
+        return
+    port = int(env.get("LLM_RELAY_PORT", "8081"))
+    copy, routes, warnings = llm_relay.plan(config, env, port)
+    for warning in warnings:
+        log("avertissement", message=warning)
+    if not routes:
+        return
+    if not RELAYS:
+        RELAYS.append(llm_relay.Relay(port, routes, log))
+    else:
+        RELAYS[0].routes = routes
+    target = folder / "opencode.json"
+    target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
+    target.chmod(0o644)
+    env["OPENCODE_CONFIG"] = str(target)
+    log("relais_llm", port=port, fournisseurs=[r["prefix"][1:] for r in routes])
+
+
 def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
     """Skills et agents de la couche copiés pour OpenCode (à chaque démarrage) dans un dossier de configuration de
     la porte (folder), lisible et non modifiable par l'agent : OPENCODE_CONFIG_DIR le désigne à OpenCode à la place
@@ -1168,6 +1203,7 @@ def serve() -> int:
             install_skills(env, generated, layer)
             apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
+            apply_relay(env, generated)
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
             if split:  # OpenCode lancé par le conteneur de l'agent (agent_entry.py), qui peut démarrer après la porte

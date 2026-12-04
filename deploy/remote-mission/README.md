@@ -130,6 +130,11 @@ flowchart LR
   Une garde de la configuration du projet retirée par l'agent est remise au tour suivant de la sauvegarde
   automatique. L'ancienne session à un conteneur (porte en root qui change de compte, `AGENT_USER`) reste
   possible (`root_gate` sur Kubernetes, sans `gate_image` sur Container Apps), à éviter.
+- **Clé du modèle dans la porte** : OpenCode appelle le modèle par le relais LLM de la porte
+  (`127.0.0.1:8081`, `lib/llm_relay.py`), qui ajoute la clé (LiteLLM, Azure AI Foundry) ; l'agent n'en reçoit
+  qu'une valeur de substitution. Le relais ne laisse passer que l'API du modèle, les modèles déclarés et les
+  outils de l'agent : recherche ou lecture web, exécution de code et MCP du fournisseur sont refusés (ils
+  feraient sortir la mission par le modèle). `LLM_RELAY=0` le coupe.
 - **Commits locaux** : dès que les fichiers ne bougent plus depuis `QUIET_SECONDS` (20 s : une réponse de
   l'agent donne un commit), au plus tard `AUTOSAVE_SECONDS` (300 s) après le premier changement, et à
   l'arrêt (SIGTERM). Rien ne part sur le réseau sans l'utilisateur.
