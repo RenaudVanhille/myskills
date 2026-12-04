@@ -74,6 +74,7 @@ import access  # noqa: E402
 import avancement  # noqa: E402
 import budget  # noqa: E402
 import telemetrie  # noqa: E402
+import demarrage  # noqa: E402
 import aca_sessions  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
@@ -227,6 +228,7 @@ class Hub:
         self.used: dict[str, float] = {}      # session -> dernier usage noté
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
+        self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
         self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
@@ -843,7 +845,7 @@ details.pop[open]>summary{background:var(--chip)}
 .center{max-width:560px;margin:64px auto;padding:0 16px}.center .card{padding:28px;gap:16px}
 .bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:560px){h1{font-size:24px}.me .who-text{display:none}}"""
+@media (max-width:560px){h1{font-size:24px}.me .who-text{display:none}}""" + demarrage.CSS
 
 
 def page(title: str, body: str, bar: str = "", home: str = "/") -> bytes:
@@ -1404,6 +1406,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                   [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
 
     def relay(self, record: dict) -> None:
+        self.record = record  # page d'attente (unreachable) : étapes et durée du démarrage de cette session
         self.hub.seen[record["id"]] = time.time()  # dernière requête : mise en veille après inactivité
         if time.time() - self.hub.used.get(record["id"], 0) > 3600:  # dernier usage, pour la durée de conservation
             self.hub.used[record["id"]] = time.time()
@@ -1427,11 +1430,16 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
     def unreachable(self, error: OSError) -> None:
         """Session injoignable (création ou démarrage à froid) : page qui se recharge pour le navigateur."""
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
+            sid, now = getattr(self, "record", {}).get("id", ""), time.time()
+            first, last = self.hub.waking.get(sid, (now, now))
+            if now - last > 60:  # attente précédente finie : nouveau démarrage
+                first = now
+            self.hub.waking[sid] = (first, now)
             body = page("Session", card(
                 "Votre session démarre",
-                '<p class="muted">Comptez une minute environ à la création ou après une mise en veille. Cette page se '
-                "recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
-                '<div class="bar" role="progressbar" aria-label="Démarrage de la session"><span></span></div>',
+                f'<p class="muted">{html.escape(demarrage.elapsed(now - first))}. {html.escape(demarrage.USUAL)} '
+                "Cette page se recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
+                + demarrage.steps("conteneur"),
                 f'<a class="btn" href="{html.escape(self.hub.url)}/">Retour aux missions</a>'),
                 home=self.hub.url + "/").replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
             return self.send(503, body, "text/html; charset=utf-8", [("Retry-After", "5")])

@@ -353,7 +353,7 @@ def main() -> int:
         expect("signature d'une autre méthode : non refusée",
                request(port, "POST", "/api", relay.sign(KEY.encode(), "GET", "/api"), "a=1")[0] == 401)
         status, page = request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api"))
-        expect("avant le hub : pas de page d'attente", status == 503 and "se prépare" in page)
+        expect("avant le hub : pas de page d'attente", status == 503 and "Votre session démarre" in page and 'class="now"' in page)
         expect("avant le hub : espace annoncé prêt", signed(port, "GET", "/_gate/etat")[1].get("ready") is False)
 
         body = json.dumps({"token": TOKEN})
