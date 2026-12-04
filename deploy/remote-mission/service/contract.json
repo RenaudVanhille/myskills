@@ -1,6 +1,6 @@
 {
   "service": "remote-mission",
-  "description": "Contrat du service des missions à distance (hors des skills) : hub et porte des sessions, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
+  "description": "Contrat du service des missions à distance (hors des skills) : hub, porte des sessions et relais de sortie, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
   "inputs": [
     "hub.json : missions déclarées ou découvertes par topic GitLab, contrôle d'accès (API GitLab), application OAuth GitLab, backend des sessions (static, aca, kubernetes)",
     "Navigateur de l'utilisateur connecté par GitLab"
@@ -13,7 +13,7 @@
   "scripts": [
     {
       "name": "hub_server.py",
-      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static), une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API d'Azure ou du cluster en https, clé de signature hors de la machine).",
+      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static), une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu ; sorties par nom de domaine (egress) : jetons signés du relais de sortie remis à chaque session d'après le choix de sa mission (topics sortie-<id>, cases d'un mainteneur dans le hub ou à la création), renouvelés à l'entrée quand le choix a changé. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API d'Azure ou du cluster en https, clé de signature hors de la machine, section egress : noms de domaine, jokers trop larges refusés, domaines où l'on écrit signalés).",
       "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config hub.json [--host H] [--port P] | --schema",
       "options": {
         "serve": "lance le hub (clé de signature dans hub.secret_env) ; rapport à l'arrêt",
@@ -78,6 +78,14 @@
                     "type": "string",
                     "pattern": "^[a-z][a-z0-9-]{1,30}$",
                     "description": "Couche des sessions de la mission (défaut : default_layer). Missions découvertes : topic GitLab couche-<id>."
+                  },
+                  "egress": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{1,30}$"
+                    },
+                    "description": "Entrées de egress.catalog ouvertes aux sessions de la mission (missions découvertes : topics GitLab sortie-<id>)."
                   }
                 }
               }
@@ -727,6 +735,111 @@
                   "description": "Rôle minimal de l'utilisateur sur le groupe pour créer une mission (défaut : 30, Developer)."
                 }
               }
+            },
+            "egress": {
+              "type": "object",
+              "required": [
+                "proxy"
+              ],
+              "additionalProperties": false,
+              "description": "Sorties des sessions par nom de domaine, par le relais de sortie (egress_proxy.py) : liste blanche explicite, réglée par mission, sans Private Link. Absent : sorties par adresses seulement (NetworkPolicy, NSG).",
+              "properties": {
+                "proxy": {
+                  "type": "string",
+                  "pattern": "^http://[^/@]+$",
+                  "description": "Adresse du relais vue des sessions (http://hôte:port) ; le hub résout l'hôte et passe l'adresse IP aux sessions, qui n'ont pas de DNS."
+                },
+                "secret_env": {
+                  "type": "string",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "description": "Variable de la clé des jetons de sortie, partagée par le hub et le relais seuls, 32 caractères au moins (défaut : EGRESS_SECRET)."
+                },
+                "gate": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 253,
+                    "description": "Nom de domaine, exact ou joker *.domaine (sous-domaines seulement)."
+                  },
+                  "description": "Domaines de la porte pour toutes les missions : GitLab et modèles quand ils sont joints sans Private Link."
+                },
+                "direct": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 253,
+                    "description": "Nom de domaine, exact ou joker *.domaine (sous-domaines seulement)."
+                  },
+                  "description": "Hôtes joints sans le relais (NO_PROXY) : Private Link, adresses fixes de la NetworkPolicy ou du NSG."
+                },
+                "hosts": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Adresses fixées par l'administrateur pour le relais (nom -> IP), admises même privées."
+                },
+                "ports": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535
+                  },
+                  "minItems": 1,
+                  "description": "Ports joignables par le relais (défaut : [443])."
+                },
+                "max_connections": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Connexions simultanées du relais (défaut : 200)."
+                },
+                "catalog": {
+                  "type": "object",
+                  "description": "Domaines admissibles, par entrée : une mission ne peut jamais sortir de ce catalogue. Identifiant : topic GitLab sortie-<id>.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "required": [
+                      "label",
+                      "domains"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "description": "Nom affiché dans le hub (ex. Registre PyPI)."
+                      },
+                      "domains": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 253,
+                          "description": "Nom de domaine, exact ou joker *.domaine (sous-domaines seulement)."
+                        },
+                        "description": "Domaines de l'entrée."
+                      },
+                      "scope": {
+                        "enum": [
+                          "agent",
+                          "porte"
+                        ],
+                        "description": "agent (défaut) : la porte et l'agent (scripts des skills) ; porte : la porte seule."
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "Pourquoi une mission en aurait besoin (affiché dans le hub)."
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -761,6 +874,70 @@
             "sessions": {
               "type": "integer",
               "minimum": 0
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "egress_proxy.py",
+      "role": "Relais de sortie des sessions (section egress de hub.json) : seul chemin des sessions vers Internet, par nom de domaine. Tunnel CONNECT seulement ; jeton de la session (Proxy-Authorization, signé par le hub avec EGRESS_SECRET : session, mission, portée porte ou agent, domaines) vérifié, sinon 407 ; port hors egress.ports, adresse IP en clair et nom hors des domaines du jeton refusés ; résolution par le relais (egress.hosts d'abord), adresse non publique refusée (privée, boucle locale, métadonnées du cloud) ; nom annoncé dans le ClientHello TLS (SNI) égal au nom demandé, ECH refusé ; octets relayés sans déchiffrement ; journal (stderr) de chaque sortie et de chaque refus : session, mission, portée, domaine, volumes, jamais le contenu. check valide la section egress.",
+      "usage": "uv run deploy/remote-mission/service/scripts/egress_proxy.py serve|check --config hub.json [--host H] [--port P] | --schema",
+      "options": {
+        "serve": "lance le relais (clé dans egress.secret_env, défaut EGRESS_SECRET) ; rapport à l'arrêt",
+        "check": "valide la section egress de la configuration",
+        "--config": "configuration du hub (hub.json), même schéma que hub_server.py",
+        "--host": "adresse d'écoute (défaut : 127.0.0.1)",
+        "--port": "port (défaut : 3128)",
+        "--schema": "affiche le schéma de la configuration (celui de hub_server.py) sur une ligne"
+      },
+      "exit_codes": {
+        "0": "relais arrêté proprement ou configuration valide",
+        "1": "configuration invalide, section egress absente ou clé des jetons absente"
+      },
+      "input": {
+        "format": "json",
+        "description": "Configuration du hub (hub.json), section egress ; même schéma que hub_server.py.",
+        "same_as": "hub_server.py"
+      },
+      "report": {
+        "format": "json",
+        "description": "Rapport sur la sortie standard (check, ou serve à l'arrêt) ; journal des connexions sur stderr.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "command",
+            "listening",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "enum": [
+                "serve",
+                "check"
+              ]
+            },
+            "listening": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "adresse d'écoute (serve)"
             },
             "errors": {
               "type": "array",

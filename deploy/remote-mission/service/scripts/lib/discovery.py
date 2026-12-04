@@ -14,6 +14,7 @@ from urllib.parse import quote, urlparse
 
 import access
 import couches
+import egress
 
 _cache: dict[str, tuple[float, list]] = {}
 _lock = threading.Lock()
@@ -39,7 +40,9 @@ def entry(config: dict, project: dict) -> dict:
     """Mission tirée d'un projet GitLab (forme de missions.<nom> de remote.json)."""
     found = {"_discovered": True, "repo": project["http_url_to_repo"], "web": project["web_url"],
              "project": project["path_with_namespace"], "title": project.get("name") or project["path_with_namespace"],
-             "layer": couches.of_topics(config, project.get("topics") or project.get("tag_list") or [])}
+             "layer": couches.of_topics(config, project.get("topics") or project.get("tag_list") or []),
+             "egress": egress.of_topics(config, project.get("topics") or project.get("tag_list") or []),
+             "_seen": time.monotonic()}
     if project.get("default_branch"):
         found["base"] = project["default_branch"]
     return found
@@ -98,3 +101,17 @@ def register(config: dict, path: str) -> bool:
     if found:
         config["missions"][path] = found
     return found is not None
+
+
+def refresh(config: dict, path: str) -> None:
+    """Mission découverte relue dans GitLab si elle date de plus de cache_seconds : ses topics (sorties choisies)
+    peuvent avoir changé depuis l'ouverture de la session. Mission sortie du périmètre : laissée telle quelle (les
+    droits la refusent)."""
+    known = config["missions"].get(path)
+    if not known or not known.get("_discovered"):
+        return
+    if time.monotonic() - known.get("_seen", 0) < config["discovery"].get("cache_seconds", 300):
+        return
+    found = find(config, path)
+    if found:
+        config["missions"][path] = found

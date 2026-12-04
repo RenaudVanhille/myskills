@@ -21,6 +21,7 @@ import urllib.request
 from urllib.parse import urlencode, urlparse
 
 import couches
+import egress
 import telemetrie
 
 APP_API = "2024-03-01"
@@ -109,6 +110,11 @@ class Arm:
             raise ArmError(f"{method} : Azure injoignable ({type(error).__name__})") from None
 
 
+def egress_env(plan: dict | None) -> dict:
+    """Variables de sortie de la porte (lib/egress.py) ; {} sans relais de sortie."""
+    return egress.gate_env(plan or {})
+
+
 class AcaBackend:
     """Backend de sessions du hub (même interface que StaticBackend) : all, get, open, stop, upstream."""
 
@@ -141,7 +147,7 @@ class AcaBackend:
                 found[tags["sid"]] = {"id": tags["sid"], "mission": tags.get("mission", ""), "owner": tags.get("owner", ""),
                                       "created": int(tags.get("created") or 0), "app": app["name"],
                                       "last_used": int(tags.get("last_used") or tags.get("created") or 0),
-                                      "sealed": tags.get("sealed") == "1"}
+                                      "sealed": tags.get("sealed") == "1", "egress": tags.get("egress", "")}
             path = page.get("nextLink") or ""
             if path and not path.startswith(self.arm.base + "/"):
                 raise ArmError("nextLink hors d'Azure Resource Manager")
@@ -167,13 +173,15 @@ class AcaBackend:
         return record
 
     # -- création ---------------------------------------------------------------------------------
-    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
+             exits: dict | None = None) -> dict:
         """Session de user sur mission : la sienne si elle existe, sinon partage, stockage et app créés (image et
-        variables de la couche de la mission, layer)."""
+        variables de la couche de la mission, layer ; sorties de la mission, egress.plan)."""
         with self.open_lock:
-            return self._open(mission, user, sid, repo, base, layer)
+            return self._open(mission, user, sid, repo, base, layer, exits)
 
-    def _open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+    def _open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
+              exits: dict | None = None) -> dict:
         for record in self.all():
             if record["mission"] == mission and record["owner"] == user:
                 return record
@@ -195,15 +203,18 @@ class AcaBackend:
                 "last_used": str(created), "sealed": "1"}  # porte qui déchiffre le jeton (relay.seal)
         if layer:
             tags["layer"] = layer["id"]
+        if exits:
+            tags["egress"] = exits["fp"]
         self.arm.call("PUT", f"{self.group}/providers/Microsoft.App/containerApps/{name}", APP_API,
-                      self.app_body(name, tags, user, sid, repo, base, layer))
+                      self.app_body(name, tags, user, sid, repo, base, layer, exits))
         record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name, "last_used": created,
-                  "sealed": True}
+                  "sealed": True, "egress": tags.get("egress", "")}
         with self.lock:
             self.cache[sid] = record
         return record
 
-    def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
+    def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
+                 exits: dict | None = None) -> dict:
         b = couches.backend_for(self.backend, layer)
         secrets = {"session-key": self.derive("session-key", sid), "opencode-password": self.derive("opencode", sid)}
         env = [{"name": "SESSION_KEY", "secretRef": "session-key"},
@@ -217,7 +228,8 @@ class AcaBackend:
                   "WORKSPACE": "/workspace", "GIT_STATE": "/var/lib/myskills-git",
                   **({"AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1"} if split
                      else {"AGENT_USER": b.get("agent_user", "myskills")}), **b.get("session_env", {}),
-                  **telemetrie.session_env(b, tags["mission"], user, sid, self.derive)}
+                  **telemetrie.session_env(b, tags["mission"], user, sid, self.derive),
+                  **egress_env(exits)}
         env += [{"name": k, "value": str(v)} for k, v in values.items()]
         configuration = {"activeRevisionsMode": "Single", "secrets": [{"name": k, "value": v} for k, v in secrets.items()],
                          "ingress": {"external": False, "targetPort": 8080, "transport": "http", "allowInsecure": True}}
@@ -256,6 +268,24 @@ class AcaBackend:
         if identity:
             body["identity"] = identity
         return body
+
+    def set_egress(self, sid: str, plan: dict) -> None:
+        """Sorties de la session remises au choix actuel de la mission : variables de la porte changées dans le modèle
+        de l'app (nouvelle révision, donc redémarrage avec les nouveaux jetons), étiquette egress à jour."""
+        app = f"{self.group}/providers/Microsoft.App/containerApps/{name_of(sid)}"
+        _, found = self.arm.call("GET", app, APP_API)
+        template = (found.get("properties") or {}).get("template") or {}
+        fresh = egress_env(plan)
+        for container in template.get("containers", []):
+            if container.get("name") == "session":
+                container["env"] = [e for e in container.get("env", []) if e.get("name") not in fresh]
+                container["env"] += [{"name": k, "value": v} for k, v in fresh.items()]
+        self.arm.call("PATCH", app, APP_API, {"properties": {"template": template}})
+        self.arm.call("PATCH", f"{app}/providers/Microsoft.Resources/tags/default", TAGS_API,
+                      {"operation": "Merge", "properties": {"tags": {"egress": plan["fp"]}}})
+        with self.lock:
+            if sid in self.cache:
+                self.cache[sid]["egress"] = plan["fp"]
 
     def touch(self, sid: str) -> None:
         """Note le dernier usage (étiquette last_used) sans toucher à l'app : durée de conservation de l'espace."""

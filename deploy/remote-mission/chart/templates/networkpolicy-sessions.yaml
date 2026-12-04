@@ -1,8 +1,9 @@
 {{- if .Values.networkPolicy.enabled }}
 # Sessions : entrée depuis le hub seulement (une session ne joint pas une autre) ; sortie vers GitLab et les
-# modèles (LiteLLM ou Foundry), sans DNS (adresses dans /etc/hosts, sessions.hostAliases) sauf sessions.clusterDns.
-{{- if and (not .Values.sessions.clusterDns) (empty .Values.sessions.hostAliases) }}
-{{- fail "sessions.hostAliases vide : adresses de GitLab et des modèles attendues (sessions sans DNS), ou sessions.clusterDns: true" }}
+# modèles (LiteLLM ou Foundry) par leurs adresses, sans DNS (adresses dans /etc/hosts, sessions.hostAliases) sauf
+# sessions.clusterDns ; avec egress.enabled, vers le relais de sortie pour tout ce qui n'a pas d'adresse fixe.
+{{- if and (not .Values.sessions.clusterDns) (empty .Values.sessions.hostAliases) (not .Values.egress.enabled) }}
+{{- fail "sessions.hostAliases vide : adresses de GitLab et des modèles attendues (sessions sans DNS), ou egress.enabled (relais de sortie), ou sessions.clusterDns: true" }}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -22,13 +23,26 @@ spec:
     {{- if .Values.sessions.clusterDns }}
     {{- include "myskills.dnsEgress" . | nindent 4 }}
     {{- end }}
+    {{- if .Values.gitlab.cidrs }}
     {{- include "myskills.gitlabEgress" . | nindent 4 }}
+    {{- else if not .Values.egress.enabled }}
+    {{- fail "gitlab.cidrs vide : adresses de GitLab attendues, ou egress.enabled (GitLab joint par le relais de sortie)" }}
+    {{- end }}
     {{- $llm := ternary .Values.foundry .Values.litellm (not (empty (include "myskills.foundry" .))) }}
-    {{- if empty $llm.cidrs }}{{ fail "litellm.cidrs ou foundry.cidrs vide : la sortie vers les modèles serait ouverte à tout hôte" }}{{ end }}
+    {{- if and (empty $llm.cidrs) (not .Values.egress.enabled) }}{{ fail "litellm.cidrs ou foundry.cidrs vide : adresses des modèles attendues, ou egress.enabled (modèles joints par le relais de sortie)" }}{{ end }}
+    {{- if $llm.cidrs }}
     # Modèles : LiteLLM, ou Azure AI Foundry (point de terminaison privé ou passerelle de sortie).
     - to:
         {{- range $llm.cidrs }}
         - ipBlock: {cidr: {{ . }}}
         {{- end }}
       ports: [{port: {{ $llm.port }}}]
+    {{- end }}
+    {{- if .Values.egress.enabled }}
+    # Relais de sortie : domaines de la mission (jeton signé de la session), GitLab et modèles sans adresses fixes.
+    - to:
+        - podSelector:
+            matchLabels: {app: myskills-egress, app.kubernetes.io/instance: {{ .Release.Name }}}
+      ports: [{port: {{ .Values.egress.port }}}]
+    {{- end }}
 {{- end }}

@@ -54,6 +54,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import sys
 import threading
 import time
@@ -74,6 +75,7 @@ import couches  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
 import discovery  # noqa: E402
+import egress  # noqa: E402
 import k8s_sessions  # noqa: E402
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
@@ -159,7 +161,9 @@ class StaticBackend:
         with self.lock:
             return self._read().get(sid)
 
-    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None) -> dict:
+    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None,
+             exits: dict | None = None) -> dict:
+        """exits (sorties par domaine, egress.plan) : sans effet, la session est lancée à part (dev)."""
         with self.lock:
             data = self._read()
             for record in data.values():
@@ -220,6 +224,7 @@ class Hub:
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
+        self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
         self.started = time.time()
         self.lock = threading.Lock()
         self.api = config["access"]["api"].rstrip("/")
@@ -321,7 +326,8 @@ class Hub:
         level = self.config["access"].get("read_level", 20)
         if not discovery.enabled(self.config):
             rows = [{"path": name, "title": m.get("title") or name, "description": m.get("description") or "",
-                     "write": access.check(self.config, name, login["user"], write=True) is None}
+                     "write": access.check(self.config, name, login["user"], write=True) is None,
+                     "egress": egress.choices(self.config, m)}
                     for name, m in self.config["missions"].items()
                     if access.check(self.config, name, login["user"], write=False) is None]
             return rows, []
@@ -333,7 +339,8 @@ class Hub:
                 batch = self.gitlab_get(f"/projects?topic={quote(topic)}&min_access_level={level}"
                                         f"&archived=false&per_page=100&page={page}", login["token"]) or []
                 rows += [{"path": p["path_with_namespace"], "title": p.get("name") or p["path_with_namespace"],
-                          "description": p.get("description") or "", "write": can_write(p, write_level)}
+                          "description": p.get("description") or "", "write": can_write(p, write_level),
+                          "egress": egress.of_topics(self.config, p.get("topics") or p.get("tag_list") or [])}
                          for p in batch if discovery.in_scope(self.config, p)]
                 if len(batch) < 100:
                     break
@@ -479,6 +486,51 @@ class Hub:
             except (*BACKEND_ERRORS, OSError, ValueError, PermissionError) as error:
                 audit("controle_echec", erreur=str(error)[:200])
 
+    def egress_address(self) -> str:
+        """Adresse IP du relais de sortie, résolue par le hub (les sessions n'ont pas de DNS) ; OSError si introuvable."""
+        host = urlparse(self.config["egress"]["proxy"]).hostname or ""
+        if egress.is_ip(host):
+            return host
+        with self.lock:
+            hit = self.proxy_address
+        if hit and time.monotonic() - hit[0] < 60:
+            return hit[1]
+        try:
+            found = sorted({info[4][0] for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)},
+                           key=lambda a: (":" in a, a))
+        except OSError:
+            found = []
+        if not found:
+            raise OSError(f"relais de sortie {host} introuvable")
+        with self.lock:
+            self.proxy_address = (time.monotonic(), found[0])
+        return found[0]
+
+    def egress_plan(self, mission: str, sid: str) -> dict:
+        """Sorties de la session (egress.plan) d'après le choix actuel de la mission ; {} sans section egress."""
+        if not egress.enabled(self.config):
+            return {}
+        if discovery.enabled(self.config):
+            discovery.refresh(self.config, mission)
+        return egress.plan(self.config, mission, self.config["missions"].get(mission, {}), sid, self.egress_address())
+
+    def apply_egress(self, record: dict, user: str) -> str:
+        """Sorties de la session remises au choix actuel de la mission (jetons renouvelés, session redémarrée) quand
+        il a changé depuis son démarrage. Message d'erreur, vide si tout va bien."""
+        update = getattr(self.backend, "set_egress", None)
+        if update is None or not egress.enabled(self.config):
+            return ""
+        try:
+            exits = self.egress_plan(record["mission"], record["id"])
+            if exits and record.get("egress") != exits["fp"]:
+                update(record["id"], exits)
+                audit("sorties_appliquees", user=user, session=record["id"], mission=record["mission"],
+                      sorties=exits["domains"])
+        except (OSError, PermissionError, ValueError, *BACKEND_ERRORS) as error:
+            audit("sorties_echec", user=user, session=record["id"], erreur=str(error)[:200])
+            return f"Sorties de la session non appliquées : {error}"
+        return ""
+
     def known(self, mission: str) -> bool:
         if mission in self.config["missions"]:
             return True
@@ -498,6 +550,11 @@ class Hub:
         if not found or found["exp"] < time.time() or found["sid"] != sid:
             return None
         return found["user"]
+
+
+def picked(config: dict, form: dict) -> list[str]:
+    """Entrées du catalogue de sorties cochées dans un formulaire (cases sortie-<id>)."""
+    return [key for key in (config.get("egress") or {}).get("catalog", {}) if form.get(egress.TOPIC + key) == "1"]
 
 
 def can_write(project: dict, level: int) -> bool | None:
@@ -667,6 +724,8 @@ details.pop[open]>summary{background:var(--chip)}
 .menu button.danger-item{color:var(--danger)}
 .fields{display:flex;flex-direction:column;gap:6px}.fields label{font-weight:600;font-size:14px;margin-top:8px}
 .fields input,.fields select,.fields textarea{width:100%;min-height:42px;padding:8px 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.exits{border:1px solid var(--field);border-radius:10px;padding:8px 12px 12px;margin:12px 0 0}.exits legend{font-weight:600;font-size:14px;padding:0 4px}
+.fields .check{display:flex;gap:10px;align-items:flex-start;font-weight:400}.fields .check input{width:auto;min-height:0;margin-top:4px}
 .btn:focus-visible,.chip:focus-visible,summary:focus-visible,.menu button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:14px;color:var(--muted)}
@@ -776,6 +835,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.enter(url.path.split("/")[2], login)
         if self.command == "GET" and url.path == "/missions/nouvelle":
             return self.new_mission(login_id, login)
+        if self.command == "GET" and url.path == "/missions/sorties":
+            return self.exits_page(login_id, login, (parse_qs(url.query).get("mission") or [""])[0])
         if self.command == "POST":
             form = self.form(login_id)
             if form is None:
@@ -789,6 +850,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.open_session(form.get("mission", ""), login)
             if url.path == "/missions":
                 return self.create_mission(login_id, login, form)
+            if url.path == "/missions/sorties":
+                return self.save_exits(login_id, login, form)
             parts = url.path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
                 return self.publish_session(parts[1], login, form.get("message", ""))
@@ -901,16 +964,17 @@ class Handler(BaseHTTPRequestHandler):
 <label for="groupe">Groupe GitLab</label><select id="groupe" name="groupe">{options}</select>
 <label for="nature">{"Nature" if len(groups_of) == 1 else "Méthode et nature"}</label><select id="nature" name="nature">{natures}</select>
 <label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3">{html.escape(values.get("description", ""))}</textarea>
-</form><p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.</p>""",
+{self.exit_fields(values.get("exits") or [])}</form><p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.</p>""",
             '<a class="btn" href="/">Annuler</a><button class="btn primary" form="nouvelle">Créer et ouvrir</button>'), code)
 
     def create_mission(self, login_id: str, login: dict, form: dict) -> None:
         if not creation.enabled(self.hub.config):
             return self.send(404, "inconnu\n".encode())
         values = {k: form.get(k, "") for k in ("titre", "groupe", "nature", "description")}
+        values["exits"] = picked(self.hub.config, form)
         try:
             path = creation.create(self.hub.config, login["user"], values["groupe"], values["titre"], values["nature"],
-                                   values["description"])
+                                   values["description"], values["exits"])
         except (OSError, ValueError, KeyError) as error:  # imprévu : page d'erreur plutôt que connexion coupée
             audit("creation_echec", user=login["user"], groupe=values["groupe"][:100], erreur=repr(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : erreur inattendue ({type(error).__name__}). "
@@ -918,7 +982,7 @@ class Handler(BaseHTTPRequestHandler):
         except creation.CreationError as error:
             audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
-        audit("mission_creee", user=login["user"], mission=path, nature=values["nature"])
+        audit("mission_creee", user=login["user"], mission=path, nature=values["nature"], sorties=values["exits"])
         self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})
@@ -976,8 +1040,78 @@ class Handler(BaseHTTPRequestHandler):
             who = f'<div class="who muted small"><span class="faces">{faces}</span><span>{html.escape(label)}</span></div>'
         return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
 <span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
-{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}</div></div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{who}{self.exits_line(m)}</div></div>
 <div class="go">{action}</div></div>"""
+
+    # -- sorties par domaine (egress) --------------------------------------------------------------
+    def exit_fields(self, chosen: list[str]) -> str:
+        """Cases des entrées du catalogue de sorties (formulaire de création, page des sorties)."""
+        catalog = (self.hub.config.get("egress") or {}).get("catalog", {})
+        if not catalog:
+            return ""
+        boxes = "".join(
+            f'<label class="check"><input type="checkbox" name="sortie-{html.escape(key)}" value="1"'
+            f'{" checked" if key in chosen else ""}><span><b>{html.escape(e["label"])}</b>'
+            f'{" · porte seule" if e.get("scope") == "porte" else ""}<br><span class="muted small">'
+            f'{html.escape(", ".join(e["domains"]))}{(" · " + html.escape(e["description"])) if e.get("description") else ""}'
+            f'</span></span></label>' for key, e in catalog.items())
+        return (f'<fieldset class="exits"><legend>Sorties autorisées</legend><p class="muted small">Domaines que les sessions '
+                f'de la mission peuvent joindre, en plus de GitLab et des modèles. Aucune par défaut.</p>{boxes}</fieldset>')
+
+    def exits_line(self, m: dict) -> str:
+        if not egress.enabled(self.hub.config):
+            return ""
+        catalog = self.hub.config["egress"].get("catalog", {})
+        names = ", ".join(catalog[k]["label"] for k in m.get("egress") or [] if k in catalog) or "aucune"
+        edit = (f' · <a href="/missions/sorties?{html.escape(urlencode({"mission": m["path"]}))}">Modifier</a>'
+                if catalog and creation.enabled(self.hub.config) else "")
+        return f'<div class="muted small">Sorties : {html.escape(names)}{edit}</div>'
+
+    def exits_page(self, login_id: str, login: dict, mission: str, problem: str = "", code: int = 200,
+                   chosen: list[str] | None = None) -> None:
+        if not (egress.enabled(self.hub.config) and creation.enabled(self.hub.config)):
+            return self.send(404, "inconnu\n".encode())
+        mission = mission.strip().strip("/")
+        try:
+            known = bool(mission) and self.hub.known(mission)
+        except (PermissionError, OSError, ValueError):
+            known = False
+        if not known:
+            return self.fail("Mission inconnue", "Cette mission n'existe pas ou ne vous est pas ouverte dans GitLab.", 404)
+        try:
+            if access.level(self.hub.config, mission, login["user"]) < creation.MAINTAINER:
+                return self.fail("Sorties", "Choisir les sorties d’une mission demande le rôle Maintainer sur son projet GitLab.", 403)
+        except (PermissionError, OSError, ValueError) as error:
+            return self.fail("Sorties", f"Droits illisibles : {error}", 403)
+        if chosen is None:
+            discovery.refresh(self.hub.config, mission)
+            chosen = egress.choices(self.hub.config, self.hub.config["missions"].get(mission, {}))
+        csrf = html.escape(self.hub.signer.token("csrf", login_id))
+        alert = f'<p class="alert">{html.escape(problem)}</p>' if problem else ""
+        self.html("Sorties", card(f"Sorties de {mission}", f"""{alert}<form class="fields" method="post" action="/missions/sorties" id="sorties">
+<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="mission" value="{html.escape(mission)}">
+{self.exit_fields(chosen)}</form><p class="muted small">Chaque domaine ouvert peut faire sortir des extraits de la mission :
+n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée dans chaque session, qui redémarre.</p>""",
+            '<a class="btn" href="/">Annuler</a><button class="btn primary" form="sorties">Enregistrer</button>'), code)
+
+    def save_exits(self, login_id: str, login: dict, form: dict) -> None:
+        if not (egress.enabled(self.hub.config) and creation.enabled(self.hub.config)):
+            return self.send(404, "inconnu\n".encode())
+        mission, exits = form.get("mission", "").strip().strip("/"), picked(self.hub.config, form)
+        try:
+            known = bool(mission) and self.hub.known(mission)
+        except (PermissionError, OSError, ValueError):
+            known = False
+        if not known:
+            return self.fail("Mission inconnue", "Cette mission n'existe pas ou ne vous est pas ouverte dans GitLab.", 404)
+        try:
+            saved = creation.set_exits(self.hub.config, mission, login["user"], exits)
+        except (creation.CreationError, OSError, ValueError) as error:
+            audit("sorties_refusees", user=login["user"], mission=mission, erreur=str(error)[:200])
+            return self.exits_page(login_id, login, mission, f"Sorties non enregistrées : {error}", 400, exits)
+        audit("sorties_choisies", user=login["user"], mission=mission, sorties=saved,
+              domaines=egress.domains(self.hub.config, saved))
+        self.redirect("/")
 
     def open_session(self, mission: str, login: dict, kickoff: dict | None = None) -> None:
         mission = mission.strip().strip("/")
@@ -995,13 +1129,22 @@ class Handler(BaseHTTPRequestHandler):
         layer = self.hub.layers.get(info.get("layer") or couches.default(self.hub.config))
         if layer is None:
             return self.fail("Méthode inconnue", f"La couche « {info.get('layer')} » de cette mission n'est pas installée sur le hub.", 503)
+        sid = secrets.token_hex(16)
         try:
-            record = self.hub.backend.open(mission, login["user"], secrets.token_hex(16), info.get("repo", ""),
-                                           info.get("base", "main"), layer)
+            exits = self.hub.egress_plan(mission, sid)
+        except (OSError, PermissionError, ValueError) as error:
+            audit("session_echec", user=login["user"], mission=mission, erreur=f"sorties : {error}"[:200])
+            return self.fail("Session non créée", f"Relais de sortie injoignable : {error}", 503)
+        try:
+            record = self.hub.backend.open(mission, login["user"], sid, info.get("repo", ""),
+                                           info.get("base", "main"), layer, exits=exits)
         except BACKEND_ERRORS as error:
             audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
             return self.fail("Session non créée", str(error), 503)
-        audit("session_ouverte", user=login["user"], mission=mission, session=record["id"], couche=layer["id"])
+        audit("session_ouverte", user=login["user"], mission=mission, session=record["id"], couche=layer["id"],
+              **({"sorties": exits["domains"]} if exits else {}))
+        if record["id"] != sid:  # session existante : ses sorties suivent le choix actuel de la mission
+            self.hub.apply_egress(record, login["user"])
         if kickoff:  # première copie : l'agent d'orientation démarre la mission avec le formulaire
             with self.hub.lock:
                 self.hub.kickoffs[record["id"]] = kickoff
@@ -1022,6 +1165,9 @@ class Handler(BaseHTTPRequestHandler):
         if refused:
             audit("entree_refusee", user=login["user"], session=sid, mission=record["mission"])
             return self.fail("Accès refusé", refused, 403)
+        problem = self.hub.apply_egress(record, login["user"])
+        if problem:
+            return self.fail("Session non ouverte", problem, 503)
         self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"]))
 
     def own(self, sid: str, login: dict) -> dict | None:
@@ -1244,6 +1390,7 @@ def check(config: dict, base: Path) -> list[str]:
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
+    errors += egress.problems(config)[0]
     return errors
 
 
@@ -1282,11 +1429,15 @@ def main() -> int:
     secret = os.environ.get(config["hub"].get("secret_env", "HUB_SECRET"), "")
     if args.command == "serve" and len(secret) < 32:
         errors.append(f"variable {config['hub'].get('secret_env', 'HUB_SECRET')} : clé de signature de 32 caractères au moins attendue")
+    if args.command == "serve" and egress.enabled(config) and (len(egress.secret_of(config)) < 32
+                                                               or egress.secret_of(config) == secret.encode()):
+        errors.append(f"variable {config['egress'].get('secret_env', egress.SECRET_ENV)} : clé des jetons de sortie de "
+                      "32 caractères au moins attendue, distincte de la clé du hub (le relais ne doit pas la connaître)")
     if errors:
         print(json.dumps(report(args.command, errors=errors), ensure_ascii=False))
         return 1
     if args.command == "check":
-        print(json.dumps(report("check", url=config["hub"]["url"]), ensure_ascii=False))
+        print(json.dumps(report("check", url=config["hub"]["url"], warnings=egress.problems(config)[1]), ensure_ascii=False))
         return 0
     hub = Hub(config, Path(config["_base"]))
     handler = type("BoundHandler", (Handler,), {"hub": hub})

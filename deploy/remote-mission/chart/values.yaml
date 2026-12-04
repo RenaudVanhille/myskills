@@ -27,7 +27,8 @@ defaultLayer: ""
 # GitLab : missions (projets portant le topic), droits par mission, connexion au hub (application OAuth).
 gitlab:
   url: https://gitlab.exemple.local
-  # Adresses de GitLab pour les NetworkPolicy (blocs IP).
+  # Adresses de GitLab pour les NetworkPolicy (blocs IP). Vide avec egress.enabled : GitLab joint par son nom, par le
+  # relais de sortie pour les sessions, sur Internet (443, hors plages internes) pour le hub.
   cidrs: [10.0.0.10/32]
   discovery:
     topic: myskills-mission
@@ -122,6 +123,35 @@ extraAllowedHosts: []
 secrets:
   hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api), GITLAB_CREATE_TOKEN (facultatif)
   session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
+  egress: myskills-egress     # EGRESS_SECRET (32 caractères au moins, distinct de HUB_SECRET), lu par le hub et le relais de sortie
+
+# Sorties des sessions par nom de domaine (relais de sortie, egress_proxy.py) : liste blanche explicite, réglée par
+# mission, quand GitLab, les modèles ou d'autres services ne sont pas joignables par des adresses fixes (Private Link).
+# Les sessions ne sortent que vers le relais (et les cidrs donnés ci-dessus) ; le relais seul résout les noms et
+# joint Internet, en vérifiant le jeton signé de chaque session. Désactivé : sorties par adresses seulement.
+egress:
+  enabled: false
+  port: 3128
+  replicas: 1
+  ports: [443]          # ports joignables par le relais
+  # Domaines de la porte pour toutes les missions. GitLab et les modèles y sont ajoutés d'office quand leurs cidrs
+  # sont vides (joints sans Private Link) ; sinon ils restent directs (NO_PROXY).
+  gate: []
+  direct: []            # autres hôtes joints sans le relais (NO_PROXY), dans les cidrs de la NetworkPolicy
+  hosts: {}             # adresses fixées pour le relais (nom: IP), admises même privées
+  # Domaines admissibles, choisis par mission (case dans le hub, ou topic GitLab sortie-<id> posé par un mainteneur).
+  # scope agent (défaut) : la porte et les scripts de l'agent ; porte : la porte seule. Exemple :
+  #   catalog:
+  #     pypi: {label: Registre PyPI, domains: [pypi.org, files.pythonhosted.org], description: Paquets Python}
+  #     doc-azure: {label: Documentation Azure, domains: [learn.microsoft.com], scope: porte}
+  catalog: {}
+  # Sorties du relais : Internet sur egress.ports, sans les plages internes (sauf les adresses de egress.hosts).
+  internetCidrs: [0.0.0.0/0]
+  exceptCidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
+  maxConnections: 200
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
 
 # Une session par utilisateur et par mission : Deployment, Service, Secret et deux volumes (espace, état git).
 sessions:

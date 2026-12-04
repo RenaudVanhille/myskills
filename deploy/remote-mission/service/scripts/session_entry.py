@@ -91,6 +91,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
 import couches  # noqa: E402
+import egress  # noqa: E402
 import llm_relay  # noqa: E402
 import relay  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
@@ -1182,6 +1183,7 @@ def serve() -> int:
             repo.last_error = ""
             seed_project(repo, layer)
             env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
+            egress.agent_env(env)  # jamais le relais de sortie de la porte : celui de l'agent, s'il en a un
             # Seule la configuration d'OpenCode de la session compte : celle du projet est neutralisée par les gardes
             # (guard) ; la variable reste pour les versions d'OpenCode qui la respectent.
             env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"

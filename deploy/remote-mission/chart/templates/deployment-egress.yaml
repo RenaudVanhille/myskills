@@ -1,0 +1,50 @@
+{{- if .Values.egress.enabled }}
+# Relais de sortie des sessions (egress_proxy.py, image du hub) : seul chemin des sessions vers Internet, par nom de
+# domaine. Il vérifie le jeton signé de chaque session (EGRESS_SECRET), résout les noms et relaie le TLS sans le
+# déchiffrer. Aucun accès au cluster, ni à la clé du hub.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "myskills.name" . }}-egress
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.egress.replicas }}
+  selector:
+    matchLabels: {app: myskills-egress, app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {app: myskills-egress, app.kubernetes.io/instance: {{ .Release.Name }}}
+      annotations:
+        checksum/config: {{ include "myskills.hubJson" . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: relais
+          image: {{ include "myskills.hubImage" . }}
+          imagePullPolicy: {{ .Values.hubImage.pullPolicy }}
+          command: ["python", "/opt/myskills/deploy/remote-mission/service/scripts/egress_proxy.py", "serve",
+                    "--config", "/etc/myskills/hub.json", "--host", "0.0.0.0", "--port", "{{ .Values.egress.port }}"]
+          ports: [{containerPort: {{ .Values.egress.port }}}]
+          envFrom:
+            - secretRef: {name: {{ .Values.secrets.egress }}}
+          readinessProbe:
+            tcpSocket: {port: {{ .Values.egress.port }}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {{- toYaml .Values.egress.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/myskills, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "myskills.name" . }}-config}
+{{- end }}

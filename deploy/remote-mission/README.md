@@ -415,6 +415,60 @@ une conversation de reprise où l'agent fait le point (une fois par session). Un
 le jeton OAuth de l'utilisateur garde sa portée étroite, et le hub ne peut rien créer hors de ce
 groupe. Chaque création ou refus est journalisé (`mission_creee`, `creation_refusee`).
 
+## Sorties par nom de domaine (relais de sortie)
+
+Par défaut, les sessions ne sortent que vers GitLab et les modèles, par leurs **adresses** (NetworkPolicy, NSG) :
+il faut des adresses fixes, en pratique Private Link. Un service public (GitLab SaaS, un modèle, un registre)
+change d'adresse derrière son CDN. La section `egress` de `hub.json` (`egress.enabled` dans le chart) ajoute une
+**liste blanche explicite de domaines, réglée par mission** :
+
+- **Relais de sortie** (`egress_proxy.py`, image du hub, Deployment à part) : seul composant qui résout les noms et
+  joint Internet. Les sessions ne joignent que lui (et les adresses fixes restantes) et restent sans DNS. Pour chaque
+  connexion (tunnel `CONNECT`, HTTPS seulement), il vérifie le **jeton signé** de la session, refuse un nom hors de
+  ses domaines, une adresse IP en clair, un port hors `egress.ports`, une adresse non publique (privée, métadonnées
+  `169.254.169.254` ; sauf celles de `egress.hosts`, fixées par l'administrateur), et coupe si le nom annoncé dans le
+  TLS (SNI) n'est pas celui demandé ou s'il est chiffré (ECH). Il relaie sans déchiffrer et journalise session,
+  mission, portée, domaine et volumes, jamais le contenu.
+- **Catalogue du hub** (`egress.catalog`) : domaines admissibles, par entrée (`label`, `domains`, `scope`,
+  `description`). Une mission ne peut jamais en sortir. `scope: agent` (défaut) ouvre l'entrée à la porte et aux
+  scripts de l'agent ; `scope: porte`, à la porte seule. `check` refuse `*` et les jokers de premier niveau, et
+  signale les domaines où l'on peut écrire (dépôts publics, stockage, partage), car chacun est un canal de sortie.
+- **Choix par mission** : un **Maintainer** de la mission coche les entrées dans le hub (lien « Modifier » de la
+  mission, ou formulaire « Nouvelle mission »), qui les écrit en **topics GitLab** `sortie-<id>` avec le jeton de
+  création (`creation`). Sans `creation`, un mainteneur pose les topics dans GitLab. Missions déclarées :
+  `missions.<nom>.egress`. Aucune par défaut. Le choix n'est **jamais dans le dépôt** de la mission, où l'agent
+  écrit : l'usage local du projet reste libre.
+- **Par session** : le hub remet deux jetons, signés avec `EGRESS_SECRET` (distinct de `HUB_SECRET`, que le relais
+  ne connaît pas). Celui de la **porte** porte `egress.gate` (GitLab et modèles sans adresses fixes) et tout le
+  choix de la mission ; celui de l'**agent**, les seules entrées de portée agent. La porte ne transmet jamais le
+  sien à l'agent (`HTTPS_PROXY` de l'agent : son jeton, ou rien). `egress.direct` (NO_PROXY) : hôtes joints sans
+  le relais. Quand le choix change, le hub renouvelle les jetons à l'entrée suivante dans la session, qui
+  redémarre (`sorties_appliquees` au journal).
+
+```json
+"egress": {
+  "proxy": "http://myskills-egress.myskills.svc.cluster.local:3128",
+  "gate": ["gitlab.com", "ma-ressource.services.ai.azure.com"],
+  "catalog": {
+    "pypi": {"label": "Registre PyPI", "domains": ["pypi.org", "files.pythonhosted.org"]},
+    "doc-azure": {"label": "Documentation Azure", "domains": ["learn.microsoft.com"], "scope": "porte"}
+  }
+}
+```
+
+Chart : `egress.enabled: true`, `egress.catalog`, secret `myskills-egress` (`EGRESS_SECRET`). GitLab et les modèles
+dont les `cidrs` sont vides passent par le relais (`egress.gate` d'office) ; le hub joint alors GitLab sur Internet
+(443, hors plages internes). Le relais a sa NetworkPolicy : entrée depuis les sessions, sortie vers le DNS et
+Internet sur `egress.ports` hors plages internes (`egress.exceptCidrs`), plus les adresses de `egress.hosts`.
+
+Container Apps : le relais est une app à part, dans un **sous-réseau distinct** de celui des sessions (le NSG ne
+distingue pas deux apps du même environnement), avec un ingress **TCP** (le CONNECT ne passe pas par l'ingress HTTP)
+sur une adresse interne fixe ; le NSG des sessions ne laisse sortir que vers lui, celui du relais vers Internet en 443.
+Le relais n'est pas encore décrit en Bicep.
+
+Limite : un domaine permis reste un canal de sortie si l'on peut y écrire ; ne garder au catalogue que ce dont les
+missions ont besoin. Les outils de l'agent qui ignorent `HTTPS_PROXY` (fetch de Node.js) ne sortent pas.
+
 ## Installer sur Kubernetes
 
 Un namespace, une installation (le hub retrouve les sessions par leurs étiquettes dans son namespace).
@@ -432,6 +486,8 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
      # facultatif, « Nouvelle mission » : --from-literal=GITLAB_CREATE_TOKEN="<jeton du groupe des missions, api>"
    kubectl -n myskills create secret generic myskills-session \
      --from-literal=LITELLM_API_KEY="<clé virtuelle LiteLLM>"
+   # egress.enabled (sorties par nom de domaine) : clé des jetons, distincte de HUB_SECRET
+   kubectl -n myskills create secret generic myskills-egress --from-literal=EGRESS_SECRET="$(openssl rand -hex 32)"
    # llm.provider: foundry : ANTHROPIC_FOUNDRY_API_KEY="<clé de la ressource>" à la place de LITELLM_API_KEY
    # autorité interne, si GitLab ou LiteLLM en ont une : --set caSecret=autorite-interne
    kubectl -n myskills create secret generic autorite-interne --from-file=interne.crt
@@ -451,7 +507,8 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
    Le chart crée : la ConfigMap du hub (`hub.json`, validée au démarrage) et celle des sessions
    (`opencode.json`, `models.json`), le compte de service du hub et son Role, un `ResourceQuota`
    (sessions éveillées, volumes gardés), le hub (Deployment, Service, Ingress pour son hôte et le
-   wildcard des sessions), le préchargement de l'image des sessions et les NetworkPolicy. DNS : l'hôte
+   wildcard des sessions), le préchargement de l'image des sessions, les NetworkPolicy et, avec
+   `egress.enabled`, le relais de sortie (Deployment, Service, NetworkPolicy). DNS : l'hôte
    du hub et `*.<sessionsDomain>` vers le contrôleur d'Ingress.
 
 Le contenu des missions reste dans les volumes des sessions : réserver aux administrateurs le droit de

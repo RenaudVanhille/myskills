@@ -40,6 +40,14 @@ LAUNCH_VOLUME = "/run/myskills"     # partagé ; lecture seule pour l'agent
 LAUNCH = f"{LAUNCH_VOLUME}/porte"    # dossier de la porte (0755, à elle seule) : lancement et configuration d'OpenCode
 AGENT_ENTRY = "/opt/myskills/deploy/remote-mission/service/scripts/agent_entry.py"
 GATE_RESOURCES = {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "512Mi"}}
+# Sorties par domaine (lib/egress.py) : jetons de la session dans des annotations du modèle de pod, lus par la porte
+# (API descendante) ; le hub les renouvelle en changeant ces annotations, ce qui redémarre la session.
+EGRESS_NOTES = {"HTTPS_PROXY": "gate", "https_proxy": "gate", "EGRESS_AGENT_PROXY": "agent", "NO_PROXY": "no_proxy",
+                "no_proxy": "no_proxy"}
+
+
+def egress_notes(plan: dict) -> dict:
+    return {f"myskills/egress-{key.replace('_', '-')}": plan[key] for key in sorted(set(EGRESS_NOTES.values()))}
 
 
 class KubeError(RuntimeError):
@@ -115,7 +123,7 @@ class KubeBackend:
             found[sid] = {"id": sid, "mission": notes.get("myskills/mission", ""), "owner": notes.get("myskills/owner", ""),
                           "created": created, "app": meta["name"], "last_used": int(notes.get("myskills/last-used") or created),
                           "awake": (item.get("spec") or {}).get("replicas", 1) > 0,
-                          "sealed": notes.get("myskills/sealed") == "1"}
+                          "sealed": notes.get("myskills/sealed") == "1", "egress": notes.get("myskills/egress", "")}
         with self.lock:
             self.cache, self.loaded = found, time.monotonic()
 
@@ -138,32 +146,35 @@ class KubeBackend:
         return dict(record) if record else None
 
     # -- création ---------------------------------------------------------------------------------
-    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None) -> dict:
-        """Session de user sur mission : la sienne si elle existe, sinon créée (image et variables de la couche)."""
+    def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
+             exits: dict | None = None) -> dict:
+        """Session de user sur mission : la sienne si elle existe, sinon créée (image et variables de la couche,
+        sorties de la mission : egress.plan)."""
         with self.open_lock:
             for record in self.all():
                 if record["mission"] == mission and record["owner"] == user:
                     return record
             created = int(time.time())
             try:
-                for kind, body in self.resources(mission, user, sid, repo, base, created, layer):
+                for kind, body in self.resources(mission, user, sid, repo, base, created, layer, exits):
                     self.call("POST", self.path(kind), body)
             except KubeError:
                 self.stop(sid)  # rien de créé à moitié
                 raise
             record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid), "sealed": True,
-                      "last_used": created, "awake": True}
+                      "last_used": created, "awake": True, "egress": (exits or {}).get("fp", "")}
             with self.lock:
                 self.cache[sid] = record
             return dict(record)
 
     def resources(self, mission: str, user: str, sid: str, repo: str, base: str, created: int,
-                  layer: dict | None = None) -> list[tuple[str, dict]]:
+                  layer: dict | None = None, exits: dict | None = None) -> list[tuple[str, dict]]:
         b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
                  "myskills/last-used": str(created), "myskills/sealed": "1",  # porte qui déchiffre le jeton (relay.seal)
-                 **({"myskills/layer": layer["id"]} if layer else {})}
+                 **({"myskills/layer": layer["id"]} if layer else {}),
+                 **({"myskills/egress": exits["fp"]} if exits else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}
@@ -186,6 +197,10 @@ class KubeBackend:
                   **b.get("session_env", {}),
                   **telemetrie.session_env(b, mission, user, sid, self.derive)}
         env = [{"name": k, "value": str(v)} for k, v in values.items()]
+        if exits:  # relais de sortie : variables lues dans les annotations du pod, renouvelables (set_egress)
+            env += [{"name": name, "valueFrom": {"fieldRef": {
+                "fieldPath": f"metadata.annotations['myskills/egress-{key.replace('_', '-')}']"}}}
+                for name, key in EGRESS_NOTES.items()]
         mounts = [{"name": "workspace", "mountPath": "/workspace"}, {"name": "git", "mountPath": "/var/lib/myskills-git"}]
         pod_volumes = [{"name": "workspace", "persistentVolumeClaim": {"claimName": volumes["workspace"]}},
                        {"name": "git", "persistentVolumeClaim": {"claimName": volumes["git"]}}]
@@ -238,8 +253,11 @@ class KubeBackend:
         pod = {"automountServiceAccountToken": False, "enableServiceLinks": False, "securityContext": pod_security,
                "terminationGracePeriodSeconds": 120, "initContainers": init, "containers": containers,
                "volumes": pod_volumes}
-        if b.get("host_aliases"):  # sans DNS : une requête DNS porterait un extrait de la mission hors du cluster
-            pod.update(hostAliases=b["host_aliases"], dnsPolicy="None", dnsConfig={"nameservers": ["127.0.0.1"]})
+        if b.get("host_aliases") or exits:  # sans DNS : une requête DNS porterait un extrait de la mission hors du
+            # cluster ; avec le relais de sortie, c'est lui qui résout les noms
+            pod.update(dnsPolicy="None", dnsConfig={"nameservers": ["127.0.0.1"]})
+            if b.get("host_aliases"):
+                pod["hostAliases"] = b["host_aliases"]
         if b.get("image_pull_secrets"):
             pod["imagePullSecrets"] = [{"name": n} for n in b["image_pull_secrets"]]
         for key in ("node_selector", "tolerations"):
@@ -249,7 +267,8 @@ class KubeBackend:
                       "metadata": {"name": name, "labels": labels, "annotations": notes},
                       "spec": {"replicas": 1, "strategy": {"type": "Recreate"},  # volumes ReadWriteOnce
                                "selector": {"matchLabels": labels},
-                               "template": {"metadata": {"labels": labels}, "spec": pod}}}
+                               "template": {"metadata": {"labels": labels, **({"annotations": egress_notes(exits)} if exits else {})},
+                                            "spec": pod}}}
         service = {"apiVersion": "v1", "kind": "Service", "metadata": {"name": name, "labels": labels},
                    "spec": {"selector": labels, "ports": [{"port": 80, "targetPort": 8080}]}}
         return [("secrets", secret), *claims, ("deployments", deployment), ("services", service)]
@@ -260,6 +279,16 @@ class KubeBackend:
         with self.lock:
             if sid in self.cache:
                 self.cache[sid]["awake"] = replicas > 0
+
+    def set_egress(self, sid: str, plan: dict) -> None:
+        """Sorties de la session remises au choix actuel de la mission : nouvelles annotations du modèle de pod, donc
+        redémarrage de la session avec ses nouveaux jetons (commit local de la porte à l'arrêt)."""
+        self.call("PATCH", self.path("deployments", name_of(sid)),
+                  {"metadata": {"annotations": {"myskills/egress": plan["fp"]}},
+                   "spec": {"template": {"metadata": {"annotations": egress_notes(plan)}}}}, patch=True)
+        with self.lock:
+            if sid in self.cache:
+                self.cache[sid]["egress"] = plan["fp"]
 
     def sleep(self, sid: str) -> None:
         """Réplique à 0 : la porte fait un commit local à l'arrêt, l'espace reste sur ses volumes."""

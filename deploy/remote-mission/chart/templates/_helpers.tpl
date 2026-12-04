@@ -53,6 +53,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if $v.layers }}{{ $_ := set $config "layers" $v.layers }}{{ end -}}
 {{- if $v.defaultLayer }}{{ $_ := set $config "default_layer" $v.defaultLayer }}{{ end -}}
 {{- if $v.gitlab.creation.groups }}{{ $_ := set $config "creation" (dict "groups" $v.gitlab.creation.groups "token_env" "GITLAB_CREATE_TOKEN" "level" $v.gitlab.creation.level) }}{{ end -}}
+{{- if $v.egress.enabled }}{{ $_ := set $config "egress" (include "myskills.egressJson" . | fromJson) }}{{ end -}}
 {{- toPrettyJson $config }}
 {{- end }}
 
@@ -122,10 +123,41 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
   ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
 {{- end }}
 
+{{/* Sortie vers GitLab : ses adresses (gitlab.cidrs), sinon Internet en 443 hors plages internes (hub seulement :
+     les sessions passent alors par le relais de sortie). */}}
 {{- define "myskills.gitlabEgress" -}}
+{{- if .Values.gitlab.cidrs }}
 - to:
     {{- range .Values.gitlab.cidrs }}
     - ipBlock: {cidr: {{ . }}}
     {{- end }}
   ports: [{port: 443}, {port: 22}]
+{{- else }}
+- to:
+    {{- range .Values.egress.internetCidrs }}
+    - ipBlock:
+        cidr: {{ . }}
+        except: {{- toYaml $.Values.egress.exceptCidrs | nindent 10 }}
+    {{- end }}
+  ports: [{port: 443}]
+{{- end }}
+{{- end }}
+
+{{/* Modèles : LiteLLM ou Azure AI Foundry (adresses, nom d'hôte, port). */}}
+{{- define "myskills.llmHost" -}}{{ if include "myskills.foundry" . }}{{ include "myskills.foundryHost" . }}{{ else }}{{ include "myskills.host" .Values.litellm.url }}{{ end }}{{- end }}
+
+{{/* Section egress de hub.json : relais de sortie du namespace ; GitLab et modèles dans la porte quand ils n'ont
+     pas d'adresses fixes, directs (NO_PROXY) sinon. */}}
+{{- define "myskills.egressJson" -}}
+{{- $v := .Values -}}
+{{- $llm := ternary $v.foundry $v.litellm (not (empty (include "myskills.foundry" .))) -}}
+{{- $gate := $v.egress.gate | default list -}}
+{{- $direct := $v.egress.direct | default list -}}
+{{- if $v.gitlab.cidrs }}{{ $direct = append $direct (include "myskills.host" $v.gitlab.url) }}{{ else }}{{ $gate = append $gate (include "myskills.host" $v.gitlab.url) }}{{ end -}}
+{{- if $llm.cidrs }}{{ $direct = append $direct (include "myskills.llmHost" .) }}{{ else }}{{ $gate = append $gate (include "myskills.llmHost" .) }}{{ end -}}
+{{- $egress := dict "proxy" (printf "http://%s-egress.%s.svc.cluster.local:%v" (include "myskills.name" .) .Release.Namespace $v.egress.port)
+      "gate" ($gate | uniq) "direct" ($direct | uniq) "ports" $v.egress.ports "max_connections" $v.egress.maxConnections -}}
+{{- if $v.egress.hosts }}{{ $_ := set $egress "hosts" $v.egress.hosts }}{{ end -}}
+{{- if $v.egress.catalog }}{{ $_ := set $egress "catalog" $v.egress.catalog }}{{ end -}}
+{{- toJson $egress }}
 {{- end }}
