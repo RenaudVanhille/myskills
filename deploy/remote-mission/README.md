@@ -56,7 +56,9 @@ flowchart LR
 - **Relais** : chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE compris). Le cookie
   du hub est retiré et la requête signée avec la clé de la session (`X-Myskills-Signature` : HMAC de l'heure,
   de la méthode et du chemin, 60 s). Pendant la création ou le réveil d'une session, une page d'attente se
-  recharge toute seule.
+  recharge toute seule (sans script) et montre les étapes réelles (`lib/demarrage.py`) avec la durée écoulée :
+  démarrage du conteneur (le hub, tant que la porte ne répond pas), puis, servies par la porte, copie de la
+  mission ou reprise de l'espace, skills et méthode, OpenCode, conversation de démarrage.
 - **Panneau des fichiers** : à la première entrée, la conversation s'ouvre avec le panneau latéral
   d'OpenCode sur l'arborescence de la mission ; un fichier s'y lit en lecture seule, Markdown, tableaux et
   schémas Mermaid mis en forme. OpenCode ne signale de lui-même que les fichiers ouverts dans un onglet :

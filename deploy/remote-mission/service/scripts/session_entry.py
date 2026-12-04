@@ -92,6 +92,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
 import avancement  # noqa: E402
+import demarrage  # noqa: E402
 import couches  # noqa: E402
 import egress  # noqa: E402
 import llm_relay  # noqa: E402
@@ -155,6 +156,9 @@ class Repo:
         self.lock = threading.Lock()  # commits automatiques et demandes du hub
         self.seen_progress: tuple[str, list] = ("", [])  # (commit, avancement) : relu quand HEAD change
         self.ready = threading.Event()
+        self.stage = "copie"  # étape du démarrage montrée pendant l'attente (lib/demarrage.py)
+        self.started = time.time()
+        self.resumed: bool | None = None  # espace repris sans GitLab (connu au lancement)
 
     def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
         unsafe = state_unsafe(self.state, self.owner) if self.owner is not None else ""
@@ -278,7 +282,7 @@ class Repo:
         """État pour le hub : ce qui manque à GitLab, et l'avancement de la mission."""
         if not self.ready.is_set():
             return {"ready": False, "published": False, "unpublished": 0, "dirty": False, "branch": self.branch,
-                    "rescue": False, "last_publish": None, "error": self.last_error or None}
+                    "rescue": False, "last_publish": None, "error": self.last_error or None, "stage": self.stage}
         with self.lock:
             dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
             count = self.unpublished()
@@ -893,10 +897,9 @@ class Gate(BaseHTTPRequestHandler):
 
     def waiting(self) -> None:
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
-            body = ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">'
-                    '<title>Session</title></head><body style="font:15px system-ui;margin:2rem">'
-                    "<h1>La session se prépare</h1><p>Copie de la mission en cours ; cette page se recharge toute seule.</p>"
-                    "</body></html>").encode("utf-8")
+            repo = self.repo
+            resumed = repo.resumed if repo.resumed is not None else repo.prepared()
+            body = demarrage.gate_page(repo.stage, resumed, time.time() - repo.started)
             kind = "text/html; charset=utf-8"
         else:
             body, kind = "session en préparation\n".encode("utf-8"), "text/plain; charset=utf-8"
@@ -1259,11 +1262,14 @@ def serve() -> int:
                     repo.last_error = f"copie de la mission : {error}"[:300]
                     raise
                 repo.setting("base-commit", repo.head())
+                repo.resumed = False
                 log("copie", branch=branch, etat=how)
             else:
                 repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
+                repo.resumed = True
                 log("reprise", branch=repo.target)
             repo.last_error = ""
+            repo.stage = "outils"
             seed_project(repo, layer)
             env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
             egress.agent_env(env)  # jamais le relais de sortie de la porte : celui de l'agent, s'il en a un
@@ -1289,6 +1295,7 @@ def serve() -> int:
             apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
             apply_relay(env, generated)
+            repo.stage = "opencode"
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
             if split:  # OpenCode lancé par le conteneur de l'agent (agent_entry.py), qui peut démarrer après la porte
@@ -1302,6 +1309,7 @@ def serve() -> int:
                 opencode_call(port, auth, "GET", "/api/session", None, 120)
             except (OSError, ValueError) as error:
                 log("opencode_lent", erreur=str(error)[:200])
+            repo.stage = "conversation"
             if start_info:
                 kickoff(start_info)
             repo.ready.set()
