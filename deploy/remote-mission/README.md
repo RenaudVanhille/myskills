@@ -71,7 +71,10 @@ flowchart LR
   /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
   redémarre à l'entrée. Déposer ouvre la page des fichiers de la mission (`/_myskills/fichiers`, onglet à
   part), qui montre aussi les fichiers : Markdown mis en forme (propriétés,
-  callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; lecture seule,
+  callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; le vault se
+  parcourt comme dans Obsidian (`lib/vault_nav.py`) : rétroliens sous chaque note, et un `Tableaux.base`
+  écrit par myskills s'affiche en tableaux calculés sur les notes de son dossier (filtres de type et de
+  propriété, tri par rang d'énumération ; une autre forme montre le texte du fichier) ; lecture seule,
   contenu assaini (DOMPurify, Mermaid en mode strict, CSP sans script tiers), fichiers et dossiers cachés
   et liens symboliques exclus. Déposer : glisser-déposer vers le dossier des documents de la mission
   (`documents` de mission.json), fichier nouveau seulement (jamais d'écrasement), extensions de
@@ -615,8 +618,9 @@ la porte est root par construction et la sonde de la porte le signale ; l'agent 
   l'environnement, même endormie : le quota d'apps borne le nombre de sessions ouvertes.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
 - Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
-- Les pièces jointes passent par l'interface d'OpenCode ; le vault Obsidian se lit dans GitLab ou en local après
-  publication.
+- Les pièces jointes passent par l'interface d'OpenCode. Le vault se parcourt dans la page des fichiers
+  (notes, liens, rétroliens, tableaux) ; les vues Bases autres que celles de myskills, la carte `.canvas`
+  et le graphe se lisent dans Obsidian, en local après publication.
 - Couche `bmad` : l'image n'a pas encore été construite (pas de démon Docker dans l'environnement de
   développement) ; installation, roues des scripts et projet type vérifiés hors image. Installer ou
   mettre à jour BMAD (`npx`) est refusé dans la session : cela se fait sur le dépôt. Le chart ne
