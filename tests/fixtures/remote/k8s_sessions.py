@@ -169,7 +169,8 @@ def main() -> int:
            and env.get("LITELLM_BASE_URL") == "https://litellm.exemple.local/v1")
     expect("télémétrie LLM active sans être demandée", "LLM_TELEMETRY" not in env)
     expect("volumes non montés", {m["mountPath"] for m in container.get("volumeMounts", [])}
-           == {"/workspace", "/var/lib/myskills-git", "/run/myskills"})
+           == {"/workspace", "/var/lib/myskills-git", "/run/myskills", "/tmp"})
+    expect("porte avec un système de fichiers modifiable", security.get("readOnlyRootFilesystem") is True)
     expect("sonde de la porte absente", container.get("readinessProbe", {}).get("httpGet", {}).get("path") == "/_gate/sante")
     expect("propriétaire non noté", deployment["metadata"]["annotations"].get("myskills/owner") == "alice")
     expect("Service interne absent", resource("services", name).get("spec", {}).get("ports", [{}])[0].get("targetPort") == 8080)
@@ -260,6 +261,12 @@ def main() -> int:
     expect("création à moitié laissée", not [k for k in STORE if ("e" * 30) in k])
     expect("jeton refusé par l'API simulée", STATE["bad_token"] == 0)
 
+    # Image : Python, outils de uv et dépôt à root (l'agent ne garde que les caches) ; comptes de la porte et de la session.
+    dockerfile = (SKILLS.parent / "deploy" / "remote-mission" / "Dockerfile").read_text(encoding="utf-8")
+    expect("image : uv ou dépôt laissés à l'agent", "chown -R myskills /opt/uv " not in dockerfile
+           and "chown -R myskills /opt/uv \\" not in dockerfile and "chown myskills /opt/uv /" not in dockerfile
+           and dockerfile.rstrip().endswith("RUN chown -R root:root /opt/myskills && chmod -R go-w /opt/myskills")
+           and "--uid 10002" in dockerfile and "--gid 10000 session" in dockerfile)
     # Chart Helm : un seul objet Kubernetes par fichier de templates/.
     for template in sorted((SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates").glob("*.yaml")):
         kinds = [line for line in template.read_text(encoding="utf-8").splitlines() if line.startswith("kind:")]
