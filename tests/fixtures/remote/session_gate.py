@@ -65,6 +65,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/page"):  # page de l'interface : la porte y ajoute les boutons de myskills
             body = b"<!doctype html><html><head><title>OpenCode</title></head><body></body></html>"
             self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: https: blob:; connect-src *")
             self.end_headers(); self.wfile.write(body); return
         if not Path("note.md").exists():  # l'agent répond à une requête : un fichier change
             Path("note.md").write_text("écrit par l'agent\\n", encoding="utf-8")
@@ -144,8 +145,13 @@ def check_files(port: int, mission: Path) -> None:
     code, _, script = call(port, "GET", "/_myskills/static/fichiers.js")
     expect("fichiers : script absent", code == 200 and b"DOMPurify" in script)
     expect("fichiers : fichier statique hors liste servi", call(port, "GET", "/_myskills/static/../session_entry.py")[0] == 404)
-    code, _, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
+    code, headers, page = call(port, "GET", "/page/session/x", headers={"Accept": "text/html"})
     expect("OpenCode : boutons Aperçu et Déposer non ajoutés", code == 200 and b"/_myskills/static/barre.js" in page)
+    # CSP d'OpenCode (images https:, connexions partout) : une image Markdown de l'agent ferait sortir la mission.
+    csp = {part.strip().split(" ", 1)[0]: part.strip() for part in headers.get("content-security-policy", "").split(";")}
+    expect(f"OpenCode : images ou connexions hors de la session admises ({csp})",
+           csp.get("img-src") == "img-src 'self' data: blob:" and csp.get("connect-src") == "connect-src 'self'"
+           and csp.get("script-src") == "script-src 'self' 'wasm-unsafe-eval'" and csp.get("object-src") == "object-src 'none'")
     (mission / ".cache-agent").write_text("caché\n", encoding="utf-8")
     (mission / "lien").symlink_to("/etc/hostname")
     code, _, body = call(port, "GET", "/_myskills/api/arbre")
