@@ -90,6 +90,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
+import avancement  # noqa: E402
 import couches  # noqa: E402
 import egress  # noqa: E402
 import llm_relay  # noqa: E402
@@ -149,6 +150,7 @@ class Repo:
         self.author = ("myskills-session", "myskills-session@localhost")
         self.last_error = ""
         self.lock = threading.Lock()  # commits automatiques et demandes du hub
+        self.seen_progress: tuple[str, list] = ("", [])  # (commit, avancement) : relu quand HEAD change
         self.ready = threading.Event()
 
     def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
@@ -250,8 +252,26 @@ class Repo:
         out = self.run("rev-list", "--count", f"{remote}..HEAD", check=False).stdout.strip()
         return int(out) if out.isdigit() else 0
 
+    def committed(self, path: str) -> bytes | None:
+        """Fichier du dernier commit (git, jamais le système de fichiers : un lien de l'agent n'y mène nulle part)."""
+        size = self.run("cat-file", "-s", f"HEAD:{path}", check=False).stdout.strip()
+        if not size.isdigit() or int(size) > avancement.MAX_FILE:
+            return None
+        found = self.run("cat-file", "blob", f"HEAD:{path}", check=False)
+        return found.stdout.encode("utf-8") if found.returncode == 0 else None
+
+    def progress(self) -> list[dict]:
+        """Avancement des workflows au dernier commit (commits automatiques compris), recalculé quand HEAD change."""
+        head = self.run("rev-parse", "--verify", "--quiet", "HEAD", check=False).stdout.strip()
+        if head and head != self.seen_progress[0]:
+            try:
+                self.seen_progress = (head, avancement.summary(self.committed))
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                self.seen_progress = (head, [])
+        return self.seen_progress[1]
+
     def status(self) -> dict:
-        """État pour le hub : ce qui manque à GitLab."""
+        """État pour le hub : ce qui manque à GitLab, et l'avancement de la mission."""
         if not self.ready.is_set():
             return {"ready": False, "published": False, "unpublished": 0, "dirty": False, "branch": self.branch,
                     "rescue": False, "last_publish": None, "error": self.last_error or None}
@@ -261,7 +281,8 @@ class Repo:
             last = self.setting("published-at")
             return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
                     "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
-                    "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None}
+                    "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None,
+                    "progress": self.progress()}
 
     def publish(self, token: str, message: str = "") -> None:
         """Commit (message de l'utilisateur s'il y en a un), fusion de la branche de GitLab si elle a avancé,

@@ -700,6 +700,10 @@
                   "type": "number",
                   "minimum": 1,
                   "description": "Espace d'une session supprimé après ce nombre de jours sans usage, travail non publié compris (défaut : 21)."
+                },
+                "progress": {
+                  "type": "boolean",
+                  "description": "Avancement des missions sur l'accueil (workflow, zone, étape en cours) : celui de la session de l'utilisateur, lu par sa porte, sinon celui de la branche principale dans GitLab, lu avec son jeton (défaut : true)."
                 }
               }
             },

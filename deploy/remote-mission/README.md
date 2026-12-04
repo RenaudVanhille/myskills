@@ -95,6 +95,14 @@ flowchart LR
   Un champ facultatif à côté du bouton donne le message du commit (une ligne, 200 caractères) ; vide, ou
   sans changement à valider, le commit garde « session : publication ». Le journal du hub note qu'un
   message a été donné, jamais son contenu.
+- **Avancement** (`lib/avancement.py`) : sous chaque mission, la page d'accueil donne une ligne par workflow
+  (trois au plus) : « Avant-vente · Solutioning · étape 5 sur 9, Architecture cible : en attente de
+  validation », ou à reprendre, en cours, à démarrer, terminé, avec les étapes menées en parallèle. Pour la
+  session de l'utilisateur, la porte le lit au dernier commit de son dépôt (git, jamais le système de
+  fichiers : un lien posé par l'agent ne mène nulle part), donc le travail en cours même non publié ; pour
+  les autres missions, le hub lit `mission.json` et les `workflow.json` de la branche principale dans
+  GitLab avec le jeton de l'utilisateur (gardé deux minutes). Texte borné et échappé, revérifié par le hub ;
+  `hub.progress: false` le coupe.
 - **Supprimer** : bouton de la page d'accueil. Si du travail n'est pas publié (ou si l'état est inconnu), une
   page avertit « le travail non publié sur GitLab sera perdu » et demande de confirmer. La suppression
   efface l'app et ses deux partages.
