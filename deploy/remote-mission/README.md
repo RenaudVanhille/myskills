@@ -446,6 +446,18 @@ génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `ses
     coût facturé par la passerelle) et d'outils. **La trace contient le contenu des tours** (fichiers de la
     mission lus, sorties de commandes, jusqu'à `lensMaxContent` caractères par élément), gardé par Lens :
     à n'activer que si Lens est hébergé et protégé comme LiteLLM. Lens doit être activé sur la passerelle.
+- **Coût et budget LLM par session** (facultatif, LiteLLM seulement : `hub.backend.budget`, `litellm.budget`
+  dans le chart ; `lib/budget.py`) : à l'ouverture d'une session, le hub crée dans LiteLLM
+  (`POST /key/generate`, clé d'administration `LITELLM_ADMIN_KEY` du hub) une clé virtuelle propre à la
+  session, dérivée de la clé du hub (rien à stocker), avec un budget en dollars (`max_usd`, ou `budget_usd`
+  d'une mission de la configuration ; remis à zéro tous les `duration` si donné) et les métadonnées de suivi
+  (utilisateur pseudonymisé). La session la reçoit à la place de la clé partagée (`key_env`, défaut
+  `LITELLM_API_KEY` : Secret de la session chargé en dernier en Kubernetes, secret de l'app en ACA) ; la porte
+  la garde, l'agent ne la voit jamais. Une fois le budget atteint, LiteLLM refuse les appels : l'agent
+  s'arrête, la carte de la session le dit. L'accueil montre le coût de chaque session et, sommé, celui de
+  chaque mission (`GET /key/info`, gardé deux minutes). La clé est supprimée avec la session. Le hub joint
+  LiteLLM (NetworkPolicy du hub vers `litellm.cidrs`) ; une session refuse de s'ouvrir si LiteLLM ne crée pas
+  sa clé.
 - **Azure AI Foundry** (`llm.provider: foundry` dans le chart) : API Anthropic de la ressource
   (`https://<ressource>.services.ai.azure.com/anthropic`), clé `ANTHROPIC_FOUNDRY_API_KEY` dans le Secret
   des sessions, noms des déploiements par niveau (`claude-haiku-5-5`, `claude-sonnet-5-5`,

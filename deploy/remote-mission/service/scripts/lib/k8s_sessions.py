@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 import couches
+import budget
 import telemetrie
 
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -177,7 +178,8 @@ class KubeBackend:
                  **({"myskills/egress": exits["fp"]} if exits else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
-                                 "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid)}}
+                                 "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid),
+                                 **budget.session_secret(b, sid, self.derive)}}  # clé LiteLLM de la session
         claims = []
         for key, claim in volumes.items():
             spec = {"accessModes": ["ReadWriteOnce"],
@@ -230,7 +232,8 @@ class KubeBackend:
                                           {"name": "ca-bundle", "mountPath": "/etc/myskills-ca-bundle"}]})
         container = {
             "name": "session", "image": b["image"], "env": env, "resources": b.get("gate_resources", GATE_RESOURCES) if split else resources,
-            "envFrom": [{"secretRef": {"name": name}}] + ([{"secretRef": {"name": b["session_secret"]}}] if b.get("session_secret") else []),
+            # Secret de la session en dernier : sa clé LiteLLM (budget) l'emporte sur la clé partagée de session_secret.
+            "envFrom": ([{"secretRef": {"name": b["session_secret"]}}] if b.get("session_secret") else []) + [{"secretRef": {"name": name}}],
             "ports": [{"containerPort": 8080}],
             "readinessProbe": {"httpGet": {"path": "/_gate/sante", "port": 8080}, "periodSeconds": 5},
             # Porte : système de fichiers de l'image en lecture seule, /tmp à part (uv sans cache, fichiers temporaires).

@@ -97,6 +97,15 @@ litellm:
     lensMaxContent: 200000   # caractères gardés par prompt, réponse ou résultat d'outil
     user: pseudonyme   # pseudonyme (stable, tiré de la clé du hub) | identifiant (login GitLab) | aucun
     tags: []           # étiquettes ajoutées à myskills et mission:<chemin>, ex. [equipe:archi]
+  # Budget LLM par session (facultatif, sans effet avec llm.provider: foundry) : le hub crée dans LiteLLM une clé
+  # virtuelle par session avec ce budget en dollars ; LiteLLM refuse les appels une fois le budget atteint. Le coût
+  # s'affiche sur l'accueil (session et mission). Clé d'administration LiteLLM : LITELLM_ADMIN_KEY dans secrets.hub ;
+  # le hub joint LiteLLM (cidrs ci-dessus).
+  budget:
+    enabled: false
+    maxUsd: 20
+    duration: ""       # remise à zéro du budget, ex. 30d ; vide : budget pour toute la vie de la session
+    adminUrl: ""       # API d'administration de LiteLLM ; vide : litellm.url sans /v1
 
 # Fournisseur des modèles des sessions : litellm (ci-dessus) ou foundry (Claude sur Azure AI Foundry, sans
 # LiteLLM ; clé ANTHROPIC_FOUNDRY_API_KEY dans le Secret secrets.session, à la place de LITELLM_API_KEY).
@@ -123,7 +132,7 @@ extraAllowedHosts: []
 
 # Secrets créés à part (noms).
 secrets:
-  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api), GITLAB_CREATE_TOKEN (facultatif)
+  hub: myskills-hub           # HUB_SECRET (32 caractères au moins), HUB_GITLAB_SECRET, GITLAB_ACCESS_TOKEN (read_api), GITLAB_CREATE_TOKEN (facultatif), LITELLM_ADMIN_KEY (litellm.budget)
   session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
   egress: myskills-egress     # EGRESS_SECRET (32 caractères au moins, distinct de HUB_SECRET), lu par le hub et le relais de sortie
 
