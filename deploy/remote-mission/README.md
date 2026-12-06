@@ -14,7 +14,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
-| `infra/aca/` | infrastructure Container Apps en Bicep (`main.bicep`, `main.parameters.example.json`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie |
+| `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état chiffré dans Azure Storage |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
@@ -200,27 +200,30 @@ Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la ses
 d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, comme les secrets du LLM
 (`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
 le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
-personnalisé limité à ce qu'il appelle (`infra/aca/main.bicep`), pas Contributeur.
+personnalisé limité à ce qu'il appelle (`infra/aca/platform.tf`), pas Contributeur.
 
 Sorties DNS : Container Apps résout par le DNS d'Azure (168.63.129.16), que le NSG ne filtre pas, et une
 requête DNS peut porter un extrait de la mission. À poser sur le VNet de l'environnement : une politique de
 sécurité DNS d'Azure (DNS security policy) qui ne répond qu'aux noms de GitLab, des modèles et d'Azure
-(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub : `infra/aca/main.bicep` la pose.
+(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub : `infra/aca/network.tf` la pose.
 
 Configuration d'exemple : `hub.example.json`.
 
-### Infrastructure en Bicep (`infra/aca/`)
+### Infrastructure en OpenTofu (`infra/aca/`)
 
-`main.bicep` crée tout l'environnement dans un groupe de ressources, à l'identique à chaque déploiement :
+Le module [OpenTofu](https://opentofu.org) (1.11 ou plus) crée tout l'environnement dans un groupe de ressources, à
+l'identique à chaque déploiement. Fournisseurs `azurerm` et `azapi` épinglés à une version exacte ; `azapi` sert à la
+politique de sécurité DNS (absente d'`azurerm`) et aux apps du hub et du relais (seul `hub.json` est monté, et les
+secrets passent en écriture seule, sans être gardés dans l'état).
 
 - **Réseau des sessions et du hub** : un environnement Container Apps (profil Consumption) dans un sous-réseau
   délégué. Son NSG laisse sortir vers le sous-réseau lui-même, les liens privés, le relais, GitLab et les modèles
-  (`gitlabCidrs`, `llmCidrs`, port 443), et vers la plateforme (images de Microsoft, Entra ID, ARM). Le reste du
+  (`gitlab_cidrs`, `llm_cidrs`, port 443), et vers la plateforme (images de Microsoft, Entra ID, ARM). Le reste du
   réseau et Internet sont refusés.
-- **DNS** : une politique de sécurité DNS sur ce réseau. `allowedDomains` et les domaines d'Azure se résolvent, tout
-  autre nom est bloqué (`dnsDefaultAction`). `Alert` sert seulement à diagnostiquer un premier déploiement.
+- **DNS** : une politique de sécurité DNS sur ce réseau. `allowed_domains` et les domaines d'Azure se résolvent, tout
+  autre nom est bloqué (`dns_default_action`). `Alert` sert seulement à diagnostiquer un premier déploiement.
 - **Registre et stockage** : par liens privés seulement. Registre Premium sans compte admin, poussée limitée à
-  `registryAllowedIps`. Compte Azure Files sans accès public. Une session ne peut donc écrire ni dans le compte ni
+  `registry_allowed_ips`. Compte Azure Files sans accès public. Une session ne peut donc écrire ni dans le compte ni
   dans le registre d'un tiers.
 - **Journaux** : envoyés par la plateforme (diagnostics vers Log Analytics), sans sortie du sous-réseau.
 - **Relais de sortie** : dans un réseau à part, appairé, hors de la politique DNS (il résout les domaines de chaque
@@ -228,20 +231,49 @@ Configuration d'exemple : `hub.example.json`.
   sortir qu'en 443.
 - **Identités** : celle du hub porte un rôle personnalisé (apps, stockages de l'environnement, partages, clés du
   compte, étiquettes, attribution de l'identité de tirage). L'identité de tirage n'a que `AcrPull`.
-- **Hub et relais** : `hub.json` leur est remis en secret monté (`/etc/myskills/hub.json`). C'est `hubConfig`,
+- **Hub et relais** : `hub.json` leur est remis en secret monté (`/etc/myskills/hub.json`). C'est `hub_config`,
   complété par l'environnement, le stockage, les identités, le registre et l'adresse du relais. Les secrets viennent
-  de `hubSecrets` et `egressSecret`.
+  de `hub_secrets` et `egress_secret`.
+
+- **État** : dans un compte de stockage Azure, lu et écrit par Entra ID (sans clé partagée), **chiffré par
+  OpenTofu** avant l'envoi (AES-GCM, clé RSA dans un Key Vault, fournisseur `azure_vault`) : il contient des
+  secrets (clés du compte Azure Files, valeurs sensibles). Chiffrement imposé : sans la clé, OpenTofu refuse
+  d'écrire un état ou un plan en clair.
+
+État chiffré, une fois par abonnement (compte et coffre hors du groupe des missions, pour survivre à un
+`tofu destroy`) :
 
 ```bash
-cp infra/aca/main.parameters.example.json main.parameters.json   # à remplir, hors du dépôt (secrets)
-az deployment group create -g rg-missions -f infra/aca/main.bicep -p @main.parameters.json deployApps=false
-# pousser les images (hub, session, porte) vers la sortie registryServer, depuis une adresse de registryAllowedIps
-az deployment group create -g rg-missions -f infra/aca/main.bicep -p @main.parameters.json
+az group create -n rg-missions-etat -l francecentral
+az storage account create -g rg-missions-etat -n <compte> --sku Standard_ZRS --min-tls-version TLS1_2 \
+  --allow-blob-public-access false --allow-shared-key-access false
+az storage account blob-service-properties update -g rg-missions-etat --account-name <compte> \
+  --enable-versioning true --enable-delete-retention true --delete-retention-days 30
+az storage container create --account-name <compte> -n etat --auth-mode login
+az keyvault create -g rg-missions-etat -n <coffre> --enable-rbac-authorization true --enable-purge-protection true
+az keyvault key create --vault-name <coffre> -n etat-missions --kty RSA --size 4096
+# à la personne ou à la CI qui déploie : « Storage Blob Data Contributor » sur le compte,
+# « Key Vault Crypto User » sur le coffre (et les droits de créer le groupe des missions)
 ```
 
-Ensuite, pointer le DNS du hub vers la sortie `hubFqdn` et lancer la recette de sécurité (`recette.py`).
-`main.bicep` est compilé et contrôlé par le cas `mission-distance-infra-aca`, mais il n'a pas encore été déployé sur
-Azure.
+Déploiement :
+
+```bash
+cd infra/aca
+cp backend.example.hcl backend.hcl                  # à remplir (ignoré par git)
+cp exemple.tfvars.json missions.tfvars.json         # à remplir, hors du dépôt (secrets ; ignoré par git)
+tofu init -backend-config=backend.hcl -var-file=missions.tfvars.json   # la variable du coffre sert dès l'init
+tofu apply -var-file=missions.tfvars.json -var deploy_apps=false
+# pousser les images (hub, session, porte) vers la sortie registry_server, depuis une adresse de registry_allowed_ips
+tofu apply -var-file=missions.tfvars.json
+tofu output -raw hub_json > hub.json && uv run ../../service/scripts/hub_server.py check --config hub.json
+```
+
+Ensuite, pointer le DNS du hub vers la sortie `hub_fqdn` et lancer la recette de sécurité (`recette.py`).
+Le cas `mission-distance-infra-aca` lit le module, valide `hub.json` d'exemple et, si `tofu` est installé, lance
+`tofu fmt -check`, `tofu validate` et `tofu test` (plans simulés de `tests/plan.tftest.hcl`, sans Azure : règles des
+NSG, DNS, registre et stockage fermés, secrets hors du corps des apps, `hub.json` complété, variantes sans relais et
+premier passage). Le module n'a pas encore été déployé sur Azure.
 
 ### Backend `kubernetes` (chart Helm)
 
@@ -551,7 +583,7 @@ Internet sur `egress.ports` hors plages internes (`egress.exceptCidrs`), plus le
 Container Apps : le relais est une app à part, dans un **sous-réseau distinct** de celui des sessions (le NSG ne
 distingue pas deux apps du même environnement), avec un ingress **TCP** (le CONNECT ne passe pas par l'ingress HTTP)
 sur une adresse interne fixe ; le NSG des sessions ne laisse sortir que vers lui, celui du relais vers Internet en 443.
-`infra/aca/main.bicep` le décrit (réseau appairé à part, adresse remplie dans `egress.proxy`).
+`infra/aca/` le décrit (réseau appairé à part, adresse remplie dans `egress.proxy`).
 
 Limite : un domaine permis reste un canal de sortie si l'on peut y écrire ; ne garder au catalogue que ce dont les
 missions ont besoin. Les outils de l'agent qui ignorent `HTTPS_PROXY` (fetch de Node.js) ne sortent pas.

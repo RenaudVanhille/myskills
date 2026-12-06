@@ -229,7 +229,7 @@
    "from": "admin",
    "to": "plateforme",
    "label": "déploie le hub, les images et les secrets",
-   "tech": "Bicep, Helm"
+   "tech": "OpenTofu, Helm"
   },
   {
    "from": "aiguillage",

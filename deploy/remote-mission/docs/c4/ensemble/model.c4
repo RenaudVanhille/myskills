@@ -29,7 +29,7 @@ model {
     technology "HTTPS"
   }
   admin -> plateforme "déploie hub, images, secrets" {
-    technology "Bicep, Helm"
+    technology "OpenTofu, Helm"
   }
   missions.hub -> gitlab "OAuth PKCE, droits, missions, création" {
     technology "API REST"

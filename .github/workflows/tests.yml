@@ -98,8 +98,8 @@ jobs:
           uv run tests/triage_eval.py --markdown tri-eval.md --min-f1 0.9
           cat tri-eval.md >> "$GITHUB_STEP_SUMMARY"
 
-  # Hub des missions à distance : chart Helm (lint, rendu avec LiteLLM, autorité interne, Foundry ; configuration
-  # du hub générée validée par hub_server.py check) et docker-compose du dev local.
+  # Hub des missions à distance : module OpenTofu de Container Apps, chart Helm (lint, rendu avec LiteLLM, autorité
+  # interne, Foundry ; configuration du hub générée validée par hub_server.py check) et docker-compose du dev local.
   deploiement:
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
@@ -110,6 +110,18 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.16.3
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.13.2
+          tofu_wrapper: false
+      - name: Infrastructure Container Apps (OpenTofu)
+        # Format, validation et plans simulés (tests/plan.tftest.hcl) : ni Azure, ni état.
+        working-directory: deploy/remote-mission/infra/aca
+        run: |
+          tofu fmt -check -recursive
+          tofu init -backend=false -input=false
+          tofu validate
+          tofu test -var-file=exemple.tfvars.json
       - name: Chart myskills-remote
         run: |
           chart=deploy/remote-mission/chart
