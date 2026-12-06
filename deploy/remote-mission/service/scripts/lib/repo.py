@@ -99,7 +99,7 @@ class Repo:
         self.started = time.time()
         self.resumed: bool | None = None  # espace repris sans GitLab (connu au lancement)
 
-    def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
+    def run(self, *args: str, check: bool = True, token: str = "", text: bool = True) -> subprocess.CompletedProcess:
         unsafe = state_unsafe(self.state, self.owner) if self.owner is not None else ""
         if unsafe:  # configuration git changée par l'agent : un filtre ou un crochet s'exécuterait dans la porte
             log("etat_git_refuse", raison=unsafe)
@@ -114,10 +114,12 @@ class Repo:
         if token:  # jeton de l'appel en cours seulement
             env["MYSKILLS_TOKEN"] = token
             options += ["-c", f"credential.helper={HELPER}"]
-        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=True,
-                                encoding="utf-8", env=env)
+        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=text,
+                                encoding="utf-8" if text else None, env=env)
         if check and result.returncode:
-            raise RuntimeError(f"git {args[0]} : {(result.stderr or result.stdout).strip()[-300:]}")
+            detail = result.stderr or result.stdout
+            detail = detail.decode("utf-8", "replace") if isinstance(detail, bytes) else detail
+            raise RuntimeError(f"git {args[0]} : {detail.strip()[-300:]}")
         return result
 
     # -- état persistant ----------------------------------------------------------------------------

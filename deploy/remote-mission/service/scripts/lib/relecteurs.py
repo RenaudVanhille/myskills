@@ -20,8 +20,9 @@ READER = "lecteur"
 OWNER = "proprietaire"
 MAX_READERS = 10
 USER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$")
-# Lectures permises à un relecteur (GET seulement) : page de lecture de la conversation, fichiers de la mission.
-PATHS = re.compile(r"^/_myskills/(?:lecture|fichiers|static/[\w.-]+|api/(?:arbre|fichier|retroliens|tableau|photos))$")
+# Lectures permises à un relecteur (GET seulement) : page de lecture de la conversation, fichiers de la mission,
+# archive des livrables validés.
+PATHS = re.compile(r"^/_myskills/(?:lecture|fichiers|static/[\w.-]+|api/(?:arbre|fichier|retroliens|tableau|photos|livrables))$")
 
 
 def allowed(method: str, path: str) -> bool:

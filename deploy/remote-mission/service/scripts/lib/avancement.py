@@ -84,8 +84,8 @@ def workflow(state: dict, fallback: str) -> dict | None:
             "status": status, "parallel": max(0, active - 1)}
 
 
-def summary(read) -> list[dict]:
-    """Avancement de chaque workflow de la mission (au plus MAX_WORKFLOWS). read(chemin) -> octets ou None."""
+def workflow_paths(read) -> list[str]:
+    """Chemins des workflow.json de la mission (mission.json, sinon la racine), au plus MAX_WORKFLOWS."""
     mission = _json(read, "mission.json")
     flows = mission.get("workflows") if isinstance(mission, dict) else None
     folders = []
@@ -97,8 +97,13 @@ def summary(read) -> list[dict]:
         path = "/".join([*parts, "workflow.json"])
         if path not in folders:
             folders.append(path)
+    return folders[:MAX_WORKFLOWS]
+
+
+def summary(read) -> list[dict]:
+    """Avancement de chaque workflow de la mission (au plus MAX_WORKFLOWS). read(chemin) -> octets ou None."""
     out = []
-    for path in folders[:MAX_WORKFLOWS]:
+    for path in workflow_paths(read):
         found = workflow(_json(read, path), path.rpartition("/")[0] or "workflow")
         if found:
             out.append(found)
