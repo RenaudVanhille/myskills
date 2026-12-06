@@ -62,6 +62,9 @@ VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (
 (facultative, posée par le hub : en-têtes de suivi et traces LiteLLM Lens vers LiteLLM, lib/telemetrie.py),
 LENS_PLUGIN (/opt/litellm-lens-opencode).
 
+Ce fichier garde les routes de la porte (Gate) et le lancement ; le git de la porte est dans lib/repo.py,
+les gardes (fichiers rendus à l'agent, configuration du projet neutralisée) dans lib/gardes.py.
+
     uv run deploy/remote-mission/service/scripts/session_entry.py serve
 """
 
@@ -79,7 +82,6 @@ import shlex
 import shutil
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import tempfile
@@ -92,7 +94,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
-import avancement  # noqa: E402
 import demarrage  # noqa: E402
 import couches  # noqa: E402
 import egress  # noqa: E402
@@ -106,15 +107,16 @@ from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
 import photos  # noqa: E402
 import telemetrie  # noqa: E402
+from gardes import (LAUNCH_ENV, PROJECT_CONFIG, chmod_nofollow, give, guard, guards_intact,  # noqa: E402,F401
+                    hand_over)
+from repo import Repo, log, own_state, state_unsafe  # noqa: E402
 
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
 # Pod à deux conteneurs sans root (AGENT_LAUNCH) : la porte décrit le lancement d'OpenCode dans ce dossier partagé
 # (lecture seule pour l'agent), agent_entry.py le lance dans le conteneur de l'agent. Réglages propres à la porte retirés.
-LAUNCH_ENV = "AGENT_LAUNCH"
 LAUNCH_FILE = "launch.json"
 SPLIT_ONLY = ("UV_NO_CACHE", LAUNCH_ENV)
-HELPER = '!f() { echo username=oauth2; echo "password=$MYSKILLS_TOKEN"; }; f'
 MAX_BODY = 8192
 STATIC = HERE.parent / "static"
 LIBS = {"marked.js": "marked.umd.js", "purify.js": "purify.min.js", "mermaid.js": "mermaid.min.js"}
@@ -136,232 +138,6 @@ def load_assets() -> dict:
         if (libs / source).is_file():
             assets[name] = ((libs / source).read_bytes(), KINDS[".js"])
     return assets
-
-
-def log(event: str, **fields) -> None:
-    print(json.dumps({"t": int(time.time()), "event": event, **fields}, ensure_ascii=False), file=sys.stderr, flush=True)
-
-
-class Repo:
-    """Copie de travail à état git séparé : les fichiers sont à l'agent, l'état git reste à la porte.
-
-    Configuration système et globale ignorées, crochets coupés : rien de ce que l'agent écrit dans
-    les fichiers de la mission ne s'exécute quand la porte valide, fusionne ou pousse.
-    """
-
-    def __init__(self, work: Path, state: Path, branch: str, agent: str = ""):
-        self.work, self.state, self.branch, self.agent = work, state, branch, agent
-        # Propriétaire exigé de l'état git avant chaque commande : root quand la porte change de compte pour
-        # l'agent, la porte elle-même dans un pod à deux conteneurs (serve) ; None : poste seul, tests.
-        self.owner: int | None = 0 if agent and hasattr(os, "geteuid") and os.geteuid() == 0 else None
-        self.author = ("myskills-session", "myskills-session@localhost")
-        self.last_error = ""
-        self.lock = threading.Lock()  # commits automatiques et demandes du hub
-        self.seen_progress: tuple[str, list] = ("", [])  # (commit, avancement) : relu quand HEAD change
-        self.ready = threading.Event()
-        self.stage = "copie"  # étape du démarrage montrée pendant l'attente (lib/demarrage.py)
-        self.started = time.time()
-        self.resumed: bool | None = None  # espace repris sans GitLab (connu au lancement)
-
-    def run(self, *args: str, check: bool = True, token: str = "", text: bool = True) -> subprocess.CompletedProcess:
-        unsafe = state_unsafe(self.state, self.owner) if self.owner is not None else ""
-        if unsafe:  # configuration git changée par l'agent : un filtre ou un crochet s'exécuterait dans la porte
-            log("etat_git_refuse", raison=unsafe)
-            raise RuntimeError(f"état git de la porte refusé : {unsafe}")
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_"))}
-        # GIT_OPTIONAL_LOCKS=0 : un « git status » de la sauvegarde automatique (hors verrou) ne prend pas
-        # index.lock, qui ferait échouer le « git add » d'une publication lancée au même moment.
-        env.update(GIT_DIR=str(self.state), GIT_WORK_TREE=str(self.work), GIT_TERMINAL_PROMPT="0",
-                   GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="0")
-        options = ["-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false", "-c", "safe.directory=*",
-                   "-c", "credential.helper="]
-        if token:  # jeton de l'appel en cours seulement
-            env["MYSKILLS_TOKEN"] = token
-            options += ["-c", f"credential.helper={HELPER}"]
-        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=text,
-                                encoding="utf-8" if text else None, env=env)
-        if check and result.returncode:
-            detail = result.stderr or result.stdout
-            detail = detail.decode("utf-8", "replace") if isinstance(detail, bytes) else detail
-            raise RuntimeError(f"git {args[0]} : {detail.strip()[-300:]}")
-        return result
-
-    # -- état persistant ----------------------------------------------------------------------------
-    def setting(self, name: str, value: str | None = None) -> str:
-        """Réglage gardé dans l'état git (volume de la porte) : branche poussée, dernière publication."""
-        if value is not None:
-            self.run("config", f"myskills.{name}", value)
-            return value
-        return self.run("config", "--get", f"myskills.{name}", check=False).stdout.strip()
-
-    @property
-    def target(self) -> str:
-        return self.setting("target") or self.branch
-
-    def prepared(self) -> bool:
-        return (self.state / "HEAD").is_file() and bool(self.run("rev-parse", "--verify", "--quiet", "HEAD",
-                                                                 check=False).stdout.strip())
-
-    def prepare(self, repo: str, base: str, token: str) -> str:
-        """Clone la mission dans l'espace de la session : branche reprise de GitLab ou créée depuis base."""
-        self.work.mkdir(parents=True, exist_ok=True)
-        self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
-        for item in self.state.iterdir():  # essai précédent interrompu
-            shutil.rmtree(item) if item.is_dir() else item.unlink()
-        self.run("init", "--quiet")
-        self.run("remote", "add", "origin", repo)
-        self.run("fetch", "--quiet", "origin", token=token)
-        remote = self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self.branch}", check=False).returncode == 0
-        self.run("update-ref", f"refs/heads/{self.branch}", f"origin/{self.branch}" if remote else f"origin/{base}")
-        self.run("symbolic-ref", "HEAD", f"refs/heads/{self.branch}")
-        self.setting("base", base)
-        if any(self.work.iterdir()):
-            self.run("reset", "--quiet")  # fichiers déjà là (volume repris sans état git) : gardés
-        else:
-            self.run("reset", "--quiet", "--hard")
-        return "reprise" if remote else "nouvelle"
-
-    def head(self) -> str:
-        return self.run("rev-parse", "HEAD", check=False).stdout.strip()
-
-    def changes(self) -> tuple:
-        """Empreinte des fichiers changés (état, date, taille) : vide si rien à valider."""
-        out = self.run("status", "--porcelain=v1", "-z", "--untracked-files=all", check=False).stdout
-        found, parts = [], iter(out.split("\0"))
-        for entry in parts:
-            if len(entry) < 4:
-                continue
-            if entry[0] in "RC":
-                next(parts, None)  # chemin d'origine d'un renommage
-            try:
-                info = (self.work / entry[3:]).stat()
-                found.append((entry, info.st_mtime_ns, info.st_size))
-            except OSError:
-                found.append((entry, 0, 0))
-        return tuple(found)
-
-    # -- commits et publication ---------------------------------------------------------------------
-    def commit(self, reason: str) -> bool:
-        """Commit local de tout ce qui a changé ; False si rien à valider."""
-        with self.lock:
-            return self._commit(reason)
-
-    def _commit(self, reason: str, message: str = "") -> bool:
-        """message : texte de l'utilisateur, pris tel quel ; sinon « session : <raison> »."""
-        if not self.ready.is_set() or not self.run("status", "--porcelain", check=False).stdout.strip():
-            return False
-        name, email = self.author
-        self.run("add", "-A")
-        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "-m",
-                 message or f"session : {reason}")
-        log("commit", raison=reason, message=bool(message) or None)
-        return True
-
-    def unpublished(self) -> int:
-        """Commits de la session absents de GitLab (d'après la dernière publication)."""
-        remote = f"refs/remotes/origin/{self.target}"
-        if self.run("rev-parse", "--verify", "--quiet", remote, check=False).returncode:
-            remote = self.setting("base-commit") or remote
-        out = self.run("rev-list", "--count", f"{remote}..HEAD", check=False).stdout.strip()
-        return int(out) if out.isdigit() else 0
-
-    def committed(self, path: str) -> bytes | None:
-        """Fichier du dernier commit (git, jamais le système de fichiers : un lien de l'agent n'y mène nulle part)."""
-        size = self.run("cat-file", "-s", f"HEAD:{path}", check=False).stdout.strip()
-        if not size.isdigit() or int(size) > avancement.MAX_FILE:
-            return None
-        found = self.run("cat-file", "blob", f"HEAD:{path}", check=False)
-        return found.stdout.encode("utf-8") if found.returncode == 0 else None
-
-    def progress(self) -> list[dict]:
-        """Avancement des workflows au dernier commit (commits automatiques compris), recalculé quand HEAD change."""
-        head = self.run("rev-parse", "--verify", "--quiet", "HEAD", check=False).stdout.strip()
-        if head and head != self.seen_progress[0]:
-            try:
-                self.seen_progress = (head, avancement.summary(self.committed))
-            except (OSError, RuntimeError, subprocess.SubprocessError):
-                self.seen_progress = (head, [])
-        return self.seen_progress[1]
-
-    def status(self) -> dict:
-        """État pour le hub : ce qui manque à GitLab, et l'avancement de la mission."""
-        if not self.ready.is_set():
-            return {"ready": False, "published": False, "unpublished": 0, "dirty": False, "branch": self.branch,
-                    "rescue": False, "last_publish": None, "error": self.last_error or None, "stage": self.stage}
-        with self.lock:
-            dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
-            count = self.unpublished()
-            last = self.setting("published-at")
-            return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
-                    "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
-                    "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None,
-                    "progress": self.progress(), "merge_request": self.merge_request()}
-
-    def merge_request(self) -> int | None:
-        """Numéro de la demande de fusion GitLab de la branche poussée (lu dans la réponse du dernier push)."""
-        number = self.setting("merge-request")
-        return int(number) if number.isdigit() and self.setting("merge-request-branch") == self.target else None
-
-    def push_options(self, message: str) -> list[str]:
-        """Options de push GitLab : demande de fusion ouverte (ou reprise) vers la branche de base de la mission,
-        vers la branche de la session pour une branche de secours. Jamais de suppression de la branche source."""
-        base = self.branch if self.target != self.branch else (self.setting("base") or os.environ.get("MISSION_BASE", "main"))
-        name = " ".join(self.author[0].split())[:80]
-        title = message or f"Session de {name}"
-        return ["-o", "merge_request.create", "-o", f"merge_request.target={base}", "-o", f"merge_request.title={title}"]
-
-    def publish(self, token: str, message: str = "", merge_request: bool = False) -> None:
-        """Commit (message de l'utilisateur s'il y en a un), fusion de la branche de GitLab si elle a avancé,
-        push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé.
-        merge_request : demande de fusion GitLab ouverte au push (options de push, droit write_repository seul) ;
-        un serveur sans options de push reçoit le push simple."""
-        with self.lock:
-            try:
-                self._commit("publication", message)
-                target = self.target
-                fetched = self.run("fetch", "--quiet", "origin", f"+refs/heads/{target}:refs/remotes/origin/{target}",
-                                   check=False, token=token)
-                remote = f"refs/remotes/origin/{target}"
-                if fetched.returncode == 0 and self.run("merge-base", "--is-ancestor", remote, "HEAD",
-                                                        check=False).returncode:
-                    self.merge(remote)
-                self.push(token, self.push_options(message) if merge_request else [])
-                self.run("update-ref", f"refs/remotes/origin/{self.target}", "HEAD")
-                self.setting("published-at", str(int(time.time())))
-                self.last_error = ""
-                log("publication", branch=self.target)
-            except RuntimeError as error:
-                self.last_error = str(error)[:300]
-                raise
-
-    def push(self, token: str, options: list[str]) -> None:
-        ref = f"HEAD:refs/heads/{self.target}"
-        pushed = self.run("push", *options, "origin", ref, check=False, token=token)
-        if pushed.returncode and options and "push options" in pushed.stderr:  # serveur sans options de push
-            log("options_push_refusees")
-            pushed = self.run("push", "origin", ref, check=False, token=token)
-        if pushed.returncode:
-            raise RuntimeError(f"git push : {(pushed.stderr or pushed.stdout).strip()[-300:]}")
-        found = re.search(r"/-/merge_requests/(\d{1,9})\b", pushed.stderr)  # GitLab : lien de la demande de fusion
-        if found:
-            self.setting("merge-request", found.group(1))
-            self.setting("merge-request-branch", self.target)
-            log("demande_de_fusion", numero=int(found.group(1)), branch=self.target)
-
-    def merge(self, remote: str) -> None:
-        name, email = self.author
-        merged = self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "merge", "--quiet", "--no-edit",
-                          remote, check=False)
-        if merged.returncode == 0:
-            log("fusion", branch=self.target)
-        else:
-            self.run("merge", "--abort", check=False)
-            rescue = f"{self.branch}-secours-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}"
-            self.setting("target", rescue)
-            log("secours", branch=rescue)
-        hand_over(self)
-
-
 
 
 ENTRY_JS = """(function () {
@@ -423,195 +199,6 @@ def opencode_call(port: int, auth: str, method: str, path: str, body: dict | Non
         return response.status, json.loads(data) if data.strip() else {}
     finally:
         conn.close()
-
-
-def give(path: Path, user: str) -> None:
-    """Rend les fichiers de la mission à l'agent (la porte, en root, vient de les écrire).
-
-    Un lien symbolique posé par l'agent est changé lui-même, jamais sa cible, et la porte ne descend pas dans
-    un dossier lié : sinon, un lien vers l'état git (ou tout autre fichier) le donnerait à l'agent."""
-    import pwd  # Linux seulement (porte de la session)
-    account = pwd.getpwnam(user)
-    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
-    if path.is_symlink():
-        return
-    for folder, dirs, files in os.walk(path, followlinks=False):
-        for name in dirs + files:
-            os.chown(os.path.join(folder, name), account.pw_uid, account.pw_gid, follow_symlinks=False)
-
-
-def state_unsafe(state: Path, owner: int = 0) -> str:
-    """Raison pour laquelle l'état git ne peut pas servir à la porte (vide : sûr) : lien, ou dossier qui n'est pas
-    à owner (root, ou le compte de la porte sans root) ou que d'autres peuvent écrire. L'agent qui le posséderait y écrirait une configuration (filtre, crochet)
-    exécutée par la porte. Lire l'état ne donne rien de plus que les fichiers de la mission : seule l'écriture compte."""
-    try:
-        info = os.lstat(state)
-    except FileNotFoundError:
-        return ""
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return f"{state} n'est pas un dossier"
-    if info.st_uid != owner or info.st_mode & 0o022:
-        who = "root" if owner == 0 else f"la porte ({owner})"
-        return (f"{state} n'est pas à {who} sans écriture pour les autres (propriétaire {info.st_uid}, "
-                f"droits {oct(info.st_mode & 0o777)})")
-    return ""
-
-
-# Réglages que la porte écrit dans l'état git ; tout autre (filtre, pilote de diff ou de fusion, alias, gpg,
-# include, credential, url, core.pager, core.sshCommand...) peut exécuter une commande en root : retiré au démarrage.
-STATE_KEYS = re.compile(r"^(?:core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|worktree)"
-                        r"|remote\.origin\.(?:url|fetch)|myskills\.[a-z-]+)$")
-
-
-def own_state(state: Path) -> list[str]:
-    """État git rendu à root (0700 à la racine), liens compris sans les suivre, et configuration réduite aux
-    réglages de la porte : au démarrage de la porte. Sans root (pod à deux conteneurs), l'état reste au compte de
-    la porte, que l'agent n'a pas : seuls les droits et la configuration sont remis. Rend les réglages retirés."""
-    if os.geteuid() == 0:
-        os.chown(state, 0, 0, follow_symlinks=False)
-        for folder, dirs, files in os.walk(state, followlinks=False):
-            for name in dirs + files:
-                os.chown(os.path.join(folder, name), 0, 0, follow_symlinks=False)
-    state.chmod(0o700)
-    config = state / "config"
-    if config.is_symlink():
-        config.unlink()
-    if not config.is_file():
-        return []
-    listed = subprocess.run(["git", "config", "--file", str(config), "--name-only", "--list"], capture_output=True,
-                            text=True, encoding="utf-8", env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                                                              "PATH": os.environ.get("PATH", "")})
-    removed = sorted({key for key in listed.stdout.split() if not STATE_KEYS.match(key)})
-    for key in removed:
-        subprocess.run(["git", "config", "--file", str(config), "--unset-all", key], capture_output=True,
-                       env={"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "PATH": os.environ.get("PATH", "")})
-    if removed:
-        log("configuration_git_nettoyee", reglages=removed[:20])
-    return removed
-
-
-# Configuration d'OpenCode lue dans le projet et ses dossiers parents. OpenCode 2.x les charge même avec
-# OPENCODE_DISABLE_PROJECT_CONFIG (vérifié avec 2.4.3), et leurs règles passent après celles de la porte : un
-# opencode.json, un .opencode/opencode.json ou un agent .opencode/agents/*.md écrit dans la mission lèverait les
-# limites du shell. La porte les remplace par des gardes à root, que l'agent ne peut ni changer, ni renommer, ni
-# supprimer : dossier de la mission à root en 1777 (sticky : chacun ne touche qu'à ses fichiers), espace à root
-# en 755, opencode.json(c) vides, .opencode à root en lecture seule dont seules les commandes (gabarits de
-# messages, sans droits) sont gardées. Rien de cela n'est validé : chemins suivis marqués skip-worktree, gardes
-# ignorées (info/exclude de l'état git).
-PROJECT_CONFIG = ("opencode.json", "opencode.jsonc")
-OPENCODE_KEPT = ("commands", "command")
-
-
-def guard(repo: "Repo") -> list[str]:
-    """Gardes de la configuration du projet (voir PROJECT_CONFIG) ; renvoie les chemins retirés de l'espace."""
-    work, removed = repo.work, []
-    if not work.is_dir():
-        return removed
-    for name in PROJECT_CONFIG:
-        target = work / name
-        if target.is_symlink() or target.is_file():
-            if target.is_symlink() or target.stat().st_size > 64 or target.read_bytes().strip() != b"{}":
-                removed.append(name)
-                target.unlink()
-        elif target.exists():
-            removed += [p.relative_to(work).as_posix() for p in target.rglob("*") if not p.is_dir()]
-            shutil.rmtree(target)
-        if not os.path.lexists(target):  # sans suivre un lien posé entre-temps par l'agent
-            with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w",
-                      encoding="utf-8") as out:
-                out.write("{}\n")
-    folder = work / ".opencode"
-    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
-        removed.append(".opencode")
-        folder.unlink()
-    folder.mkdir(exist_ok=True)
-    if folder.is_symlink():  # lien posé entre-temps par l'agent : la porte n'en vide pas la cible
-        raise RuntimeError(".opencode remplacé par un lien pendant la pose des gardes")
-    for item in list(folder.iterdir()):
-        if item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink():
-            for inner in sorted(item.rglob("*"), reverse=True):
-                if inner.is_symlink() or not (inner.is_dir() or inner.is_file()):
-                    removed.append(inner.relative_to(work).as_posix())
-                    inner.unlink()
-            continue
-        if item.is_dir() and not item.is_symlink():
-            removed += [p.relative_to(work).as_posix() for p in item.rglob("*") if not p.is_dir()]
-            shutil.rmtree(item)
-        else:
-            removed.append(item.relative_to(work).as_posix())
-            item.unlink()
-    if repo.state.is_dir():
-        tracked = set(repo.run("ls-files", "-z", "--", *PROJECT_CONFIG, ".opencode", check=False).stdout.split("\0")) - {""}
-        hidden = sorted(tracked & (set(removed) | set(PROJECT_CONFIG)))
-        if hidden:
-            repo.run("update-index", "--skip-worktree", "--", *hidden, check=False)
-        exclude = repo.state / "info" / "exclude"
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        wanted = [f"/{name}" for name in PROJECT_CONFIG]
-        lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.is_file() else []
-        if any(line not in lines for line in wanted):
-            exclude.write_text("\n".join(lines + [w for w in wanted if w not in lines]) + "\n", encoding="utf-8")
-    if repo.agent and os.geteuid() == 0:  # gardes à root ; le reste de la mission à l'agent
-        for item in [folder, *folder.rglob("*")]:
-            os.chown(item, 0, 0, follow_symlinks=False)
-            if not item.is_symlink():  # chmod suit les liens
-                item.chmod(0o755 if item.is_dir() else 0o644)
-        for name in PROJECT_CONFIG:
-            os.chown(work / name, 0, 0, follow_symlinks=False)
-            if not (work / name).is_symlink():
-                (work / name).chmod(0o644)
-        os.chown(work, 0, 0)
-        work.chmod(0o1777)
-        os.chown(work.parent, 0, 0)
-        work.parent.chmod(0o755)
-    elif os.environ.get(LAUNCH_ENV):
-        # Sans root : gardes à la porte en lecture seule pour le groupe ; mission et espace au groupe de la session
-        # (porte et agent). L'agent peut supprimer une garde et la recréer : la porte la remet (guards_intact).
-        guarded = [(folder, 0o755), *((work / name, 0o644) for name in PROJECT_CONFIG)]
-        for item, mode in guarded + [(work, 0o2775), (work.parent, 0o2775)]:
-            chmod_nofollow(item, mode)
-    if removed:
-        log("configuration_projet_retiree", chemins=removed[:20], total=len(removed))
-    return removed
-
-
-def chmod_nofollow(path: Path, mode: int) -> None:
-    """chmod sans suivre un lien que l'agent aurait posé entre-temps (sinon la porte changerait les droits de sa
-    cible : état git, lancement) ; sans effet sur un partage Azure Files (SMB), dont les droits sont fixés au montage."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)  # NONBLOCK : tube nommé de l'agent
-    except OSError:
-        return
-    try:
-        os.fchmod(fd, mode)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
-
-
-def guards_intact(work: Path) -> bool:
-    """Gardes de la configuration du projet toujours en place (vérifié à chaque tour de la sauvegarde automatique) :
-    sans root, l'agent peut les supprimer et les recréer, la porte les remet aussitôt (voir guard)."""
-    try:
-        for name in PROJECT_CONFIG:
-            target = work / name
-            if target.is_symlink() or not target.is_file() or target.stat().st_size > 64 \
-                    or target.read_bytes().strip() != b"{}":
-                return False
-        folder = work / ".opencode"
-        if folder.is_symlink() or not folder.is_dir():
-            return False
-        return all(item.name in OPENCODE_KEPT and item.is_dir() and not item.is_symlink() for item in folder.iterdir())
-    except OSError:
-        return False
-
-
-def hand_over(repo: "Repo") -> None:
-    """Fichiers de la mission à l'agent, puis gardes de la configuration du projet."""
-    if repo.agent:
-        give(repo.work, repo.agent)
-    guard(repo)
 
 
 class Gate(BaseHTTPRequestHandler):

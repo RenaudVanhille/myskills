@@ -69,8 +69,8 @@ et sur sa branche.
 | Composant | Code | Responsabilité |
 | --- | --- | --- |
 | Aiguillage | `Handler.dispatch` | hôte du hub (accueil, connexion) ou hôte `s-<id>` (entrée, relais) ; tout autre hôte : 404 |
-| Connexion GitLab | `Hub.login_start`, `login_finish`, `who` | OAuth avec state et PKCE, connexion en mémoire (`login_hours`), cookie `__Host-msk` signé |
-| Accueil et formulaires | `home`, `open_session`, `publish_session`, `stop_session`, `delete_session` | pages HTML (CSP stricte), même origine et jeton anti-CSRF sur chaque POST |
+| Connexion GitLab | `lib/oauth.py` (`GitLabLogin`, `Signer`), `Hub.who` | OAuth avec state et PKCE, connexion en mémoire (`login_hours`), cookie `__Host-msk` signé |
+| Accueil et formulaires | `home`, `open_session`, `publish_session`, `stop_session`, `delete_session`, `lib/hub_pages.py` | pages HTML (CSP stricte, gabarit et styles dans `hub_pages`), même origine et jeton anti-CSRF sur chaque POST |
 | Droits et découverte | `lib/access.py`, `lib/discovery.py` | missions par topic avec le jeton de l'utilisateur ; rôle Reporter pour voir, Developer pour ouvrir, lu avec le jeton `read_api` du hub |
 | Nouvelle mission | `lib/creation.py`, `lib/couches.py` | projet privé, squelette de la couche, topics, Maintainer ; jeton de groupe ; défait tout en cas d'échec |
 | Entrée | `ticket`, `take_ticket`, `session` | ticket à usage unique (60 s) échangé sur l'hôte de la session contre un cookie `__Host-msk_s` lié à (session, utilisateur) |
@@ -93,8 +93,8 @@ Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 | Événements de fichiers | `lib/arbre.py` | événements `filesystem.changed` ajoutés au flux `/api/event` (git status toutes les `WATCH_SECONDS`) |
 | Fichiers et dépôt | `lib/fichiers.py`, `static/` | page des fichiers en lecture seule, dépôt de documents nouveaux seulement ; liens symboliques jamais suivis |
 | Photos d'étape | `lib/photos.py` | commits nommés, demandes de l'agent (`MYSKILLS_PHOTO_INBOX`), retour par un nouveau commit |
-| Historique git | `Repo` | copie, commits automatiques (`QUIET_SECONDS`, `AUTOSAVE_SECONDS`, arrêt), fusion, push, branche de secours ; jeton déchiffré (`relay.unseal`) le temps de l'appel ; config et crochets git coupés, état git refusé s'il n'est plus à la porte |
-| Lanceur | `launch`, `guard`, `install_skills`, `apply_layer`, `apply_telemetry` | gardes de la config projet d'OpenCode, skills et règles de la couche dans `OPENCODE_CONFIG_DIR` (lecture seule pour l'agent), configuration d'OpenCode réécrite vers le relais LLM, `launch.json` pour l'agent, conversation de démarrage ou de reprise ; gardes remises si l'agent les retire |
+| Historique git | `lib/repo.py` (`Repo`, `state_unsafe`, `own_state`) | copie, commits automatiques (`QUIET_SECONDS`, `AUTOSAVE_SECONDS`, arrêt), fusion, push, branche de secours ; jeton déchiffré (`relay.unseal`) le temps de l'appel ; config et crochets git coupés, état git refusé s'il n'est plus à la porte |
+| Lanceur | `launch`, `lib/gardes.py` (`guard`, `give`, `guards_intact`), `install_skills`, `apply_layer`, `apply_telemetry` | gardes de la config projet d'OpenCode, skills et règles de la couche dans `OPENCODE_CONFIG_DIR` (lecture seule pour l'agent), configuration d'OpenCode réécrite vers le relais LLM, `launch.json` pour l'agent, conversation de démarrage ou de reprise ; gardes remises si l'agent les retire |
 | Relais LLM | `lib/llm_relay.py`, 127.0.0.1:8081 | ajoute la clé du modèle ; ne laisse passer que l'API du fournisseur, les modèles déclarés et les outils de l'agent (recherche web, exécution de code, MCP du fournisseur refusés) ; `LLM_RELAY=0` le coupe |
 
 ## Interactions clés
