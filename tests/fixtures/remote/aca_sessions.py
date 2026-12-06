@@ -28,6 +28,7 @@ sys.path.insert(0, str(SCRIPTS / "lib"))
 import aca_sessions  # noqa: E402
 import conformite_backend  # noqa: E402
 import hub_server  # noqa: E402
+import oauth  # noqa: E402
 
 OUT = Path(tempfile.mkdtemp(prefix="myskills-aca-"))
 SUB, RG, ENVNAME = "11111111-2222-3333-4444-555555555555", "rg-missions", "msk-env"
@@ -180,12 +181,13 @@ def main() -> int:
     hub = hub_server.Hub(CONFIG, OUT)
     backend = hub.backend
     expect("backend aca non choisi", isinstance(backend, aca_sessions.AcaBackend))
-    hub.states["vieux"] = {"verifier": "v", "exp": 0}
-    limit, hub_server.MAX_STATES = hub_server.MAX_STATES, 5
+    hub.oauth.states["vieux"] = {"verifier": "v", "exp": 0}
+    limit, oauth.MAX_STATES = oauth.MAX_STATES, 5
     for _ in range(12):
-        hub.login_start()
-    hub_server.MAX_STATES = limit
-    expect(f"états OAuth non purgés ou non plafonnés ({len(hub.states)})", len(hub.states) == 5 and "vieux" not in hub.states)
+        hub.oauth.start()
+    oauth.MAX_STATES = limit
+    states = hub.oauth.states
+    expect(f"états OAuth non purgés ou non plafonnés ({len(states)})", len(states) == 5 and "vieux" not in states)
     sid = "a" * 32
     record = backend.open("archi/portail", "alice", sid, "https://gitlab.exemple.local/archi/portail.git", "main")
     name = aca_sessions.name_of(sid)

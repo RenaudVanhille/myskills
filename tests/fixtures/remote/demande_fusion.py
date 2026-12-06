@@ -117,7 +117,7 @@ def check_hub(temp: Path) -> None:
     hub = hub_server.Hub(config, temp)
     sent: list[dict] = []
     hub.gate = lambda record, method, path, timeout=150, body=b"": sent.append(json.loads(body)) or {"published": True}
-    hub.logins["l"] = {"user": "alice", "name": "Alice", "email": "a@x", "token": "jeton", "exp": 1e12}
+    hub.oauth.logins["l"] = {"user": "alice", "name": "Alice", "email": "a@x", "token": "jeton", "exp": 1e12}
     record = {"id": "s1", "mission": "portail", "owner": "alice", "sealed": False, "created": 0}
     hub.synchro(record)
     hub.synchro(record, message="m", merge_request=True)
@@ -132,7 +132,7 @@ def check_hub(temp: Path) -> None:
            and "Demande de fusion !7" in page)
     config["hub"]["merge_requests"] = False
     off = hub_server.Hub(config, temp)
-    off.gate, off.logins = hub.gate, hub.logins
+    off.gate, off.oauth = hub.gate, hub.oauth
     off.synchro(record, message="m", merge_request=True)
     expect("hub.merge_requests false", "merge_request" not in sent[-1])
 
