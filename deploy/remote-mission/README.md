@@ -83,6 +83,13 @@ flowchart LR
   documents, images, audio et vidéo, `UPLOAD_MAX_MB` (50 Mo) ; la page donne la phrase à écrire à
   l'agent. Bibliothèques (marked, DOMPurify, Mermaid) épinglées dans l'image (`VIEWER_LIBS`), lues par
   la porte au démarrage, comme ses pages : l'agent ne peut pas les modifier.
+- **Livrables validés** (`lib/livrables.py`) : bouton de la page des fichiers, aussi pour un relecteur. Il
+  télécharge une archive zip (`GET /_myskills/api/livrables`) des fichiers des étapes validées de chaque
+  workflow de la mission, dans la version validée : empreinte gardée par journal.py, fichier changé depuis
+  repris du dernier commit où il l'avait, sinon écarté. Tout est lu dans l'historique git de la porte au
+  dernier enregistrement, jamais sur le système de fichiers (un lien posé par l'agent ne mène nulle part) ;
+  rien n'est écrit dans la mission. Un `LISEZMOI.md` range les fichiers par workflow et étape et nomme les
+  écartés. Archive faite en mémoire, 200 Mo au plus. Sans passer par GitLab.
 - **Photos d'étape** (`lib/photos.py`) : une photo garde l'état de toute la mission pour y revenir en cas de
   problème. C'est un commit de l'historique de la porte (pied `Myskills-Photo`, vide si rien n'a changé,
   publié vers GitLab comme les autres). Elle est prise par « Prendre une photo » (bouton Photos, page des

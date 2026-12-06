@@ -40,7 +40,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
 7. Fichiers : /_myskills/fichiers montre les fichiers de la mission (Markdown mis en forme, schémas
    Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
    mission (fichier nouveau seulement, extensions de documents, UPLOAD_MAX_MB). Deux boutons, Aperçu
-   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js). Les fichiers ajoutés,
+   et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js). « Livrables validés » donne une archive
+   zip des fichiers des étapes validées, dans leur version validée, lue dans l'historique git (lib/livrables.py). Les fichiers ajoutés,
    changés ou supprimés (dépôt, scripts des skills) sont signalés au panneau des fichiers d'OpenCode
    par des événements ajoutés au flux /api/event (lib/arbre.py).
 8. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton
@@ -95,6 +96,7 @@ import avancement  # noqa: E402
 import demarrage  # noqa: E402
 import couches  # noqa: E402
 import egress  # noqa: E402
+import livrables  # noqa: E402
 import llm_relay  # noqa: E402
 import lecture  # noqa: E402
 import relay  # noqa: E402
@@ -161,7 +163,7 @@ class Repo:
         self.started = time.time()
         self.resumed: bool | None = None  # espace repris sans GitLab (connu au lancement)
 
-    def run(self, *args: str, check: bool = True, token: str = "") -> subprocess.CompletedProcess:
+    def run(self, *args: str, check: bool = True, token: str = "", text: bool = True) -> subprocess.CompletedProcess:
         unsafe = state_unsafe(self.state, self.owner) if self.owner is not None else ""
         if unsafe:  # configuration git changée par l'agent : un filtre ou un crochet s'exécuterait dans la porte
             log("etat_git_refuse", raison=unsafe)
@@ -176,10 +178,12 @@ class Repo:
         if token:  # jeton de l'appel en cours seulement
             env["MYSKILLS_TOKEN"] = token
             options += ["-c", f"credential.helper={HELPER}"]
-        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=True,
-                                encoding="utf-8", env=env)
+        result = subprocess.run(["git", *options, *args], cwd=self.work if self.work.is_dir() else None, capture_output=True, text=text,
+                                encoding="utf-8" if text else None, env=env)
         if check and result.returncode:
-            raise RuntimeError(f"git {args[0]} : {(result.stderr or result.stdout).strip()[-300:]}")
+            detail = result.stderr or result.stdout
+            detail = detail.decode("utf-8", "replace") if isinstance(detail, bytes) else detail
+            raise RuntimeError(f"git {args[0]} : {detail.strip()[-300:]}")
         return result
 
     # -- état persistant ----------------------------------------------------------------------------
@@ -744,6 +748,8 @@ class Gate(BaseHTTPRequestHandler):
                     return self.json(422, {"error": f"tableau non pris en charge par l'aperçu ({error})"})
             if self.command == "PUT" and path == "/_myskills/api/depot":
                 return self.upload(files, args)
+            if self.command == "GET" and path == "/_myskills/api/livrables":  # archive des livrables validés
+                return self.deliverables()
             if self.command == "GET" and path == "/_myskills/api/photos":
                 return self.json(200, {"photos": photos.listing(self.repo), "busy": self.agent_busy()})
             if self.command == "POST" and path in ("/_myskills/api/photo", "/_myskills/api/retour"):
@@ -754,6 +760,18 @@ class Gate(BaseHTTPRequestHandler):
             log("fichiers_echec", erreur=type(error).__name__)
             return self.json(500, {"error": f"lecture ou écriture impossible ({type(error).__name__})"})
         return self.json(404, {"error": "inconnu"})
+
+    def deliverables(self) -> None:
+        """Archive zip des livrables validés, lue dans l'historique de la porte (lecture seule, rien n'est écrit)."""
+        try:
+            body, counts = livrables.archive(livrables.Git(self.repo.run), self.mission_name())
+        except (RuntimeError, subprocess.SubprocessError) as error:
+            log("livrables_echec", erreur=str(error)[:200])
+            return self.json(500, {"error": "historique de la mission indisponible"})
+        log("livrables", fichiers=counts["files"], ecartes=counts["skipped"], relecteur=self.reader())
+        name = livrables.filename(self.mission_name())
+        return self.raw(200, body, "application/zip", [("Content-Disposition", f'attachment; filename="{name}"'),
+                                                       ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")])
 
     def upload(self, files: Files, args: dict) -> None:
         """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
