@@ -77,10 +77,11 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
       "settings" (dict "baseURL" "{env:LITELLM_BASE_URL}" "apiKey" "{env:LITELLM_API_KEY}") "models" $models -}}
 {{- end -}}
 {{- /* Format d'OpenCode 2.x : un seul fournisseur autorisé, ni recherche web, ni intégration, ni MCP ; sous-agents
-      imbriqués sur 3 niveaux (orientation, workflow, agent d'une étape, lot d'un autre niveau), 1 par défaut. */ -}}
+      imbriqués sur 3 niveaux (orientation, workflow, agent d'une étape, lot d'un autre niveau), 1 par défaut.
+      Règles shell remplacées par la porte : celles de la couche et la lecture commune (layers/lecture.json). */ -}}
 {{- $permissions := list (dict "action" "edit" "resource" "*" "effect" "allow") (dict "action" "webfetch" "resource" "*" "effect" "deny")
       (dict "action" "shell" "resource" "*" "effect" "deny") -}}
-{{- range list "uv run *" "ls" "ls *" "cat *" "head *" "tail *" "wc *" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
+{{- range list "uv run *" }}{{ $permissions = append $permissions (dict "action" "shell" "resource" . "effect" "allow") }}{{ end -}}
 {{- toPrettyJson (dict
       "$schema" "https://opencode.ai/config.json"
       "providers" (dict $id $provider)

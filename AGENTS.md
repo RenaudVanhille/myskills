@@ -160,7 +160,9 @@ Chaque étape d'un workflow valide ce qu'elle reçoit et ce qu'elle produit.
   skills. Avant de créer un skill ou un agent, réutiliser ou étendre un
   existant (`CATALOG.md`).
 - Outils au strict nécessaire, aucun accès web **(vérifiée)**. Les commandes
-  shell autorisées sont listées dans le champ `commands` de l'agent source.
+  shell autorisées sont listées dans le champ `commands` de l'agent source,
+  plus la lecture commune à tous (`READ_ALLOW`, `READ_DENY` de
+  `scripts/agents_lib.py`, rendue aussi dans les sessions distantes).
 - **Niveaux et modèles** : chaque skill, agent et étape de workflow déclare
   son niveau (`level` : `simple`, `moyen`, `complexe`) **(vérifiée)**.
   `shared/models.json` fait correspondre un modèle à chaque niveau, par

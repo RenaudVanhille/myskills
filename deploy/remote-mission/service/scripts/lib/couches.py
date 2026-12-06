@@ -17,6 +17,7 @@ from pathlib import Path
 LAYERS = Path(__file__).resolve().parents[3] / "layers"
 DEFAULT = "myskills"
 TOPIC = "couche-"
+READING = "lecture.json"
 sys.path.insert(1, str(Path(__file__).resolve().parents[5] / "shared" / "scripts"))
 try:
     import spec_schema
@@ -73,10 +74,24 @@ def rules(layer: dict) -> str:
     return (Path(layer["_folder"]) / layer["rules"]).read_text(encoding="utf-8")
 
 
+def reading() -> dict:
+    """Commandes de lecture communes à toutes les couches (layers/lecture.json, générée par scripts/build.py) ;
+    illisible : aucune, la couche garde ses seules commandes."""
+    try:
+        rules = json.loads((LAYERS / READING).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"allow": [], "deny": []}
+    return {key: [c for c in rules.get(key, []) if isinstance(c, str)] for key in ("allow", "deny")}
+
+
 def shell_permissions(layer: dict) -> list[dict]:
-    """Règles shell d'OpenCode : tout refusé, puis les seules commandes de la couche."""
+    """Règles shell d'OpenCode : tout refusé, puis les commandes de la couche et celles de lecture, enfin les
+    motifs de lecture refusés (la dernière règle qui correspond l'emporte)."""
+    rules = reading()
+    allowed = list(dict.fromkeys(layer["shell"] + rules["allow"]))
     return [{"action": "shell", "resource": "*", "effect": "deny"}] + \
-           [{"action": "shell", "resource": command, "effect": "allow"} for command in layer["shell"]]
+           [{"action": "shell", "resource": command, "effect": "allow"} for command in allowed] + \
+           [{"action": "shell", "resource": command, "effect": "deny"} for command in rules["deny"]]
 
 
 def with_shell(config: dict, layer: dict) -> dict:

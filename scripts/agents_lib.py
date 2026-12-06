@@ -16,6 +16,18 @@ MARKER = "{{niveaux}}"
 # Ligne d'un agent source remplacée par la façon de lancer un sous-agent dans chaque outil (agent orientation).
 DELEGATION = "{{delegation}}"
 
+# Commandes de lecture autorisées à tout agent, en plus de son champ commands : une seule liste, rendue dans
+# les agents OpenCode et Kiro et dans les sessions distantes (deploy/remote-mission/layers/lecture.json, générée
+# par build.py). Ce n'est pas une barrière de sécurité (uv run exécute déjà n'importe quel script ; les barrières
+# sont le compte, les montages et le relais de sortie) : la liste évite des tours perdus sur des refus, et les
+# motifs de READ_DENY, évalués après, renvoient aux scripts ce qui écrit, supprime ou lance une autre commande.
+READ_ALLOW = ("ls", "ls *", "cat *", "head *", "tail *", "wc *", "grep *", "rg *", "find *", "sort *", "cut *",
+              "diff *", "stat *", "file *", "du *", "sed -n *")
+READ_DENY = ("find * -exec*", "find * -ok*", "find * -delete*", "find * -fprint*", "find * -fls*", "rg --pre*",
+             "rg * --pre*", "sort -o*", "sort * -o*", "sort --output*", "sort * --output*", "sort --compress*",
+             "sort * --compress*")
+READ_RULES = REPO / "deploy" / "remote-mission" / "layers" / "lecture.json"
+
 
 # Modèles donnés à l'installation (install.py --models), par outil puis par niveau : priment sur shared/models.json.
 OVERRIDES: dict[str, dict[str, str | list[str] | None]] = {}
@@ -149,7 +161,8 @@ def render_agent(path: Path, flavor: str, skills_dir: str = ".kiro/skills") -> s
         lines += [f"description: {desc}", "mode: all", "permission:",
                   "  webfetch: deny", "  websearch: deny", "  codesearch: deny",
                   "  bash:", '    "*": deny']
-        lines += [f'    "{command}": allow' for command in split_list(meta.get("commands", ""))]
+        lines += [f'    "{command}": allow' for command in split_list(meta.get("commands", "")) + list(READ_ALLOW)]
+        lines += [f'    "{command}": deny' for command in READ_DENY]
     elif flavor == "kiro":
         # Référence des agents Kiro (https://kiro.dev/docs/custom-agents/configuration-reference/) :
         # skill:// prend le chemin du SKILL.md ; pas d'accès web ; les commandes listées
@@ -159,8 +172,10 @@ def render_agent(path: Path, flavor: str, skills_dir: str = ".kiro/skills") -> s
                   'excludedTools: ["web"]', "resources:"]
         lines += [f"  - skill://{skills_dir}/{skill}/SKILL.md" for skill in split_list(meta.get("skills", ""))]
         lines += ["permissions:", "  rules:", "    - capability: shell", "      match:"]
-        lines += [f'        - "{command}"' for command in split_list(meta.get("commands", ""))]
-        lines += ["      effect: allow"]
+        lines += [f'        - "{command}"' for command in split_list(meta.get("commands", "")) + list(READ_ALLOW)]
+        lines += ["      effect: allow", "    - capability: shell", "      match:"]
+        lines += [f'        - "{command}"' for command in READ_DENY]
+        lines += ["      effect: deny"]
     elif flavor == "hermes":
         lines += [f"name: {name}", f"description: {desc}"]
     else:
@@ -170,6 +185,13 @@ def render_agent(path: Path, flavor: str, skills_dir: str = ".kiro/skills") -> s
         lines.append(f"model: {model_yaml(model) if flavor == 'copilot' else model_name(model)}")
     lines.append("---")
     return "\n".join(lines) + "\n" + body
+
+
+def reading_rules() -> dict[Path, str]:
+    """Commandes de lecture des sessions distantes (couches.shell_permissions), tirées de READ_ALLOW et READ_DENY."""
+    text = json.dumps({"_généré": "par scripts/build.py depuis scripts/agents_lib.py (READ_ALLOW, READ_DENY)",
+                       "allow": list(READ_ALLOW), "deny": list(READ_DENY)}, ensure_ascii=False, indent=1)
+    return {READ_RULES: text + "\n"}
 
 
 def write_text(path: Path, text: str) -> None:

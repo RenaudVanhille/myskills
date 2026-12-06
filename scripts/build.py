@@ -29,7 +29,7 @@ Usage : uv run scripts/build.py   (ou : python scripts/build.py)
 import re
 import shutil
 
-from agents_lib import REPO, parse_agent, render_agent, source_agents, write_text
+from agents_lib import REPO, parse_agent, reading_rules, render_agent, source_agents, write_text
 from contracts_lib import (agent_contracts, agent_enums, build_catalog_json, build_catalog_md, build_routes,
                            generated_libs, gitattributes,
                            plugin_manifests, render_agent as render_agent_contract, render_skill, replace_section,
@@ -82,7 +82,7 @@ def main() -> None:
             skill, _, section = line.strip().partition(" ")
             write_text(REPO / "skills" / skill / "references" / "style.md", style_for(style, section))
 
-    for path, text in {**generated_libs(), **plugin_manifests(), **gitattributes()}.items():
+    for path, text in {**generated_libs(), **plugin_manifests(), **gitattributes(), **reading_rules()}.items():
         write_text(path, text)
 
     agents_meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}
