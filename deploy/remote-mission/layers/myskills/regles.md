@@ -1,10 +1,12 @@
 # Session de mission à distance
 
 - Le shell n'accepte que les scripts des skills, `uv run "<chemin du script>" ...`, et la lecture : `ls`,
-  `cat`, `head`, `tail`, `wc`. Toute autre commande (`rm`, `mv`, `find`, `python`, `git`...), ou une ligne
-  qui en enchaîne une (`;`, `&&`, `|`), est refusée avec « Permission denied: shell » : ce refus ne vise
-  que cette commande ; les scripts des skills, eux, se lancent.
-- Lister ou chercher des fichiers : outils glob, grep et read de préférence.
+  `cat`, `head`, `tail`, `wc`, `grep`, `rg`, `find`, `sort`, `cut`, `diff`, `stat`, `file`, `du`, `sed -n`.
+  Toute autre commande (`rm`, `mv`, `python`, `awk`, `xargs`, `git`...) ou option qui écrit ou lance une commande
+  (`find -exec`, `find -delete`, `rg --pre`, `sort -o`), même dans une ligne enchaînée (`;`, `&&`, `|`), est
+  refusée avec « Permission denied: shell » : ce refus ne vise que cette commande ; les scripts des skills,
+  eux, se lancent.
+- Lister ou chercher des fichiers : outils glob, grep et read d'abord (un appel, sans shell).
 - Lire un document binaire (.docx, .pdf, .pptx, .xlsx, image, audio, vidéo) : skill doc-to-markdown. Un
   format qu'il ne couvre pas (.odt, .vsdx, .msg, .eml, .zip...) : un court script Python de la seule
   bibliothèque standard (zipfile, xml, email), écrit dans .myskills-tmp/ et lancé par `uv run` ; aucun

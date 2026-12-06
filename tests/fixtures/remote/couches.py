@@ -89,6 +89,12 @@ def check_gate(temp: Path, bmad: dict) -> None:
            shell[0] == ("*", "deny") and ("git *", "allow") not in shell and ("uv run *", "allow") in shell
            and {"action": "edit", "resource": "*", "effect": "allow"} in copy["permissions"]
            and copy["model"] == {"providerID": "litellm"})
+    last = {}
+    for resource, effect in shell:
+        last[resource] = effect
+    expect(f"commandes de lecture communes absentes ou mal ordonnées ({shell[-3:]})",
+           last.get("grep *") == "allow" and last.get("find *") == "allow" and last.get("find * -exec*") == "deny"
+           and shell.index(("find * -exec*", "deny")) > shell.index(("find *", "allow")))
     denied = {r["resource"] for r in copy["permissions"] if r["action"] == "skill" and r["effect"] == "deny"}
     expect(f"bmad : skills d'implémentation non refusés ({sorted(denied)[:3]})",
            {"bmad-build", "bmad-agent-dev", "bmad-code-review"} <= denied and "bmad-prd" not in denied)

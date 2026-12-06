@@ -1,0 +1,36 @@
+{
+ "_généré": "par scripts/build.py depuis scripts/agents_lib.py (READ_ALLOW, READ_DENY)",
+ "allow": [
+  "ls",
+  "ls *",
+  "cat *",
+  "head *",
+  "tail *",
+  "wc *",
+  "grep *",
+  "rg *",
+  "find *",
+  "sort *",
+  "cut *",
+  "diff *",
+  "stat *",
+  "file *",
+  "du *",
+  "sed -n *"
+ ],
+ "deny": [
+  "find * -exec*",
+  "find * -ok*",
+  "find * -delete*",
+  "find * -fprint*",
+  "find * -fls*",
+  "rg --pre*",
+  "rg * --pre*",
+  "sort -o*",
+  "sort * -o*",
+  "sort --output*",
+  "sort * --output*",
+  "sort --compress*",
+  "sort * --compress*"
+ ]
+}

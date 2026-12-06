@@ -88,6 +88,7 @@ print("ok" if not problems else " ; ".join(problems))
 FORBIDDEN_EXTRAS = ("all", "audio-transcription", "az-doc-intel", "youtube-transcription")
 sys.path.insert(0, str(ROOT / "scripts"))
 import contracts_lib  # noqa: E402
+import agents_lib  # noqa: E402
 from jsonschema import Draft202012Validator  # noqa: E402
 from jsonschema.exceptions import best_match  # noqa: E402
 from referencing import Registry, Resource  # noqa: E402
@@ -442,7 +443,8 @@ def _stale_files(skills: dict, agents: dict) -> list[str]:
         if contracts_lib.render_agent(contract) not in (ROOT / "src" / "agents" / f"{name}.md").read_text(encoding="utf-8"):
             stale.append(f"src/agents/{name}.md")
     for copy, text in {**contracts_lib.agent_enums(), **contracts_lib.shared_inputs(), **contracts_lib.generated_libs(),
-                       **contracts_lib.plugin_manifests(), **contracts_lib.gitattributes()}.items():
+                       **contracts_lib.plugin_manifests(), **contracts_lib.gitattributes(),
+                       **agents_lib.reading_rules()}.items():
         if not copy.exists() or copy.read_text(encoding="utf-8") != text:
             stale.append(copy.relative_to(ROOT).as_posix())
     meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}
@@ -672,6 +674,12 @@ def _agent_rules(failures: list, notices: list) -> None:
                            "préparez le déplacement de la logique dans les skills")
         if "{{niveaux}}" not in src.read_text(encoding="utf-8"):
             failures.append(f"agent {name} : marqueur {{{{niveaux}}}} absent (niveaux et modèles de shared/models.json)")
+        opencode = render_agent(src, "opencode")
+        missing = [c for c in agents_lib.READ_ALLOW if f'"{c}": allow' not in opencode]
+        if missing or not all(opencode.find(f'"{c}": deny') > opencode.find('"sed -n *": allow')
+                              for c in agents_lib.READ_DENY):
+            failures.append(f"agent {name} : lecture commune absente ou refus placés avant ({', '.join(missing[:3])}) "
+                            "(scripts/agents_lib.py, render_agent)")
         commands = meta.get("commands", "").lower()
         failures += [f"agent {name} : commande réseau autorisée « {c} »"
                      for c in ("curl", "wget", "invoke-webrequest") if c in commands]

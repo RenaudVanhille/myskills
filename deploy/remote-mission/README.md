@@ -393,7 +393,7 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | `skills` | `myskills` (`install.py sync`) ou `copy` (dossiers de skills de l'image, `exclude` pour en laisser de côté), copiés dans le dossier de configuration d'OpenCode de la porte, en lecture seule pour l'agent ; `project` : ceux commités dans la mission (la version du dépôt fait foi), projet type `seed` de l'image posé dans une mission qui n'a pas `marker` |
 | `deny_skills` | skills refusés dans la session (règles `skill` d'OpenCode), même présents dans le dépôt |
 | `rules` | consignes de la session (AGENTS.md d'OpenCode) |
-| `shell` | seules commandes autorisées : la porte remplace les règles shell de la configuration montée |
+| `shell` | commandes propres à la couche, en plus de la lecture commune (`layers/lecture.json`) ; tout le reste est refusé : la porte remplace les règles shell de la configuration montée |
 | `kickoff` | agent et premier message (création, reprise) |
 | `natures`, `skeleton` | natures proposées à la création et squelette du projet GitLab créé |
 
@@ -445,8 +445,13 @@ tournent sans bac à sable (`MYSKILLS_NO_SANDBOX=1`) : la frontière est le cont
 
 OpenCode est configuré avec un seul fournisseur (`opencode.json`, format 2.x : `policies` qui n'autorisent
 que lui et refusent recherche web, intégrations et MCP, partage désactivé, ni mise à jour ni téléchargement
-de modèles, `webfetch` refusé, shell limité aux scripts (`uv run`) et à la lecture (`ls`, `cat`, `head`, `tail`, `wc` ; OpenCode vérifie
-chaque commande d'une ligne composée : `cat a; rm b` est refusée), sous-agents
+de modèles, `webfetch` refusé, shell limité aux scripts (`uv run`) et à la lecture : `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `rg`, `find`,
+`sort`, `cut`, `diff`, `stat`, `file`, `du`, `sed -n`, sans ce qui écrit, supprime ou lance une autre commande
+(`find -exec`, `-delete`, `rg --pre`, `sort -o`...). Cette liste de lecture est commune aux agents de myskills, en
+local comme en session (`READ_ALLOW` et `READ_DENY` de `scripts/agents_lib.py`, rendus dans `layers/lecture.json`
+par `build.py`). Elle n'est pas une barrière de sécurité, `uv run` exécutant déjà n'importe quel script : les
+barrières sont le compte sans root, les montages et le relais de sortie. OpenCode vérifie
+chaque commande d'une ligne composée : `cat a; rm b` est refusée, sous-agents
 imbriqués sur trois niveaux : `experimental.subagent_depth` 3, au lieu de 1 par défaut, pour
 qu'orientation lance un workflow, qui lance l'agent d'une étape, qui confie un lot d'un autre niveau),
 et le modèle de chaque niveau des agents de myskills dans `models.json` (`SKILLS_MODELS`), écrit dans

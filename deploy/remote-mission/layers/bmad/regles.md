@@ -8,9 +8,10 @@
   L'implémentation (développement, revue de code, génération de tests, rétrospective) est refusée dans
   cette session ; si l'utilisateur la demande, dis-le-lui au lieu de l'improviser.
 - Le shell n'accepte que `uv run "<chemin du script>" ...` (scripts de BMAD) et la lecture : `ls`, `cat`,
-  `head`, `tail`, `wc`. Toute autre commande (`git`, `npx`, `node`, `python`, `rm`, `mv`...), ou une ligne
-  qui en enchaîne une (`;`, `&&`, `|`), est refusée avec « Permission denied: shell » : ce refus ne vise
-  que cette commande.
+  `head`, `tail`, `wc`, `grep`, `rg`, `find`, `sort`, `cut`, `diff`, `stat`, `file`, `du`, `sed -n`. Toute
+  autre commande (`git`, `npx`, `node`, `python`, `rm`, `mv`, `awk`...) ou option qui écrit ou lance une
+  commande (`find -exec`, `find -delete`, `rg --pre`, `sort -o`), même dans une ligne enchaînée (`;`, `&&`,
+  `|`), est refusée avec « Permission denied: shell » : ce refus ne vise que cette commande.
 - Pas de git dans la session : l'historique est tenu par la session elle-même.
 - Pas de réseau ni d'installation : installer, mettre à jour ou ajouter un module BMAD (`npx skills ...`) est
   impossible ici ; cela se fait sur le dépôt, hors de la session. Si `bmad` propose une mise à jour, dis-le
