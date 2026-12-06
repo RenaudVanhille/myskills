@@ -8,7 +8,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 
 | Fichier | Rôle |
 | --- | --- |
-| `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `aca` et `kubernetes` (`lib/`), `contract.json` |
+| `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `static`, `aca` et `kubernetes` derrière une interface commune (`lib/backends.py`), `contract.json` |
 | `Dockerfile` | images des sessions : base commune (OpenCode, porte de la session) et une cible par couche (`myskills`, lourde, par défaut ; `bmad`, légère) |
 | `layers/` | couches des sessions : un manifeste par méthode (`layers/<id>/layer.json`, schéma `layers/layer.schema.json`) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
@@ -25,7 +25,9 @@ session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le
 de la session (interface web d'OpenCode 2.x, `opencode serve`, en lecture seule : les corrections passent
 par le chat, les retouches manuelles par GitLab ou un IDE local). Trois backends : `static` (une interface déjà lancée : dev local, tests), `aca` (une app Azure
 Container Apps par session) et `kubernetes` (un Deployment par session, chart Helm), créées et
-supprimées par le hub.
+supprimées par le hub. Ils ont la même interface (`lib/backends.py`) : le hub ne lit que leurs capacités
+déclarées (`can_sleep`, `can_set_egress`) ; ajouter une plateforme, c'est une classe et une ligne de
+`backends.KINDS`, sans toucher au hub.
 
 ```mermaid
 flowchart LR

@@ -333,6 +333,8 @@ def main() -> int:
         applied = []
 
         class Backend:
+            can_set_egress = True
+
             def set_egress(self, sid, plan):
                 applied.append((sid, plan["fp"]))
         hub.backend = Backend()

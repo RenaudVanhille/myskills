@@ -26,6 +26,7 @@ SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS / "lib"))
 import aca_sessions  # noqa: E402
+import conformite_backend  # noqa: E402
 import hub_server  # noqa: E402
 
 OUT = Path(tempfile.mkdtemp(prefix="myskills-aca-"))
@@ -292,6 +293,11 @@ def main() -> int:
         worker.join(10)
     expect("session expirée encore présente ou session récente supprimée",
            f"{APPS}/{aca_sessions.name_of('e' * 32)}" not in RESOURCES and f"{APPS}/{aca_sessions.name_of('d' * 32)}" in RESOURCES)
+
+    # Conformité à l'interface commune des backends (lib/backends.py), comme static et kubernetes.
+    errors.extend(conformite_backend.behaviour(backend, "archi/portail", "dave", "7" * 32, "8" * 32, "r"))
+    for worker in backend.cleanups:
+        worker.join(10)
 
     STATE["next_host"] = "https://ailleurs.exemple.local"
     try:

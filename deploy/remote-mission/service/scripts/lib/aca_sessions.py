@@ -22,6 +22,7 @@ from urllib.parse import urlencode, urlparse
 
 import couches
 import egress
+from backends import Backend, BackendError, https_problem
 import budget
 import telemetrie
 
@@ -43,7 +44,7 @@ LAUNCH = f"{LAUNCH_VOLUME}/porte"
 AGENT_ENTRY = "/opt/myskills/deploy/remote-mission/service/scripts/agent_entry.py"
 
 
-class ArmError(RuntimeError):
+class ArmError(BackendError):
     pass
 
 
@@ -116,8 +117,12 @@ def egress_env(plan: dict | None) -> dict:
     return egress.gate_env(plan or {})
 
 
-class AcaBackend:
-    """Backend de sessions du hub (même interface que StaticBackend) : all, get, open, stop, upstream."""
+class AcaBackend(Backend):
+    """Backend de sessions du hub (backends.Backend). Pas de veille demandée par le hub : Container Apps met
+    l'app à zéro seule quand elle ne reçoit plus de requête."""
+
+    kind = "aca"
+    can_set_egress = True
 
     def __init__(self, config: dict, derive, audit):
         self.config, self.backend, self.derive, self.audit = config, config["hub"]["backend"], derive, audit
@@ -159,7 +164,7 @@ class AcaBackend:
         if time.monotonic() - self.loaded > CACHE_SECONDS:
             self._refresh()
         with self.lock:
-            return list(self.cache.values())
+            return [dict(r) for r in self.cache.values()]
 
     def get(self, sid: str) -> dict | None:
         with self.lock:
@@ -171,7 +176,7 @@ class AcaBackend:
                 pass
             with self.lock:
                 record = self.cache.get(sid)
-        return record
+        return dict(record) if record else None
 
     # -- création ---------------------------------------------------------------------------------
     def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
@@ -212,7 +217,7 @@ class AcaBackend:
                   "sealed": True, "egress": tags.get("egress", "")}
         with self.lock:
             self.cache[sid] = record
-        return record
+        return dict(record)
 
     def app_body(self, name: str, tags: dict, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
                  exits: dict | None = None) -> dict:
@@ -338,3 +343,13 @@ class AcaBackend:
     def upstream(self, record: dict) -> dict:
         """Adresse interne de l'app ; la porte de la session ajoute le mot de passe d'OpenCode."""
         return {"url": f"http://{record['app']}", "password": "", "key": self.derive("session-key", record["id"]).encode()}
+
+    @classmethod
+    def problems(cls, config: dict, local: bool) -> list[str]:
+        backend = config["hub"]["backend"]
+        errors = https_problem("management_url", backend.get("management_url") or "https://management.azure.com")
+        for name, spec in (config.get("layers") or {}).items():
+            if backend.get("gate_image") and spec.get("image") and not spec.get("gate_image"):
+                errors.append(f"layers/{name}/gate_image : image de la porte de la couche attendue avec son image "
+                              "(sinon la porte n'a ni ses manifestes ni son projet type)")
+        return errors

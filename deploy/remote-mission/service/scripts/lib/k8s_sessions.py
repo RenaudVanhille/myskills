@@ -24,6 +24,7 @@ from pathlib import Path
 
 import couches
 import budget
+from backends import Backend, BackendError, https_problem
 import telemetrie
 
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -51,7 +52,7 @@ def egress_notes(plan: dict) -> dict:
     return {f"myskills/egress-{key.replace('_', '-')}": plan[key] for key in sorted(set(EGRESS_NOTES.values()))}
 
 
-class KubeError(RuntimeError):
+class KubeError(BackendError):
     pass
 
 
@@ -68,8 +69,13 @@ def volumes_of(sid: str) -> dict:
     return {"workspace": f"w-{sid[:30]}", "git": f"g-{sid[:30]}"}
 
 
-class KubeBackend:
-    """Backend de sessions du hub (même interface que AcaBackend) : all, get, open, stop, touch, sleep, upstream."""
+class KubeBackend(Backend):
+    """Backend de sessions du hub (backends.Backend). Kubernetes ne met pas un Deployment à zéro seul : le hub
+    endort les sessions inactives (can_sleep)."""
+
+    kind = "kubernetes"
+    can_sleep = True
+    can_set_egress = True
 
     def __init__(self, config: dict, derive, audit):
         self.config, self.backend, self.derive, self.audit = config, config["hub"]["backend"], derive, audit
@@ -325,3 +331,7 @@ class KubeBackend:
                 self.audit("reveil_echec", session=record["id"], erreur=str(error)[:200])
         return {"url": f"http://{record['app']}.{self.ns}.svc", "password": "",
                 "key": self.derive("session-key", record["id"]).encode()}
+
+    @classmethod
+    def problems(cls, config: dict, local: bool) -> list[str]:
+        return https_problem("api", config["hub"]["backend"].get("api") or "https://kubernetes.default.svc")

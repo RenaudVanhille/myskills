@@ -27,6 +27,7 @@ SKILLS = Path(sys.argv[1]).resolve()
 SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS / "lib"))
+import conformite_backend  # noqa: E402
 import hub_server  # noqa: E402
 import k8s_sessions  # noqa: E402
 
@@ -271,6 +272,8 @@ def main() -> int:
         pass
     STATE["fail_kind"] = ""
     expect("création à moitié laissée", not [k for k in STORE if ("e" * 30) in k])
+    # Conformité à l'interface commune des backends (lib/backends.py), comme static et aca.
+    errors.extend(conformite_backend.behaviour(backend, "archi/portail", "dave", "7" * 32, "8" * 32, "r"))
     expect("jeton refusé par l'API simulée", STATE["bad_token"] == 0)
 
     # Image : Python, outils de uv et dépôt à root (l'agent ne garde que les caches) ; comptes de la porte et de la session.
