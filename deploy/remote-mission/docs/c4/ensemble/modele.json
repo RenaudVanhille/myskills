@@ -92,7 +92,7 @@
    "from": "admin",
    "to": "plateforme",
    "label": "déploie hub, images, secrets",
-   "tech": "Bicep, Helm"
+   "tech": "OpenTofu, Helm"
   },
   {
    "from": "hub",

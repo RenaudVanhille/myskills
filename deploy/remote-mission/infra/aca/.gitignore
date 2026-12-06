@@ -1,0 +1,10 @@
+# Valeurs réelles et état hors du dépôt (secrets) ; fournisseurs épinglés à une version exacte dans versions.tf.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!exemple.tfvars.json
+backend.hcl

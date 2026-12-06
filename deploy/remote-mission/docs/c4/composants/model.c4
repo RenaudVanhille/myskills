@@ -86,7 +86,7 @@ model {
     technology "HTTPS"
   }
   admin -> plateforme "déploie le hub, les images et les secrets" {
-    technology "Bicep, Helm"
+    technology "OpenTofu, Helm"
   }
   missions.hub.aiguillage -> missions.hub.accueil "hôte du hub"
   missions.hub.aiguillage -> missions.hub.connexion "/connexion, /oauth/callback"

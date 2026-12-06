@@ -40,7 +40,7 @@ recopiés des `.mmd` ; pour Confluence, Word ou PowerPoint, prendre les PNG (ou 
   appellent.
 - **Azure Container Apps ou Kubernetes** : exécute le hub et une app (ou un Deployment) par session,
   avec ses deux volumes persistants ; le hub les pilote (ARM ou API du cluster).
-- **Administrateur** : installe le hub (Bicep ou Helm), les images, les secrets et les quotas.
+- **Administrateur** : installe le hub (OpenTofu ou Helm), les images, les secrets et les quotas.
 
 ## Niveau 2 : conteneurs
 
