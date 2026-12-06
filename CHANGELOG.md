@@ -1,5 +1,20 @@
 # Journal des versions
 
+## [3.4.0](https://github.com/RenaudVanhille/myskills/compare/v3.3.0...v3.4.0) (2026-12-06)
+
+
+### Ajouts
+
+* **remote-mission:** commandes de lecture communes aux agents, en local et en session ([#206](https://github.com/RenaudVanhille/myskills/issues/206)) ([44a505a](https://github.com/RenaudVanhille/myskills/commit/44a505aa99276b9512d5f41c25536d3262de4632))
+* **remote-mission:** déploiement Container Apps en OpenTofu, état chiffré, Bicep retiré ([#204](https://github.com/RenaudVanhille/myskills/issues/204)) ([5ef33dc](https://github.com/RenaudVanhille/myskills/commit/5ef33dc801413759683fbe48d61932d28a677889))
+* **remote-mission:** télécharger les livrables validés depuis l'aperçu ([#202](https://github.com/RenaudVanhille/myskills/issues/202)) ([a8deac7](https://github.com/RenaudVanhille/myskills/commit/a8deac7f357f24d72e5228eb4a98071aaec01027))
+
+
+### Remaniements
+
+* **remote-mission:** découper le hub et la porte en modules ([#203](https://github.com/RenaudVanhille/myskills/issues/203)) ([cecd170](https://github.com/RenaudVanhille/myskills/commit/cecd170780f0c52f3840e45ab42a8772e30f80f2))
+* **remote-mission:** interface commune des backends de sessions ([#201](https://github.com/RenaudVanhille/myskills/issues/201)) ([a7a7ee9](https://github.com/RenaudVanhille/myskills/commit/a7a7ee94de2f4ae3f15dbad9e98879cab74d4616))
+
 ## [3.3.0](https://github.com/RenaudVanhille/myskills/compare/v3.2.0...v3.3.0) (2026-12-04)
 
 
