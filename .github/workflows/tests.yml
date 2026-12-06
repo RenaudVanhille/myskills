@@ -26,6 +26,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Skip Duplicate Actions
+        uses: fkirc/skip-duplicate-actions@v5.3.3
       - uses: astral-sh/setup-uv@v6
         with:
           # Version stable : une préversion de Python n'a pas toujours les roues
@@ -41,6 +43,8 @@ jobs:
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v4
+      - name: Skip Duplicate Actions
+        uses: fkirc/skip-duplicate-actions@v5.3.3
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
