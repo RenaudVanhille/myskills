@@ -30,8 +30,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
                                 sait la mettre en veille, oublie le cookie de la session ; renvoie l'accueil
     *    /...                   relayé vers la session si le cookie est valide
 
-Sessions : backend static (une interface déjà lancée) ou aca (une app Azure Container Apps par
-session, lib/aca_sessions.py). Chaque requête relayée est signée avec la clé de la session, que sa
+Sessions : un backend de lib/backends.py, static (une interface déjà lancée), aca (une app Azure
+Container Apps par session) ou kubernetes (un Deployment par session), derrière la même interface. Chaque requête relayée est signée avec la clé de la session, que sa
 porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hub.sweep_minutes ;
 session inutilisée depuis hub.retention_days (21) supprimée avec son espace.
 
@@ -77,17 +77,16 @@ import avancement  # noqa: E402
 import budget  # noqa: E402
 import telemetrie  # noqa: E402
 import demarrage  # noqa: E402
-import aca_sessions  # noqa: E402
+import backends  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
-import k8s_sessions  # noqa: E402
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
-BACKEND_ERRORS = (aca_sessions.ArmError, k8s_sessions.KubeError)
+BACKEND_ERRORS = (backends.BackendError,)
 SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
@@ -137,75 +136,6 @@ class Signer:
         return b64(hmac.new(self.key, f"{purpose}:{value}".encode(), hashlib.sha256).digest())
 
 
-class StaticBackend:
-    """Sessions servies par une interface déjà lancée (hub.backend.upstream, ou upstream de la couche) : poste seul,
-    dev, tests.
-
-    Les sessions (identifiant, mission, propriétaire) sont gardées dans un fichier JSON pour survivre
-    à un redémarrage du hub. En production : AcaBackend (lib/aca_sessions.py), une app par session.
-    """
-
-    def __init__(self, config: dict, state: Path):
-        self.backend = config["hub"]["backend"]
-        self.state = state
-        self.lock = threading.Lock()
-
-    def _read(self) -> dict:
-        try:
-            return json.loads(self.state.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-
-    def _write(self, data: dict) -> None:
-        self.state.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.state.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.state)
-
-    def all(self) -> list[dict]:
-        with self.lock:
-            return list(self._read().values())
-
-    def get(self, sid: str) -> dict | None:
-        with self.lock:
-            return self._read().get(sid)
-
-    def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None,
-             exits: dict | None = None) -> dict:
-        """exits (sorties par domaine, egress.plan) : sans effet, la session est lancée à part (dev)."""
-        with self.lock:
-            data = self._read()
-            for record in data.values():
-                if record["mission"] == mission and record["owner"] == user:
-                    return record
-            record = {"id": sid, "mission": mission, "owner": user, "created": int(time.time())}
-            if (layer or {}).get("upstream"):  # dev : une session déjà lancée par couche
-                record["upstream"] = layer["upstream"]
-            data[record["id"]] = record
-            self._write(data)
-            return record
-
-    def stop(self, sid: str) -> bool:
-        with self.lock:
-            data = self._read()
-            found = data.pop(sid, None)
-            self._write(data)
-            return found is not None
-
-    def touch(self, sid: str) -> None:
-        with self.lock:
-            data = self._read()
-            if sid in data:
-                data[sid]["last_used"] = int(time.time())
-                self._write(data)
-
-    def upstream(self, record: dict) -> dict:
-        """Adresse de la session, mot de passe de l'interface (sans porte) ou clé de signature (avec porte)."""
-        return {"url": record.get("upstream") or self.backend["upstream"],
-                "password": os.environ.get(self.backend.get("password_env", ""), ""),
-                "key": os.environ.get(self.backend.get("key_env", ""), "").encode()}
-
-
 class Hub:
     def __init__(self, config: dict, base: Path):
         self.config, self.hub = config, config["hub"]
@@ -217,12 +147,7 @@ class Hub:
         self.prefix = "__Host-" if self.secure else ""
         key = os.environ.get(self.hub.get("secret_env", "HUB_SECRET"), "")
         self.signer = Signer(key.encode())
-        if self.hub["backend"]["kind"] == "aca":
-            self.backend = aca_sessions.AcaBackend(config, self.signer.token, audit)
-        elif self.hub["backend"]["kind"] == "kubernetes":
-            self.backend = k8s_sessions.KubeBackend(config, self.signer.token, audit)
-        else:
-            self.backend = StaticBackend(config, base / config.get("workdir", "clones") / "_hub_sessions.json")
+        self.backend = backends.make(config, base, self.signer.token, audit)
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
         self.tickets: dict[str, dict] = {}  # ticket à usage unique -> session, utilisateur
@@ -536,11 +461,10 @@ class Hub:
                 with self.lock:
                     self.revoked.add(record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
-        sleep = getattr(self.backend, "sleep", None)  # kubernetes : pas de mise à zéro automatique
         idle = 60 * float(self.hub["backend"].get("idle_minutes", 60))
-        for record in self.backend.all() if sleep else []:
+        for record in self.backend.all() if self.backend.can_sleep else []:  # plateforme sans mise à zéro seule
             if record.get("awake") and time.time() - self.seen.get(record["id"], self.started) > idle:
-                sleep(record["id"])
+                self.backend.sleep(record["id"])
                 audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
 
@@ -592,13 +516,12 @@ class Hub:
     def apply_egress(self, record: dict, user: str) -> str:
         """Sorties de la session remises au choix actuel de la mission (jetons renouvelés, session redémarrée) quand
         il a changé depuis son démarrage. Message d'erreur, vide si tout va bien."""
-        update = getattr(self.backend, "set_egress", None)
-        if update is None or not egress.enabled(self.config):
+        if not self.backend.can_set_egress or not egress.enabled(self.config):
             return ""
         try:
             exits = self.egress_plan(record["mission"], record["id"])
             if exits and record.get("egress") != exits["fp"]:
-                update(record["id"], exits)
+                self.backend.set_egress(record["id"], exits)
                 audit("sorties_appliquees", user=user, session=record["id"], mission=record["mission"],
                       sorties=exits["domains"])
         except (OSError, PermissionError, ValueError, *BACKEND_ERRORS) as error:
@@ -1146,7 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
             badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
         token = f'<input type="hidden" name="csrf" value="{csrf}">'
         stop = ""
-        if s.get("awake") and hasattr(self.hub.backend, "sleep"):  # ACA : mise à zéro par la plateforme
+        if s.get("awake") and self.hub.backend.can_sleep:  # sinon mise à zéro par la plateforme
             stop = (f'<form method="post" action="/sessions/{sid}/arreter">{token}<button>{icon("pause")}'
                     '<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
         link = self.hub.merge_request_url(s["mission"], state)
@@ -1389,7 +1312,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
 
     def stop_session(self, sid: str, login: dict) -> None:
         record = self.own(sid, login)
-        if not record or not hasattr(self.hub.backend, "sleep"):
+        if not record or not self.hub.backend.can_sleep:
             return self.send(403 if not record else 404, "session introuvable ou arrêt non pris en charge\n".encode())
         try:
             self.hub.pause(record, login["user"])
@@ -1488,7 +1411,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                 or (origin and urlparse(origin).netloc != self.headers.get("Host", ""))):
             return self.send(403, "déconnexion refusée : bouton de la session attendu\n".encode())
         try:
-            if hasattr(self.hub.backend, "sleep"):
+            if self.hub.backend.can_sleep:
                 state = self.hub.pause(record, record["owner"])
             else:
                 state = self.hub.synchro(record)
@@ -1590,18 +1513,8 @@ def check(config: dict, base: Path) -> list[str]:
                       "GitLab qui pose le topic sur un projet à lui crée une mission et consomme sessions et budget LLM")
     if not local and (url.scheme != "https" or not hub.get("secure_cookies", True)):
         errors.append("hub/url : https et secure_cookies attendus hors de la machine")
-    backend = hub["backend"]
-    if backend["kind"] in ("aca", "kubernetes"):
-        default = "https://management.azure.com" if backend["kind"] == "aca" else "https://kubernetes.default.svc"
-        api = urlparse(backend.get("management_url") or backend.get("api") or default)
-        if api.scheme != "https" and api.hostname not in ("localhost", "127.0.0.1"):
-            errors.append(f"hub/backend/{'management_url' if backend['kind'] == 'aca' else 'api'} : https attendu hors de la machine")
-    elif backend.get("key_env") is None and not local:
-        errors.append("hub/backend/key_env : clé de signature attendue hors de la machine (porte de la session)")
-    for name, spec in (config.get("layers") or {}).items():
-        if backend["kind"] == "aca" and backend.get("gate_image") and spec.get("image") and not spec.get("gate_image"):
-            errors.append(f"layers/{name}/gate_image : image de la porte de la couche attendue avec son image "
-                          "(sinon la porte n'a ni ses manifestes ni son projet type)")
+    errors += backends.backend_class(hub["backend"]["kind"]).problems(config, local)
+    for name in config.get("layers") or {}:
         try:
             couches.load(name)
         except couches.LayerError as error:

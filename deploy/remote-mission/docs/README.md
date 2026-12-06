@@ -77,7 +77,7 @@ et sur sa branche.
 | Relais | `lib/relay.py`, `Handler.relay` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente |
 | Synchro | `Hub.synchro`, `prepare`, `refresh`, `gate` | `POST /_gate/synchro` (empreinte du corps dans le chemin) avec jeton chiffré par la clé de la session (`relay.seal`), nom, courriel ; `GET /_gate/etat` |
 | Contrôle périodique | `Hub.sweep`, `sweeper` | rétention, droits retirés, veille des sessions inactives (Kubernetes) |
-| Backend des sessions | `lib/aca_sessions.py`, `lib/k8s_sessions.py`, `StaticBackend` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |
+| Backend des sessions | `lib/backends.py` (interface, `StaticBackend`), `lib/aca_sessions.py`, `lib/k8s_sessions.py` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |
 
 Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 
