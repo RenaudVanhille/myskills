@@ -17,7 +17,7 @@
     {
       "name": "convert.py",
       "role": "Convertit les documents en Markdown, en local.",
-      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr] [--quiet]",
+      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--no-image-vision] [--skip-existing] [--jobs N] [--language fr] [--quiet]",
       "options": {
         "FICHIER|DOSSIER": "documents à convertir ; un dossier donne ses documents convertibles, sous-dossiers compris ; deux documents de même nom donnent <nom>-<extension>.md ; une vidéo ou un audio passe par video.py",
         "--out": "dossier de sortie (défaut : dossier courant)",
@@ -25,6 +25,7 @@
         "--triage": "tri des documents rendu par un sous-agent de niveau simple (classify.py --candidates) : type et domaine dans le rapport, Docling pour un PDF à tableaux",
         "--domains": "avec --triage : domaines permis",
         "--no-clean": "ne pas nettoyer le texte des PDF",
+        "--no-image-vision": "ne pas confier à la vision les images extraites d'un document : sans elle, chaque image notable (hors icône, doublon) reçoit un marqueur <!-- vision --> et va dans vision_pages, pour que l'agent en transcrive le texte et décrive ce qu'elle montre",
         "--skip-existing": "ne pas reconvertir un document dont le Markdown est plus récent (garde les corrections)",
         "--jobs": "documents convertis en même temps (défaut : jusqu'à 4 ; Docling, un à la fois)",
         "--language": "vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée",

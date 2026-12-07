@@ -12,7 +12,8 @@ Affiche un rapport JSON sur la sortie standard.
 
 Usage :
     uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling]
-        [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr]
+        [--triage TRI.json [--domains a,b]] [--no-clean] [--no-image-vision] [--skip-existing] [--jobs N]
+        [--language fr]
         [--quiet]
 
 Moteurs :
@@ -55,6 +56,12 @@ rendue en PNG dans attachments/, placée de même avec un marqueur
 <!-- vision --> et listée dans `vision_pages`. La validation compare ensuite
 le Markdown au PDF : une image du PDF non référencée est une erreur.
 
+Chaque image extraite d'un document (PDF, Word, PowerPoint...) reçoit un
+marqueur <!-- vision --> et va dans `vision_pages` : l'agent en transcrit le
+texte et décrit ce qu'elle montre, pour que son contenu soit cherchable.
+Une petite image (icône) ou une image déjà vue est ignorée.
+--no-image-vision garde les images liées sans les confier à la vision.
+
 Les pages à transcrire par vision (scannées, sans OCR) sont rendues en PNG
 dans <sortie>/.myskills-tmp/<nom>-pages/ et listées dans `vision_pages` :
 seules ces images sont à ouvrir.
@@ -90,7 +97,7 @@ import threading
 import time
 from pathlib import Path
 
-from validate import check, count, pages_text, pdf_inventory
+from validate import MIN_IMAGE_PX, check, count, pages_text, pdf_inventory
 
 LIB = Path(__file__).resolve().parent / "lib"
 sys.path.insert(0, str(LIB))
@@ -327,6 +334,43 @@ def render_pages(pdf: Path, numbers: list[int], folder: Path) -> list[str]:
             paths.append(str(target))
         document.close()
     return paths
+
+
+IMAGE_LINE = re.compile(r"^!\[[^\]]*\]\((attachments/[^)\s]+)\)\s*$")
+IMAGE_VISION = ("<!-- vision : image ci-dessus : transcrire son texte utile et décrire en une ou deux "
+                "phrases ce qu'elle montre (schéma, capture, tableau, photo) -->")
+
+
+def mark_images(markdown: str, out: Path) -> tuple[str, list[str]]:
+    """Ajoute un marqueur <!-- vision --> sous chaque image extraite d'un document, pour que
+    l'agent en lise le contenu ; ignore une image déjà marquée, petite (icône, puce) ou déjà
+    vue (même fichier, même contenu). Renvoie le Markdown et les images à lire."""
+    import hashlib
+
+    from PIL import Image
+
+    lines, out_lines, paths, seen = markdown.split("\n"), [], [], set()
+    for i, line in enumerate(lines):
+        out_lines.append(line)
+        match = IMAGE_LINE.match(line.strip())
+        if not match:
+            continue
+        following = next((l.strip() for l in lines[i + 1:] if l.strip()), "")
+        image = out / match.group(1)
+        if following.startswith("<!-- vision") or not image.is_file():
+            continue
+        try:
+            with Image.open(image) as picture:
+                small = min(picture.size) < MIN_IMAGE_PX
+        except OSError:
+            continue
+        key = hashlib.sha1(image.read_bytes()).hexdigest()
+        if small or key in seen:
+            continue
+        seen.add(key)
+        out_lines += ["", IMAGE_VISION]
+        paths.append(str(image))
+    return "\n".join(out_lines), paths
 
 
 def run_markitdown(path: Path) -> str:
@@ -601,7 +645,8 @@ PROGRESS = Progress([], enabled=False)
 
 
 def convert(path: Path, out: Path, engine: str, classification: dict | None = None,
-            clean: bool = True, stem: str | None = None, language: str | None = None) -> dict:
+            clean: bool = True, stem: str | None = None, language: str | None = None,
+            read_images: bool = True) -> dict:
     suffix = path.suffix.lower()
     stem = stem or path.stem
     attachments = out / "attachments"
@@ -695,6 +740,11 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
             if report["type"] == "pdf" and clean:
                 markdown, report["hints"] = clean_pdf_text(markdown, report["pages"])
         report["engine"] = engine
+        if read_images:
+            markdown, images = mark_images(markdown, out)
+            if images:
+                report["needs_vision"] = True
+                report["vision_pages"] = report.get("vision_pages", []) + images
 
     if len(markdown.strip()) < 20:
         report["warnings"].append("Résultat presque vide : document scanné ou protégé ?")
@@ -730,6 +780,8 @@ def main() -> int:
                         help="ne pas reconvertir un document dont le Markdown est plus récent")
     parser.add_argument("--no-clean", action="store_true",
                         help="ne pas nettoyer le texte des PDF (paragraphes, césures, en-têtes)")
+    parser.add_argument("--no-image-vision", action="store_true",
+                        help="ne pas confier à la vision les images extraites d'un document (seulement liées)")
     parser.add_argument("--language", help="vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée")
     parser.add_argument("--quiet", action="store_true",
                         help="ne pas afficher l'avancement sur la sortie d'erreur")
@@ -779,7 +831,7 @@ def main() -> int:
         try:
             report = convert(path.resolve(), args.out.resolve(), args.engine,
                              classifications.get(path.resolve()), not args.no_clean, stems[path],
-                             args.language)
+                             args.language, not args.no_image_vision)
             if stems[path] != path.stem:
                 report["warnings"].append(f"Nom déjà pris dans le lot : écrit sous {stems[path]}.md")
             return report, False

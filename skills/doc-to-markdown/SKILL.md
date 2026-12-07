@@ -71,6 +71,10 @@ dessinée est rendue en PNG dans `attachments/`, avec un marqueur
 `<!-- vision -->` et dans `vision_pages`. Ne concluez jamais « aucune image »
 d'après le seul texte converti : lisez `images` dans le rapport.
 
+Chaque image extraite d'un document (PDF, Word, PowerPoint), hors icône et
+doublon, reçoit un marqueur `<!-- vision -->` et va dans `vision_pages` : son
+contenu se lit à l'étape 3. `--no-image-vision` la garde liée sans la lire.
+
 Avec `--triage`, un PDF que le tri dit riche en tableaux ou en colonnes part
 aussi sur Docling. Forcez Docling avec `--engine docling` pour un PDF riche en tableaux ou en
 colonnes que MarkItDown a mal rendu. Docling (version épinglée) lit ses
@@ -156,8 +160,8 @@ peuvent partir. Un passage en double se signale, il ne s'efface pas.
   3 pages) : supprimez-les.
 - **`needs_vision: true`** ou marqueur `<!-- vision ... -->` : ouvrez
   seulement les images listées dans `vision_pages` (pages déjà rendues en
-  PNG, ou l'image d'origine), transcrivez le texte, et décrivez un schéma en
-  une ou deux phrases sous l'image. Supprimez ensuite `DOSSIER/.myskills-tmp/`.
+  PNG, l'image d'origine ou une image extraite), transcrivez le texte utile et
+  décrivez ce qu'elle montre en une ou deux phrases, à la place du marqueur. Supprimez ensuite `DOSSIER/.myskills-tmp/`.
   Si le schéma doit rester modifiable, proposez de le recréer (agent
   `schema-designer`).
 - **Tableau illisible** : relancez avec `--engine docling` ; sinon
