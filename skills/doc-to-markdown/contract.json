@@ -17,7 +17,7 @@
     {
       "name": "convert.py",
       "role": "Convertit les documents en Markdown, en local.",
-      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr]",
+      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr] [--quiet]",
       "options": {
         "FICHIER|DOSSIER": "documents à convertir ; un dossier donne ses documents convertibles, sous-dossiers compris ; deux documents de même nom donnent <nom>-<extension>.md ; une vidéo ou un audio passe par video.py",
         "--out": "dossier de sortie (défaut : dossier courant)",
@@ -27,7 +27,8 @@
         "--no-clean": "ne pas nettoyer le texte des PDF",
         "--skip-existing": "ne pas reconvertir un document dont le Markdown est plus récent (garde les corrections)",
         "--jobs": "documents convertis en même temps (défaut : jusqu'à 4 ; Docling, un à la fois)",
-        "--language": "vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée"
+        "--language": "vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée",
+        "--quiet": "ne pas afficher l'avancement ; sans elle, la sortie d'erreur donne le début et la fin de chaque document, puis toutes les 30 s une ligne par document encore en cours (étape, temps écoulé)"
       },
       "report": {
         "format": "json",

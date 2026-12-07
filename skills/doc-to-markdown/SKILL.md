@@ -112,6 +112,12 @@ répétés (à partir de 3 pages). `hints` liste, avec le numéro de ligne, ce
 qu'il n'a pas pu trancher : titres probables, mots peut-être coupés.
 `--no-clean` garde le texte brut.
 
+Pendant la conversion, la sortie d'erreur montre l'avancement : début et
+fin de chaque document, puis toutes les 30 s une ligne par document encore en
+cours (étape, temps écoulé). Un document long n'est donc pas bloqué tant que
+ces lignes arrivent ; ne relancez pas le script pour autant. `--quiet` les
+retire.
+
 Pour relancer sur un lot déjà en partie converti, ajoutez `--skip-existing` :
 un Markdown plus récent que son document n'est pas réécrit, les corrections
 déjà faites restent.

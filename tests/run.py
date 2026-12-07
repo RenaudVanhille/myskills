@@ -171,6 +171,9 @@ def run_step(step: dict, out: Path, failures: list[str]) -> None:
         spec = json.loads(Path(first).read_text(encoding="utf-8"))
         failures += [f"{name} : description {Path(first).name} non conforme au schéma d'entrée, {e}"
                      for e in schema_errors(spec, spec_schema)]
+    # "stderr_contains" : textes attendus sur la sortie d'erreur (avancement d'un script long).
+    failures += [f"{name} : « {text} » absent de la sortie d'erreur"
+                 for text in step.get("stderr_contains", []) if text not in (result.stderr or "")]
     report_schema = CONTRACTS.get(name)
     if not (step.get("report") or step.get("report_contains") or step.get("report_in") or report_schema):
         return

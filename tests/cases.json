@@ -44,7 +44,9 @@
       "steps": [
         {"script": "{skills}/doc-to-markdown/scripts/convert.py",
          "args": ["{samples}/presentation.pptx", "--out", "{out}"],
-         "exit": 0, "report": {"results.0.engine": "markitdown", "results.0.images": 1}}
+         "exit": 0, "report": {"results.0.engine": "markitdown", "results.0.images": 1},
+         "stderr_contains": ["[1/1] presentation.pptx : MarkItDown",
+                             "[1/1] presentation.pptx : converti (markitdown, 1 image) en", "Terminé en"]}
       ],
       "files": ["presentation.md", "attachments/presentation-1.png"],
       "contains": {"presentation.md": ["Flux d'un paiement"]}
