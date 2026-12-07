@@ -17,14 +17,15 @@
     {
       "name": "convert.py",
       "role": "Convertit les documents en Markdown, en local.",
-      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr] [--quiet]",
+      "usage": "uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling] [--triage TRI.json [--domains a,b]] [--no-clean] [--no-image-vision] [--skip-existing] [--jobs N] [--language fr] [--quiet]",
       "options": {
         "FICHIER|DOSSIER": "documents à convertir ; un dossier donne ses documents convertibles, sous-dossiers compris ; deux documents de même nom donnent <nom>-<extension>.md ; une vidéo ou un audio passe par video.py",
         "--out": "dossier de sortie (défaut : dossier courant)",
-        "--engine": "moteur ; auto choisit Docling pour un PDF scanné (version épinglée, modèles lus dans le cache vérifié : doctor.py extraction --prefetch ; sans eux, repli sur MarkItDown)",
+        "--engine": "moteur ; un PDF est d'abord inventorié (pages scannées, images, pages dessinées en vectoriel) : MarkItDown n'en lisant que le texte, ses images sont extraites et ses pages dessinées rendues en PNG à part ; auto choisit Docling pour un PDF scanné (version épinglée, modèles lus dans le cache vérifié : doctor.py extraction --prefetch ; sans eux, repli sur MarkItDown)",
         "--triage": "tri des documents rendu par un sous-agent de niveau simple (classify.py --candidates) : type et domaine dans le rapport, Docling pour un PDF à tableaux",
         "--domains": "avec --triage : domaines permis",
         "--no-clean": "ne pas nettoyer le texte des PDF",
+        "--no-image-vision": "ne pas confier à la vision les images extraites d'un document : sans elle, chaque image notable (hors icône, doublon) reçoit un marqueur <!-- vision --> et va dans vision_pages, pour que l'agent en transcrive le texte et décrive ce qu'elle montre",
         "--skip-existing": "ne pas reconvertir un document dont le Markdown est plus récent (garde les corrections)",
         "--jobs": "documents convertis en même temps (défaut : jusqu'à 4 ; Docling, un à la fois)",
         "--language": "vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée",
@@ -540,11 +541,12 @@
     {
       "name": "validate.py",
       "role": "Vérifie un Markdown converti, ou une note Obsidian avec --obsidian.",
-      "usage": "uv run scripts/validate.py FICHIER.md [...] [--obsidian] [--vault DOSSIER] [--quiet]",
+      "usage": "uv run scripts/validate.py FICHIER.md [...] [--obsidian] [--vault DOSSIER] [--source DOCUMENT.pdf] [--quiet]",
       "options": {
         "FICHIER.md": "Markdown à vérifier",
         "--obsidian": "vérifie aussi frontmatter, embeds et wikilinks",
         "--vault": "racine du vault",
+        "--source": "PDF d'origine d'un seul Markdown : erreur si le PDF a des images notables ou des pages dessinées en vectoriel que le Markdown ne référence pas (convert.py le fait pour chaque PDF)",
         "--quiet": "ne lister que les fichiers avec une erreur ou un avertissement"
       },
       "report": {
@@ -612,7 +614,7 @@
       },
       "exit_codes": {
         "0": "aucune erreur",
-        "1": "au moins un fichier a une erreur"
+        "1": "au moins un fichier a une erreur ; --source avec plusieurs Markdown ou document introuvable"
       }
     },
     {

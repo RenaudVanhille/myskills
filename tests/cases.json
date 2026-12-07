@@ -30,10 +30,13 @@
          "args": ["{out}/architecture.md"], "exit": 0},
         {"script": "{skills}/doc-to-markdown/scripts/convert.py",
          "args": ["{samples}/architecture.docx", "--out", "{out}", "--skip-existing"],
-         "exit": 0, "report": {"results.0.skipped": true}}
+         "exit": 0, "report": {"results.0.skipped": true}},
+        {"script": "{skills}/doc-to-markdown/scripts/convert.py",
+         "args": ["{samples}/architecture.docx", "--out", "{out}/sans-vision", "--no-image-vision"],
+         "exit": 0, "report": {"results.0.images": 1, "results.0.needs_vision": false}}
       ],
       "files": ["architecture.md", "attachments/architecture-1.png"],
-      "contains": {"architecture.md": ["# Architecture du service de paiement",
+      "contains": {"architecture.md": ["# Architecture du service de paiement", "<!-- vision : image ci-dessus",
                                         "## Composants",
                                         "| API | Reçoit les commandes | Java 21 |"]},
       "expected": {"architecture.md": "architecture.md"}
@@ -46,7 +49,7 @@
          "args": ["{samples}/presentation.pptx", "--out", "{out}"],
          "exit": 0, "report": {"results.0.engine": "markitdown", "results.0.images": 1},
          "stderr_contains": ["[1/1] presentation.pptx : MarkItDown",
-                             "[1/1] presentation.pptx : converti (markitdown, 1 image) en", "Terminé en"]}
+                             "[1/1] presentation.pptx : converti (markitdown, 1 image, vision à faire) en", "Terminé en"]}
       ],
       "files": ["presentation.md", "attachments/presentation-1.png"],
       "contains": {"presentation.md": ["Flux d'un paiement"]}
@@ -63,6 +66,29 @@
          "args": ["{out}/rapport-texte.md"], "exit": 0}
       ],
       "contains": {"rapport-texte.md": ["| API", "PostgreSQL", "notifie le cli ent. Ce document"]}
+    },
+    {
+      "id": "pdf-images",
+      "skill": "doc-to-markdown",
+      "_note": "PDF à texte sélectionnable avec un schéma en image, un logo répété sur chaque page et une page dessinée en vectoriel (calendrier) : MarkItDown ne lit que le texte, convert.py extrait l'image sous le texte qui la précède, ignore le logo, rend la page dessinée pour la vision ; validate.py --source refuse un Markdown sans ces images.",
+      "steps": [
+        {"script": "{skills}/doc-to-markdown/scripts/convert.py",
+         "args": ["{samples}/rapport-images.pdf", "--out", "{out}"],
+         "exit": 0, "report": {"results.0.engine": "markitdown", "results.0.images": 2, "results.0.needs_vision": true,
+                               "results.0.validation.ok": true},
+         "report_contains": {"results.0.warnings": "Dessin vectoriel rendu en image (page 2)",
+                             "results.0.vision_pages": "rapport-images-1.png"}},
+        {"script": "{skills}/doc-to-markdown/scripts/validate.py",
+         "args": ["{out}/rapport-images.md", "--source", "{samples}/rapport-images.pdf"], "exit": 0},
+        {"script": "{skills}/doc-to-markdown/scripts/validate.py",
+         "args": ["{fixtures}/sans-images.md", "--source", "{samples}/rapport-images.pdf"], "exit": 1,
+         "report_contains": {"errors": "contient 1 image (page 1) et 1 page dessinée en vectoriel (page 2)"}}
+      ],
+      "files": ["attachments/rapport-images-1.png", "attachments/rapport-images-page-2.png"],
+      "absent": ["attachments/rapport-images-2.png"],
+      "contains": {"rapport-images.md": ["flux d'un paiement.\n\n![Image page 1](attachments/rapport-images-1.png)",
+                                         "![Page 2 (dessin)](attachments/rapport-images-page-2.png)",
+                                         "rapport-images-1.png)\n\n<!-- vision : image ci-dessus"]}
     },
     {
       "id": "pdf-scanne",

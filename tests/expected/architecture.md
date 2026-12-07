@@ -14,4 +14,6 @@ Le service de paiement reçoit les commandes, appelle la banque et notifie le cl
 
 ![architecture-1.png](attachments/architecture-1.png)
 
+<!-- vision : image ci-dessus : transcrire son texte utile et décrire en une ou deux phrases ce qu'elle montre (schéma, capture, tableau, photo) -->
+
 Figure 1 : flux d'un paiement.

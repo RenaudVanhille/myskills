@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.15"
-# dependencies = ["markitdown[docx,pptx,xlsx,pdf]>=0.1.7", "pypdf>=5", "lxml<6.2", "pypdfium2>=4"]
+# dependencies = ["markitdown[docx,pptx,xlsx,pdf]>=0.1.7", "lxml<6.2", "pypdfium2>=4", "pillow"]
 # ///
 """Convertit un document (PDF, DOCX, PPTX, XLSX, image) en Markdown, en local.
 
@@ -12,7 +12,8 @@ Affiche un rapport JSON sur la sortie standard.
 
 Usage :
     uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling]
-        [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr]
+        [--triage TRI.json [--domains a,b]] [--no-clean] [--no-image-vision] [--skip-existing] [--jobs N]
+        [--language fr]
         [--quiet]
 
 Moteurs :
@@ -44,6 +45,22 @@ réunies, césures recollées, en-têtes et pieds de page répétés retirés à
 partir de 3 pages) ; ce que le script ne peut pas trancher (titres probables,
 mots peut-être coupés) va dans `hints`, avec le numéro de ligne. --no-clean
 désactive ce nettoyage.
+
+Avant de choisir le moteur, le script fait l'inventaire du PDF (pypdfium2) :
+pages scannées, images notables (hors petites images et logo répété sur
+3 pages ou plus) et pages dessinées en vectoriel (schéma, calendrier, plan :
+beaucoup de tracés, aucune image). MarkItDown ne lit que le texte d'un PDF :
+le script extrait lui-même les images dans <sortie>/attachments/ et les
+place sous le texte qui les précède dans la page. Une page dessinée est
+rendue en PNG dans attachments/, placée de même avec un marqueur
+<!-- vision --> et listée dans `vision_pages`. La validation compare ensuite
+le Markdown au PDF : une image du PDF non référencée est une erreur.
+
+Chaque image extraite d'un document (PDF, Word, PowerPoint...) reçoit un
+marqueur <!-- vision --> et va dans `vision_pages` : l'agent en transcrit le
+texte et décrit ce qu'elle montre, pour que son contenu soit cherchable.
+Une petite image (icône) ou une image déjà vue est ignorée.
+--no-image-vision garde les images liées sans les confier à la vision.
 
 Les pages à transcrire par vision (scannées, sans OCR) sont rendues en PNG
 dans <sortie>/.myskills-tmp/<nom>-pages/ et listées dans `vision_pages` :
@@ -80,7 +97,7 @@ import threading
 import time
 from pathlib import Path
 
-from validate import check
+from validate import MIN_IMAGE_PX, check, count, pages_text, pdf_inventory
 
 LIB = Path(__file__).resolve().parent / "lib"
 sys.path.insert(0, str(LIB))
@@ -111,13 +128,92 @@ HEARTBEAT = 30
 DATA_URI = re.compile(r"!\[([^\]]*)\]\(data:image/([a-zA-Z0-9.+-]+);base64,([^)]+)\)")
 
 
-def pdf_profile(path: Path) -> dict:
-    from pypdf import PdfReader
+# pdfium n'est pas sûr entre threads : un document PDF lu à la fois (inventaire, images, rendu).
+PDFIUM = threading.Lock()
 
-    reader = PdfReader(str(path))
-    chars = [len((page.extract_text() or "").strip()) for page in reader.pages]
-    scanned = [i + 1 for i, n in enumerate(chars) if n < MIN_CHARS_PER_PAGE]
-    return {"pages": len(chars), "scanned_pages": scanned}
+
+def text_lines(text: str) -> list[str]:
+    return [line.strip() for line in text.replace("\r", "\n").split("\n") if line.strip()]
+
+
+def image_anchor(page, top: float) -> tuple[str, bool]:
+    """Ligne de texte après laquelle placer une image : la dernière au-dessus d'elle,
+    sinon la première de la page, avant laquelle la placer (False)."""
+    textpage = page.get_textpage()
+    width, height = page.get_size()
+    above = text_lines(textpage.get_text_bounded(0, top, width, height))
+    if above:
+        return above[-1], True
+    below = text_lines(textpage.get_text_range())
+    return (below[0], False) if below else ("", True)
+
+
+def place_blocks(markdown: str, blocks: list[tuple[str, bool, str]]) -> str:
+    """Insère chaque bloc (Markdown d'une image) après ou avant la ligne qui contient son
+    ancre, cherchée dans l'ordre des pages ; une ancre introuvable garde la position du bloc
+    précédent (le premier : la fin du document)."""
+    cursor, found = None, False
+    pieces: list[tuple[int, str]] = []
+    for anchor, after, block in blocks:
+        start = cursor or 0
+        position = -1
+        for snippet in (anchor[:40], anchor[-40:]):
+            if len(snippet) >= 8:
+                position = markdown.find(snippet, start)
+                if position >= 0:
+                    break
+        if position >= 0:
+            if after:
+                end = markdown.find("\n", position)
+                cursor = len(markdown) if end < 0 else end
+            else:
+                cursor = markdown.rfind("\n", 0, position) + 1
+            found = True
+        elif cursor is None:
+            cursor = len(markdown)
+        pieces.append((cursor, f"\n\n{block}\n\n" if after or not found else f"{block}\n\n"))
+    out, last = [], 0
+    for position, text in pieces:
+        out += [markdown[last:position], text]
+        last = position
+    out.append(markdown[last:])
+    return re.sub(r"\n{3,}", "\n\n", "".join(out))
+
+
+def pdf_images(inventory: dict, attachments: Path, stem: str, start: int,
+               extract: bool) -> tuple[list[tuple[str, bool, str]], list[str]]:
+    """Blocs Markdown des images du PDF (extraites si `extract`) et des pages dessinées
+    (rendues en PNG), avec leur ancre ; chemins des pages rendues, pour la vision."""
+    document = inventory["document"]
+    entries = [(image["page"], -image["top"], "image", image) for image in inventory["images"]] if extract else []
+    entries += [(number, 0.0, "page", None) for number in inventory["drawn_pages"]]
+    blocks, rendered, number = [], [], start
+    if entries:
+        attachments.mkdir(parents=True, exist_ok=True)
+    for page_number, _, kind, image in sorted(entries, key=lambda e: (e[0], e[2] == "page", e[1])):
+        page = document[page_number - 1]
+        if kind == "image":
+            number += 1
+            base = attachments / f"{stem}-{number}"
+            try:
+                image["object"].extract(base, fb_format="png")
+                name = next(attachments.glob(f"{base.name}.*")).name
+            except Exception:  # noqa: BLE001 - format que pdfium ne sait pas extraire : rendu
+                name = f"{base.name}.png"
+                image["object"].get_bitmap(render=True).to_pil().save(attachments / name)
+            anchor, after = image_anchor(page, image["top"])
+            blocks.append((anchor, after, f"![Image page {page_number}](attachments/{name})"))
+        else:
+            name = f"{stem}-page-{page_number}.png"
+            scale = min(2.0, VISION_MAX_PX / max(page.get_size()))
+            page.render(scale=scale).to_pil().save(attachments / name)
+            rendered.append(str(attachments / name))
+            lines = text_lines(page.get_textpage().get_text_range())
+            blocks.append((lines[-1] if lines else "", True,
+                           f"![Page {page_number} (dessin)](attachments/{name})\n\n"
+                           f"<!-- vision : page {page_number} dessinée en vectoriel (schéma, calendrier, "
+                           "plan...) : transcrire ou décrire ici son contenu -->"))
+    return blocks, rendered
 
 
 def extract_data_uris(markdown: str, attachments: Path, stem: str) -> tuple[str, int]:
@@ -227,16 +323,54 @@ def render_pages(pdf: Path, numbers: list[int], folder: Path) -> list[str]:
     import pypdfium2 as pdfium
 
     folder.mkdir(parents=True, exist_ok=True)
-    document = pdfium.PdfDocument(str(pdf))
     paths = []
-    for number in numbers:
-        page = document[number - 1]
-        scale = min(2.0, VISION_MAX_PX / max(page.get_size()))
-        target = folder / f"page-{number}.png"
-        page.render(scale=scale).to_pil().save(target)
-        paths.append(str(target))
-    document.close()
+    with PDFIUM:
+        document = pdfium.PdfDocument(str(pdf))
+        for number in numbers:
+            page = document[number - 1]
+            scale = min(2.0, VISION_MAX_PX / max(page.get_size()))
+            target = folder / f"page-{number}.png"
+            page.render(scale=scale).to_pil().save(target)
+            paths.append(str(target))
+        document.close()
     return paths
+
+
+IMAGE_LINE = re.compile(r"^!\[[^\]]*\]\((attachments/[^)\s]+)\)\s*$")
+IMAGE_VISION = ("<!-- vision : image ci-dessus : transcrire son texte utile et décrire en une ou deux "
+                "phrases ce qu'elle montre (schéma, capture, tableau, photo) -->")
+
+
+def mark_images(markdown: str, out: Path) -> tuple[str, list[str]]:
+    """Ajoute un marqueur <!-- vision --> sous chaque image extraite d'un document, pour que
+    l'agent en lise le contenu ; ignore une image déjà marquée, petite (icône, puce) ou déjà
+    vue (même fichier, même contenu). Renvoie le Markdown et les images à lire."""
+    import hashlib
+
+    from PIL import Image
+
+    lines, out_lines, paths, seen = markdown.split("\n"), [], [], set()
+    for i, line in enumerate(lines):
+        out_lines.append(line)
+        match = IMAGE_LINE.match(line.strip())
+        if not match:
+            continue
+        following = next((l.strip() for l in lines[i + 1:] if l.strip()), "")
+        image = out / match.group(1)
+        if following.startswith("<!-- vision") or not image.is_file():
+            continue
+        try:
+            with Image.open(image) as picture:
+                small = min(picture.size) < MIN_IMAGE_PX
+        except OSError:
+            continue
+        key = hashlib.sha1(image.read_bytes()).hexdigest()
+        if small or key in seen:
+            continue
+        seen.add(key)
+        out_lines += ["", IMAGE_VISION]
+        paths.append(str(image))
+    return "\n".join(out_lines), paths
 
 
 def run_markitdown(path: Path) -> str:
@@ -449,11 +583,6 @@ def duration(seconds: float) -> str:
     return f"{hours} h {minutes:02d} min"
 
 
-def count(number: int, word: str) -> str:
-    """« 1 page », « 12 pages »."""
-    return f"{number} {word}{'s' if number > 1 else ''}"
-
-
 class Progress:
     """Avancement du lot sur la sortie d'erreur (la sortie standard ne porte que
     le rapport JSON) : début et fin de chaque document, et toutes les HEARTBEAT
@@ -516,7 +645,8 @@ PROGRESS = Progress([], enabled=False)
 
 
 def convert(path: Path, out: Path, engine: str, classification: dict | None = None,
-            clean: bool = True, stem: str | None = None, language: str | None = None) -> dict:
+            clean: bool = True, stem: str | None = None, language: str | None = None,
+            read_images: bool = True) -> dict:
     suffix = path.suffix.lower()
     stem = stem or path.stem
     attachments = out / "attachments"
@@ -540,10 +670,13 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
         report["images"], report["needs_vision"] = 1, True
         report["vision_pages"] = [str(attachments / image)]
     else:
-        profile = {"pages": None, "scanned_pages": []}
+        profile = {"pages": None, "scanned_pages": [], "images": [], "drawn_pages": []}
         if suffix == ".pdf":
             report["type"] = "pdf"
-            profile = pdf_profile(path)
+            PROGRESS.step(path, "inventaire du PDF (texte, images, pages dessinées)")
+            with PDFIUM:
+                profile = pdf_inventory(path)
+                profile.pop("document").close()
             report["pages"] = profile["pages"]
             if profile["scanned_pages"]:
                 report["warnings"].append(
@@ -580,11 +713,38 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
         if engine == "markitdown":
             PROGRESS.step(path, f"{pages}MarkItDown")
             markdown, report["images"] = extract_data_uris(run_markitdown(path), attachments, stem)
-            if report["type"] == "pdf" and report["warnings"]:
+            if report["type"] == "pdf" and profile["scanned_pages"]:
                 report["needs_vision"] = True
+        if report["type"] == "pdf" and (profile["drawn_pages"] or profile["images"]):
+            # MarkItDown ne lit que le texte d'un PDF : ses images et ses pages dessinées sont
+            # extraites ici ; Docling extrait déjà les images, pas les pages dessinées.
+            PROGRESS.step(path, "extraction des images et rendu des pages dessinées")
+            with PDFIUM:
+                inventory = pdf_inventory(path)
+                blocks, drawn = pdf_images(inventory, attachments, stem, report["images"],
+                                           extract=engine == "markitdown")
+                inventory["document"].close()
+            markdown = place_blocks(markdown, blocks)
+            report["images"] += len(blocks)
+            if drawn:
+                report["needs_vision"] = True
+                report["vision_pages"] = drawn
+                report["warnings"].append(
+                    f"Dessin vectoriel rendu en image ({pages_text(profile['drawn_pages'])}) : "
+                    "à transcrire ou décrire par vision au marqueur <!-- vision -->")
+        if profile.get("repeated"):
+            report["warnings"].append(
+                "Non extraites car répétées sur 3 pages ou plus (logo, en-tête) : "
+                + count(profile["repeated"], "image"))
+        if engine == "markitdown":
             if report["type"] == "pdf" and clean:
                 markdown, report["hints"] = clean_pdf_text(markdown, report["pages"])
         report["engine"] = engine
+        if read_images:
+            markdown, images = mark_images(markdown, out)
+            if images:
+                report["needs_vision"] = True
+                report["vision_pages"] = report.get("vision_pages", []) + images
 
     if len(markdown.strip()) < 20:
         report["warnings"].append("Résultat presque vide : document scanné ou protégé ?")
@@ -592,12 +752,16 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
         profile["scanned_pages"] = list(range(1, (report["pages"] or 0) + 1))
     if report["type"] == "pdf" and report["needs_vision"] and profile["scanned_pages"]:
         PROGRESS.step(path, f"rendu de {count(len(profile['scanned_pages']), 'page')} pour la vision")
-        report["vision_pages"] = render_pages(path, profile["scanned_pages"],
-                                              out / ".myskills-tmp" / f"{stem}-pages")
+        report["vision_pages"] = report.get("vision_pages", []) + render_pages(
+            path, profile["scanned_pages"], out / ".myskills-tmp" / f"{stem}-pages")
     out.mkdir(parents=True, exist_ok=True)
     with open(out / f"{stem}.md", "w", encoding="utf-8", newline="\n") as handle:
         handle.write(markdown.rstrip() + "\n")
-    result = check(out / f"{stem}.md", obsidian=False)
+    if report["type"] == "pdf":
+        with PDFIUM:
+            result = check(out / f"{stem}.md", obsidian=False, source=path)
+    else:
+        result = check(out / f"{stem}.md", obsidian=False)
     report["validation"] = {key: result[key] for key in ("ok", "errors", "warnings")}
     return report
 
@@ -616,6 +780,8 @@ def main() -> int:
                         help="ne pas reconvertir un document dont le Markdown est plus récent")
     parser.add_argument("--no-clean", action="store_true",
                         help="ne pas nettoyer le texte des PDF (paragraphes, césures, en-têtes)")
+    parser.add_argument("--no-image-vision", action="store_true",
+                        help="ne pas confier à la vision les images extraites d'un document (seulement liées)")
     parser.add_argument("--language", help="vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée")
     parser.add_argument("--quiet", action="store_true",
                         help="ne pas afficher l'avancement sur la sortie d'erreur")
@@ -665,7 +831,7 @@ def main() -> int:
         try:
             report = convert(path.resolve(), args.out.resolve(), args.engine,
                              classifications.get(path.resolve()), not args.no_clean, stems[path],
-                             args.language)
+                             args.language, not args.no_image_vision)
             if stems[path] != path.stem:
                 report["warnings"].append(f"Nom déjà pris dans le lot : écrit sous {stems[path]}.md")
             return report, False
