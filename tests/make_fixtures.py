@@ -125,6 +125,38 @@ def make_text_pdf(path: Path) -> None:
     pdf.save()
 
 
+def make_logo() -> Image.Image:
+    img = Image.new("RGB", (160, 60), "#0b3d91")
+    ImageDraw.Draw(img).text((20, 15), "ACME", fill="white", font=font(24))
+    return img
+
+
+def make_image_pdf(path: Path, diagram: Path) -> None:
+    """PDF à texte sélectionnable avec une image (schéma), un logo répété sur chaque page
+    et une page dessinée en vectoriel (calendrier), stockée sans image."""
+    pdf = canvas.Canvas(str(path), pagesize=A4)
+    logo = ImageReader(make_logo())
+    for page in (1, 2, 3):
+        pdf.drawImage(logo, 450, 790, 80, 30)
+        pdf.setFont("Helvetica-Bold", 16)
+        pdf.drawString(72, 760, f"{TITLE} - partie {page}")
+        pdf.setFont("Helvetica", 11)
+        if page == 1:
+            pdf.drawString(72, 730, "Le schéma ci-dessous montre le flux d'un paiement.")
+            pdf.drawImage(ImageReader(str(diagram)), 72, 500, 450, 150)
+            pdf.drawString(72, 470, "Fin de la description du flux.")
+        elif page == 2:
+            pdf.drawString(72, 730, "Calendrier des mises en production.")
+            for month in range(12):
+                for day in range(31):
+                    pdf.rect(72 + day * 15, 690 - month * 18, 14, 16, stroke=1, fill=day % 7 == 5)
+            pdf.drawString(72, 450, "Fin du calendrier.")
+        else:
+            pdf.drawString(72, 730, "Conclusion : le service est prêt pour la production.")
+        pdf.showPage()
+    pdf.save()
+
+
 def make_scanned_pdf(path: Path) -> None:
     """PDF sans couche texte : une page rendue comme une image."""
     img = Image.new("RGB", (1240, 1754), "white")
@@ -146,6 +178,7 @@ def main() -> None:
     make_pptx(OUT / "presentation.pptx", diagram)
     make_text_pdf(OUT / "rapport-texte.pdf")
     make_scanned_pdf(OUT / "rapport-scanne.pdf")
+    make_image_pdf(OUT / "rapport-images.pdf", diagram)
     MOCKUPS.mkdir(parents=True, exist_ok=True)
     make_mockup(MOCKUPS / "accueil.png")
     print(f"Exemples générés dans {OUT}")

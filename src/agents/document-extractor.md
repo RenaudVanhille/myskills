@@ -66,10 +66,13 @@ workflow, la commande les trace aussi au journal.
    ModelScope. Une vidéo ou un audio passe aussi par `convert.py` (réseau
    coupé, transcription locale, images clés dans `vision_pages`) ; si le
    modèle manque, applique `check-prerequisites` (groupe `video`). Jamais
-   d'autre outil ni de service en ligne pour une vidéo.
+   d'autre outil ni de service en ligne pour une vidéo. Le nombre d'images
+   d'un document est `images` du rapport de `convert.py`, qui compte celles
+   du PDF : ne conclus jamais « aucune image » d'après le texte converti.
 4. Corrige selon la section 3 du skill `doc-to-markdown`, en choisissant le
    niveau de chaque correction avec la grille ci-dessous. Fais toutes les
-   corrections d'un fichier, puis relance `validate.py` une fois ; 3 essais
+   corrections d'un fichier, puis relance `validate.py` une fois (avec
+   `--source DOCUMENT.pdf` pour un PDF : il signale les images manquantes) ; 3 essais
    maximum par fichier.
    **En parallèle** : quand plusieurs documents ont des `vision_pages` (ou
    demandent de lourdes corrections) et que ton outil a des sous-agents,

@@ -59,9 +59,17 @@ Le script choisit le moteur (`--engine auto`, par défaut) :
 | Document | Moteur | Pourquoi |
 | --- | --- | --- |
 | DOCX, PPTX, XLSX | MarkItDown | Rapide, garde titres, tableaux et images |
-| PDF avec texte | MarkItDown | Rapide |
+| PDF avec texte | MarkItDown, images extraites à part | Rapide ; MarkItDown ne lit que le texte |
 | PDF scanné (pages sans texte) | Docling avec Tesseract | OCR local ; sans Tesseract ou si Docling échoue, MarkItDown et vision |
 | Image | Copie dans `attachments/` | Contenu à transcrire par vision (étape 3) |
+
+Un PDF est d'abord inventorié : pages scannées, images notables (hors
+petites images et logo répété sur 3 pages ou plus) et pages dessinées en
+vectoriel (schéma, calendrier, plan). Le script extrait lui-même les images,
+que MarkItDown ignore, et les place sous le texte qui les précède ; une page
+dessinée est rendue en PNG dans `attachments/`, avec un marqueur
+`<!-- vision -->` et dans `vision_pages`. Ne concluez jamais « aucune image »
+d'après le seul texte converti : lisez `images` dans le rapport.
 
 Avec `--triage`, un PDF que le tri dit riche en tableaux ou en colonnes part
 aussi sur Docling. Forcez Docling avec `--engine docling` pour un PDF riche en tableaux ou en
@@ -126,7 +134,8 @@ déjà faites restent.
 
 `validation` donne le résultat de `validate.py` sur le Markdown produit :
 inutile de le relancer avant d'avoir corrigé. Erreurs (`ok: false`) : image
-ou lien introuvable, tableau mal formé, image restée en base64, fichier vide.
+ou lien introuvable, tableau mal formé, image restée en base64, fichier vide,
+images du PDF d'origine absentes du Markdown (« Images manquantes »).
 Les avertissements (pas de titre, saut de niveau, en-tête de tableau vide,
 contenu à transcrire) se corrigent à l'étape 3. Chaque message donne le
 numéro de ligne.
@@ -157,8 +166,11 @@ peuvent partir. Un passage en double se signale, il ne s'efface pas.
 Une fois les corrections faites, relancez `validate.py` jusqu'à zéro erreur :
 
 ```bash
-uv run scripts/validate.py DOSSIER/<nom>.md
+uv run scripts/validate.py DOSSIER/<nom>.md --source DOCUMENT.pdf
 ```
+
+`--source` (PDF d'origine, un Markdown à la fois) compare le Markdown au PDF :
+une image ou une page dessinée qu'il ne référence pas est une erreur.
 
 ## 4. Rendre compte
 
