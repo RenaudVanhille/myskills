@@ -13,6 +13,7 @@ Affiche un rapport JSON sur la sortie standard.
 Usage :
     uv run scripts/convert.py FICHIER|DOSSIER [...] [--out DOSSIER] [--engine auto|markitdown|docling]
         [--triage TRI.json [--domains a,b]] [--no-clean] [--skip-existing] [--jobs N] [--language fr]
+        [--quiet]
 
 Moteurs :
     markitdown  rapide, bon sur Office et les PDF simples (défaut en auto)
@@ -55,6 +56,12 @@ Les documents d'un lot se convertissent en parallèle (--jobs, par défaut
 jusqu'à 4) ; Docling, qui occupe déjà tous les cœurs, garde un document à la
 fois. Le rapport suit l'ordre des documents.
 
+L'avancement s'affiche sur la sortie d'erreur, le rapport JSON restant seul
+sur la sortie standard : une ligne au début et à la fin de chaque document
+(moteur, pages, durée), puis toutes les 30 secondes une ligne par document
+encore en cours, avec son étape et le temps écoulé. Un traitement long se
+distingue ainsi d'un traitement bloqué. --quiet n'affiche rien.
+
 Chaque Markdown produit est vérifié comme par validate.py : le résultat est
 dans `validation` du rapport, inutile de lancer validate.py juste après.
 """
@@ -70,6 +77,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from validate import check
@@ -98,6 +106,8 @@ MIN_CHARS_PER_PAGE = 30
 VISION_MAX_PX = 1568
 MAX_HINTS = 40
 CLASSIFY = Path(__file__).with_name("classify.py")
+# Secondes entre deux lignes « en cours » d'un document long.
+HEARTBEAT = 30
 DATA_URI = re.compile(r"!\[([^\]]*)\]\(data:image/([a-zA-Z0-9.+-]+);base64,([^)]+)\)")
 
 
@@ -427,6 +437,84 @@ def run_video(path: Path, out: Path, stem: str, language: str | None) -> dict:
     raise RuntimeError("; ".join(report["errors"]) or "video.py sans résultat")
 
 
+def duration(seconds: float) -> str:
+    """Durée lisible : 42 s, 3 min 05 s, 1 h 02 min."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes} min {seconds:02d} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes:02d} min"
+
+
+def count(number: int, word: str) -> str:
+    """« 1 page », « 12 pages »."""
+    return f"{number} {word}{'s' if number > 1 else ''}"
+
+
+class Progress:
+    """Avancement du lot sur la sortie d'erreur (la sortie standard ne porte que
+    le rapport JSON) : début et fin de chaque document, et toutes les HEARTBEAT
+    secondes une ligne par document encore en cours, avec son étape."""
+
+    def __init__(self, files: list[Path], enabled: bool = True, every: float = HEARTBEAT):
+        self.enabled, self.every = enabled, every
+        # Clé : chemin absolu, celui que reçoit convert().
+        self.index = {path.resolve(): f"[{number}/{len(files)}] {path.name}"
+                      for number, path in enumerate(files, 1)}
+        self.total, self.done = len(files), 0
+        self.running: dict[Path, tuple[str, float]] = {}
+        self.lock, self.stop = threading.Lock(), threading.Event()
+        self.started = time.monotonic()
+        self.thread = threading.Thread(target=self.beat, daemon=True)
+
+    def say(self, text: str) -> None:
+        if self.enabled:
+            print(text, file=sys.stderr, flush=True)
+
+    def __enter__(self) -> "Progress":
+        if self.enabled and self.total:
+            self.thread.start()
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.stop.set()
+
+    def step(self, path: Path, label: str, show: bool = True) -> None:
+        """Étape en cours d'un document (Docling, MarkItDown...) ; show=False
+        la note sans l'afficher (lancement : la ligne suivante le dit)."""
+        path = path.resolve()
+        with self.lock:
+            start = self.running.get(path, ("", time.monotonic()))[1]
+            self.running[path] = (label, start)
+        if show:
+            self.say(f"{self.index.get(path, path.name)} : {label}")
+
+    def finish(self, path: Path, outcome: str) -> None:
+        path = path.resolve()
+        with self.lock:
+            start = self.running.pop(path, ("", time.monotonic()))[1]
+            self.done += 1
+            done = self.done
+        self.say(f"{self.index.get(path, path.name)} : {outcome} en {duration(time.monotonic() - start)} "
+                 f"({done}/{self.total} traités)")
+
+    def beat(self) -> None:
+        while not self.stop.wait(self.every):
+            now = time.monotonic()
+            with self.lock:
+                running = sorted(self.running.items(), key=lambda item: item[1][1])
+            for path, (label, start) in running:
+                self.say(f"{self.index.get(path, path.name)} : toujours en cours, {label}, "
+                         f"depuis {duration(now - start)}")
+
+
+# Avancement du lot en cours ; aucun en dehors de main() (appel direct de convert()).
+PROGRESS = Progress([], enabled=False)
+
+
 def convert(path: Path, out: Path, engine: str, classification: dict | None = None,
             clean: bool = True, stem: str | None = None, language: str | None = None) -> dict:
     suffix = path.suffix.lower()
@@ -440,6 +528,7 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
                                     ("type", "domaine", "tables", "engine", "method", "warnings")}
 
     if suffix in MEDIA:
+        PROGRESS.step(path, "transcription locale (video.py, une à la fois)")
         return run_video(path, out, stem, language)
     if suffix in IMAGES:
         report["type"], report["engine"] = "image", "copie"
@@ -477,15 +566,19 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
         if engine == "auto":
             engine = "markitdown"
 
+        pages = f"{count(report['pages'], 'page')}, " if report["pages"] else ""
         if engine == "docling":
+            PROGRESS.step(path, f"{pages}en attente de Docling (un document à la fois)")
             try:
                 with DOCLING_SLOT:
+                    PROGRESS.step(path, f"{pages}Docling" + (" avec OCR" if tesseract_langs() else ""))
                     markdown, report["images"] = run_docling(path, attachments, stem, report["warnings"])
             except (RuntimeError, subprocess.CalledProcessError) as error:
                 last = failure_line(getattr(error, "stderr", "") or str(error))
                 report["warnings"].append(f"Docling a échoué, repli sur MarkItDown : {last[:300]}")
                 engine = "markitdown"
         if engine == "markitdown":
+            PROGRESS.step(path, f"{pages}MarkItDown")
             markdown, report["images"] = extract_data_uris(run_markitdown(path), attachments, stem)
             if report["type"] == "pdf" and report["warnings"]:
                 report["needs_vision"] = True
@@ -498,6 +591,7 @@ def convert(path: Path, out: Path, engine: str, classification: dict | None = No
         report["needs_vision"] = True
         profile["scanned_pages"] = list(range(1, (report["pages"] or 0) + 1))
     if report["type"] == "pdf" and report["needs_vision"] and profile["scanned_pages"]:
+        PROGRESS.step(path, f"rendu de {count(len(profile['scanned_pages']), 'page')} pour la vision")
         report["vision_pages"] = render_pages(path, profile["scanned_pages"],
                                               out / ".myskills-tmp" / f"{stem}-pages")
     out.mkdir(parents=True, exist_ok=True)
@@ -523,6 +617,8 @@ def main() -> int:
     parser.add_argument("--no-clean", action="store_true",
                         help="ne pas nettoyer le texte des PDF (paragraphes, césures, en-têtes)")
     parser.add_argument("--language", help="vidéo ou audio : langue parlée (fr, en...) ; défaut : détectée")
+    parser.add_argument("--quiet", action="store_true",
+                        help="ne pas afficher l'avancement sur la sortie d'erreur")
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1),
                         help="documents convertis en même temps (défaut : jusqu'à 4 ; 1 : un par un)")
     args = parser.parse_args()
@@ -532,14 +628,35 @@ def main() -> int:
     reports, failed = [], False
     files = expand(args.files, args.out.resolve())
     stems = unique_stems(files)
+    global PROGRESS
+    PROGRESS = progress = Progress(files, enabled=not args.quiet)
+    jobs = max(1, args.jobs)
+    progress.say(f"Conversion de {count(len(files), 'document')}"
+                 f"{f', {min(jobs, len(files))} à la fois' if len(files) > 1 else ''} ; "
+                 f"une ligne toutes les {HEARTBEAT} s par document long")
     classifications, classify_warning = {}, None
     if args.triage:
         existing = [path.resolve() for path in files
                     if path.is_file() and path.suffix.lower() not in IMAGES | MEDIA]
         if existing:
+            progress.say(f"Tri de {count(len(existing), 'document')} (classify.py)")
             classifications, classify_warning = run_classifier(existing, args.triage, args.domains)
     def one(path: Path) -> tuple[dict, bool]:
-        """Rapport d'un document et s'il a échoué."""
+        """Rapport d'un document et s'il a échoué, avec son avancement."""
+        progress.step(path, "lancé", show=False)
+        report, failed = convert_one(path)
+        if failed:
+            progress.finish(path, f"ÉCHEC ({report['error'][:120]})")
+        elif report.get("skipped"):
+            progress.finish(path, "ignoré (Markdown plus récent)")
+        else:
+            details = [report.get("engine") or "", count(report["pages"], "page") if report.get("pages") else "",
+                       count(report["images"], "image") if report.get("images") else "",
+                       "vision à faire" if report.get("needs_vision") else ""]
+            progress.finish(path, "converti (" + ", ".join(d for d in details if d) + ")")
+        return report, failed
+
+    def convert_one(path: Path) -> tuple[dict, bool]:
         if not path.is_file():
             return {"input": str(path), "error": "Fichier introuvable"}, True
         target = args.out.resolve() / f"{stems[path]}.md"
@@ -555,10 +672,13 @@ def main() -> int:
         except Exception as error:  # noqa: BLE001 - le rapport doit lister chaque échec
             return {"input": str(path), "error": f"{type(error).__name__}: {error}"}, True
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+    with progress, concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         for report, error in pool.map(one, files):
             reports.append(report)
             failed = failed or error
+    failures = sum(1 for report in reports if "error" in report)
+    progress.say(f"Terminé en {duration(time.monotonic() - progress.started)} : "
+                 f"{len(reports) - failures} sur {len(reports)} sans erreur")
     print_report(reports, warnings=([classify_warning] if classify_warning else []) + network_warnings)
     return 1 if failed else 0
 
