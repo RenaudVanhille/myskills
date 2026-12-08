@@ -167,8 +167,8 @@ images:porte:
     - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # -- Azure Container Apps (OpenTofu) ---------------------------------------------------------------------
-# Même identité (AZURE_CLIENT_ID). TOFU_BACKEND et TOFU_VARS : variables CI/CD de
-# type fichier, protégées. Les images de TOFU_VARS sont réécrites vers l'ACR, l'étiquette ET l'empreinte du
+# Même identité (AZURE_CLIENT_ID). État géré par GitLab (TF_STATE_NAME, jeton du job), chiffré par OpenTofu avant
+# l'envoi. TOFU_VARS : variable CI/CD de type fichier, protégée. Les images de TOFU_VARS sont réécrites vers l'ACR, l'étiquette ET l'empreinte du
 # pipeline ; une image myskills restée sans empreinte arrête le job.
 .azure-tofu:
   extends: .tofu
@@ -179,9 +179,18 @@ images:porte:
   variables:
     ARM_USE_OIDC: "true"
     ARM_USE_AZUREAD: "true"
+    TF_STATE_NAME: missions-aca
+    TF_HTTP_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}
+    TF_HTTP_LOCK_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}/lock
+    TF_HTTP_UNLOCK_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}/lock
+    TF_HTTP_LOCK_METHOD: POST
+    TF_HTTP_UNLOCK_METHOD: DELETE
+    TF_HTTP_USERNAME: gitlab-ci-token
+    TF_HTTP_RETRY_WAIT_MIN: "5"
   script:
     - |
-      requis AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_ACR TOFU_BACKEND TOFU_VARS
+      requis AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_ACR TOFU_VARS
+      export TF_HTTP_PASSWORD="$CI_JOB_TOKEN"
       export ARM_CLIENT_ID="$AZURE_CLIENT_ID" ARM_TENANT_ID="$AZURE_TENANT_ID" \
              ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID" ARM_OIDC_TOKEN="$AZURE_ID_TOKEN"
       debut variables "Variables : images $AZURE_ACR.azurecr.io/myskills/*:$IMAGE_TAG@sha256"
@@ -201,8 +210,8 @@ images:porte:
         echo "TOFU_VARS : existing_registry.name doit valoir AZURE_ACR ($AZURE_ACR), avec son resource_group_name" >&2; exit 1; }
       jq -r '[.. | strings | select(test("/myskills/[a-z0-9-]+:"))] | unique[]' missions.tfvars.json
       fin variables
-      debut init "tofu init (fournisseurs du fichier de verrouillage, état chiffré, Entra ID)"
-      tofu init -lockfile=readonly -backend-config="$TOFU_BACKEND" -var-file=missions.tfvars.json
+      debut init "tofu init (fournisseurs du fichier de verrouillage, état GitLab $TF_STATE_NAME chiffré)"
+      tofu init -lockfile=readonly -var-file=missions.tfvars.json
       fin init
   after_script:
     - rm -f deploy/remote-mission/infra/aca/missions.tfvars.json

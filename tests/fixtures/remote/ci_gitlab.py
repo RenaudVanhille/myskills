@@ -167,6 +167,9 @@ def check_pipeline(temp: Path) -> None:
     expect("kubernetes : Secrets créés par la CI", "create secret" not in kube and "get secret myskills-hub myskills-session" in kube)
 
     expect("azure : image sans empreinte acceptée", "images sans empreinte" in tofu)
+    state = pipeline[".azure-tofu"]["variables"]
+    expect("azure : état non géré par GitLab", state["TF_HTTP_ADDRESS"].startswith("${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/")
+           and 'TF_HTTP_PASSWORD="$CI_JOB_TOKEN"' in tofu and "TOFU_BACKEND" not in text)
     program = re.search(r"jq --arg r \"\$AZURE_ACR\.azurecr\.io\" --arg t \"\$IMAGE_TAG\" --argjson d \"\$empreintes\" '(.*?)'", tofu, re.S)
     expect("azure : réécriture des images introuvable", program is not None)
     if program is None or not shutil.which("jq"):

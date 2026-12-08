@@ -14,7 +14,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
-| `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état chiffré dans Azure Storage |
+| `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état géré par GitLab, chiffré par OpenTofu |
 | `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), déploiement sur Azure Container Apps (OpenTofu, Entra ID par id_token) ou Kubernetes (Helm) : section « Déployer depuis GitLab CI » |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
@@ -236,32 +236,29 @@ secrets passent en écriture seule, sans être gardés dans l'état).
   complété par l'environnement, le stockage, les identités, le registre et l'adresse du relais. Les secrets viennent
   de `hub_secrets` et `egress_secret`.
 
-- **État** : dans un compte de stockage Azure, lu et écrit par Entra ID (sans clé partagée), **chiffré par
-  OpenTofu** avant l'envoi (AES-GCM, clé RSA dans un Key Vault, fournisseur `azure_vault`) : il contient des
-  secrets (clés du compte Azure Files, valeurs sensibles). Chiffrement imposé : sans la clé, OpenTofu refuse
-  d'écrire un état ou un plan en clair.
+- **État** : géré par GitLab (backend `http` de l'API d'état Terraform de GitLab, avec verrou et versions), **chiffré
+  par OpenTofu** avant l'envoi (AES-GCM, clé RSA dans un Key Vault, fournisseur `azure_vault`) : il contient des
+  secrets (clés du compte Azure Files, valeurs sensibles), dont GitLab ne voit que le chiffré. Chiffrement imposé :
+  sans la clé, OpenTofu refuse d'écrire un état ou un plan en clair. En CI, le job s'authentifie à GitLab par son
+  jeton (`CI_JOB_TOKEN`) ; en local, par `TF_HTTP_PASSWORD` (jeton portée `api`, rôle Maintainer), jamais écrit dans
+  `backend.hcl`.
 
-État chiffré, une fois par abonnement (compte et coffre hors du groupe des missions, pour survivre à un
+Clé de chiffrement de l'état, une fois par abonnement (coffre hors du groupe des missions, pour survivre à un
 `tofu destroy`) :
 
 ```bash
 az group create -n rg-missions-etat -l francecentral
-az storage account create -g rg-missions-etat -n <compte> --sku Standard_ZRS --min-tls-version TLS1_2 \
-  --allow-blob-public-access false --allow-shared-key-access false
-az storage account blob-service-properties update -g rg-missions-etat --account-name <compte> \
-  --enable-versioning true --enable-delete-retention true --delete-retention-days 30
-az storage container create --account-name <compte> -n etat --auth-mode login
 az keyvault create -g rg-missions-etat -n <coffre> --enable-rbac-authorization true --enable-purge-protection true
 az keyvault key create --vault-name <coffre> -n etat-missions --kty RSA --size 4096
-# à la personne ou à la CI qui déploie : « Storage Blob Data Contributor » sur le compte,
-# « Key Vault Crypto User » sur le coffre (et les droits de créer le groupe des missions)
+# à la personne ou à la CI qui déploie : « Key Vault Crypto User » sur le coffre
+# (et les droits de créer le groupe des missions)
 ```
 
 Déploiement :
 
 ```bash
 cd infra/aca
-cp backend.example.hcl backend.hcl                  # à remplir (ignoré par git)
+cp backend.example.hcl backend.hcl                  # à remplir (ignoré par git) ; export TF_HTTP_PASSWORD=<jeton>
 cp exemple.tfvars.json missions.tfvars.json         # à remplir, hors du dépôt (secrets ; ignoré par git)
 tofu init -backend-config=backend.hcl -var-file=missions.tfvars.json   # la variable du coffre sert dès l'init
 tofu apply -var-file=missions.tfvars.json -var deploy_apps=false
@@ -715,9 +712,9 @@ n'est écrit dans un fichier. L'`id_token` vit jusqu'au timeout du job, gardé a
 (`https://<gitlab>/.well-known/openid-configuration`).
 
 Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` et d'y approuver un lien
-privé), « Storage Blob Data Contributor » sur le compte de l'état, « Key Vault Crypto User » sur le coffre, création
+privé), « Key Vault Crypto User » sur le coffre, création
 du groupe des missions et de ses ressources, attribution de rôles (Owner, ou Contributor + Role Based Access
-Control Administrator).
+Control Administrator). L'état, lui, est dans GitLab : aucun droit sur un compte de stockage.
 
 ```bash
 az identity create -g rg-missions-etat -n gitlab-myskills
@@ -738,7 +735,7 @@ aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'a
 | `REGISTRY_IMAGE` | toutes | préfixe des images (défaut : registre du projet GitLab) |
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identité fédérée (aucun secret) |
 | `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir |
-| `TOFU_BACKEND` | azure | fichier, protégé : `backend.hcl` (`backend.example.hcl`) |
+| `TF_STATE_NAME` | azure | nom de l'état OpenTofu géré par GitLab (défaut `missions-aca`) ; job déclenché par un Maintainer (verrou) |
 | `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub, `hub_allowed_ips`) ; images réécrites vers l'ACR, l'étiquette et l'empreinte du pipeline |
 | `TOFU_DEPLOY_APPS` | azure | `false` pour un premier passage sans hub ni relais (défaut `true`) |
 | `HELM_VALUES` | kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab) |
