@@ -1,5 +1,14 @@
 # Journal des versions
 
+## [3.5.0](https://github.com/RenaudVanhille/myskills/compare/v3.4.0...v3.5.0) (2026-12-08)
+
+
+### Ajouts
+
+* **decision-log:** conseiller une nouvelle session après une validation ([#210](https://github.com/RenaudVanhille/myskills/issues/210)) ([bbb5cbd](https://github.com/RenaudVanhille/myskills/commit/bbb5cbd8134d21b367fcc6ed1937a9010b8e9c39))
+* **doc-to-markdown:** avancement de la conversion sur la sortie d'erreur ([#207](https://github.com/RenaudVanhille/myskills/issues/207)) ([2692740](https://github.com/RenaudVanhille/myskills/commit/26927400499e5b4dea34851855597c4b07e70627))
+* **doc-to-markdown:** extraire et faire lire les images des PDF et documents ([#209](https://github.com/RenaudVanhille/myskills/issues/209)) ([587bd4d](https://github.com/RenaudVanhille/myskills/commit/587bd4df37f28bc8b92b738258faa0a1357a9612))
+
 ## [3.4.0](https://github.com/RenaudVanhille/myskills/compare/v3.3.0...v3.4.0) (2026-12-06)
 
 
