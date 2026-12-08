@@ -1,12 +1,13 @@
 # Missions à distance sur Azure Container Apps : infrastructure d'un groupe de ressources, reproductible, en OpenTofu.
 #
-#   tofu init -backend-config=backend.hcl
+#   tofu init -backend-config=backend.hcl   # mot de passe : TF_HTTP_PASSWORD (jeton GitLab), jamais dans le fichier
 #   tofu apply -var-file=missions.tfvars.json -var deploy_apps=false   # 1er passage
 #   (pousser les images dans le registre créé, sortie registry_server)
 #   tofu apply -var-file=missions.tfvars.json                          # ensuite
 #
-# État dans un compte de stockage Azure (accès par Entra ID, sans clé partagée), chiffré par OpenTofu avant
-# l'envoi : il contient les secrets du hub (hub_secrets, egress_secret, clés du compte). Clé de chiffrement RSA dans
+# État géré par GitLab (backend http de l'API Terraform state de GitLab, verrou compris), chiffré par OpenTofu avant
+# l'envoi : il contient les secrets du hub (hub_secrets, egress_secret, clés du compte) ; GitLab n'en voit que le
+# chiffré. Clé de chiffrement RSA dans
 # un Key Vault (fournisseur azure_vault) : rien à garder sur le poste. Sans TF_ENCRYPTION ni Key Vault, OpenTofu
 # refuse d'écrire un état ou un plan en clair (enforced).
 
@@ -26,8 +27,8 @@ terraform {
     }
   }
 
-  # Réglages dans backend.hcl (backend.example.hcl) : compte, conteneur, clé ; use_azuread_auth = true.
-  backend "azurerm" {}
+  # Réglages dans backend.hcl (backend.example.hcl) ou, en CI, par les variables TF_HTTP_* (.gitlab-ci.yml).
+  backend "http" {}
 
   encryption {
     key_provider "azure_vault" "etat" {

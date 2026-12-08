@@ -82,7 +82,7 @@ def main() -> int:
     expect("secrets : hors de l'état (sensitive_body des apps)", apps.count("sensitive_body = {") == 2 and "secrets = concat(local.config_secret" not in apps.split("sensitive_body")[0])
     expect("état : chiffrement non imposé", re.search(r"state \{\s+method\s+= method\.aes_gcm\.etat\s+enforced = true", versions) is not None
            and re.search(r"plan \{\s+method\s+= method\.aes_gcm\.etat\s+enforced = true", versions) is not None)
-    expect("état : backend azurerm absent", 'backend "azurerm"' in versions)
+    expect("état : backend http (GitLab) absent", 'backend "http" {}' in versions)
     expect("fournisseurs : versions non épinglées", re.findall(r'version\s+= "= [0-9.]+"', versions).__len__() == 2)
 
     role = block(platform, 'resource "azurerm_role_definition" "hub"')

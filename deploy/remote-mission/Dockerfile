@@ -20,7 +20,10 @@
 # (dépôt git du plugin powerpoint-skill, facultatif : sans lui, l'export PowerPoint est signalé absent).
 
 # ---------------------------------------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS base
+# Images de base et outils téléchargés épinglés par empreinte (chaîne d'approvisionnement) : une mise à jour
+# change la version ET l'empreinte, relues en revue.
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS base
 
 # Agent : OpenCode 2.x (licence MIT, paquet @opencode/cli) par défaut ; Claude Code en plus si
 # CLAUDE_CODE_VERSION est donné. Seul le binaire de la plateforme est installé (le paquet @opencode/cli en
@@ -61,9 +64,9 @@ RUN groupadd --gid 10000 session \
     && mkdir -p /opt/uv/cache /work \
     && chown myskills /opt/uv/cache /work
 
-# uv, Python, OpenCode. Cache npm vidé (inutile à l'usage).
-RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
-    && uv python install 3.12 \
+# uv (binaires de l'image officielle épinglée, sans script d'installation), Python, OpenCode. Cache npm vidé.
+COPY --from=uv /uv /uvx /usr/local/bin/
+RUN uv python install 3.12 \
     && npm install -g "@opencode/cli-${OPENCODE_TARGET}@${OPENCODE_VERSION}" \
     && ln -s "$(npm root -g)/@opencode/cli-${OPENCODE_TARGET}/bin/opencode" /usr/local/bin/opencode \
     && opencode --version \
@@ -148,7 +151,9 @@ ENV SESSION_LAYER=bmad \
 FROM base AS myskills
 
 ARG DRAWIO_VERSION=26.0.9
-ARG LIKEC4_VERSION=latest
+ARG DRAWIO_SHA256=fce4dea279c7bbac42e5402c09decf6119ad86c29df276f454bb6af6b047069c
+ARG LIKEC4_VERSION=1.61.1
+ARG GRAPHIFY_VERSION=0.9.128
 ARG MD2PPTX_REPO=""
 ARG MD2PPTX_REF=main
 
@@ -175,6 +180,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 libatspi2.0-0 libsecret-1-0 libgbm1 libasound2 \
     && curl -fsSL -o /tmp/drawio.deb \
         "https://github.com/jgraph/drawio-desktop/releases/download/v${DRAWIO_VERSION}/drawio-amd64-${DRAWIO_VERSION}.deb" \
+    && echo "${DRAWIO_SHA256}  /tmp/drawio.deb" | sha256sum -c - \
     && apt-get install -y --no-install-recommends /tmp/drawio.deb \
     && rm -rf /tmp/drawio.deb /var/lib/apt/lists/*
 
@@ -187,7 +193,7 @@ RUN mkdir -p /opt/myskills-cache /opt/pw-browsers /opt/md2pptx \
 # paquet n'est stocké qu'une fois.
 RUN export UV_LINK_MODE=hardlink \
     && npm install -g "likec4@${LIKEC4_VERSION}" \
-    && uv tool install graphifyy \
+    && uv tool install "graphifyy==${GRAPHIFY_VERSION}" \
     && uvx playwright install-deps chromium \
     && npm cache clean --force \
     && chown -R myskills /opt/uv/cache \

@@ -47,6 +47,25 @@ variable "private_link_subnet_cidr" {
   default     = "10.40.2.0/27"
 }
 
+variable "hub_allowed_ips" {
+  description = "Liste blanche des adresses (CIDR, IPv4) qui joignent le hub et, par lui, les sessions : restrictions d'IP de l'ingress du hub et source de la règle d'entrée du NSG. Vide : tout Internet (authentification GitLab seule)."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for ip in var.hub_allowed_ips : can(cidrhost(ip, 0)) && !can(regex(":", ip))]) && length(var.hub_allowed_ips) <= 100
+    error_message = "hub_allowed_ips : 100 plages IPv4 au plus, en notation CIDR (203.0.113.10/32)."
+  }
+}
+
+variable "existing_registry" {
+  description = "Registre (ACR Premium) existant où la CI pousse les images, à la place de celui que crée le module : nom et groupe de ressources. Le module y ajoute le lien privé des sessions et le droit AcrPull de l'identité de tirage, sans changer ses règles réseau. null : registre créé par le module."
+  type = object({
+    name                = string
+    resource_group_name = string
+  })
+  default = null
+}
+
 variable "registry_allowed_ips" {
   description = "Adresses (CIDR) autorisées à pousser dans le registre : poste ou CI qui construit les images."
   type        = list(string)
