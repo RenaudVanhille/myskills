@@ -1,6 +1,6 @@
-# Valeurs réelles et état hors du dépôt (secrets) ; fournisseurs épinglés à une version exacte dans versions.tf.
+# Valeurs réelles et état hors du dépôt (secrets). .terraform.lock.hcl est versionné : empreintes des fournisseurs
+# vérifiées par tofu init -lockfile=readonly (CI GitLab et GitHub).
 .terraform/
-.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfplan

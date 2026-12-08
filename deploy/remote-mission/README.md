@@ -267,6 +267,11 @@ tofu apply -var-file=missions.tfvars.json
 tofu output -raw hub_json > hub.json && uv run ../../service/scripts/hub_server.py check --config hub.json
 ```
 
+**Fournisseurs** : `.terraform.lock.hcl` est écrit pour les paquets du registre OpenTofu (pour `hashicorp/*`, ce
+sont ses propres builds, d'empreintes différentes de releases.hashicorp.com), sur linux, macOS et Windows. Changer
+de version : modifier `versions.tf`, puis `tofu providers lock -platform=linux_amd64 -platform=linux_arm64
+-platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64` et relire le diff en revue.
+
 **Registre existant** : `existing_registry` (`{"name": ..., "resource_group_name": ...}`, ACR Premium) remplace
 le registre créé par le module, par exemple l'ACR où la CI pousse les images. Le module y ajoute le lien privé des
 sessions et le rôle `AcrPull` de l'identité de tirage, sans toucher à ses règles réseau : il faut donc, à qui
