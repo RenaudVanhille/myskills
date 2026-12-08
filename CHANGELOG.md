@@ -1,5 +1,12 @@
 # Journal des versions
 
+## [3.6.0](https://github.com/RenaudVanhille/myskills/compare/v3.5.0...v3.6.0) (2026-12-08)
+
+
+### Ajouts
+
+* **remote-mission:** simulés selon .env, build lisible et CI GitLab Azure ou Kubernetes ([#211](https://github.com/RenaudVanhille/myskills/issues/211)) ([531d9c8](https://github.com/RenaudVanhille/myskills/commit/531d9c84327885a17ea1bd2e1a77a26edffe7cfd))
+
 ## [3.5.0](https://github.com/RenaudVanhille/myskills/compare/v3.4.0...v3.5.0) (2026-12-08)
 
 
