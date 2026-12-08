@@ -12,7 +12,7 @@ locals {
     environment        = azurerm_container_app_environment.sessions.name
     storage_account    = azurerm_storage_account.files.name
     identity_client_id = azurerm_user_assigned_identity.hub.client_id
-    registry           = { server = azurerm_container_registry.registry.login_server, identity = azurerm_user_assigned_identity.pull.id }
+    registry           = { server = local.registry.login_server, identity = azurerm_user_assigned_identity.pull.id }
   })
   final_config = merge(
     var.hub_config,
@@ -30,7 +30,7 @@ locals {
     storageType = "Secret"
     secrets     = [{ secretRef = "hub-json", path = "hub.json" }]
   }
-  registries = [{ server = azurerm_container_registry.registry.login_server, identity = azurerm_user_assigned_identity.pull.id }]
+  registries = [{ server = local.registry.login_server, identity = azurerm_user_assigned_identity.pull.id }]
 }
 
 # -- relais de sortie ----------------------------------------------------------------------------------

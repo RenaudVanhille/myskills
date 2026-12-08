@@ -47,6 +47,15 @@ variable "private_link_subnet_cidr" {
   default     = "10.40.2.0/27"
 }
 
+variable "existing_registry" {
+  description = "Registre (ACR Premium) existant où la CI pousse les images, à la place de celui que crée le module : nom et groupe de ressources. Le module y ajoute le lien privé des sessions et le droit AcrPull de l'identité de tirage, sans changer ses règles réseau. null : registre créé par le module."
+  type = object({
+    name                = string
+    resource_group_name = string
+  })
+  default = null
+}
+
 variable "registry_allowed_ips" {
   description = "Adresses (CIDR) autorisées à pousser dans le registre : poste ou CI qui construit les images."
   type        = list(string)

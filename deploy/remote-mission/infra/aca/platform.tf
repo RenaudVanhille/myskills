@@ -5,6 +5,7 @@
 
 # -- registre, stockage, identités ---------------------------------------------------------------------
 resource "azurerm_container_registry" "registry" {
+  count                         = var.existing_registry == null ? 1 : 0
   name                          = local.names.registry
   location                      = var.location
   resource_group_name           = azurerm_resource_group.missions.name
@@ -21,6 +22,26 @@ resource "azurerm_container_registry" "registry" {
   }
 }
 
+# Registre existant (existing_registry) : ses règles réseau restent celles de son propriétaire ; les sessions le
+# joignent par le lien privé ci-dessous, la CI par ce qu'il autorise.
+data "azurerm_container_registry" "existing" {
+  count               = var.existing_registry == null ? 0 : 1
+  name                = var.existing_registry.name
+  resource_group_name = var.existing_registry.resource_group_name
+}
+
+locals {
+  registry = var.existing_registry == null ? {
+    id           = azurerm_container_registry.registry[0].id
+    name         = azurerm_container_registry.registry[0].name
+    login_server = azurerm_container_registry.registry[0].login_server
+    } : {
+    id           = data.azurerm_container_registry.existing[0].id
+    name         = data.azurerm_container_registry.existing[0].name
+    login_server = data.azurerm_container_registry.existing[0].login_server
+  }
+}
+
 resource "azurerm_user_assigned_identity" "pull" {
   name                = "${var.prefix}-tirage"
   location            = var.location
@@ -28,7 +49,7 @@ resource "azurerm_user_assigned_identity" "pull" {
 }
 
 resource "azurerm_role_assignment" "pull" {
-  scope                = azurerm_container_registry.registry.id
+  scope                = local.registry.id
   role_definition_name = "AcrPull"
   principal_id         = azurerm_user_assigned_identity.pull.principal_id
   principal_type       = "ServicePrincipal"
@@ -54,7 +75,7 @@ resource "azurerm_storage_account" "files" {
 
 locals {
   private_links = {
-    registre = { id = azurerm_container_registry.registry.id, group = "registry", zone = "privatelink.azurecr.io" }
+    registre = { id = local.registry.id, group = "registry", zone = "privatelink.azurecr.io" }
     fichiers = { id = azurerm_storage_account.files.id, group = "file", zone = "privatelink.file.${var.storage_suffix}" }
   }
 }

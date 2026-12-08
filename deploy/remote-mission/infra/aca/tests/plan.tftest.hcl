@@ -59,6 +59,12 @@ mock_provider "azurerm" {
       static_ip_address = "10.41.0.4"
     }
   }
+  mock_data "azurerm_container_registry" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-registres/providers/Microsoft.ContainerRegistry/registries/acrexistant"
+      login_server = "acrexistant.azurecr.io"
+    }
+  }
   mock_data "azurerm_client_config" {
     defaults = {
       subscription_id = "00000000-0000-0000-0000-000000000000"
@@ -123,7 +129,7 @@ run "plan" {
   }
   # Registre et stockage fermés.
   assert {
-    condition     = azurerm_container_registry.registry.admin_enabled == false && azurerm_container_registry.registry.network_rule_set[0].default_action == "Deny"
+    condition     = azurerm_container_registry.registry[0].admin_enabled == false && azurerm_container_registry.registry[0].network_rule_set[0].default_action == "Deny"
     error_message = "registre : compte admin ou réseau ouvert"
   }
   assert {
@@ -161,6 +167,21 @@ run "premier_passage" {
   assert {
     condition     = length(azapi_resource.hub) == 0 && length(azapi_resource.relay) == 0 && output.hub_fqdn == ""
     error_message = "deploy_apps = false : apps créées"
+  }
+}
+
+run "registre_existant" {
+  command = plan
+  variables {
+    existing_registry = { name = "acrexistant", resource_group_name = "rg-registres" }
+  }
+  assert {
+    condition     = length(azurerm_container_registry.registry) == 0 && jsondecode(output.hub_json).hub.backend.registry.server == "acrexistant.azurecr.io" && output.registry_server == "acrexistant.azurecr.io"
+    error_message = "existing_registry : registre créé ou hub.json sans le registre existant"
+  }
+  assert {
+    condition     = azurerm_role_assignment.pull.scope == data.azurerm_container_registry.existing[0].id && azurerm_private_endpoint.private["registre"].private_service_connection[0].private_connection_resource_id == data.azurerm_container_registry.existing[0].id
+    error_message = "existing_registry : tirage ou lien privé hors du registre existant"
   }
 }
 

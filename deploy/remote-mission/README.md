@@ -15,6 +15,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état chiffré dans Azure Storage |
+| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (`ci/images.sh`, registre GitLab et ACR existant), déploiement sur Azure Container Apps (OpenTofu, Entra ID par id_token) ou Kubernetes (Helm) : section « Déployer depuis GitLab CI » |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
@@ -269,6 +270,13 @@ tofu apply -var-file=missions.tfvars.json
 tofu output -raw hub_json > hub.json && uv run ../../service/scripts/hub_server.py check --config hub.json
 ```
 
+**Registre existant** : `existing_registry` (`{"name": ..., "resource_group_name": ...}`, ACR Premium) remplace
+le registre créé par le module, par exemple l'ACR où la CI pousse les images. Le module y ajoute le lien privé des
+sessions et le rôle `AcrPull` de l'identité de tirage, sans toucher à ses règles réseau : il faut donc, à qui
+déploie, le droit d'attribuer un rôle sur ce registre et d'y approuver un lien privé. `registry_allowed_ips` ne
+s'applique alors pas. Avec un registre existant, pas besoin du premier passage `deploy_apps=false` : les images y
+sont avant le déploiement.
+
 Ensuite, pointer le DNS du hub vers la sortie `hub_fqdn` et lancer la recette de sécurité (`recette.py`).
 Le cas `mission-distance-infra-aca` lit le module, valide `hub.json` d'exemple et, si `tofu` est installé, lance
 `tofu fmt -check`, `tofu validate` et `tofu test` (plans simulés de `tests/plan.tftest.hcl`, sans Azure : règles des
@@ -354,10 +362,17 @@ mission »), le chart s'installe sur un
 cluster local (Docker Desktop, Rancher Desktop, kind, k3d, minikube) avec `dev/k8s/values.yaml` :
 
 ```bash
-bash deploy/remote-mission/dev/k8s/demarrer.sh            # images, secrets, simulés, chart, port-forward
-bash deploy/remote-mission/dev/k8s/demarrer.sh --relier   # port-forward seulement (après un redémarrage)
+bash deploy/remote-mission/dev/k8s/demarrer.sh              # images, secrets, simulés utiles, chart, port-forward
+bash deploy/remote-mission/dev/k8s/demarrer.sh --detail     # idem, sortie complète de chaque construction
+bash deploy/remote-mission/dev/k8s/demarrer.sh --silencieux # idem, constructions sans avancement
+bash deploy/remote-mission/dev/k8s/demarrer.sh --relier     # port-forward seulement (après un redémarrage)
 bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
 ```
+
+Le script annonce d'abord ce qu'il va faire (GitLab, modèles, simulés, images), puis numérote ses étapes avec le
+temps écoulé. Chaque image affiche l'avancement de sa construction (vue en direct dans un terminal), puis sa
+taille et ses durées de construction et de chargement dans le cluster ; un récapitulatif suit. En cas d'échec, il
+nomme l'image et propose `--detail`. `BUILD_PROGRESS=plain|auto` choisit l'affichage de `docker build`.
 
 Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
 « Nouvelle mission » propose les deux méthodes : `demarrer.sh` construit et charge aussi l'image
@@ -376,10 +391,14 @@ Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `l
   5 minutes (`sessions.idleMinutes`) pour la voir : `kubectl -n missions get deploy -w` montre la
   réplique passer à 0, puis à 1 à la requête suivante.
 - Le script refuse un contexte kubectl qui n'est pas un cluster local connu.
-- Vrai GitLab et/ou Azure AI Foundry : `cp .env.example .env` dans `dev/k8s/` (ignoré par git) et
-  le remplir ; `demarrer.sh` le relit à chaque lancement (valeurs du chart et secrets `myskills-hub`,
-  `myskills-session`), une variable vide gardant le simulé. Après un changement de fournisseur de
-  modèles, supprimer les sessions déjà créées pour qu'elles repartent de la nouvelle configuration.
+- Vrai GitLab, vrai LiteLLM ou Azure AI Foundry : `cp .env.example .env` dans `dev/k8s/` (ignoré par git) et
+  le remplir (`ENV_FILE=chemin` pour un autre fichier) ; `demarrer.sh` le relit à chaque lancement (valeurs du
+  chart et secrets `myskills-hub`, `myskills-session`). Seuls les services qu'il ne configure pas sont simulés :
+  `GITLAB_URL` renseigné, pas de GitLab simulé (ni son relais ni son alias dans le pod du hub) ;
+  `LITELLM_BASE_URL` (avec `LITELLM_API_KEY`, alias `LITELLM_MODELS`) ou `FOUNDRY_RESOURCE`, pas de LLM simulé.
+  Les deux : l'image `dev-simules` n'est ni construite ni déployée. Un simulé devenu inutile est retiré ; les
+  dépôts du GitLab simulé (PVC) sont gardés pour y revenir. Après un changement de fournisseur de modèles,
+  supprimer les sessions déjà créées pour qu'elles repartent de la nouvelle configuration.
 
 ## Couches des sessions (myskills, BMAD...)
 
@@ -640,6 +659,63 @@ Un namespace, une installation (le hub retrouve les sessions par leurs étiquett
 
 Le contenu des missions reste dans les volumes des sessions : réserver aux administrateurs le droit de
 lire les volumes et d'entrer dans les pods du namespace.
+
+## Déployer depuis GitLab CI (`.gitlab-ci.yml`)
+
+Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD > Pipelines généraux > Fichier de configuration
+CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` (`azure` ou `kubernetes`) choisit la
+cible ; vide, le pipeline vérifie seulement (chart, module OpenTofu) et construit les images à la demande.
+
+| Étape | Job | Quand |
+| --- | --- | --- |
+| vérifier | `verifier:chart` (`helm lint`, rendu), `verifier:opentofu` (`fmt`, `validate`, `test`) | changement du chart ou du module, ou cible choisie |
+| images | `images` : `ci/images.sh`, hub et une image par couche (`SESSION_LAYERS`), poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) ; Azure : aussi vers l'ACR existant `AZURE_ACR` (`<acr>.azurecr.io/myskills/...`), avec les images de la porte | branche par défaut ou tag avec une cible, pipeline lancé à la main ; sinon manuel |
+| plan | `azure:plan` : `tofu plan`, plan chiffré gardé un jour | Azure, branche par défaut ou tag |
+| déployer | `azure:apply` (applique ce plan) ou `kubernetes:deploy` (`helm upgrade --install --wait`) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
+
+L'étiquette des images est le commit court, ou le tag Git. Chaque image a sa section repliable dans le journal
+(sortie complète de `docker build`), puis sa taille et ses durées ; le job finit par un récapitulatif. Les couches
+déjà construites sont reprises de `<registre>/<image>:cache`. Le job `images` utilise `docker:dind` : le runner
+doit l'accepter (`privileged`). `ci/images.sh` sert aussi sur un poste (`DESTINATIONS`, `IMAGE_TAG`, `PUSH=0`
+pour construire sans pousser).
+
+**Azure, sans secret** : un compte de service Entra ID (inscription d'application ou identité managée affectée par
+l'utilisateur) reçoit un identifiant fédéré pour ce projet GitLab. Chaque job Azure demande un `id_token` GitLab
+(audience `api://AzureADTokenExchange`) : OpenTofu l'échange lui-même contre un jeton Entra ID (`ARM_USE_OIDC`,
+`ARM_OIDC_TOKEN` : état, clé de chiffrement, fournisseurs), et le job `images` l'échange contre un jeton de l'ACR
+(`oauth2/exchange`), sans CLI Azure. Entra ID doit pouvoir lire la découverte OIDC de GitLab
+(`https://<gitlab>/.well-known/openid-configuration`) : un GitLab qui n'est pas joignable depuis Internet ne
+convient pas.
+
+```bash
+# identité managée du déploiement (ou az ad app create + az ad sp create)
+az identity create -g rg-missions-etat -n gitlab-missions
+az identity federated-credential create -g rg-missions-etat --identity-name gitlab-missions -n gitlab-main \
+  --issuer https://gitlab.exemple.fr --audiences api://AzureADTokenExchange \
+  --subject "project_path:archi/myskills:ref_type:branch:ref:main"     # un par branche ou tag protégé
+# rôles : AcrPush sur l'ACR existant ; « Storage Blob Data Contributor » sur le compte de l'état ;
+# « Key Vault Crypto User » sur le coffre ; sur l'abonnement ou le groupe des missions, de quoi créer le groupe
+# et ses ressources et attribuer des rôles (Owner, ou Contributor + Role Based Access Control Administrator).
+```
+
+| Variable CI/CD | Cible | Contenu |
+| --- | --- | --- |
+| `DEPLOY_TARGET` | toutes | `azure` ou `kubernetes` |
+| `SESSION_LAYERS` | toutes | couches construites et déployées (défaut `myskills bmad`) |
+| `REGISTRY_IMAGE` | toutes | préfixe des images (défaut : registre du projet GitLab) |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | compte de service fédéré (pas de secret) |
+| `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir |
+| `TOFU_BACKEND` | azure | fichier, protégé : `backend.hcl` (`backend.example.hcl`) |
+| `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub) ; images réécrites vers l'ACR et l'étiquette du pipeline |
+| `TOFU_DEPLOY_APPS` | azure | `false` pour un premier passage sans hub ni relais (défaut `true`) |
+| `HELM_VALUES` | kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images et étiquette imposées par le pipeline (`imagePullSecrets` pour le registre GitLab) |
+| `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab pour Kubernetes (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
+| `KUBE_NAMESPACE` | kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
+
+Protéger les variables (branche par défaut et tags protégés seulement) et les environnements `missions-azure` et
+`missions-kubernetes` (déploiement réservé aux mainteneurs). Le pipeline n'a pas encore tourné sur un vrai GitLab :
+le cas `mission-distance-ci-gitlab` joue `ci/images.sh` avec un docker simulé, la syntaxe shell de chaque job et la
+réécriture des images.
 
 ## Recette de sécurité (`recette.py`)
 

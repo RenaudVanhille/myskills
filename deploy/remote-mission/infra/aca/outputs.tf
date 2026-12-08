@@ -3,7 +3,7 @@ output "hub_fqdn" {
 }
 
 output "registry_server" {
-  value = azurerm_container_registry.registry.login_server
+  value = local.registry.login_server
 }
 
 output "relay_address" {

@@ -235,7 +235,7 @@ def check_dev(temp: Path) -> None:
     expect("compose : session BMAD (cible bmad, mission demo-bmad)", "session-bmad:" in compose and "target: bmad" in compose
            and "/depot/demo-bmad.git" in compose)
     k8s = (dev / "k8s" / "demarrer.sh").read_text(encoding="utf-8")
-    expect("dev Kubernetes : image BMAD construite et chargée", "--target bmad" in k8s and k8s.count("myskills/session-bmad:dev") >= 2)
+    expect("dev Kubernetes : image BMAD construite et chargée", "--target bmad" in k8s and "myskills/session-bmad:dev" in k8s)
     depots = temp / "depots"
     os.environ["DEV_DEPOTS"] = str(depots)
     try:

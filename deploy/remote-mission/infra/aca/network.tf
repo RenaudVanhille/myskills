@@ -17,9 +17,10 @@ locals {
     sessionsEnv = "${var.prefix}-sessions"
     relayEnv    = "${var.prefix}-relais"
   }
+  registry_name = var.existing_registry == null ? local.names.registry : var.existing_registry.name
   private_names = [
-    "${local.names.registry}.azurecr.io",
-    "${local.names.registry}.${var.location}.data.azurecr.io",
+    "${local.registry_name}.azurecr.io",
+    "${local.registry_name}.${var.location}.data.azurecr.io",
     "privatelink.azurecr.io",
     "${local.names.storage}.file.${var.storage_suffix}",
     "privatelink.file.${var.storage_suffix}",

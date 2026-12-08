@@ -1,0 +1,263 @@
+# Pipeline GitLab des missions à distance : vérifications, images, puis déploiement sur Azure Container Apps
+# (OpenTofu, infra/aca) ou sur Kubernetes (chart Helm). Dans le projet GitLab qui porte ce dépôt : Paramètres >
+# CI/CD > Pipelines généraux > Fichier de configuration CI/CD = deploy/remote-mission/.gitlab-ci.yml.
+#
+# Cible : variable DEPLOY_TARGET du projet (ou du pipeline lancé à la main), azure ou kubernetes ; vide :
+# vérifications et images seulement. Les déploiements sont des jobs manuels sur la branche par défaut ou un tag,
+# dans un environnement GitLab (missions-azure, missions-kubernetes) à protéger. Variables : README, section
+# « Déployer depuis GitLab CI ». Aucun secret dans ce fichier ni dans les journaux.
+#
+# Azure : un compte de service Entra ID (application ou identité managée) avec un identifiant fédéré pour ce
+# projet GitLab ; le job reçoit un id_token GitLab (aud api://AzureADTokenExchange) et l'échange contre un jeton
+# Entra ID, sans secret. Les images vont aussi dans un ACR existant (AZURE_ACR, rôle AcrPush du compte).
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages: [verifier, images, plan, deployer]
+
+variables:
+  DEPLOY_TARGET: ""                      # azure | kubernetes ; vide : pas de déploiement
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA        # un tag Git le remplace (règle du job images)
+  REGISTRY_IMAGE: $CI_REGISTRY_IMAGE     # images poussées sous <REGISTRY_IMAGE>/hub, /session...
+  SESSION_LAYERS: "myskills bmad"        # couches des sessions construites et déployées
+  AZURE_ACR: ""                          # Azure : nom de l'ACR existant (sans .azurecr.io)
+  TOFU_DEPLOY_APPS: "true"               # Azure : false pour un premier passage sans hub ni relais
+  KUBE_NAMESPACE: myskills
+  KUBE_CONTEXT: ""                       # agent GitLab pour Kubernetes (groupe/projet:agent) ; sinon KUBECONFIG
+  ALPINE_IMAGE: alpine:3.22
+  DOCKER_VERSION: "28"
+  HELM_IMAGE: alpine/helm:3.19.0
+  KUBECTL_VERSION: v1.34.2
+  TOFU_VERSION: 1.13.2
+
+# -- outils ---------------------------------------------------------------------------------------------
+# Fonctions communes : sections repliables des journaux (debut, fin) et identité Azure (azure_env).
+.sections: &sections
+  - |
+    debut() { printf '\e[0Ksection_start:%s:%s[collapsed=%s]\r\e[0K%s\n' "$(date +%s)" "$1" "${3:-false}" "$2"; }
+    fin() { printf '\e[0Ksection_end:%s:%s\r\e[0K\n' "$(date +%s)" "$1"; }
+    azure_env() {
+      for v in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_ID_TOKEN; do
+        [ -n "$(eval echo "\${$v:-}")" ] || { echo "variable $v manquante (README, « Déployer depuis GitLab CI »)" >&2; return 1; }
+      done
+      export ARM_CLIENT_ID="$AZURE_CLIENT_ID" ARM_TENANT_ID="$AZURE_TENANT_ID" ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID"
+      export ARM_OIDC_TOKEN="$AZURE_ID_TOKEN"
+    }
+
+.tofu:
+  image: $ALPINE_IMAGE
+  variables:
+    TF_IN_AUTOMATION: "1"
+    TF_INPUT: "0"
+  before_script:
+    - *sections
+    - apk add --no-cache bash curl jq > /dev/null
+    - |
+      debut outils "OpenTofu $TOFU_VERSION (archive et empreinte vérifiée)" true
+      cd /tmp
+      base="https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION"
+      curl -sSfLO "$base/tofu_${TOFU_VERSION}_linux_amd64.tar.gz" -sSfLO "$base/tofu_${TOFU_VERSION}_SHA256SUMS"
+      grep " tofu_${TOFU_VERSION}_linux_amd64.tar.gz\$" "tofu_${TOFU_VERSION}_SHA256SUMS" | sha256sum -c -
+      tar -xzf "tofu_${TOFU_VERSION}_linux_amd64.tar.gz" -C /usr/local/bin tofu
+      cd "$CI_PROJECT_DIR/deploy/remote-mission/infra/aca"
+      tofu version
+      fin outils
+
+# Entra ID par fédération d'identité : id_token GitLab -> jeton du compte de service, sans secret.
+# ARM_* : lus par OpenTofu (état azurerm, clé azure_vault, fournisseurs azurerm et azapi).
+.azure:
+  id_tokens:
+    AZURE_ID_TOKEN:
+      aud: api://AzureADTokenExchange
+  variables:
+    ARM_USE_OIDC: "true"
+    ARM_USE_AZUREAD: "true"
+
+# -- vérifications --------------------------------------------------------------------------------------
+verifier:chart:
+  stage: verifier
+  image: $HELM_IMAGE
+  script:
+    - helm lint deploy/remote-mission/chart
+    - helm template myskills deploy/remote-mission/chart -n myskills > /dev/null
+    - helm template myskills deploy/remote-mission/chart -n myskills -f deploy/remote-mission/dev/k8s/values.yaml > /dev/null
+  rules:
+    - changes: [deploy/remote-mission/chart/**/*, deploy/remote-mission/dev/k8s/values.yaml]
+    - if: $DEPLOY_TARGET == "kubernetes"
+
+verifier:opentofu:
+  stage: verifier
+  extends: .tofu
+  script:
+    - tofu fmt -check -recursive
+    - tofu init -backend=false
+    - tofu validate
+    - tofu test -var-file=exemple.tfvars.json
+  rules:
+    - changes: [deploy/remote-mission/infra/aca/**/*]
+    - if: $DEPLOY_TARGET == "azure"
+
+# -- images ---------------------------------------------------------------------------------------------
+# Construites une fois, poussées vers le registre GitLab (ou REGISTRY_IMAGE) et, pour Azure, vers l'ACR existant,
+# avec les images de la porte (Container Apps sans root). Sur la branche par défaut et les tags quand une cible
+# est choisie, ou à la main. Le runner doit accepter docker:dind (privileged) ; sur Azure, joindre l'ACR (règles
+# réseau de l'ACR : adresse de sortie du runner ou lien privé).
+images:
+  stage: images
+  extends: .azure
+  image: docker:$DOCKER_VERSION
+  services:
+    - name: docker:$DOCKER_VERSION-dind
+      alias: docker
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  timeout: 3h
+  before_script:
+    - *sections
+    - apk add --no-cache bash curl jq > /dev/null
+    - |
+      debut registres "Connexion aux registres"
+      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
+      destinations=$REGISTRY_IMAGE
+      if [ "$REGISTRY_IMAGE" = "$CI_REGISTRY_IMAGE" ]; then
+        echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+      fi
+      PORTE=0
+      if [ "$DEPLOY_TARGET" = azure ]; then
+        [ -n "$AZURE_ACR" ] || { echo "AZURE_ACR manquant : nom de l'ACR existant où pousser les images" >&2; exit 1; }
+        azure_env
+        acr="$AZURE_ACR.azurecr.io"
+        # Jeton Entra ID du compte de service (assertion = id_token GitLab), échangé contre un jeton de l'ACR.
+        aad=$(curl -sSf "https://login.microsoftonline.com/$ARM_TENANT_ID/oauth2/v2.0/token" \
+          --data-urlencode "client_id=$ARM_CLIENT_ID" --data-urlencode grant_type=client_credentials \
+          --data-urlencode client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+          --data-urlencode "client_assertion=$ARM_OIDC_TOKEN" \
+          --data-urlencode scope=https://management.azure.com/.default | jq -r .access_token)
+        refresh=$(curl -sSf "https://$acr/oauth2/exchange" --data-urlencode grant_type=access_token \
+          --data-urlencode "service=$acr" --data-urlencode "tenant=$ARM_TENANT_ID" \
+          --data-urlencode "access_token=$aad" | jq -r .refresh_token)
+        echo "$refresh" | docker login -u 00000000-0000-0000-0000-000000000000 --password-stdin "$acr"
+        destinations="$destinations $acr/myskills"
+        PORTE=1
+      fi
+      export DESTINATIONS=$destinations IMAGE_TAG PORTE
+      echo "Images $IMAGE_TAG vers : $DESTINATIONS"
+      fin registres
+  script:
+    - bash deploy/remote-mission/ci/images.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $DEPLOY_TARGET && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
+    - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+
+# -- Azure Container Apps (OpenTofu) ---------------------------------------------------------------------
+# TOFU_BACKEND et TOFU_VARS : variables CI/CD de type fichier, protégées (backend.hcl et missions.tfvars.json).
+# Les images de hub_config et hub_image sont réécrites vers l'ACR et l'étiquette du pipeline.
+.azure-tofu:
+  extends: [.tofu, .azure]
+  script:
+    - |
+      azure_env
+      [ -n "${TOFU_BACKEND:-}" ] && [ -n "${TOFU_VARS:-}" ] || { echo "TOFU_BACKEND et TOFU_VARS (variables de type fichier) attendus" >&2; exit 1; }
+      [ -n "$AZURE_ACR" ] || { echo "AZURE_ACR manquant : nom de l'ACR existant" >&2; exit 1; }
+      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
+      debut variables "Variables : images $AZURE_ACR.azurecr.io/myskills/*:$IMAGE_TAG"
+      umask 077
+      jq --arg r "$AZURE_ACR.azurecr.io" --arg t "$IMAGE_TAG" '
+        walk(if type == "string" and test("^[^/ ]+/myskills/[a-z0-9-]+:[^:/ ]+$")
+             then sub("^[^/]+/(?<image>myskills/[a-z0-9-]+):.*$"; "\($r)/\(.image):\($t)") else . end)
+        ' "$TOFU_VARS" > missions.tfvars.json
+      # Les sessions tirent leurs images de l'ACR où la CI les pousse : le module doit l'utiliser.
+      jq -e --arg n "$AZURE_ACR" '.existing_registry.name == $n' missions.tfvars.json > /dev/null || {
+        echo "TOFU_VARS : existing_registry.name doit valoir AZURE_ACR ($AZURE_ACR), avec son resource_group_name" >&2; exit 1; }
+      jq -r '[.. | strings | select(test("/myskills/[a-z0-9-]+:"))] | unique[]' missions.tfvars.json
+      fin variables
+      debut init "tofu init (état chiffré, Entra ID)"
+      tofu init -backend-config="$TOFU_BACKEND" -var-file=missions.tfvars.json
+      fin init
+  after_script:
+    - rm -f deploy/remote-mission/infra/aca/missions.tfvars.json
+
+azure:plan:
+  stage: plan
+  extends: .azure-tofu
+  script:
+    - !reference [.azure-tofu, script]
+    - tofu plan -var deploy_apps="$TOFU_DEPLOY_APPS" -var-file=missions.tfvars.json -out=plan.tfplan
+  resource_group: missions-azure
+  needs:
+    - job: images
+      optional: true
+  rules:
+    - if: $DEPLOY_TARGET == "azure" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "web")
+  artifacts:
+    paths: [deploy/remote-mission/infra/aca/plan.tfplan]   # chiffré par OpenTofu (plan enforced)
+    expire_in: 1 day
+
+azure:apply:
+  stage: deployer
+  extends: .azure-tofu
+  resource_group: missions-azure
+  needs: [azure:plan]
+  script:
+    - !reference [.azure-tofu, script]
+    - tofu apply -auto-approve -var-file=missions.tfvars.json plan.tfplan   # le plan relu dans azure:plan
+    - 'echo "hub_fqdn : $(tofu output -raw hub_fqdn) (DNS du hub, puis recette.py : README)"'
+  environment:
+    name: missions-azure
+  rules:
+    - if: $DEPLOY_TARGET == "azure" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
+      when: manual
+
+# -- Kubernetes (chart Helm) -----------------------------------------------------------------------------
+# HELM_VALUES : variable CI/CD de type fichier (mes-valeurs.yaml du README) ; images et étiquette du pipeline.
+# Accès au cluster : agent GitLab pour Kubernetes (KUBE_CONTEXT) ou KUBECONFIG (variable de type fichier).
+# Les Secrets du namespace (myskills-hub, myskills-session...) sont créés à part, jamais par la CI.
+kubernetes:deploy:
+  stage: deployer
+  image: $HELM_IMAGE
+  resource_group: missions-kubernetes
+  needs:
+    - job: images
+      optional: true
+  environment:
+    name: missions-kubernetes
+  before_script:
+    - *sections
+    - |
+      debut outils "kubectl $KUBECTL_VERSION (empreinte vérifiée)" true
+      apk add --no-cache curl > /dev/null
+      curl -sSfLo /usr/local/bin/kubectl "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl"
+      echo "$(curl -sSfL "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl.sha256")  /usr/local/bin/kubectl" | sha256sum -c -
+      chmod +x /usr/local/bin/kubectl
+      [ -z "$KUBE_CONTEXT" ] || kubectl config use-context "$KUBE_CONTEXT"
+      fin outils
+  script:
+    - |
+      [ -n "${HELM_VALUES:-}" ] || { echo "HELM_VALUES (variable de type fichier) attendue" >&2; exit 1; }
+      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
+      debut secrets "Secrets attendus dans $KUBE_NAMESPACE"
+      kubectl -n "$KUBE_NAMESPACE" get secret myskills-hub myskills-session -o name
+      fin secrets
+      set -- --set-string "image.repository=$REGISTRY_IMAGE/session" --set-string "image.tag=$IMAGE_TAG" \
+             --set-string "hubImage.repository=$REGISTRY_IMAGE/hub" --set-string "hubImage.tag=$IMAGE_TAG"
+      for couche in $SESSION_LAYERS; do
+        [ "$couche" = myskills ] || set -- "$@" --set-string "layers.$couche.image=$REGISTRY_IMAGE/session-$couche:$IMAGE_TAG"
+      done
+      debut helm "helm upgrade --install (images $REGISTRY_IMAGE/*:$IMAGE_TAG)"
+      helm upgrade --install myskills deploy/remote-mission/chart -n "$KUBE_NAMESPACE" -f "$HELM_VALUES" "$@" \
+        --wait --timeout 15m
+      kubectl -n "$KUBE_NAMESPACE" rollout status deploy/myskills --timeout=5m
+      fin helm
+  rules:
+    - if: $DEPLOY_TARGET == "kubernetes" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
+      when: manual
