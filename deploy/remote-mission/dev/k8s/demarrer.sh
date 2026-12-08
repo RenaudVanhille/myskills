@@ -9,8 +9,8 @@
 #   bash deploy/remote-mission/dev/k8s/demarrer.sh --supprimer
 #
 # Puis http://hub.localhost:8780. « Nouvelle mission » propose les deux méthodes, myskills et BMAD (image
-# session-bmad, construite aussi). Prérequis : docker, kubectl, helm, et le contexte kubectl du cluster local
-# sélectionné. .env à côté de ce script (copie de .env.example) : vrai GitLab, vrai LiteLLM ou Azure AI Foundry.
+# session-bmad, construite aussi). Prérequis : docker ou podman, kubectl, helm, et le contexte kubectl du cluster
+# local sélectionné. Moteur : CONTAINER_ENGINE=docker|podman, sinon docker s'il est là (et n'est pas podman), podman sinon. .env à côté de ce script (copie de .env.example) : vrai GitLab, vrai LiteLLM ou Azure AI Foundry.
 # Seuls les services qui n'y sont pas configurés sont simulés (GitLab simulé : comptes dev, alice, bob, lecteur) ;
 # avec un vrai GitLab et un vrai fournisseur de modèles, rien de simulé n'est construit ni déployé.
 set -euo pipefail
@@ -90,6 +90,25 @@ if [ -f "$ENV_FILE" ]; then
   done < "$ENV_FILE"
 fi
 
+# Moteur de construction : docker, ou podman (Podman Desktop, podman-docker). Avec podman, les images sont nommées
+# docker.io/myskills/... (nom que le kubelet cherche pour myskills/...) et passées au cluster par une archive.
+moteur=${CONTAINER_ENGINE:-}
+if [ -z "$moteur" ]; then
+  if command -v docker > /dev/null 2>&1 && ! docker --version 2>/dev/null | grep -qi podman; then moteur=docker
+  elif command -v podman > /dev/null 2>&1; then moteur=podman
+  else echo "ni docker ni podman trouvé (CONTAINER_ENGINE=docker|podman)" >&2; exit 1; fi
+fi
+case "$moteur" in
+  docker) ;;
+  podman)
+    case "$CONTEXT" in
+      kind-*|k3d-*|minikube) ;;
+      *) echo "podman : le cluster « $CONTEXT » lit les images du démon Docker ; avec podman, utiliser kind, k3d ou minikube" >&2; exit 1 ;;
+    esac
+    case "$CONTEXT" in kind-*) export KIND_EXPERIMENTAL_PROVIDER=${KIND_EXPERIMENTAL_PROVIDER:-podman} ;; esac ;;
+  *) echo "CONTAINER_ENGINE : docker ou podman, pas « $moteur »" >&2; exit 1 ;;
+esac
+
 manque=()
 requis() { local v; for v in "$@"; do [ -n "${!v:-}" ] || manque+=("$v ($1 renseigné)"); done; }
 niveaux() {  # niveaux VARIABLE prefixe : trois noms simple,moyen,complexe -> valeurs du chart
@@ -152,35 +171,47 @@ images=(
 [ ${#simules[@]} -eq 0 ] || images+=("services simulés|myskills/dev-simules:dev|$HERE/Dockerfile|")
 
 ETAPES=4; [ ${#simules[@]} -gt 0 ] || ETAPES=3
-echo "Contexte kubectl : $CONTEXT, espace de noms : $NS"
+echo "Contexte kubectl : $CONTEXT, espace de noms : $NS, moteur : $moteur"
 echo "GitLab  : ${GITLAB_URL:-simulé (gitlab.localhost:8929)}"
 echo "Modèles : $modeles"
 if [ ${#simules[@]} -gt 0 ]; then echo "Simulés : ${simules[*]}"; else echo "Simulés : aucun (rien de simulé construit ni déployé)"; fi
 echo "Images  : ${#images[@]} à construire (avancement : $progress)"
 
 etape "images (la première construction de l'image des sessions est longue)"
-build_opts=(--progress="$progress"); [ "$progress" != quiet ] || build_opts=(-q)
+# podman build n'a pas --progress : sa sortie est toujours complète (auto et plain), -q pour --silencieux.
+build_opts=(--progress="$progress"); [ "$moteur" = docker ] || build_opts=()
+[ "$progress" != quiet ] || build_opts=(-q)
+archives=$(mktemp -d)
+trap 'rm -rf "$archives"' EXIT
 recap=()
 i=0
 for entree in "${images[@]}"; do
   IFS='|' read -r libelle image fichier cible <<< "$entree"
   i=$((i + 1)); debut=$SECONDS
   echo "-- [$i/${#images[@]}] $libelle : $image"
+  nom=$image; [ "$moteur" = docker ] || nom=docker.io/$image
   # shellcheck disable=SC2086  # $cible : « --target bmad » en deux mots, ou rien
-  if ! docker build "${build_opts[@]}" $cible -t "$image" -f "$fichier" "$ROOT"; then
+  if ! "$moteur" build ${build_opts[@]+"${build_opts[@]}"} $cible -t "$nom" -f "$fichier" "$ROOT"; then
     echo "ÉCHEC de la construction de « $libelle » après $(duree $((SECONDS - debut)))." >&2
     echo "Relancer avec --detail pour la sortie complète de chaque étape du Dockerfile." >&2
     exit 1
   fi
-  taille=$(docker image inspect -f '{{.Size}}' "$image" | awk '{printf "%.1f Go", $1 / 1e9}' | tr . ,)
+  taille=$("$moteur" image inspect -f '{{.Size}}' "$nom" | awk '{printf "%.1f Go", $1 / 1e9}' | tr . ,)
   construit=$(duree $((SECONDS - debut)))
   debut=$SECONDS
+  if [ "$moteur" = podman ]; then
+    source="$archives/image.tar"; podman save -o "$source" "$nom"
+  else
+    source=$image
+  fi
   case "$CONTEXT" in
-    kind-*) kind load docker-image "$image" --name "${CONTEXT#kind-}" ;;
-    k3d-*) k3d image import "$image" -c "${CONTEXT#k3d-}" ;;
-    minikube) minikube image load "$image" ;;
+    kind-*) if [ "$moteur" = podman ]; then kind load image-archive "$source" --name "${CONTEXT#kind-}"
+            else kind load docker-image "$image" --name "${CONTEXT#kind-}"; fi ;;
+    k3d-*) k3d image import "$source" -c "${CONTEXT#k3d-}" ;;
+    minikube) minikube image load "$source" ;;
     *) ;;  # Docker Desktop, Rancher Desktop (moby), OrbStack : images du démon Docker visibles du cluster
   esac
+  rm -f "$archives/image.tar"
   charge=""; [ $((SECONDS - debut)) -eq 0 ] || charge=", chargée en $(duree $((SECONDS - debut)))"
   echo "   ok : $taille, construite en $construit$charge"
   recap+=("$(printf '%-28s %8s  %s' "$image" "$taille" "$construit$charge")")

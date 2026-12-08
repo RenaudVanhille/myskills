@@ -374,6 +374,12 @@ temps écoulé. Chaque image affiche l'avancement de sa construction (vue en dir
 taille et ses durées de construction et de chargement dans le cluster ; un récapitulatif suit. En cas d'échec, il
 nomme l'image et propose `--detail`. `BUILD_PROGRESS=plain|auto` choisit l'affichage de `docker build`.
 
+Moteur : docker, ou podman (`CONTAINER_ENGINE=docker|podman`, dans le shell ou `.env` ; vide : docker s'il est
+là et n'est pas un alias de podman, sinon podman). Avec podman, le cluster est kind (`KIND_EXPERIMENTAL_PROVIDER=podman`
+posé), k3d ou minikube : les images, nommées `docker.io/myskills/...` (le nom que le kubelet cherche), lui sont
+passées par une archive (`podman save`). Docker Desktop, Rancher Desktop et OrbStack lisent le démon Docker : refusés
+avec podman. `podman build` n'a pas d'option d'affichage : sa sortie est toujours complète (`--silencieux` la coupe).
+
 Puis http://hub.localhost:8780, comptes `dev`, `alice`, `bob` (Maintainer) et `lecteur` (Reporter).
 « Nouvelle mission » propose les deux méthodes : `demarrer.sh` construit et charge aussi l'image
 `myskills/session-bmad:dev` (`layers` de `values.yaml`), et le GitLab simulé garde le topic

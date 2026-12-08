@@ -32,12 +32,12 @@ outil=$(basename "$0")
 echo "$outil $*" >> "$JOURNAL"
 case " $* " in *" -f - "*) cat > /dev/null ;; esac   # lit son entrée comme le vrai kubectl apply -f -
 case "$outil $*" in
-  "kubectl config current-context") echo docker-desktop ;;
+  "kubectl config current-context") echo "${CONTEXTE:-docker-desktop}" ;;
   "kubectl get namespace default") ;;
   kubectl\ -n\ missions\ get\ secret*) ;;
   kubectl\ -n\ missions\ get\ deploy/*) case " $EXISTANTS " in *" ${4#deploy/} "*) ;; *) exit 1 ;; esac ;;
   kubectl\ create\ namespace*|kubectl\ -n\ missions\ create\ secret*) echo "apiVersion: v1" ;;
-  "docker image inspect"*) echo 4200000000 ;;
+  "docker image inspect"*|"podman image inspect"*) echo 4200000000 ;;
 esac
 exit 0
 """
@@ -48,11 +48,11 @@ def expect(label: str, condition: bool) -> None:
         errors.append(label)
 
 
-def run(temp: Path, env_file: str, *args: str, existants: str = "") -> tuple[int, str, list[str]]:
+def run(temp: Path, env_file: str, *args: str, existants: str = "", **extra: str) -> tuple[int, str, list[str]]:
     bin_dir = temp / "bin"
     if not bin_dir.exists():
         bin_dir.mkdir()
-        for tool in ("docker", "kubectl", "helm"):
+        for tool in ("docker", "podman", "kind", "kubectl", "helm"):
             (bin_dir / tool).write_text(STUB, encoding="utf-8", newline="\n")
             (bin_dir / tool).chmod(0o755)
     journal = temp / "journal.txt"
@@ -60,7 +60,7 @@ def run(temp: Path, env_file: str, *args: str, existants: str = "") -> tuple[int
     (temp / "env").write_text(env_file, encoding="utf-8")
     keep = {k: v for k, v in os.environ.items() if k in ("HOME", "LANG", "SYSTEMROOT", "TMP", "TEMP")}
     env = dict(keep, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", JOURNAL=str(journal),
-               ENV_FILE=str(temp / "env"), EXISTANTS=existants)
+               ENV_FILE=str(temp / "env"), EXISTANTS=existants, **extra)
     done = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8", env=env)
     return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8").splitlines()
 
@@ -120,6 +120,16 @@ def main() -> int:
                any("ANTHROPIC_FOUNDRY_API_KEY=cle" in c and "LITELLM_API_KEY" not in c for c in calls))
         expect("--silencieux : constructions sans -q", all(" -q " in c for c in builds(calls)))
 
+        code, out, calls = run(temp, "CONTAINER_ENGINE=podman\n" + GITLAB + FOUNDRY, CONTEXTE="kind-dev")
+        podman = [c for c in calls if c.startswith("podman build")]
+        expect(f"podman : échec ({out[-300:]})", code == 0 and "moteur : podman" in out)
+        expect(f"podman : constructions ({podman})", len(podman) == 3 and not builds(calls)
+               and all("--progress" not in c for c in podman) and any("-t docker.io/myskills/session:dev" in c for c in podman))
+        expect("podman : images passées à kind par archive", sum(c.startswith("podman save") for c in calls) == 3
+               and sum(c.startswith("kind load image-archive") for c in calls) == 3 and "docker.io/myskills/hub:dev" in " ".join(calls))
+        code, out, calls = run(temp, "", CONTAINER_ENGINE="podman")
+        expect(f"podman avec Docker Desktop accepté ({out[-200:]})", code == 1 and "utiliser kind, k3d ou minikube" in out
+               and not any(" build " in c for c in calls))
         code, out, calls = run(temp, LITELLM + FOUNDRY)
         expect("LiteLLM et Foundry ensemble acceptés", code == 1 and "pas les deux" in out and not builds(calls))
         code, out, calls = run(temp, "LITELLM_BASE_URL=https://litellm.exemple.local/v1\n")
