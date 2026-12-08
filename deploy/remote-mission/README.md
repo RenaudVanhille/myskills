@@ -705,28 +705,24 @@ Mettre à jour un outil, c'est changer sa version **et** son empreinte, dans la 
 
 ### Identifiants
 
-Aucun secret Azure : deux identités Entra ID (inscriptions d'application ou identités managées affectées par
-l'utilisateur), chacune avec un identifiant fédéré pour ce projet GitLab, la branche par défaut et **sa propre
-audience** :
-
-| Identité | Variable | Audience de l'id_token | Rôles |
-| --- | --- | --- | --- |
-| poussée des images | `AZURE_PUSH_CLIENT_ID` | `api://AzureADTokenExchange/myskills-images` | `AcrPush` sur l'ACR existant, rien d'autre |
-| déploiement | `AZURE_DEPLOY_CLIENT_ID` | `api://AzureADTokenExchange/myskills-deploiement` | « Storage Blob Data Contributor » sur le compte de l'état, « Key Vault Crypto User » sur le coffre, création du groupe des missions et de ses ressources, attribution de rôles (Owner, ou Contributor + Role Based Access Control Administrator) ; sur l'ACR existant : attribuer `AcrPull` et approuver un lien privé |
-
-Le jeton du job des images (où s'exécutent les étapes des Dockerfiles) ne vaut donc rien pour l'identité du
-déploiement. OpenTofu échange lui-même le sien (`ARM_USE_OIDC`, `ARM_OIDC_TOKEN`) ; kaniko pousse vers l'ACR par
-son assistant `acr-env` (`AZURE_FEDERATED_TOKEN`), qui obtient un jeton de l'ACR au moment de pousser : aucun mot
-de passe Azure n'est écrit dans un fichier. Entra ID doit pouvoir lire la découverte OIDC de GitLab
+Aucun secret Azure : une identité Entra ID (inscription d'application ou identité managée affectée par
+l'utilisateur) construit, pousse vers l'ACR et déploie. Elle a un identifiant fédéré pour ce projet GitLab et la
+branche par défaut (audience `api://AzureADTokenExchange`) : chaque job Azure reçoit un `id_token` GitLab, le
+federated token, qu'il échange lui-même. OpenTofu par `ARM_USE_OIDC` et `ARM_OIDC_TOKEN` ; kaniko par son assistant
+`acr-env` (`AZURE_FEDERATED_TOKEN`), qui obtient un jeton de l'ACR au moment de pousser : aucun mot de passe Azure
+n'est écrit dans un fichier. Entra ID doit pouvoir lire la découverte OIDC de GitLab
 (`https://<gitlab>/.well-known/openid-configuration`).
 
+Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` et d'y approuver un lien
+privé), « Storage Blob Data Contributor » sur le compte de l'état, « Key Vault Crypto User » sur le coffre, création
+du groupe des missions et de ses ressources, attribution de rôles (Owner, ou Contributor + Role Based Access
+Control Administrator).
+
 ```bash
-for id in images deploiement; do
-  az identity create -g rg-missions-etat -n gitlab-myskills-$id
-  az identity federated-credential create -g rg-missions-etat --identity-name gitlab-myskills-$id -n main \
-    --issuer https://gitlab.exemple.fr --audiences "api://AzureADTokenExchange/myskills-$id" \
-    --subject "project_path:archi/myskills:ref_type:branch:ref:main"
-done
+az identity create -g rg-missions-etat -n gitlab-myskills
+az identity federated-credential create -g rg-missions-etat --identity-name gitlab-myskills -n main \
+  --issuer https://gitlab.exemple.fr --audiences api://AzureADTokenExchange \
+  --subject "project_path:archi/myskills:ref_type:branch:ref:main"
 ```
 
 À régler dans GitLab : branche par défaut **protégée** (les jobs qui touchent un registre ou un cloud ne tournent
@@ -739,7 +735,7 @@ aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'a
 | --- | --- | --- |
 | `DEPLOY_TARGET` | toutes | `azure` ou `kubernetes` |
 | `REGISTRY_IMAGE` | toutes | préfixe des images (défaut : registre du projet GitLab) |
-| `AZURE_PUSH_CLIENT_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identités fédérées (aucun secret) |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identité fédérée (aucun secret) |
 | `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir |
 | `TOFU_BACKEND` | azure | fichier, protégé : `backend.hcl` (`backend.example.hcl`) |
 | `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub, `hub_allowed_ips`) ; images réécrites vers l'ACR, l'étiquette et l'empreinte du pipeline |

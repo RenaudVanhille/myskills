@@ -7,8 +7,7 @@ kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destina
 exportée en dotenv, porte construite sur l'empreinte de la session, étiquette seule, couche inconnue et échec
 refusés) ; pipeline : syntaxe shell de chaque job (ancres et !reference résolues) ; chaîne d'approvisionnement
 (images d'outils par empreinte, binaires vérifiés contre une empreinte écrite dans le pipeline, verrou OpenTofu en
-lecture seule, ni dind ni privileged) ; identifiants (pas de secret Azure, audiences distinctes pour la poussée et le
-déploiement, ACR par acr-env, jobs sensibles sur références protégées seulement) ; images réécrites vers l'ACR,
+lecture seule, ni dind ni privileged) ; identifiants (pas de secret Azure, federated token, ACR par acr-env, jobs sensibles sur références protégées seulement) ; images réécrites vers l'ACR,
 l'étiquette et l'empreinte (programme jq du pipeline joué si jq est présent), image sans empreinte refusée ;
 déploiements manuels dans un environnement, plan chiffré seul en artefact, Secrets Kubernetes jamais créés.
 Sans bash : avertissement.
@@ -142,13 +141,13 @@ def check_pipeline(temp: Path) -> None:
            and text.count('sha256sum -c -') == 2)
     expect("OpenTofu : fichier de verrouillage modifiable", text.count("-lockfile=readonly") == 2)
     expect("images : docker:dind ou privileged", "dind" not in text and "privileged" not in text)
-    audiences = {pipeline[".kaniko"]["id_tokens"]["AZURE_PUSH_ID_TOKEN"]["aud"], pipeline[".azure-tofu"]["id_tokens"]["AZURE_DEPLOY_ID_TOKEN"]["aud"]}
-    expect(f"Azure : audiences des identités non distinctes ({audiences})", len(audiences) == 2
-           and all(a.startswith("api://AzureADTokenExchange/") for a in audiences))
+    tokens = [pipeline[".kaniko"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"], pipeline[".azure-tofu"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"]]
+    expect(f"Azure : id_token pour Entra ID ({tokens})", tokens == ["api://AzureADTokenExchange"] * 2
+           and pipeline[".azure-tofu"]["variables"]["ARM_USE_OIDC"] == "true")
     expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret|AZURE_PASSWORD", text))
     kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
-    expect("images : ACR par l'assistant acr-env et l'identité de poussée", r'\"acr-env\"' in kaniko_before
-           and 'AZURE_CLIENT_ID="$AZURE_PUSH_CLIENT_ID"' in kaniko_before and 'AZURE_FEDERATED_TOKEN="$AZURE_PUSH_ID_TOKEN"' in kaniko_before)
+    expect("images : ACR par l'assistant acr-env et le federated token", r'\"acr-env\"' in kaniko_before
+           and "requis AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID" in kaniko_before and 'AZURE_FEDERATED_TOKEN="$AZURE_ID_TOKEN"' in kaniko_before)
     expect("images : kaniko.sh non lancé", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
            and jobs["images"]["parallel"]["matrix"][0]["NOM"] == ["hub", "session", "session-bmad"])
     expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")

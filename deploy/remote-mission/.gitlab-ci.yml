@@ -11,8 +11,8 @@
 # .terraform.lock.hcl (lecture seule), et le déploiement tire les images construites par empreinte. Mettre à jour
 # un outil = changer sa version ET son empreinte, relues en revue.
 #
-# Identifiants : aucun secret Azure. Chaque job Azure reçoit un id_token GitLab d'une audience propre à son
-# identité Entra ID (fédération) : le jeton du job des images ne sert pas à l'identité du déploiement. Jobs qui
+# Identifiants : aucun secret Azure. Une identité Entra ID (AZURE_CLIENT_ID) construit, pousse vers l'ACR et
+# déploie ; chaque job Azure reçoit un id_token GitLab (federated token) que l'identité échange elle-même. Jobs qui
 # touchent un registre ou un cloud : branche par défaut protégée (et tags protégés pour Kubernetes) ; déploiements
 # manuels, dans un environnement GitLab protégé.
 
@@ -96,16 +96,16 @@ verifier:opentofu:
 # -- images (kaniko : ni démon Docker, ni conteneur privilégié) -------------------------------------------
 # Une image par job, en parallèle ; poussée vers REGISTRY_IMAGE (registre du projet GitLab par défaut) et, pour Azure,
 # vers l'ACR existant. Empreintes en rapport dotenv (DIGEST_HUB, DIGEST_SESSION...) : le déploiement tire chaque
-# image par empreinte. ACR : assistant acr-env de kaniko, qui échange l'id_token (audience de l'identité de poussée,
-# rôle AcrPush seul) contre un jeton de l'ACR au moment de pousser ; aucun mot de passe Azure dans un fichier.
+# image par empreinte. ACR : assistant acr-env de kaniko, qui échange l'id_token contre un jeton de l'ACR au moment
+# de pousser ; aucun mot de passe Azure dans un fichier.
 .kaniko:
   stage: images
   image:
     name: $KANIKO_IMAGE
     entrypoint: [""]
   id_tokens:
-    AZURE_PUSH_ID_TOKEN:
-      aud: api://AzureADTokenExchange/myskills-images
+    AZURE_ID_TOKEN:
+      aud: api://AzureADTokenExchange
   variables:
     FF_DOCKER_ACR_SKIP_MCR: "true"
   timeout: 3h
@@ -119,10 +119,10 @@ verifier:opentofu:
       auth=$(printf 'gitlab-ci-token:%s' "$CI_JOB_TOKEN" | base64 | tr -d '\n')
       aides=""
       if [ "$DEPLOY_TARGET" = azure ]; then
-        requis AZURE_ACR AZURE_PUSH_CLIENT_ID AZURE_TENANT_ID
+        requis AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID
         DESTINATIONS="$DESTINATIONS $AZURE_ACR.azurecr.io/myskills"
         aides=", \"credHelpers\": {\"$AZURE_ACR.azurecr.io\": \"acr-env\"}"
-        export AZURE_CLIENT_ID="$AZURE_PUSH_CLIENT_ID" AZURE_FEDERATED_TOKEN="$AZURE_PUSH_ID_TOKEN"
+        export AZURE_FEDERATED_TOKEN="$AZURE_ID_TOKEN"
       fi
       mkdir -p /kaniko/.docker
       printf '{"auths": {"%s": {"auth": "%s"}}%s}\n' "$CI_REGISTRY" "$auth" "$aides" > /kaniko/.docker/config.json
@@ -167,22 +167,22 @@ images:porte:
     - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # -- Azure Container Apps (OpenTofu) ---------------------------------------------------------------------
-# Identité du déploiement : AZURE_DEPLOY_CLIENT_ID, audience propre. TOFU_BACKEND et TOFU_VARS : variables CI/CD de
+# Même identité (AZURE_CLIENT_ID). TOFU_BACKEND et TOFU_VARS : variables CI/CD de
 # type fichier, protégées. Les images de TOFU_VARS sont réécrites vers l'ACR, l'étiquette ET l'empreinte du
 # pipeline ; une image myskills restée sans empreinte arrête le job.
 .azure-tofu:
   extends: .tofu
   id_tokens:
-    AZURE_DEPLOY_ID_TOKEN:
-      aud: api://AzureADTokenExchange/myskills-deploiement
+    AZURE_ID_TOKEN:
+      aud: api://AzureADTokenExchange
   variables:
     ARM_USE_OIDC: "true"
     ARM_USE_AZUREAD: "true"
   script:
     - |
-      requis AZURE_DEPLOY_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_ACR TOFU_BACKEND TOFU_VARS
-      export ARM_CLIENT_ID="$AZURE_DEPLOY_CLIENT_ID" ARM_TENANT_ID="$AZURE_TENANT_ID" \
-             ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID" ARM_OIDC_TOKEN="$AZURE_DEPLOY_ID_TOKEN"
+      requis AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_ACR TOFU_BACKEND TOFU_VARS
+      export ARM_CLIENT_ID="$AZURE_CLIENT_ID" ARM_TENANT_ID="$AZURE_TENANT_ID" \
+             ARM_SUBSCRIPTION_ID="$AZURE_SUBSCRIPTION_ID" ARM_OIDC_TOKEN="$AZURE_ID_TOKEN"
       debut variables "Variables : images $AZURE_ACR.azurecr.io/myskills/*:$IMAGE_TAG@sha256"
       umask 077
       empreintes=$(jq -n '{hub: env.DIGEST_HUB, session: env.DIGEST_SESSION, "session-bmad": env.DIGEST_SESSION_BMAD,
