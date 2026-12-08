@@ -85,7 +85,10 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    (l'utilisateur a pu valider dans sa note de revue). Sinon, sa réponse
    donne `review --decision valide|retour --text "<ses mots>"` ; après un
    retour, reprends l'étape en en tenant compte. Sans réponse, rappelle ce
-   qui attend sa revue et arrête-toi.
+   qui attend sa revue et arrête-toi. Si le rapport d'une validation a
+   `session.advice` à `conseillee`, dis en une ligne, avec `session.why`,
+   que c'est un bon moment pour ouvrir une nouvelle session et y reprendre
+   le workflow de ce dossier ; ne l'écris nulle part.
 3. **Une étape à faire** : si `next` dit qu'elle est facultative, demande
    à l'utilisateur s'il la veut ; sinon, ou s'il la veut, `start DOSSIER
    ETAPE` ; s'il n'en veut pas, `skip DOSSIER ETAPE --text "<ses mots>"`

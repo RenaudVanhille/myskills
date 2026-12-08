@@ -593,6 +593,23 @@ def next_action(state: dict) -> tuple[str | None, str]:
     return None, "workflow terminé : toutes les étapes sont validées"
 
 
+def fresh_session(state: dict, validated: str) -> dict | None:
+    """Indice éphémère, jamais écrit : après la validation d'une étape, une session neuve peut reprendre par status
+    sans rien perdre (état sur disque), sauf si une autre étape est en cours. Conseillée quand la zone de l'étape
+    validée est terminée ou après une étape complexe, dont la conversation pèse le plus dans le contexte."""
+    if any(s["status"] == "en-cours" for s in state["stages"]) or next_action(state)[0] is None:
+        return None
+    definition = stage_definition(state, validated) or {}
+    phase = definition.get("phase")
+    finished = phase and all(s["status"] in DONE for s in state["stages"]
+                             if (stage_definition(state, s["id"]) or {}).get("phase") == phase)
+    if finished:
+        return {"advice": "conseillee", "why": f"zone {phase} terminée"}
+    if definition.get("level") == "complexe":
+        return {"advice": "conseillee", "why": f"étape complexe {label_of(state, validated)} validée"}
+    return {"advice": "possible", "why": f"étape {label_of(state, validated)} validée"}
+
+
 def chart(state: dict) -> list[str]:
     """Schéma Mermaid des étapes : obligatoire ou facultative, statut, dépendances."""
     stages = [stage_definition(state, s["id"]) or {"id": s["id"]} for s in state["stages"]]
@@ -1348,6 +1365,8 @@ def main() -> int:
                 "ask": ((state.get("definition") or {}).get("ask") or None) if state and args.command == "init" else None,
                 "memory": memory, "checks": checks, "upgrade": upgraded, "archived": getattr(args, "archived", None),
                 "commit": getattr(args, "commit", None),
+                "session": fresh_session(state, args.stage) if state and entry and not errors
+                and args.command == "review" and args.decision == "valide" else None,
                 "cleaned": getattr(args, "cleaned", None) or None,
                 "superseded": getattr(args, "superseded", None),
                 "impacts": getattr(args, "impacts", None),
