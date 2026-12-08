@@ -593,21 +593,36 @@ def next_action(state: dict) -> tuple[str | None, str]:
     return None, "workflow terminé : toutes les étapes sont validées"
 
 
-def fresh_session(state: dict, validated: str) -> dict | None:
-    """Indice éphémère, jamais écrit : après la validation d'une étape, une session neuve peut reprendre par status
-    sans rien perdre (état sur disque), sauf si une autre étape est en cours. Conseillée quand la zone de l'étape
-    validée est terminée ou après une étape complexe, dont la conversation pèse le plus dans le contexte."""
+def fresh_session(state: dict, reviewed: str, decision: str, redo: list[str]) -> dict | None:
+    """Indice éphémère, jamais écrit : après une revue, une session neuve peut reprendre par status sans rien
+    perdre (état, retours et invalidations sur disque), sauf si une étape est en cours. Conseillée après un retour
+    ou des invalidations, dont la reprise relit l'ancienne version, quand la zone de l'étape validée est terminée,
+    ou après une étape complexe."""
     if any(s["status"] == "en-cours" for s in state["stages"]) or next_action(state)[0] is None:
         return None
-    definition = stage_definition(state, validated) or {}
+    label = label_of(state, reviewed)
+    if decision == "retour":
+        return {"advice": "conseillee", "why": f"retour noté sur {label}"}
+    if redo:
+        return {"advice": "conseillee", "why": f"{len(redo)} étape(s) à reprendre après {label}"}
+    definition = stage_definition(state, reviewed) or {}
     phase = definition.get("phase")
-    finished = phase and all(s["status"] in DONE for s in state["stages"]
-                             if (stage_definition(state, s["id"]) or {}).get("phase") == phase)
-    if finished:
+    if phase and all(s["status"] in DONE for s in state["stages"]
+                     if (stage_definition(state, s["id"]) or {}).get("phase") == phase):
         return {"advice": "conseillee", "why": f"zone {phase} terminée"}
     if definition.get("level") == "complexe":
-        return {"advice": "conseillee", "why": f"étape complexe {label_of(state, validated)} validée"}
-    return {"advice": "possible", "why": f"étape {label_of(state, validated)} validée"}
+        return {"advice": "conseillee", "why": f"étape complexe {label} validée"}
+    return {"advice": "possible", "why": f"étape {label} validée"}
+
+
+def rework(state: dict, stage_id: str) -> dict | None:
+    """Ce qui a remis l'étape à reprendre (dernier retour ou invalidation), pour qu'une session neuve le sache
+    sans relire le journal."""
+    for entry in reversed(state["entries"]):
+        if entry["stage"] == stage_id and entry["kind"] in CLOSING:
+            return ({"entry": entry["id"], "kind": entry["kind"], "text": entry["text"]}
+                    if entry["kind"] in ("retour", "invalidation") else None)
+    return None
 
 
 def chart(state: dict) -> list[str]:
@@ -1365,8 +1380,12 @@ def main() -> int:
                 "ask": ((state.get("definition") or {}).get("ask") or None) if state and args.command == "init" else None,
                 "memory": memory, "checks": checks, "upgrade": upgraded, "archived": getattr(args, "archived", None),
                 "commit": getattr(args, "commit", None),
-                "session": fresh_session(state, args.stage) if state and entry and not errors
-                and args.command == "review" and args.decision == "valide" else None,
+                "session": fresh_session(state, args.stage, args.decision, (getattr(args, "impacts", None) or {})
+                                         .get("redo", [])) if state and entry and not errors
+                and args.command == "review" else None,
+                "rework": rework(state, current_stage) if todo and next(
+                    s for s in state["stages"] if s["id"] == current_stage)["status"] in ("a-reprendre", "en-cours")
+                else None,
                 "cleaned": getattr(args, "cleaned", None) or None,
                 "superseded": getattr(args, "superseded", None),
                 "impacts": getattr(args, "impacts", None),

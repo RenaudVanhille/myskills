@@ -37,7 +37,7 @@
       },
       "report": {
         "format": "json",
-        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, stage, ask, memory, checks, annotations, archived, impacts, session, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
+        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, stage, ask, memory, checks, annotations, archived, impacts, session, rework, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -489,7 +489,31 @@
                   "type": "string"
                 }
               },
-              "description": "review --decision valide seulement, jamais écrit dans le journal ni le vault : une nouvelle session peut reprendre le workflow (status) sans rien perdre. conseillee quand la zone de l'étape est terminée ou après une étape complexe, possible sinon ; omis si une autre étape est en cours ou si le workflow est terminé."
+              "description": "review seulement, jamais écrit dans le journal ni le vault : une nouvelle session peut reprendre le workflow (status) sans rien perdre. conseillee après un retour, après une validation qui remet des étapes à reprendre, quand la zone de l'étape validée est terminée ou après une étape complexe ; possible sinon ; omis si une étape est en cours ou si le workflow est terminé."
+            },
+            "rework": {
+              "type": "object",
+              "required": [
+                "entry",
+                "kind",
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "entry": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "retour",
+                    "invalidation"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "description": "Avec stage, pour une étape à reprendre ou reprise : le retour de l'utilisateur ou l'invalidation qui l'a remise à reprendre, pour qu'une session neuve en tienne compte sans relire le journal ; omis sinon."
             }
           }
         }

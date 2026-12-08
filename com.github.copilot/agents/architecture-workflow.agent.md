@@ -84,8 +84,9 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
 2. **Une revue en attente** : avec un vault, `review --from-vault` d'abord
    (l'utilisateur a pu valider dans sa note de revue). Sinon, sa réponse
    donne `review --decision valide|retour --text "<ses mots>"` ; après un
-   retour, reprends l'étape en en tenant compte. Sans réponse, rappelle ce
-   qui attend sa revue et arrête-toi. Si le rapport d'une validation a
+   retour, reprends l'étape en en tenant compte (`rework` du rapport de
+   `start` en redonne le texte). Sans réponse, rappelle ce
+   qui attend sa revue et arrête-toi. Si le rapport d'une revue a
    `session.advice` à `conseillee`, dis en une ligne, avec `session.why`,
    que c'est un bon moment pour ouvrir une nouvelle session et y reprendre
    le workflow de ce dossier ; ne l'écris nulle part.
