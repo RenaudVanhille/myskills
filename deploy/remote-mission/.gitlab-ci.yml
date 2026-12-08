@@ -108,7 +108,7 @@ verifier:opentofu:
       aud: api://AzureADTokenExchange
   variables:
     FF_DOCKER_ACR_SKIP_MCR: "true"
-  timeout: 3h
+  timeout: 2h   # l'id_token vit jusqu'au timeout du job : au plus juste
   before_script:
     - *fonctions
     - |
@@ -175,6 +175,7 @@ images:porte:
   id_tokens:
     AZURE_ID_TOKEN:
       aud: api://AzureADTokenExchange
+  timeout: 30m   # l'id_token vit jusqu'au timeout du job : au plus juste
   variables:
     ARM_USE_OIDC: "true"
     ARM_USE_AZUREAD: "true"

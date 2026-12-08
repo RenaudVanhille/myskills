@@ -710,7 +710,8 @@ l'utilisateur) construit, pousse vers l'ACR et déploie. Elle a un identifiant f
 branche par défaut (audience `api://AzureADTokenExchange`) : chaque job Azure reçoit un `id_token` GitLab, le
 federated token, qu'il échange lui-même. OpenTofu par `ARM_USE_OIDC` et `ARM_OIDC_TOKEN` ; kaniko par son assistant
 `acr-env` (`AZURE_FEDERATED_TOKEN`), qui obtient un jeton de l'ACR au moment de pousser : aucun mot de passe Azure
-n'est écrit dans un fichier. Entra ID doit pouvoir lire la découverte OIDC de GitLab
+n'est écrit dans un fichier. L'`id_token` vit jusqu'au timeout du job, gardé au plus juste (2 h pour une image,
+30 min pour OpenTofu) ; le jeton Entra ID obtenu vit environ une heure, celui de l'ACR environ 3 h. Entra ID doit pouvoir lire la découverte OIDC de GitLab
 (`https://<gitlab>/.well-known/openid-configuration`).
 
 Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` et d'y approuver un lien
