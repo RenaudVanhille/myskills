@@ -107,6 +107,12 @@ resource "azapi_resource" "hub" {
           transport     = "http"
           targetPort    = 8780
           allowInsecure = false
+          # Liste blanche (hub_allowed_ips) : seules ces adresses joignent le hub, donc les sessions qu'il relaie.
+          ipSecurityRestrictions = [for i, ip in var.hub_allowed_ips : {
+            name           = "permis-${i}"
+            ipAddressRange = ip
+            action         = "Allow"
+          }]
         }
       }
       template = {

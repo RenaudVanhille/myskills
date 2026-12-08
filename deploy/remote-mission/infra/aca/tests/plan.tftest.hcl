@@ -185,6 +185,29 @@ run "registre_existant" {
   }
 }
 
+run "liste_blanche_hub" {
+  command = plan
+  variables {
+    hub_allowed_ips = ["203.0.113.10/32", "198.51.100.0/24"]
+  }
+  assert {
+    condition     = [for r in azapi_resource.hub[0].body.properties.configuration.ingress.ipSecurityRestrictions : r.ipAddressRange] == ["203.0.113.10/32", "198.51.100.0/24"] && alltrue([for r in azapi_resource.hub[0].body.properties.configuration.ingress.ipSecurityRestrictions : r.action == "Allow"])
+    error_message = "hub_allowed_ips : ingress du hub sans la liste blanche"
+  }
+  assert {
+    condition     = one([for r in azurerm_network_security_group.sessions.security_rule : r if r.name == "entree-hub-https"]).source_address_prefixes == toset(["203.0.113.10/32", "198.51.100.0/24"])
+    error_message = "hub_allowed_ips : NSG encore ouvert à Internet en entrée"
+  }
+}
+
+run "liste_blanche_invalide" {
+  command = plan
+  variables {
+    hub_allowed_ips = ["2001:db8::/32"]
+  }
+  expect_failures = [var.hub_allowed_ips]
+}
+
 run "secret_court" {
   command = plan
   variables {

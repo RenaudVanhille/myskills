@@ -2,13 +2,16 @@
 # requires-python = ">=3.10"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""Pipeline GitLab des missions à distance (deploy/remote-mission/.gitlab-ci.yml, ci/images.sh), sans GitLab :
-images.sh avec docker simulé (hub et une image par couche, poussées vers chaque registre, cache, images de la porte
-pour Azure construites sur la session, PUSH=0, couche inconnue refusée, sections et récapitulatif) ; pipeline :
-syntaxe shell de chaque job (ancres et !reference résolues), Azure par id_token GitLab (aud
-api://AzureADTokenExchange) sans secret, ACR existant (jeton échangé, existing_registry exigé), images réécrites vers
-l'ACR et l'étiquette du pipeline (programme jq du pipeline joué si jq est présent), déploiements manuels dans un
-environnement, plan chiffré seul en artefact, Secrets Kubernetes jamais créés par la CI. Sans bash : avertissement.
+"""Pipeline GitLab des missions à distance (deploy/remote-mission/.gitlab-ci.yml, ci/kaniko.sh), sans GitLab :
+kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destination par registre, cache, empreinte
+exportée en dotenv, porte construite sur l'empreinte de la session, étiquette seule, couche inconnue et échec
+refusés) ; pipeline : syntaxe shell de chaque job (ancres et !reference résolues) ; chaîne d'approvisionnement
+(images d'outils par empreinte, binaires vérifiés contre une empreinte écrite dans le pipeline, verrou OpenTofu en
+lecture seule, ni dind ni privileged) ; identifiants (pas de secret Azure, audiences distinctes pour la poussée et le
+déploiement, ACR par acr-env, jobs sensibles sur références protégées seulement) ; images réécrites vers l'ACR,
+l'étiquette et l'empreinte (programme jq du pipeline joué si jq est présent), image sans empreinte refusée ;
+déploiements manuels dans un environnement, plan chiffré seul en artefact, Secrets Kubernetes jamais créés.
+Sans bash : avertissement.
 
 Usage : python ci_gitlab.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -27,15 +30,16 @@ import yaml
 SKILLS = Path(sys.argv[1]).resolve()
 REMOTE = SKILLS.parent / "deploy" / "remote-mission"
 PIPELINE = REMOTE / ".gitlab-ci.yml"
-IMAGES = REMOTE / "ci" / "images.sh"
+KANIKO = REMOTE / "ci" / "kaniko.sh"
 
 errors: list[str] = []
 warnings: list[str] = []
 
-STUB = r"""#!/usr/bin/env bash
-echo "docker $*" >> "$JOURNAL"
-case "$1 $2" in "image inspect") echo 1500000000 ;; esac
-[ "${ECHEC:-}" != "$1" ] || exit 1
+# Exécuteur kaniko simulé : note ses arguments et écrit une empreinte dans --digest-file.
+STUB = r"""#!/bin/sh
+echo "kaniko $*" >> "$JOURNAL"
+[ -z "${ECHEC:-}" ] || exit 1
+for a in "$@"; do case "$a" in --digest-file=*) echo "sha256:$(printf '%064d' 7)" > "${a#--digest-file=}" ;; esac; done
 exit 0
 """
 
@@ -76,73 +80,82 @@ def resolve(pipeline: dict, job: dict, key: str) -> list[str]:
     return out
 
 
-def images_sh(temp: Path, **env_extra: str) -> tuple[int, str, list[str]]:
-    bin_dir = temp / "bin"
-    if not bin_dir.exists():
-        bin_dir.mkdir()
-        (bin_dir / "docker").write_text(STUB, encoding="utf-8", newline="\n")
-        (bin_dir / "docker").chmod(0o755)
+def kaniko(temp: Path, **env_extra: str) -> tuple[int, str, list[str], str]:
+    stub = temp / "executor"
+    if not stub.exists():
+        stub.write_text(STUB, encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
     journal = temp / "journal.txt"
     journal.write_text("", encoding="utf-8")
-    keep = {k: v for k, v in os.environ.items() if k in ("HOME", "LANG", "SYSTEMROOT", "TMP", "TEMP")}
-    env = dict(keep, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", JOURNAL=str(journal), **env_extra)
-    done = subprocess.run(["bash", str(IMAGES)], capture_output=True, text=True, encoding="utf-8", env=env)
-    return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8").splitlines()
+    (temp / "images.env").unlink(missing_ok=True)
+    keep = {k: v for k, v in os.environ.items() if k in ("HOME", "LANG", "PATH", "SYSTEMROOT", "TMP", "TEMP")}
+    env = dict(keep, JOURNAL=str(journal), EXECUTOR=str(stub), TMPDIR=str(temp), **env_extra)
+    done = subprocess.run(["sh", str(KANIKO)], capture_output=True, text=True, encoding="utf-8", env=env, cwd=temp)
+    dotenv = (temp / "images.env").read_text(encoding="utf-8") if (temp / "images.env").exists() else ""
+    return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8").splitlines(), dotenv
 
 
-def check_images(temp: Path) -> None:
+def check_kaniko(temp: Path) -> None:
     dest = "registry.gitlab.exemple/archi/myskills acr.azurecr.io/myskills"
-    code, out, calls = images_sh(temp, DESTINATIONS=dest, IMAGE_TAG="abc123")
-    builds = [c for c in calls if c.startswith("docker build")]
-    pushes = [c for c in calls if c.startswith("docker push")]
-    expect(f"images.sh : échec ({out[-300:]})", code == 0)
-    expect(f"images.sh : hub et une image par couche ({len(builds)})", len(builds) == 3
-           and any("--target bmad" in b and "archi/myskills/session-bmad:abc123" in b for b in builds)
-           and any("--target myskills" in b and "archi/myskills/session:abc123" in b for b in builds)
-           and any("Dockerfile.service" in b for b in builds))
-    expect("images.sh : porte construite sans PORTE", not any("porte" in b for b in builds))
-    expect("images.sh : poussée vers chaque registre", "docker push --quiet acr.azurecr.io/myskills/session:abc123" in pushes
-           and "docker push --quiet registry.gitlab.exemple/archi/myskills/session:abc123" in pushes)
-    expect("images.sh : cache de la première destination", any("--cache-from registry.gitlab.exemple/archi/myskills/session:cache" in b
-           for b in builds) and "docker push --quiet registry.gitlab.exemple/archi/myskills/hub:cache" in pushes
-           and not any("acr.azurecr.io/myskills/hub:cache" in p for p in pushes))
-    expect("images.sh : sortie complète des constructions", all("--progress=plain" in b for b in builds))
-    expect("images.sh : récapitulatif ou taille absents", "Récapitulatif" in out and "ok : session-bmad, 1,5 Go" in out)
-
-    code, out, calls = images_sh(temp, DESTINATIONS=dest, IMAGE_TAG="abc123", PORTE="1", GITLAB_CI="true")
-    builds = [c for c in calls if c.startswith("docker build")]
-    expect(f"images.sh PORTE=1 : images de la porte ({len(builds)})", len(builds) == 5 and any(
-        "Dockerfile.porte" in b and "--build-arg IMAGE=registry.gitlab.exemple/archi/myskills/session-bmad:abc123" in b
-        and b.endswith("deploy/remote-mission") for b in builds))
-    expect("images.sh : sections repliables GitLab", "section_start:" in out and "section_end:" in out)
-
-    code, out, calls = images_sh(temp, DESTINATIONS=dest, IMAGE_TAG="t", PUSH="0", CACHE="0", SESSION_LAYERS="myskills")
-    expect("images.sh PUSH=0 : poussé ou cache utilisé", code == 0 and not any(c.startswith("docker push") for c in calls)
-           and not any("--cache-from" in c for c in calls) and sum(c.startswith("docker build") for c in calls) == 2)
-    code, out, calls = images_sh(temp, DESTINATIONS=dest, IMAGE_TAG="t", SESSION_LAYERS="inconnue")
-    expect("images.sh : couche inconnue acceptée", code == 1 and "inconnue" in out and not calls)
-    code, out, calls = images_sh(temp, DESTINATIONS=dest, IMAGE_TAG="t", ECHEC="build")
-    expect("images.sh : échec de construction non signalé", code == 1 and "ÉCHEC de la construction de hub" in out)
+    digest = "sha256:" + "0" * 63 + "7"
+    code, out, calls, dotenv = kaniko(temp, NOM="session-bmad", DESTINATIONS=dest, IMAGE_TAG="abc123")
+    call = calls[0] if calls else ""
+    expect(f"kaniko.sh : échec ({out[-300:]})", code == 0 and len(calls) == 1)
+    expect(f"kaniko.sh : cible, Dockerfile ou destinations ({call})", "--target=bmad" in call
+           and "--dockerfile=" in call and call.split("--dockerfile=")[1].split()[0].endswith("remote-mission/Dockerfile")
+           and "--destination=registry.gitlab.exemple/archi/myskills/session-bmad:abc123" in call
+           and "--destination=acr.azurecr.io/myskills/session-bmad:abc123" in call)
+    expect("kaniko.sh : cache dans la première destination", "--cache-repo=registry.gitlab.exemple/archi/myskills/cache" in call)
+    expect(f"kaniko.sh : empreinte non exportée ({dotenv})", dotenv.strip() == f"DIGEST_SESSION_BMAD={digest}" and digest in out)
+    code, out, calls, dotenv = kaniko(temp, NOM="hub", DESTINATIONS=dest, IMAGE_TAG="t", CACHE="0")
+    expect("kaniko.sh : hub", code == 0 and "Dockerfile.service" in calls[0] and "--target" not in calls[0]
+           and "--cache" not in calls[0] and dotenv.startswith("DIGEST_HUB="))
+    code, out, calls, dotenv = kaniko(temp, NOM="session-porte", DESTINATIONS=dest, IMAGE_TAG="t",
+                                      BASE_IMAGE=f"registry.gitlab.exemple/archi/myskills/session@{digest}")
+    expect("kaniko.sh : porte sur l'empreinte de la session", code == 0 and "Dockerfile.porte" in calls[0]
+           and f"--build-arg=IMAGE=registry.gitlab.exemple/archi/myskills/session@{digest}" in calls[0]
+           and "--context=dir://" in calls[0] and calls[0].split("--context=dir://")[1].split()[0].endswith("remote-mission")
+           and dotenv.startswith("DIGEST_SESSION_PORTE="))
+    code, out, calls, _ = kaniko(temp, NOM="session-porte", DESTINATIONS=dest, IMAGE_TAG="t", BASE_IMAGE="reg/session:t")
+    expect("kaniko.sh : porte sur une étiquette acceptée", code == 1 and "sans empreinte" in out and not calls)
+    code, out, calls, _ = kaniko(temp, NOM="session-inconnue", DESTINATIONS=dest, IMAGE_TAG="t")
+    expect("kaniko.sh : couche inconnue acceptée", code == 1 and "inconnue" in out and not calls)
+    code, out, calls, dotenv = kaniko(temp, NOM="hub", DESTINATIONS=dest, IMAGE_TAG="t", ECHEC="1")
+    expect("kaniko.sh : échec non signalé", code == 1 and "ÉCHEC de la construction de hub" in out and not dotenv)
 
 
 def check_pipeline(temp: Path) -> None:
     text = PIPELINE.read_text(encoding="utf-8")
     pipeline = yaml.load(text, Loader=Loader)
-    jobs = {k: v for k, v in pipeline.items() if isinstance(v, dict) and not k.startswith(".") and "stage" in v}
-    expect(f"jobs attendus ({sorted(jobs)})", {"images", "azure:plan", "azure:apply", "kubernetes:deploy"} <= set(jobs))
+    jobs = {k: v for k, v in pipeline.items() if isinstance(v, dict) and not k.startswith(".") and k not in ("workflow", "variables")}
+    expect(f"jobs attendus ({sorted(jobs)})", {"images", "images:porte", "azure:plan", "azure:apply", "kubernetes:deploy"} <= set(jobs))
     for name, job in jobs.items():
         script = resolve(pipeline, job, "before_script") + resolve(pipeline, job, "script")
         done = subprocess.run(["bash", "-n"], input="\n".join(script), capture_output=True, text=True, encoding="utf-8")
         expect(f"{name} : shell invalide ({done.stderr.strip()[:200]})", done.returncode == 0)
-    expect("Azure : id_token pour Entra ID", pipeline[".azure"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"] == "api://AzureADTokenExchange"
-           and pipeline[".azure"]["variables"]["ARM_USE_OIDC"] == "true")
-    for name in ("images", "azure:plan", "azure:apply"):
-        expect(f"{name} : sans id_token Azure", ".azure" in str(jobs[name].get("extends")) or ".azure-tofu" == jobs[name].get("extends"))
-    expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret=|AZURE_PASSWORD", text))
-    images = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
-    expect("images : ACR existant non joint par jeton échangé", "oauth2/exchange" in images and "client_assertion=$ARM_OIDC_TOKEN" in images
-           and "$AZURE_ACR.azurecr.io" in images and "PORTE=1" in images)
-    expect("images : script images.sh non lancé", "bash deploy/remote-mission/ci/images.sh" in jobs["images"]["script"])
+    variables = pipeline["variables"]
+    for key in ("ALPINE_IMAGE", "HELM_IMAGE", "KANIKO_IMAGE"):
+        expect(f"{key} non épinglée par empreinte", re.search(r"@sha256:[0-9a-f]{64}$", variables[key]) is not None)
+    for key in ("TOFU_SHA256", "KUBECTL_SHA256"):
+        expect(f"{key} : empreinte absente", re.fullmatch(r"[0-9a-f]{64}", variables[key]) is not None)
+    expect("binaires : empreinte lue dans un fichier téléchargé", "SHA256SUMS" not in text and "kubectl.sha256" not in text
+           and text.count('sha256sum -c -') == 2)
+    expect("OpenTofu : fichier de verrouillage modifiable", text.count("-lockfile=readonly") == 2)
+    expect("images : docker:dind ou privileged", "dind" not in text and "privileged" not in text)
+    audiences = {pipeline[".kaniko"]["id_tokens"]["AZURE_PUSH_ID_TOKEN"]["aud"], pipeline[".azure-tofu"]["id_tokens"]["AZURE_DEPLOY_ID_TOKEN"]["aud"]}
+    expect(f"Azure : audiences des identités non distinctes ({audiences})", len(audiences) == 2
+           and all(a.startswith("api://AzureADTokenExchange/") for a in audiences))
+    expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret|AZURE_PASSWORD", text))
+    kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
+    expect("images : ACR par l'assistant acr-env et l'identité de poussée", r'\"acr-env\"' in kaniko_before
+           and 'AZURE_CLIENT_ID="$AZURE_PUSH_CLIENT_ID"' in kaniko_before and 'AZURE_FEDERATED_TOKEN="$AZURE_PUSH_ID_TOKEN"' in kaniko_before)
+    expect("images : kaniko.sh non lancé", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
+           and jobs["images"]["parallel"]["matrix"][0]["NOM"] == ["hub", "session", "session-bmad"])
+    expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")
+    for name in ("images", "images:porte", "azure:plan", "azure:apply", "kubernetes:deploy"):
+        rules = jobs[name].get("rules") or pipeline[".kaniko"]["rules"]
+        expect(f"{name} : lancé hors d'une référence protégée", all(r.get("when") == "never" or "$CI_COMMIT_REF_PROTECTED == \"true\"" in r.get("if", "")
+                                                                   for r in rules))
     for name in ("azure:apply", "kubernetes:deploy"):
         rules = jobs[name]["rules"]
         expect(f"{name} : déploiement non manuel", all(r.get("when") == "manual" for r in rules))
@@ -153,7 +166,8 @@ def check_pipeline(temp: Path) -> None:
     kube = "\n".join(resolve(pipeline, jobs["kubernetes:deploy"], "script"))
     expect("kubernetes : Secrets créés par la CI", "create secret" not in kube and "get secret myskills-hub myskills-session" in kube)
 
-    program = re.search(r"jq --arg r \"\$AZURE_ACR\.azurecr\.io\" --arg t \"\$IMAGE_TAG\" '(.*?)'", tofu, re.S)
+    expect("azure : image sans empreinte acceptée", "images sans empreinte" in tofu)
+    program = re.search(r"jq --arg r \"\$AZURE_ACR\.azurecr\.io\" --arg t \"\$IMAGE_TAG\" --argjson d \"\$empreintes\" '(.*?)'", tofu, re.S)
     expect("azure : réécriture des images introuvable", program is not None)
     if program is None or not shutil.which("jq"):
         if program is not None:
@@ -161,23 +175,25 @@ def check_pipeline(temp: Path) -> None:
         return
     tfvars = temp / "vars.json"
     tfvars.write_text((REMOTE / "infra" / "aca" / "exemple.tfvars.json").read_text(encoding="utf-8"), encoding="utf-8")
-    done = subprocess.run(["jq", "--arg", "r", "acrmissions.azurecr.io", "--arg", "t", "v9", program.group(1), str(tfvars)],
+    digests = {"hub": "sha256:" + "a" * 64, "session": "sha256:" + "b" * 64, "session-porte": "sha256:" + "c" * 64}
+    done = subprocess.run(["jq", "--arg", "r", "acrmissions.azurecr.io", "--arg", "t", "v9", "--argjson", "d", json.dumps(digests),
+                           program.group(1), str(tfvars)],
                           capture_output=True, text=True, encoding="utf-8")
     result = json.loads(done.stdout or "{}")
     backend = result.get("hub_config", {}).get("hub", {}).get("backend", {})
-    expect(f"azure : images non réécrites ({done.stderr[:200]})", result.get("hub_image") == "acrmissions.azurecr.io/myskills/hub:v9"
-           and backend.get("image") == "acrmissions.azurecr.io/myskills/session:v9"
-           and backend.get("gate_image") == "acrmissions.azurecr.io/myskills/session-porte:v9"
+    expect(f"azure : images non réécrites ({done.stderr[:200]})", result.get("hub_image") == "acrmissions.azurecr.io/myskills/hub:v9@" + digests["hub"]
+           and backend.get("image") == "acrmissions.azurecr.io/myskills/session:v9@" + digests["session"]
+           and backend.get("gate_image") == "acrmissions.azurecr.io/myskills/session-porte:v9@" + digests["session-porte"]
            and result.get("allowed_domains") == json.loads(tfvars.read_text(encoding="utf-8"))["allowed_domains"])
 
 
 def main() -> int:
     if not shutil.which("bash"):
-        warnings.append("bash absent : pipeline et images.sh non joués")
+        warnings.append("bash absent : pipeline et kaniko.sh non joués")
         print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))
         return 0
     with tempfile.TemporaryDirectory(prefix="myskills-ci-gitlab-") as name:
-        check_images(Path(name))
+        check_kaniko(Path(name))
         check_pipeline(Path(name))
     print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))
     return 1 if errors else 0

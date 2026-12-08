@@ -15,7 +15,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
 | `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état chiffré dans Azure Storage |
-| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (`ci/images.sh`, registre GitLab et ACR existant), déploiement sur Azure Container Apps (OpenTofu, Entra ID par id_token) ou Kubernetes (Helm) : section « Déployer depuis GitLab CI » |
+| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), déploiement sur Azure Container Apps (OpenTofu, Entra ID par id_token) ou Kubernetes (Helm) : section « Déployer depuis GitLab CI » |
 | `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
@@ -276,6 +276,10 @@ sessions et le rôle `AcrPull` de l'identité de tirage, sans toucher à ses rè
 déploie, le droit d'attribuer un rôle sur ce registre et d'y approuver un lien privé. `registry_allowed_ips` ne
 s'applique alors pas. Avec un registre existant, pas besoin du premier passage `deploy_apps=false` : les images y
 sont avant le déploiement.
+
+**Liste blanche d'adresses** : `hub_allowed_ips` (CIDR IPv4, 100 au plus) ne laisse joindre le hub, et donc les
+sessions qu'il relaie, que depuis ces plages : restrictions d'IP de l'ingress du hub (Container Apps) et source de
+la règle d'entrée du NSG, en double. Vide : tout Internet, l'accès reposant alors sur la connexion GitLab seule.
 
 Ensuite, pointer le DNS du hub vers la sortie `hub_fqdn` et lancer la recette de sécurité (`recette.py`).
 Le cas `mission-distance-infra-aca` lit le module, valide `hub.json` d'exemple et, si `tofu` est installé, lance
@@ -670,58 +674,83 @@ lire les volumes et d'entrer dans les pods du namespace.
 
 Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD > Pipelines généraux > Fichier de configuration
 CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` (`azure` ou `kubernetes`) choisit la
-cible ; vide, le pipeline vérifie seulement (chart, module OpenTofu) et construit les images à la demande.
+cible ; vide, le pipeline vérifie seulement le chart et le module OpenTofu.
 
 | Étape | Job | Quand |
 | --- | --- | --- |
 | vérifier | `verifier:chart` (`helm lint`, rendu), `verifier:opentofu` (`fmt`, `validate`, `test`) | changement du chart ou du module, ou cible choisie |
-| images | `images` : `ci/images.sh`, hub et une image par couche (`SESSION_LAYERS`), poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) ; Azure : aussi vers l'ACR existant `AZURE_ACR` (`<acr>.azurecr.io/myskills/...`), avec les images de la porte | branche par défaut ou tag avec une cible, pipeline lancé à la main ; sinon manuel |
-| plan | `azure:plan` : `tofu plan`, plan chiffré gardé un jour | Azure, branche par défaut ou tag |
+| images | `images` (hub, session, session-bmad, en parallèle) et, pour Azure, `images:porte` : `ci/kaniko.sh`, poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) et, pour Azure, vers l'ACR existant `AZURE_ACR` | cible choisie, branche par défaut protégée (et tags protégés pour Kubernetes) |
+| plan | `azure:plan` : `tofu plan`, plan chiffré gardé un jour | Azure, branche par défaut protégée |
 | déployer | `azure:apply` (applique ce plan) ou `kubernetes:deploy` (`helm upgrade --install --wait`) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
 
-L'étiquette des images est le commit court, ou le tag Git. Chaque image a sa section repliable dans le journal
-(sortie complète de `docker build`), puis sa taille et ses durées ; le job finit par un récapitulatif. Les couches
-déjà construites sont reprises de `<registre>/<image>:cache`. Le job `images` utilise `docker:dind` : le runner
-doit l'accepter (`privileged`). `ci/images.sh` sert aussi sur un poste (`DESTINATIONS`, `IMAGE_TAG`, `PUSH=0`
-pour construire sans pousser).
+Les images sont construites par [kaniko](https://github.com/osscontainertools/kaniko) (suite maintenue du projet
+de Google, archivé en 2025), sans démon Docker ni conteneur privilégié, une par job (journal complet de chaque
+étape du Dockerfile, durée et empreinte à la fin). Couches en cache dans `<registre>/cache`. L'empreinte de chaque
+image passe aux jobs suivants (rapport dotenv) : le déploiement tire `image:étiquette@sha256:...`, jamais une
+étiquette seule, et `azure:plan` refuse une image myskills de `TOFU_VARS` qui n'a pas été construite par le
+pipeline.
 
-**Azure, sans secret** : un compte de service Entra ID (inscription d'application ou identité managée affectée par
-l'utilisateur) reçoit un identifiant fédéré pour ce projet GitLab. Chaque job Azure demande un `id_token` GitLab
-(audience `api://AzureADTokenExchange`) : OpenTofu l'échange lui-même contre un jeton Entra ID (`ARM_USE_OIDC`,
-`ARM_OIDC_TOKEN` : état, clé de chiffrement, fournisseurs), et le job `images` l'échange contre un jeton de l'ACR
-(`oauth2/exchange`), sans CLI Azure. Entra ID doit pouvoir lire la découverte OIDC de GitLab
-(`https://<gitlab>/.well-known/openid-configuration`) : un GitLab qui n'est pas joignable depuis Internet ne
-convient pas.
+### Chaîne d'approvisionnement
+
+| Risque | Parade |
+| --- | --- |
+| Image d'outil remplacée sous la même étiquette | images d'outils de la CI (`ALPINE_IMAGE`, `HELM_IMAGE`, `KANIKO_IMAGE`) et images de base des Dockerfiles épinglées par empreinte |
+| Binaire téléchargé altéré | OpenTofu et kubectl vérifiés contre une empreinte écrite dans le pipeline (`TOFU_SHA256`, `KUBECTL_SHA256`), pas contre un fichier servi avec eux ; draw.io de même (`DRAWIO_SHA256`) ; uv copié de son image officielle épinglée, sans script d'installation |
+| Fournisseur OpenTofu altéré | `tofu init -lockfile=readonly` : empreintes de `.terraform.lock.hcl` |
+| Paquet tiré à sa dernière version | versions fixées dans le Dockerfile (LikeC4, graphify, OpenCode, BMAD...) |
+| Image déployée différente de celle construite | déploiement par empreinte |
+| Constructeur privilégié | kaniko, sans `privileged` ni socket Docker |
+
+Mettre à jour un outil, c'est changer sa version **et** son empreinte, dans la même revue.
+
+### Identifiants
+
+Aucun secret Azure : deux identités Entra ID (inscriptions d'application ou identités managées affectées par
+l'utilisateur), chacune avec un identifiant fédéré pour ce projet GitLab, la branche par défaut et **sa propre
+audience** :
+
+| Identité | Variable | Audience de l'id_token | Rôles |
+| --- | --- | --- | --- |
+| poussée des images | `AZURE_PUSH_CLIENT_ID` | `api://AzureADTokenExchange/myskills-images` | `AcrPush` sur l'ACR existant, rien d'autre |
+| déploiement | `AZURE_DEPLOY_CLIENT_ID` | `api://AzureADTokenExchange/myskills-deploiement` | « Storage Blob Data Contributor » sur le compte de l'état, « Key Vault Crypto User » sur le coffre, création du groupe des missions et de ses ressources, attribution de rôles (Owner, ou Contributor + Role Based Access Control Administrator) ; sur l'ACR existant : attribuer `AcrPull` et approuver un lien privé |
+
+Le jeton du job des images (où s'exécutent les étapes des Dockerfiles) ne vaut donc rien pour l'identité du
+déploiement. OpenTofu échange lui-même le sien (`ARM_USE_OIDC`, `ARM_OIDC_TOKEN`) ; kaniko pousse vers l'ACR par
+son assistant `acr-env` (`AZURE_FEDERATED_TOKEN`), qui obtient un jeton de l'ACR au moment de pousser : aucun mot
+de passe Azure n'est écrit dans un fichier. Entra ID doit pouvoir lire la découverte OIDC de GitLab
+(`https://<gitlab>/.well-known/openid-configuration`).
 
 ```bash
-# identité managée du déploiement (ou az ad app create + az ad sp create)
-az identity create -g rg-missions-etat -n gitlab-missions
-az identity federated-credential create -g rg-missions-etat --identity-name gitlab-missions -n gitlab-main \
-  --issuer https://gitlab.exemple.fr --audiences api://AzureADTokenExchange \
-  --subject "project_path:archi/myskills:ref_type:branch:ref:main"     # un par branche ou tag protégé
-# rôles : AcrPush sur l'ACR existant ; « Storage Blob Data Contributor » sur le compte de l'état ;
-# « Key Vault Crypto User » sur le coffre ; sur l'abonnement ou le groupe des missions, de quoi créer le groupe
-# et ses ressources et attribuer des rôles (Owner, ou Contributor + Role Based Access Control Administrator).
+for id in images deploiement; do
+  az identity create -g rg-missions-etat -n gitlab-myskills-$id
+  az identity federated-credential create -g rg-missions-etat --identity-name gitlab-myskills-$id -n main \
+    --issuer https://gitlab.exemple.fr --audiences "api://AzureADTokenExchange/myskills-$id" \
+    --subject "project_path:archi/myskills:ref_type:branch:ref:main"
+done
 ```
+
+À régler dans GitLab : branche par défaut **protégée** (les jobs qui touchent un registre ou un cloud ne tournent
+que sur une référence protégée), variables **protégées et masquées**, environnements `missions-azure` et
+`missions-kubernetes` **protégés** (déploiement réservé aux mainteneurs), runner des jobs de déploiement réservé
+aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'accès CI est limité à ce projet, ou
+`KUBECONFIG` d'un compte de service limité au namespace.
 
 | Variable CI/CD | Cible | Contenu |
 | --- | --- | --- |
 | `DEPLOY_TARGET` | toutes | `azure` ou `kubernetes` |
-| `SESSION_LAYERS` | toutes | couches construites et déployées (défaut `myskills bmad`) |
 | `REGISTRY_IMAGE` | toutes | préfixe des images (défaut : registre du projet GitLab) |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | compte de service fédéré (pas de secret) |
+| `AZURE_PUSH_CLIENT_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identités fédérées (aucun secret) |
 | `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir |
 | `TOFU_BACKEND` | azure | fichier, protégé : `backend.hcl` (`backend.example.hcl`) |
-| `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub) ; images réécrites vers l'ACR et l'étiquette du pipeline |
+| `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub, `hub_allowed_ips`) ; images réécrites vers l'ACR, l'étiquette et l'empreinte du pipeline |
 | `TOFU_DEPLOY_APPS` | azure | `false` pour un premier passage sans hub ni relais (défaut `true`) |
-| `HELM_VALUES` | kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images et étiquette imposées par le pipeline (`imagePullSecrets` pour le registre GitLab) |
-| `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab pour Kubernetes (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
+| `HELM_VALUES` | kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab) |
+| `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
 | `KUBE_NAMESPACE` | kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
 
-Protéger les variables (branche par défaut et tags protégés seulement) et les environnements `missions-azure` et
-`missions-kubernetes` (déploiement réservé aux mainteneurs). Le pipeline n'a pas encore tourné sur un vrai GitLab :
-le cas `mission-distance-ci-gitlab` joue `ci/images.sh` avec un docker simulé, la syntaxe shell de chaque job et la
-réécriture des images.
+Ajouter une couche des sessions : son nom dans la matrice de `images` (et `images:porte` pour Azure). Le pipeline
+n'a pas encore tourné sur un vrai GitLab : le cas `mission-distance-ci-gitlab` joue `ci/kaniko.sh` avec un
+exécuteur simulé, la syntaxe shell de chaque job, les épinglages et la réécriture des images.
 
 ## Recette de sécurité (`recette.py`)
 

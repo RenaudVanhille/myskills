@@ -38,7 +38,7 @@ locals {
 
   sessions_rules = concat(
     [
-      { name = "entree-hub-https", priority = 100, direction = "Inbound", access = "Allow", protocol = "Tcp", source = "Internet", destination = var.sessions_subnet_cidr, ports = ["80", "443"] },
+      { name = "entree-hub-https", priority = 100, direction = "Inbound", access = "Allow", protocol = "Tcp", source = length(var.hub_allowed_ips) > 0 ? null : "Internet", sources = length(var.hub_allowed_ips) > 0 ? var.hub_allowed_ips : null, destination = var.sessions_subnet_cidr, ports = ["80", "443"] },
       { name = "sortie-sous-reseau", priority = 100, direction = "Outbound", access = "Allow", protocol = "*", source = var.sessions_subnet_cidr, destination = var.sessions_subnet_cidr, port = "*" },
       { name = "sortie-liens-prives", priority = 105, direction = "Outbound", access = "Allow", protocol = "Tcp", source = var.sessions_subnet_cidr, destination = var.private_link_subnet_cidr, ports = ["443", "445"] },
       { name = "sortie-relais", priority = 110, direction = "Outbound", access = "Allow", protocol = "Tcp", source = var.sessions_subnet_cidr, destination = var.relay_subnet_cidr, port = tostring(var.relay_port) },
@@ -96,6 +96,7 @@ resource "azurerm_network_security_group" "sessions" {
       access                       = security_rule.value.access
       protocol                     = security_rule.value.protocol
       source_address_prefix        = security_rule.value.source
+      source_address_prefixes      = try(security_rule.value.sources, null)
       source_port_range            = "*"
       destination_address_prefix   = try(security_rule.value.destination, null)
       destination_address_prefixes = try(security_rule.value.destinations, null)
