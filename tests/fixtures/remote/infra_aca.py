@@ -84,6 +84,14 @@ def main() -> int:
            and re.search(r"plan \{\s+method\s+= method\.aes_gcm\.etat\s+enforced = true", versions) is not None)
     expect("état : backend http (GitLab) absent", 'backend "http" {}' in versions)
     expect("fournisseurs : versions non épinglées", re.findall(r'version\s+= "= [0-9.]+"', versions).__len__() == 2)
+    lock = INFRA / ".terraform.lock.hcl"
+    ignored = (INFRA / ".gitignore").read_text(encoding="utf-8").splitlines()
+    expect("fournisseurs : .terraform.lock.hcl ignoré par git (empreintes non vérifiées en CI)", ".terraform.lock.hcl" not in ignored)
+    locked = lock.read_text(encoding="utf-8") if lock.is_file() else ""
+    for source, version in re.findall(r'source\s+= "([^"]+)"\s+version\s+= "= ([0-9.]+)"', versions):
+        entry = next((part for part in locked.split("\nprovider ") if part.startswith(f'"registry.opentofu.org/{source}"')), "")
+        expect(f"fournisseurs : {source} {version} absent de .terraform.lock.hcl ou sans empreintes h1/zh",
+               f'version     = "{version}"' in entry and '"h1:' in entry and '"zh:' in entry)
 
     role = block(platform, 'resource "azurerm_role_definition" "hub"')
     actions = re.findall(r'"(Microsoft\.[^"]+)"', role[role.index("actions = ["):])
@@ -121,10 +129,10 @@ def main() -> int:
             warnings.append("OpenTofu absent : module ni validé ni testé (https://opentofu.org/docs/intro/install/)")
         else:
             module = Path(temp) / "aca"  # copie : init n'écrit ni .terraform ni verrou dans le dépôt
-            shutil.copytree(INFRA, module, ignore=shutil.ignore_patterns(".terraform*"))
+            shutil.copytree(INFRA, module, ignore=shutil.ignore_patterns(".terraform"))
             done = tofu(tool, "fmt", "-check", "-recursive", module=module)
             expect(f"tofu fmt : fichiers à reformater {done.stdout.split()}", done.returncode == 0)
-            done = tofu(tool, "init", "-backend=false", "-input=false", module=module)
+            done = tofu(tool, "init", "-backend=false", "-input=false", "-lockfile=readonly", module=module)
             if done.returncode != 0:
                 warnings.append(f"tofu init impossible (registre d'OpenTofu injoignable ?) : module non validé ; {done.stderr.strip()[-200:]}")
             else:

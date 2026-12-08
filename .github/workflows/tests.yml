@@ -123,7 +123,7 @@ jobs:
         working-directory: deploy/remote-mission/infra/aca
         run: |
           tofu fmt -check -recursive
-          tofu init -backend=false -input=false
+          tofu init -backend=false -input=false -lockfile=readonly
           tofu validate
           tofu test -var-file=exemple.tfvars.json
       - name: Chart myskills-remote
