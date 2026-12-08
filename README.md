@@ -432,6 +432,18 @@ et chiffrage après les schémas, par exemple) et les analyses d'une même
 revue (menaces, Well-Architected, ATAM, AIPD) se mènent en parallèle, chacune
 dans un sous-agent du niveau de son travail, avec un contexte court.
 
+**Nouvelle session pour alléger le contexte.** Tout l'état d'un workflow
+est sur disque (`workflow.json`, journal, vault, commit à chaque
+validation) : après la validation de n'importe quelle étape, une nouvelle
+session (nouvelle conversation de l'outil) reprend le workflow par
+`journal.py status` sans rien perdre. C'est conseillé après un retour ou
+une validation qui remet des étapes à reprendre (la reprise relit sinon
+l'ancienne version dans la conversation ; `status` redonne le texte du
+retour), quand une zone se termine (lecture, cadrage, solutioning,
+chiffrage) ou après une étape complexe (architectures, domaines) : l'agent
+le dit alors en une ligne, d'après le champ `session` du rapport de revue. À éviter tant qu'une
+étape lancée en parallèle est encore en cours.
+
 ## Ajouter un skill, un agent ou un workflow
 
 - **Skill** : un dossier `skills/<nom>/` avec `SKILL.md` et `contract.json`
