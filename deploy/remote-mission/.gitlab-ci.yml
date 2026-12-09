@@ -74,9 +74,19 @@ verifier:chart:
   stage: verifier
   image: $HELM_IMAGE
   script:
-    - helm lint deploy/remote-mission/chart
-    - helm template myskills deploy/remote-mission/chart -n myskills > /dev/null
-    - helm template myskills deploy/remote-mission/chart -n myskills -f deploy/remote-mission/dev/k8s/values.yaml > /dev/null
+    # Valeurs par défaut incomplètes exprès (sessions sans DNS : adresses de GitLab et des modèles à fournir) : rendus
+    # avec des valeurs d'exemple, comme la CI GitHub, puis avec HELM_VALUES quand le job la reçoit.
+    - |
+      chart=deploy/remote-mission/chart
+      dns="--set sessions.hostAliases[0].ip=192.0.2.20 --set sessions.hostAliases[0].hostnames={gitlab.exemple.local,litellm.exemple.local}"
+      sortie="--set egress.enabled=true --set gitlab.cidrs=null --set litellm.cidrs=null"
+      helm lint "$chart" $dns
+      for options in "$dns" "$sortie" "-f deploy/remote-mission/dev/k8s/values.yaml"; do
+        helm template myskills "$chart" -n myskills $options > /dev/null
+      done
+      if [ -n "${HELM_VALUES:-}" ] && [ -f "$HELM_VALUES" ]; then
+        helm template myskills "$chart" -n myskills -f "$HELM_VALUES" > /dev/null
+      fi
   rules:
     - changes: [deploy/remote-mission/chart/**/*, deploy/remote-mission/dev/k8s/values.yaml]
     - if: $DEPLOY_TARGET == "kubernetes"
