@@ -131,11 +131,11 @@ jobs:
           chart=deploy/remote-mission/chart
           helm lint "$chart"
           # Sessions sans DNS : adresses de GitLab et des modèles obligatoires (sauf dev, clusterDns: true).
-          dns="--set sessions.hostAliases[0].ip=192.0.2.20 --set sessions.hostAliases[0].hostnames={gitlab.exemple.local,litellm.exemple.local}"
+          dns="-f $chart/ci/dns-values.yaml"
           foundry="$dns --set llm.provider=foundry --set foundry.resource=essai --set foundry.cidrs={10.1.0.5/32}"
           dev="-f deploy/remote-mission/dev/k8s/values.yaml"   # dev local sur Kubernetes
           # Sans Private Link : GitLab et modèles par le relais de sortie, un domaine au catalogue des missions.
-          sortie="--set egress.enabled=true --set gitlab.cidrs=null --set litellm.cidrs=null --set egress.catalog.pypi.label=PyPI --set egress.catalog.pypi.domains={pypi.org,files.pythonhosted.org}"
+          sortie="-f $chart/ci/sortie-values.yaml"
           budget="$dns --set litellm.budget.enabled=true --set litellm.budget.duration=30d"   # clé LiteLLM et budget par session
           for options in "$dns" "$dns --set caSecret=autorite-interne --set sessions.storageClass=chiffre" "$foundry" "$dev" "$budget" "$sortie"; do  # sortie en dernier : relu par egress_proxy check
             helm template myskills "$chart" -n myskills $options > "$RUNNER_TEMP/rendu.yaml"
