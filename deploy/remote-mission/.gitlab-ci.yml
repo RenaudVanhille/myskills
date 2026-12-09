@@ -75,14 +75,12 @@ verifier:chart:
   image: $HELM_IMAGE
   script:
     # Valeurs par défaut incomplètes exprès (sessions sans DNS : adresses de GitLab et des modèles à fournir) : rendus
-    # avec des valeurs d'exemple, comme la CI GitHub, puis avec HELM_VALUES quand le job la reçoit.
+    # avec les valeurs de vérification de chart/ci/, comme la CI GitHub, puis avec HELM_VALUES quand le job la reçoit.
     - |
       chart=deploy/remote-mission/chart
-      dns="--set sessions.hostAliases[0].ip=192.0.2.20 --set sessions.hostAliases[0].hostnames={gitlab.exemple.local,litellm.exemple.local}"
-      sortie="--set egress.enabled=true --set gitlab.cidrs=null --set litellm.cidrs=null"
-      helm lint "$chart" $dns
-      for options in "$dns" "$sortie" "-f deploy/remote-mission/dev/k8s/values.yaml"; do
-        helm template myskills "$chart" -n myskills $options > /dev/null
+      helm lint "$chart" -f "$chart/ci/dns-values.yaml"
+      for values in "$chart/ci/dns-values.yaml" "$chart/ci/sortie-values.yaml" deploy/remote-mission/dev/k8s/values.yaml; do
+        helm template myskills "$chart" -n myskills -f "$values" > /dev/null
       done
       if [ -n "${HELM_VALUES:-}" ] && [ -f "$HELM_VALUES" ]; then
         helm template myskills "$chart" -n myskills -f "$HELM_VALUES" > /dev/null

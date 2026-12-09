@@ -142,7 +142,7 @@ def check_pipeline(temp: Path) -> None:
     expect("OpenTofu : fichier de verrouillage modifiable", text.count("-lockfile=readonly") == 2)
     chart = "\n".join(resolve(pipeline, jobs["verifier:chart"], "script")) if "verifier:chart" in jobs else ""
     expect("chart : rendu sans adresses de GitLab et des modèles (sessions.hostAliases ou egress.enabled), refusé par le chart",
-           "sessions.hostAliases[0].ip=" in chart and "egress.enabled=true" in chart
+           "ci/dns-values.yaml" in chart and "ci/sortie-values.yaml" in chart
            and "chart -n myskills > /dev/null" not in chart)
     expect("images : docker:dind ou privileged", "dind" not in text and "privileged" not in text)
     tokens = [pipeline[".kaniko"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"], pipeline[".azure-tofu"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"]]

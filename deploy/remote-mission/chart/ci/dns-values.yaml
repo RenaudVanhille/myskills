@@ -1,0 +1,6 @@
+# Valeurs de vérification en CI (helm lint / template), pas de déploiement : sessions sans DNS, adresses d'exemple
+# (192.0.2.0/24, réservée à la documentation) pour GitLab et les modèles.
+sessions:
+  hostAliases:
+    - ip: 192.0.2.20
+      hostnames: [gitlab.exemple.local, litellm.exemple.local]

@@ -1,0 +1,12 @@
+# Valeurs de vérification en CI (helm lint / template), pas de déploiement : sans Private Link, GitLab et les
+# modèles joints par le relais de sortie ; un domaine au catalogue des missions.
+egress:
+  enabled: true
+  catalog:
+    pypi:
+      label: PyPI
+      domains: [pypi.org, files.pythonhosted.org]
+gitlab:
+  cidrs: null
+litellm:
+  cidrs: null
