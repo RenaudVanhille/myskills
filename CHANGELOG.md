@@ -1,5 +1,19 @@
 # Journal des versions
 
+## [3.7.0](https://github.com/RenaudVanhille/myskills/compare/v3.6.0...v3.7.0) (2026-12-10)
+
+
+### Ajouts
+
+* **remote-mission:** cluster AKS privé à la place d'Azure Container Apps ([#216](https://github.com/RenaudVanhille/myskills/issues/216)) ([1fae86a](https://github.com/RenaudVanhille/myskills/commit/1fae86a6493c2e47fe0543c076720033a20de64f))
+* **remote-mission:** socle du cluster AKS (Traefik, cert-manager Azure DNS, agent GitLab) ([#217](https://github.com/RenaudVanhille/myskills/issues/217)) ([0da43e7](https://github.com/RenaudVanhille/myskills/commit/0da43e70ef9b7ea6f0a41384f63a10bd31730afb))
+
+
+### Corrections
+
+* **remote-mission:** rendre le chart avec des adresses d'exemple dans la CI GitLab ([#215](https://github.com/RenaudVanhille/myskills/issues/215)) ([352757b](https://github.com/RenaudVanhille/myskills/commit/352757bcde577f9c45dc3c62d7c4b166ba7c212b))
+* **remote-mission:** versionner .terraform.lock.hcl aux empreintes du registre OpenTofu ([#213](https://github.com/RenaudVanhille/myskills/issues/213)) ([12cb1ef](https://github.com/RenaudVanhille/myskills/commit/12cb1efc8db2fe965ec6e818457817b081274972))
+
 ## [3.6.0](https://github.com/RenaudVanhille/myskills/compare/v3.5.0...v3.6.0) (2026-12-08)
 
 
