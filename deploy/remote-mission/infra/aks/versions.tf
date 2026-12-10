@@ -28,6 +28,10 @@ terraform {
       vault_uri      = var.state_key_vault_uri
       vault_key_name = var.state_key_name
       key_length     = 32
+      # Le fournisseur de clé ne lit pas ARM_USE_OIDC (contrairement à azurerm) : en CI, TF_VAR_state_use_oidc=true
+      # et le jeton fédéré par ARM_OIDC_TOKEN (lu, lui) ; en local, Azure CLI (az login).
+      use_oidc = var.state_use_oidc
+      use_cli  = !var.state_use_oidc
     }
     method "aes_gcm" "etat" {
       keys = key_provider.azure_vault.etat

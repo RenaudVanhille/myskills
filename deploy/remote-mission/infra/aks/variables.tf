@@ -9,6 +9,12 @@ variable "state_key_name" {
   default     = "etat-missions"
 }
 
+variable "state_use_oidc" {
+  description = "Clé de l'état lue avec le jeton fédéré (ARM_OIDC_TOKEN, CI GitLab) plutôt qu'avec Azure CLI (poste)."
+  type        = bool
+  default     = false
+}
+
 variable "resource_group_name" {
   description = "Groupe de ressources créé pour le cluster et son réseau."
   type        = string

@@ -701,7 +701,8 @@ Mettre à jour un outil, c'est changer sa version **et** son empreinte, dans la 
 Aucun secret Azure : une identité Entra ID (inscription d'application ou identité managée affectée par
 l'utilisateur) construit, pousse vers l'ACR et déploie. Elle a un identifiant fédéré pour ce projet GitLab et la
 branche par défaut (audience `api://AzureADTokenExchange`) : chaque job Azure reçoit un `id_token` GitLab, le
-federated token, qu'il échange lui-même. OpenTofu par `ARM_USE_OIDC` et `ARM_OIDC_TOKEN` ; kaniko par son assistant
+federated token, qu'il échange lui-même. OpenTofu par `ARM_USE_OIDC` et `ARM_OIDC_TOKEN`
+(et `TF_VAR_state_use_oidc` pour la clé de l'état : le fournisseur `azure_vault` ne lit pas `ARM_USE_OIDC`) ; kaniko par son assistant
 `acr-env` (`AZURE_FEDERATED_TOKEN`), qui obtient un jeton de l'ACR au moment de pousser : aucun mot de passe Azure
 n'est écrit dans un fichier. L'`id_token` vit jusqu'au timeout du job, gardé au plus juste (2 h pour une image,
 30 min pour OpenTofu) ; le jeton Entra ID obtenu vit environ une heure, celui de l'ACR environ 3 h. Entra ID doit pouvoir lire la découverte OIDC de GitLab
