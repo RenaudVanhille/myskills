@@ -287,7 +287,10 @@ aks:demarrer:
       wget -q -O /usr/local/bin/kubectl "https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/amd64/kubectl"
       echo "$KUBECTL_SHA256  /usr/local/bin/kubectl" | sha256sum -c -
       chmod +x /usr/local/bin/kubectl
-      [ -z "$KUBE_CONTEXT" ] || kubectl config use-context "$KUBE_CONTEXT"
+      [ -z "$KUBE_CONTEXT" ] || kubectl config use-context "$KUBE_CONTEXT" || {
+        echo "KUBE_CONTEXT inconnu. Contextes donnés à ce job par l'agent GitLab (vide : aucun agent ne l'autorise," >&2
+        echo "voir ci_access de sa configuration : projet et environnement $CI_ENVIRONMENT_NAME) :" >&2
+        kubectl config get-contexts -o name >&2 || true; exit 1; }
       fin outils
 
 # Socle de l'AKS (ci/socle.sh), après azure:apply, dont il reçoit les sorties (SOCLE_*) : Traefik sur l'adresse fixe
