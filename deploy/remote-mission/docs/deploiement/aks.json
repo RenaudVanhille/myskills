@@ -1,0 +1,183 @@
+{
+ "title": "Déploiement sur Azure : AKS privé (infra/aks)",
+ "type": "flowchart",
+ "direction": "LR",
+ "nodes": [
+  {
+   "id": "u",
+   "label": "Navigateur (plages hub_allowed_ips)",
+   "kind": "person"
+  },
+  {
+   "id": "pip",
+   "label": "Adresse d'entrée fixe (NSG : 443 depuis la liste blanche)",
+   "kind": "system"
+  },
+  {
+   "id": "ing",
+   "label": "Contrôleur d'Ingress (hub et *.sessions)",
+   "kind": "system"
+  },
+  {
+   "id": "hub",
+   "label": "Hub et sessions (chart Helm, namespace myskills)",
+   "kind": "system"
+  },
+  {
+   "id": "cm",
+   "label": "cert-manager (workload identity)",
+   "kind": "system"
+  },
+  {
+   "id": "agk",
+   "label": "Agent GitLab pour Kubernetes",
+   "kind": "system"
+  },
+  {
+   "id": "api",
+   "label": "API du cluster (adresse privée seulement)",
+   "kind": "system"
+  },
+  {
+   "id": "dnsz",
+   "label": "Zone Azure DNS (hub, *.sessions)",
+   "kind": "db"
+  },
+  {
+   "id": "acr",
+   "label": "ACR existant (AcrPull des nœuds)",
+   "kind": "db"
+  },
+  {
+   "id": "out",
+   "label": "Adresse de sortie fixe",
+   "kind": "system"
+  },
+  {
+   "id": "gl",
+   "label": "GitLab (OAuth, API, git, KAS)",
+   "kind": "external"
+  },
+  {
+   "id": "ci",
+   "label": "Pipeline GitLab (id_token, Entra ID)",
+   "kind": "external"
+  },
+  {
+   "id": "le",
+   "label": "Let's Encrypt",
+   "kind": "external"
+  },
+  {
+   "id": "llm",
+   "label": "LiteLLM ou Foundry",
+   "kind": "external"
+  }
+ ],
+ "groups": [
+  {
+   "label": "Cluster AKS privé (CNI Overlay, Cilium, nœuds sans adresse publique)",
+   "nodes": [
+    "ing",
+    "hub",
+    "cm",
+    "agk",
+    "api"
+   ]
+  },
+  {
+   "label": "Groupe de ressources des missions",
+   "nodes": [
+    "pip",
+    "out",
+    "dnsz"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "u",
+   "to": "pip",
+   "label": "HTTPS",
+   "async": false
+  },
+  {
+   "from": "pip",
+   "to": "ing",
+   "label": "443",
+   "async": false
+  },
+  {
+   "from": "ing",
+   "to": "hub",
+   "label": "hub.host et s-ID",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "api",
+   "label": "sessions : crée, endort, supprime",
+   "async": false
+  },
+  {
+   "from": "agk",
+   "to": "gl",
+   "label": "connexion sortante (KAS)",
+   "async": false
+  },
+  {
+   "from": "agk",
+   "to": "api",
+   "label": "helm upgrade du pipeline",
+   "async": false
+  },
+  {
+   "from": "ci",
+   "to": "gl",
+   "label": "déclenche",
+   "async": false
+  },
+  {
+   "from": "ci",
+   "to": "acr",
+   "label": "pousse les images (kaniko)",
+   "async": false
+  },
+  {
+   "from": "cm",
+   "to": "dnsz",
+   "label": "défi DNS-01",
+   "async": false
+  },
+  {
+   "from": "cm",
+   "to": "le",
+   "label": "certificats hub et joker",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "acr",
+   "label": "tire les images par empreinte",
+   "async": false
+  },
+  {
+   "from": "hub",
+   "to": "out",
+   "label": "sorties",
+   "async": false
+  },
+  {
+   "from": "out",
+   "to": "gl",
+   "label": "OAuth, git HTTPS",
+   "async": false
+  },
+  {
+   "from": "out",
+   "to": "llm",
+   "label": "HTTPS, clé",
+   "async": false
+  }
+ ]
+}

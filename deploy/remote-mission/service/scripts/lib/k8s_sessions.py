@@ -1,6 +1,6 @@
 """Sessions du hub dans Kubernetes : un Deployment par session, créé, endormi et supprimé par le hub.
 
-Déploiement alternatif à Azure Container Apps (aca_sessions.py), même interface et même session
+Déploiement des sessions (AKS privé, infra/aks, ou autre cluster), interface de lib/backends.py, même session
 (image Dockerfile, porte signée session_entry.py). Par session, dans le namespace des
 sessions : un Secret (clé de la session et mot de passe d'OpenCode, dérivés de la clé du hub),
 deux PVC gardés entre deux visites (espace de l'agent w-<id>, état git de la porte g-<id>), un

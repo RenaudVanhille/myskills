@@ -1,4 +1,4 @@
-# Déployer les missions à distance (hub GitLab, Azure Container Apps ou Kubernetes)
+# Déployer les missions à distance (hub GitLab, Kubernetes : AKS privé ou cluster existant)
 
 Les missions myskills menées à distance : une mission vit dans son dépôt GitLab ; l'utilisateur se
 connecte au hub avec son compte GitLab, ouvre sa session de la mission et travaille avec l'agent dans
@@ -8,15 +8,15 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 
 | Fichier | Rôle |
 | --- | --- |
-| `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `static`, `aca` et `kubernetes` derrière une interface commune (`lib/backends.py`), `contract.json` |
+| `service/` | le hub (`hub_server.py`), la porte des sessions (`session_entry.py`), backends `static` et `kubernetes` derrière une interface commune (`lib/backends.py`), `contract.json` |
 | `Dockerfile` | images des sessions : base commune (OpenCode, porte de la session) et une cible par couche (`myskills`, lourde, par défaut ; `bmad`, légère) |
 | `layers/` | couches des sessions : un manifeste par méthode (`layers/<id>/layer.json`, schéma `layers/layer.schema.json`) |
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
-| `infra/aca/` | infrastructure Container Apps en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseaux, NSG, DNS, registre, stockage, identités, hub et relais de sortie ; état géré par GitLab, chiffré par OpenTofu |
-| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), déploiement sur Azure Container Apps (OpenTofu, Entra ID par id_token) ou Kubernetes (Helm) : section « Déployer depuis GitLab CI » |
-| `hub.example.json` | configuration du hub sur Azure Container Apps ; le chart génère la sienne |
+| `infra/aks/` | cluster AKS privé en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseau, NSG et liste blanche, adresses d'entrée et de sortie fixes, zone DNS, identités (nœuds, cert-manager) ; état géré par GitLab, chiffré par OpenTofu |
+| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), cluster AKS privé (OpenTofu, Entra ID par id_token, arrêt et démarrage planifiés) puis chart Helm par l'agent GitLab pour Kubernetes, ou chart seul sur un cluster existant : section « Déployer depuis GitLab CI » |
+| `hub.example.json` | configuration du hub (backend `kubernetes`) ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
 ## Fonctionnement
@@ -24,9 +24,8 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 Le hub (`service/scripts/hub_server.py`) est le seul point exposé : connexion GitLab, page d'accueil, sessions réservées à leur propriétaire. Chaque
 session a sa propre adresse, `https://s-<identifiant>.<sessions_domain>`, que le hub relaie vers l'interface
 de la session (interface web d'OpenCode 2.x, `opencode serve`, en lecture seule : les corrections passent
-par le chat, les retouches manuelles par GitLab ou un IDE local). Trois backends : `static` (une interface déjà lancée : dev local, tests), `aca` (une app Azure
-Container Apps par session) et `kubernetes` (un Deployment par session, chart Helm), créées et
-supprimées par le hub. Ils ont la même interface (`lib/backends.py`) : le hub ne lit que leurs capacités
+par le chat, les retouches manuelles par GitLab ou un IDE local). Deux backends : `static` (une interface déjà lancée : dev local, tests) et `kubernetes` (un
+Deployment par session, chart Helm, sur AKS ou un autre cluster), créées et supprimées par le hub. Ils ont la même interface (`lib/backends.py`) : le hub ne lit que leurs capacités
 déclarées (`can_sleep`, `can_set_egress`) ; ajouter une plateforme, c'est une classe et une ligne de
 `backends.KINDS`, sans toucher au hub.
 
@@ -35,9 +34,9 @@ flowchart LR
   U[Navigateur] -->|hub.url : connexion, accueil| H[Hub<br>hub_server.py]
   U -->|s-ID.sessions_domain : cookie de session| H
   H <-->|OAuth PKCE, droits read_api| G[(GitLab)]
-  H -->|ARM, identité managée,<br>ou API du cluster :<br>sessions et volumes| A[Azure Container Apps<br>ou Kubernetes]
+  H -->|API du cluster :<br>sessions et volumes| A[Kubernetes<br>AKS privé ou existant]
   H -->|requêtes signées HMAC<br>publication : jeton de l'utilisateur| P
-  subgraph S[Session : une app par utilisateur et par mission]
+  subgraph S[Session : un pod par utilisateur et par mission]
     P[Conteneur porte<br>session_entry.py, uid 10002] -->|127.0.0.1, mot de passe| O[Conteneur agent<br>OpenCode, uid 10001]
     P --- GS[(Volume g-ID<br>état git, porte seule)]
     O --- W[(Volume w-ID<br>mission, conversation)]
@@ -69,8 +68,7 @@ flowchart LR
   fichier déposé, écrit, changé ou supprimé (git status, toutes les `WATCH_SECONDS`), et l'arborescence se
   met à jour sans recharger la page (`lib/arbre.py`).
 - **Photos, Déposer et Déconnecter** : trois boutons ajoutés en haut à droite d'OpenCode par la porte.
-  Déconnecter publie le travail, arrête la session (veille sur Kubernetes ; sur Container Apps, la
-  plateforme la met à zéro sans requête), oublie son cookie et revient à l'accueil du hub (`POST
+  Déconnecter publie le travail, arrête la session (réplique à zéro), oublie son cookie et revient à l'accueil du hub (`POST
   /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
   redémarre à l'entrée. Déposer ouvre la page des fichiers de la mission (`/_myskills/fichiers`, onglet à
   part), qui montre aussi les fichiers : Markdown mis en forme (propriétés,
@@ -148,14 +146,14 @@ flowchart LR
 
 ### Une session (`session_entry.py`, image `Dockerfile`)
 
-- **Espace persistant** : deux volumes gardés quand le conteneur s'arrête (Azure Files sur `aca`, PVC sur
-  `kubernetes`, volumes Docker en dev) : `WORKSPACE` (fichiers de la mission, conversation et configuration d'OpenCode, à l'agent)
-  et `GIT_STATE` (historique git, à la porte seule). La session peut s'endormir (`min_replicas` 0) ou être
+- **Espace persistant** : deux volumes gardés quand le conteneur s'arrête (PVC sur `kubernetes`, volumes
+  Docker en dev) : `WORKSPACE` (fichiers de la mission, conversation et configuration d'OpenCode, à l'agent)
+  et `GIT_STATE` (historique git, à la porte seule). La session peut s'endormir (réplique à zéro) ou être
   redéployée : au retour de l'utilisateur, fichiers, commits locaux et conversation sont là, sans GitLab.
 - **Copie** : la première fois seulement, la mission est clonée avec le jeton de l'utilisateur passé par le
   hub dans l'appel de publication ; la branche `session/<utilisateur>` est reprise de GitLab ou créée depuis
   la branche de départ (`MISSION_BASE`).
-- **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session de l'environnement,
+- **Porte** : refuse toute requête sans signature valide du hub (401) ; une autre session du cluster,
   qui n'a pas la clé, ne peut rien lire. Elle ajoute ensuite le mot de passe d'OpenCode, qui n'écoute que
   sur 127.0.0.1. Elle refuse (403, `lib/opencode_routes.py`, journal `refus_opencode`) ce qui sortirait de la
   mission ou la modifierait sans l'agent : terminal, commandes shell, appairage et tunnel, identifiants et
@@ -170,7 +168,7 @@ flowchart LR
   un état git qui n'est plus à elle : rien de ce que l'agent écrit ne s'exécute quand elle valide et pousse.
   Une garde de la configuration du projet retirée par l'agent est remise au tour suivant de la sauvegarde
   automatique. L'ancienne session à un conteneur (porte en root qui change de compte, `AGENT_USER`) reste
-  possible (`root_gate` sur Kubernetes, sans `gate_image` sur Container Apps), à éviter.
+  possible (`root_gate`), à éviter.
 - **Clé du modèle dans la porte** : OpenCode appelle le modèle par le relais LLM de la porte
   (`127.0.0.1:8081`, `lib/llm_relay.py`), qui ajoute la clé (LiteLLM, Azure AI Foundry) ; l'agent n'en reçoit
   qu'une valeur de substitution. Le relais ne laisse passer que l'API du modèle, les modèles déclarés et les
@@ -186,62 +184,45 @@ flowchart LR
   la session (`relay.seal` : flux HMAC-SHA256 et contrôle), jamais en clair sur le réseau interne entre le hub
   et la session ; une session créée avant ce chiffrement (sans l'étiquette `sealed`) le reçoit encore en clair.
 
-### Backend `aca`
+### Infrastructure Azure : AKS privé (`infra/aks/`)
 
-Environnement Container Apps en VNet, sortie filtrée par NSG (GitLab, LLM, Azure seulement), sessions en
-ingress interne. Container Apps n'a pas de `securityContext` : chaque conteneur prend le compte de son
-image, d'où une image de la porte (`gate_image`, construite par `Dockerfile.porte` depuis l'image de la
-session, compte `porte`) à côté de celle de l'agent (`image`), et une par couche (`layers.<id>.gate_image`).
-La porte prend `gate_cpu` et `gate_memory` (0,25 vCPU et 0,5 Gi) sur `cpu` et `memory`. Le hub crée par
-session deux partages Azure Files (`w-<id>` pour l'espace, monté pour l'uid 10001 et le groupe 10000, droits
-0770/0660 ; `g-<id>` pour l'état git, monté pour la porte seule, droits 0700/0600), leurs stockages dans
-l'environnement et l'app `s-<id>`, étiquetée `myskills=session`, `sid`, `owner`, `mission`, `created`,
-`last_used` : ces étiquettes font foi, le hub n'a pas d'autre état. Les partages sont chiffrés au repos par
-Azure (clés gérées par Microsoft) et supprimés avec l'app. La clé de la session et le mot de passe
-d'OpenCode sont dérivés de `HUB_SECRET` et passés comme secrets de l'app, comme les secrets du LLM
-(`session_secrets`). Aucun jeton git dans l'app : la session ne parle à GitLab qu'avec le jeton que lui passe
-le hub à chaque publication. Le hub appelle Azure Resource Manager avec son identité managée : rôle
-personnalisé limité à ce qu'il appelle (`infra/aca/platform.tf`), pas Contributeur.
+Azure Container Apps a été retiré : il ne route pas un nom d'hôte joker (`*.sessions...`), dont chaque session a
+besoin pour son adresse propre (essai de décembre 2026 : liaison acceptée, puis routes jamais prêtes et app
+injoignable, même sur son nom Azure). Les sessions tournent donc sur Kubernetes, et le module
+[OpenTofu](https://opentofu.org) (1.11 ou plus, `azurerm` épinglé à une version exacte) crée un cluster AKS dans un
+groupe de ressources, à l'identique à chaque déploiement :
 
-Sorties DNS : Container Apps résout par le DNS d'Azure (168.63.129.16), que le NSG ne filtre pas, et une
-requête DNS peut porter un extrait de la mission. À poser sur le VNet de l'environnement : une politique de
-sécurité DNS d'Azure (DNS security policy) qui ne répond qu'aux noms de GitLab, des modèles et d'Azure
-(registre, stockage) et bloque le reste. Cette politique relève de l'infrastructure, pas du hub : `infra/aca/network.tf` la pose.
-
-Configuration d'exemple : `hub.example.json`.
-
-### Infrastructure en OpenTofu (`infra/aca/`)
-
-Le module [OpenTofu](https://opentofu.org) (1.11 ou plus) crée tout l'environnement dans un groupe de ressources, à
-l'identique à chaque déploiement. Fournisseurs `azurerm` et `azapi` épinglés à une version exacte ; `azapi` sert à la
-politique de sécurité DNS (absente d'`azurerm`) et aux apps du hub et du relais (seul `hub.json` est monté, et les
-secrets passent en écriture seule, sans être gardés dans l'état).
-
-- **Réseau des sessions et du hub** : un environnement Container Apps (profil Consumption) dans un sous-réseau
-  délégué. Son NSG laisse sortir vers le sous-réseau lui-même, les liens privés, le relais, GitLab et les modèles
-  (`gitlab_cidrs`, `llm_cidrs`, port 443), et vers la plateforme (images de Microsoft, Entra ID, ARM). Le reste du
-  réseau et Internet sont refusés.
-- **DNS** : une politique de sécurité DNS sur ce réseau. `allowed_domains` et les domaines d'Azure se résolvent, tout
-  autre nom est bloqué (`dns_default_action`). `Alert` sert seulement à diagnostiquer un premier déploiement.
-- **Registre et stockage** : par liens privés seulement. Registre Premium sans compte admin, poussée limitée à
-  `registry_allowed_ips`. Compte Azure Files sans accès public. Une session ne peut donc écrire ni dans le compte ni
-  dans le registre d'un tiers.
-- **Journaux** : envoyés par la plateforme (diagnostics vers Log Analytics), sans sortie du sous-réseau.
-- **Relais de sortie** : dans un réseau à part, appairé, hors de la politique DNS (il résout les domaines de chaque
-  mission). Environnement interne, ingress TCP. Son NSG l'empêche de joindre le réseau des sessions et ne le laisse
-  sortir qu'en 443.
-- **Identités** : celle du hub porte un rôle personnalisé (apps, stockages de l'environnement, partages, clés du
-  compte, étiquettes, attribution de l'identité de tirage). L'identité de tirage n'a que `AcrPull`.
-- **Hub et relais** : `hub.json` leur est remis en secret monté (`/etc/myskills/hub.json`). C'est `hub_config`,
-  complété par l'environnement, le stockage, les identités, le registre et l'adresse du relais. Les secrets viennent
-  de `hub_secrets` et `egress_secret`.
-
+- **Cluster privé** : l'API n'a qu'une adresse privée (`private_cluster_enabled`, pas de nom public). Personne ne la
+  joint depuis Internet : le chart passe par l'agent GitLab pour Kubernetes, qui ouvre la connexion depuis le
+  cluster ; un administrateur passe par `az aks command invoke`. Comptes locaux coupés, droits par Entra ID et Azure
+  RBAC (`cluster_admin_object_ids` : « Azure Kubernetes Service RBAC Cluster Admin »).
+- **Nœuds** : un pool (`node_vm_size`, Standard_B4ms par défaut : 4 vCPU, 16 Gio), mis à l'échelle de
+  `node_min_count` à `node_max_count` selon les sessions ouvertes, Azure Linux, sans adresse publique. Mises à jour
+  de correctifs et d'image des nœuds automatiques, dans une fenêtre hebdomadaire (`maintenance_*`).
+- **Réseau** : Azure CNI Overlay et Cilium (NetworkPolicy du chart appliquées). Le NSG du sous-réseau des nœuds ne
+  laisse entrer en 443, vers l'adresse d'entrée, que les plages de `hub_allowed_ips` (CIDR IPv4, 100 au plus ; vide :
+  tout Internet, l'accès reposant alors sur la connexion GitLab seule), plus les sondes du load balancer ; le reste
+  d'Internet est refusé. La règle est reprise par le Service du contrôleur d'Ingress
+  (`loadBalancerSourceRanges`) : deux barrières.
+- **Adresses fixes** : une adresse publique d'entrée (`ingress_ip`, pour le contrôleur d'Ingress et le DNS) et une de
+  sortie (`egress_ip`) : la seule à admettre côté GitLab, LiteLLM ou Foundry s'ils filtrent par adresse.
+- **DNS** : une zone Azure DNS `dns_zone_name` (par exemple `missions.exemple.fr`, déléguée depuis le domaine parent
+  par ses serveurs `dns_name_servers`), ou une zone existante (`existing_dns_zone_resource_group`). Le module y pose
+  `hub_label` (hôte du hub) et `*.<sessions_label>` (sessions) vers l'adresse d'entrée.
+- **Certificats** : cert-manager obtient le certificat joker des sessions et celui du hub de Let's Encrypt par le défi
+  DNS-01 sur cette zone, sans secret : identité `cert_manager_client_id` (« DNS Zone Contributor » sur la zone
+  seulement), fédérée au compte de service `cert_manager_service_account` par l'émetteur OIDC du cluster (workload
+  identity). Renouvellement automatique.
+- **Images** : tirées de l'ACR existant (`existing_registry`, où la CI pousse) par l'identité des nœuds, qui n'a que
+  `AcrPull` ; aucun secret de registre dans le cluster.
 - **État** : géré par GitLab (backend `http` de l'API d'état Terraform de GitLab, avec verrou et versions), **chiffré
-  par OpenTofu** avant l'envoi (AES-GCM, clé RSA dans un Key Vault, fournisseur `azure_vault`) : il contient des
-  secrets (clés du compte Azure Files, valeurs sensibles), dont GitLab ne voit que le chiffré. Chiffrement imposé :
+  par OpenTofu** avant l'envoi (AES-GCM, clé RSA dans un Key Vault, fournisseur `azure_vault`). Chiffrement imposé :
   sans la clé, OpenTofu refuse d'écrire un état ou un plan en clair. En CI, le job s'authentifie à GitLab par son
   jeton (`CI_JOB_TOKEN`) ; en local, par `TF_HTTP_PASSWORD` (jeton portée `api`, rôle Maintainer), jamais écrit dans
-  `backend.hcl`.
+  `backend.hcl`. Le module ne contient aucun secret ni aucune image : le chart les apporte.
+- **Coût** : un nœud B4ms en continu revient à environ 165 $ par mois (francecentral, décembre 2026) ; arrêté hors
+  des heures d'usage par les pipelines planifiés (`AKS_ACTION`, section « Déployer depuis GitLab CI »), environ 60 $.
+  Plan de contrôle gratuit (Free), disques et adresses en plus.
 
 Clé de chiffrement de l'état, une fois par abonnement (coffre hors du groupe des missions, pour survivre à un
 `tofu destroy`) :
@@ -254,44 +235,35 @@ az keyvault key create --vault-name <coffre> -n etat-missions --kty RSA --size 4
 # (et les droits de créer le groupe des missions)
 ```
 
-Déploiement :
+Déploiement à la main (la CI fait de même, section « Déployer depuis GitLab CI ») :
 
 ```bash
-cd infra/aca
+cd infra/aks
 cp backend.example.hcl backend.hcl                  # à remplir (ignoré par git) ; export TF_HTTP_PASSWORD=<jeton>
-cp exemple.tfvars.json missions.tfvars.json         # à remplir, hors du dépôt (secrets ; ignoré par git)
+cp exemple.tfvars.json missions.tfvars.json         # à remplir (ignoré par git ; aucun secret)
 tofu init -backend-config=backend.hcl -var-file=missions.tfvars.json   # la variable du coffre sert dès l'init
-tofu apply -var-file=missions.tfvars.json -var deploy_apps=false
-# pousser les images (hub, session, porte) vers la sortie registry_server, depuis une adresse de registry_allowed_ips
 tofu apply -var-file=missions.tfvars.json
-tofu output -raw hub_json > hub.json && uv run ../../service/scripts/hub_server.py check --config hub.json
+tofu output                                         # serveurs DNS à déléguer, adresses, identité de cert-manager
 ```
+
+Puis : déléguer la zone (enregistrements NS de `dns_name_servers` chez le registraire du domaine parent),
+installer l'agent GitLab dans le cluster (`az aks command invoke`, section « Déployer depuis GitLab CI »), et
+déployer le chart.
 
 **Fournisseurs** : `.terraform.lock.hcl` est écrit pour les paquets du registre OpenTofu (pour `hashicorp/*`, ce
 sont ses propres builds, d'empreintes différentes de releases.hashicorp.com), sur linux, macOS et Windows. Changer
 de version : modifier `versions.tf`, puis `tofu providers lock -platform=linux_amd64 -platform=linux_arm64
 -platform=darwin_amd64 -platform=darwin_arm64 -platform=windows_amd64` et relire le diff en revue.
 
-**Registre existant** : `existing_registry` (`{"name": ..., "resource_group_name": ...}`, ACR Premium) remplace
-le registre créé par le module, par exemple l'ACR où la CI pousse les images. Le module y ajoute le lien privé des
-sessions et le rôle `AcrPull` de l'identité de tirage, sans toucher à ses règles réseau : il faut donc, à qui
-déploie, le droit d'attribuer un rôle sur ce registre et d'y approuver un lien privé. `registry_allowed_ips` ne
-s'applique alors pas. Avec un registre existant, pas besoin du premier passage `deploy_apps=false` : les images y
-sont avant le déploiement.
-
-**Liste blanche d'adresses** : `hub_allowed_ips` (CIDR IPv4, 100 au plus) ne laisse joindre le hub, et donc les
-sessions qu'il relaie, que depuis ces plages : restrictions d'IP de l'ingress du hub (Container Apps) et source de
-la règle d'entrée du NSG, en double. Vide : tout Internet, l'accès reposant alors sur la connexion GitLab seule.
-
-Ensuite, pointer le DNS du hub vers la sortie `hub_fqdn` et lancer la recette de sécurité (`recette.py`).
-Le cas `mission-distance-infra-aca` lit le module, valide `hub.json` d'exemple et, si `tofu` est installé, lance
-`tofu fmt -check`, `tofu validate` et `tofu test` (plans simulés de `tests/plan.tftest.hcl`, sans Azure : règles des
-NSG, DNS, registre et stockage fermés, secrets hors du corps des apps, `hub.json` complété, variantes sans relais et
-premier passage). Le module n'a pas encore été déployé sur Azure.
+Le cas `mission-distance-infra-aks` lit le module et, si `tofu` est installé, lance `tofu fmt -check`,
+`tofu validate` et `tofu test` (plans simulés de `tests/plan.tftest.hcl`, sans Azure : cluster privé, comptes
+locaux coupés, Cilium, nœuds sans adresse publique, liste blanche du NSG, `AcrPull` des nœuds, enregistrements DNS,
+identité de cert-manager limitée à la zone ; variantes sans liste blanche et avec une zone existante). Le module
+n'a pas encore été déployé sur Azure.
 
 ### Backend `kubernetes` (chart Helm)
 
-Déploiement alternatif, sur un cluster existant. Par session, dans le namespace du hub : un Secret
+Sur le cluster AKS du module ou sur un cluster existant. Par session, dans le namespace du hub : un Secret
 (clé de la session et mot de passe d'OpenCode dérivés de `HUB_SECRET`), deux PVC (`w-<id>` 5 Gio,
 `g-<id>` 1 Gio, classe de stockage chiffrée de préférence), un Deployment à une réplique (`Recreate`)
 et un Service interne ; le Deployment, étiqueté `app=myskills-session` et annoté (propriétaire,
@@ -313,8 +285,7 @@ pouvoir lire les Secrets. Installation : section « Installer sur Kubernetes ».
 
 Secrets, lus dans l'environnement du hub : `HUB_SECRET` (clé de signature, 32 caractères au moins),
 `HUB_GITLAB_SECRET` (secret OAuth), `GITLAB_ACCESS_TOKEN` (jeton `read_api` d'un compte de service,
-pour lire les droits) ; en `static`, la clé de la porte (`backend.key_env`) ; en `aca`, les secrets des
-sessions (`session_secrets`) ; en `kubernetes`, les secrets des sessions restent dans leur Secret
+pour lire les droits) ; en `static`, la clé de la porte (`backend.key_env`) ; en `kubernetes`, les secrets des sessions restent dans leur Secret
 (`session_secret`), que le hub ne lit pas. DNS et certificat wildcard pour `*.<sessions_domain>`, qui ne
 doit pas contenir l'hôte du hub (`check` le refuse, comme http hors de la machine).
 
@@ -347,7 +318,7 @@ docker compose up --build     # image des sessions longue à construire la premi
 3. Écrire à l'agent, revenir à l'accueil : « N changements non publiés », puis Publier. Supprimer avertit
    tant que du travail n'est pas publié.
 4. `docker compose restart session` : l'espace (volumes `espace`, `etat-git`) est
-   repris tel quel, comme une session réveillée sur Azure Files.
+   repris tel quel, comme une session réveillée sur ses PVC.
 
 Une session déjà lancée par méthode (backend `static`, `upstream` de la couche dans `dev/hub.json`) : un
 compte et une mission à la fois chacune. `docker compose up --build session-bmad hub` ne construit que la
@@ -446,9 +417,6 @@ et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart :
 docker build -f deploy/remote-mission/Dockerfile -t registry.exemple.local/myskills/session:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile --target bmad -t registry.exemple.local/myskills/session-bmad:0.2.0 .
 docker build -f deploy/remote-mission/Dockerfile.service -t registry.exemple.local/myskills/hub:0.2.0 .
-# Container Apps seulement : images de la porte (compte porte), une par image de session.
-docker build -f deploy/remote-mission/Dockerfile.porte --build-arg IMAGE=registry.exemple.local/myskills/session:0.2.0 \
-  -t registry.exemple.local/myskills/session-porte:0.2.0 deploy/remote-mission
 ```
 
 - **Hub** (`Dockerfile.service`) : Python, le hub et les bibliothèques partagées, quelques dizaines de Mo ;
@@ -497,13 +465,12 @@ court script Python de la bibliothèque standard (aucun paquet ne s'installe : P
 n'admettant ni `rm` ni `mv`, un agent retire un fichier de la mission par `mission.py tidy --remove CHEMIN
 --apply` (skill mission-workspace) : rangé dans `.historique/`, jamais mission.json, l'état d'un workflow ou
 un livrable soumis au journal. Le chart les
-génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `session_env` les désigne
-(`OPENCODE_CONFIG`).
+génère dans une ConfigMap montée dans les sessions.
 
-- **LiteLLM** (défaut, hors du cluster ou de l'environnement) : clé virtuelle dédiée aux sessions,
+- **LiteLLM** (défaut, hors du cluster) : clé virtuelle dédiée aux sessions,
   limitée aux modèles utiles, avec un budget (`/key/generate`), dans le Secret des sessions
   (`LITELLM_API_KEY`). Seules les sessions l'appellent ; côté LiteLLM, n'admettre que l'adresse de
-  sortie du cluster ou de l'environnement, aucun callback de journalisation en ligne,
+  sortie du cluster (`egress_ip` sur AKS), aucun callback de journalisation en ligne,
   `store_prompts_in_spend_logs: false`.
 - **Télémétrie LiteLLM facultative** (tout désactivé par défaut, vers la passerelle LiteLLM des sessions
   seulement : même hôte que les appels de modèle, aucun nouveau flux ni règle réseau ; sans effet avec
@@ -529,7 +496,7 @@ génère dans une ConfigMap montée dans les sessions ; sur Container Apps, `ses
   session, dérivée de la clé du hub (rien à stocker), avec un budget en dollars (`max_usd`, ou `budget_usd`
   d'une mission de la configuration ; remis à zéro tous les `duration` si donné) et les métadonnées de suivi
   (utilisateur pseudonymisé). La session la reçoit à la place de la clé partagée (`key_env`, défaut
-  `LITELLM_API_KEY` : Secret de la session chargé en dernier en Kubernetes, secret de l'app en ACA) ; la porte
+  `LITELLM_API_KEY` : Secret de la session chargé en dernier) ; la porte
   la garde, l'agent ne la voit jamais. Une fois le budget atteint, LiteLLM refuse les appels : l'agent
   s'arrête, la carte de la session le dit. L'accueil montre le coût de chaque session et, sommé, celui de
   chaque mission (`GET /key/info`, gardé deux minutes). La clé est supprimée avec la session. Le hub joint
@@ -616,11 +583,6 @@ dont les `cidrs` sont vides passent par le relais (`egress.gate` d'office) ; le 
 (443, hors plages internes). Le relais a sa NetworkPolicy : entrée depuis les sessions, sortie vers le DNS et
 Internet sur `egress.ports` hors plages internes (`egress.exceptCidrs`), plus les adresses de `egress.hosts`.
 
-Container Apps : le relais est une app à part, dans un **sous-réseau distinct** de celui des sessions (le NSG ne
-distingue pas deux apps du même environnement), avec un ingress **TCP** (le CONNECT ne passe pas par l'ingress HTTP)
-sur une adresse interne fixe ; le NSG des sessions ne laisse sortir que vers lui, celui du relais vers Internet en 443.
-`infra/aca/` le décrit (réseau appairé à part, adresse remplie dans `egress.proxy`).
-
 Limite : un domaine permis reste un canal de sortie si l'on peut y écrire ; ne garder au catalogue que ce dont les
 missions ont besoin. Les outils de l'agent qui ignorent `HTTPS_PROXY` (fetch de Node.js) ne sortent pas.
 
@@ -675,22 +637,23 @@ lire les volumes et d'entrer dans les pods du namespace.
 ## Déployer depuis GitLab CI (`.gitlab-ci.yml`)
 
 Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD > Pipelines généraux > Fichier de configuration
-CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` (`azure` ou `kubernetes`) choisit la
-cible ; vide, le pipeline vérifie seulement le chart et le module OpenTofu.
+CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` choisit la cible :
+`azure` (images dans l'ACR existant, cluster AKS privé par OpenTofu, puis chart par l'agent GitLab) ou `kubernetes`
+(chart seul, sur un cluster existant) ; vide, le pipeline vérifie seulement le chart et le module OpenTofu.
 
 | Étape | Job | Quand |
 | --- | --- | --- |
 | vérifier | `verifier:chart` (`helm lint`, rendu), `verifier:opentofu` (`fmt`, `validate`, `test`) | changement du chart ou du module, ou cible choisie |
-| images | `images` (hub, session, session-bmad, en parallèle) et, pour Azure, `images:porte` : `ci/kaniko.sh`, poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) et, pour Azure, vers l'ACR existant `AZURE_ACR` | cible choisie, branche par défaut protégée (et tags protégés pour Kubernetes) |
+| images | `images` (hub, session, session-bmad, en parallèle) : `ci/kaniko.sh`, poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) et, pour Azure, vers l'ACR existant `AZURE_ACR` | cible choisie, branche par défaut protégée (et tags protégés pour Kubernetes) |
 | plan | `azure:plan` : `tofu plan`, plan chiffré gardé un jour | Azure, branche par défaut protégée |
-| déployer | `azure:apply` (applique ce plan) ou `kubernetes:deploy` (`helm upgrade --install --wait`) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
+| déployer | `azure:apply` (applique ce plan), puis `kubernetes:deploy` (`helm upgrade --install --wait`, images de l'ACR pour Azure) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
+| déployer | `aks:arreter`, `aks:demarrer` (`ci/aks.sh stop` ou `start`) | pipelines planifiés de la branche par défaut, variable `AKS_ACTION` (`stop`, `start`) ; rien d'autre n'y tourne |
 
 Les images sont construites par [kaniko](https://github.com/osscontainertools/kaniko) (suite maintenue du projet
 de Google, archivé en 2025), sans démon Docker ni conteneur privilégié, une par job (journal complet de chaque
 étape du Dockerfile, durée et empreinte à la fin). Couches en cache dans `<registre>/cache`. L'empreinte de chaque
 image passe aux jobs suivants (rapport dotenv) : le déploiement tire `image:étiquette@sha256:...`, jamais une
-étiquette seule, et `azure:plan` refuse une image myskills de `TOFU_VARS` qui n'a pas été construite par le
-pipeline.
+étiquette seule.
 
 ### Chaîne d'approvisionnement
 
@@ -716,10 +679,11 @@ n'est écrit dans un fichier. L'`id_token` vit jusqu'au timeout du job, gardé a
 30 min pour OpenTofu) ; le jeton Entra ID obtenu vit environ une heure, celui de l'ACR environ 3 h. Entra ID doit pouvoir lire la découverte OIDC de GitLab
 (`https://<gitlab>/.well-known/openid-configuration`).
 
-Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` et d'y approuver un lien
-privé), « Key Vault Crypto User » sur le coffre, création
-du groupe des missions et de ses ressources, attribution de rôles (Owner, ou Contributor + Role Based Access
-Control Administrator). L'état, lui, est dans GitLab : aucun droit sur un compte de stockage.
+Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` aux nœuds), « Key Vault
+Crypto User » sur le coffre, création du groupe des missions et de ses ressources, attribution de rôles (Owner, ou
+Contributor + Role Based Access Control Administrator) ; sur une zone DNS existante, le droit d'y écrire et d'y
+attribuer un rôle. `ci/aks.sh` appelle l'API d'Azure (arrêt, démarrage du cluster) avec le même jeton échangé, sans
+Azure CLI. L'état, lui, est dans GitLab : aucun droit sur un compte de stockage.
 
 ```bash
 az identity create -g rg-missions-etat -n gitlab-myskills
@@ -732,24 +696,39 @@ az identity federated-credential create -g rg-missions-etat --identity-name gitl
 que sur une référence protégée), variables **protégées et masquées**, environnements `missions-azure` et
 `missions-kubernetes` **protégés** (déploiement réservé aux mainteneurs), runner des jobs de déploiement réservé
 aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'accès CI est limité à ce projet, ou
-`KUBECONFIG` d'un compte de service limité au namespace.
+`KUBECONFIG` d'un compte de service limité au namespace (cluster existant seulement : l'API d'AKS est privée).
+
+Agent GitLab sur l'AKS privé, une fois après `azure:apply` : dans le projet, un fichier
+`.gitlab/agents/missions-aks/config.yaml` qui ouvre l'accès CI à ce projet seul
+(`ci_access: {projects: [{id: <groupe/projet>}]}`), puis Opérer > Clusters Kubernetes > Connecter un cluster
+(agent `missions-aks`), qui donne un jeton d'enregistrement ; l'installer depuis un poste d'administrateur, par
+l'API d'Azure, sans joindre l'API du cluster :
+
+```bash
+az aks command invoke -g <groupe> -n <cluster> --command "helm repo add gitlab https://charts.gitlab.io && \
+  helm upgrade --install missions-aks gitlab/gitlab-agent -n gitlab-agent --create-namespace \
+  --set config.kasAddress=wss://<gitlab>/-/kubernetes-agent/ --set config.secretName=gitlab-agent-jeton"
+# le Secret gitlab-agent-jeton (clé token) est créé avant, par la même commande, avec le jeton d'enregistrement
+```
+
+`KUBE_CONTEXT` vaut alors `<groupe/projet>:missions-aks`.
 
 | Variable CI/CD | Cible | Contenu |
 | --- | --- | --- |
 | `DEPLOY_TARGET` | toutes | `azure` ou `kubernetes` |
 | `REGISTRY_IMAGE` | toutes | préfixe des images (défaut : registre du projet GitLab) |
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identité fédérée (aucun secret) |
-| `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir |
-| `TF_STATE_NAME` | azure | nom de l'état OpenTofu géré par GitLab (défaut `missions-aca`) ; job déclenché par un Maintainer (verrou) |
-| `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (secrets du hub, `hub_allowed_ips`) ; images réécrites vers l'ACR, l'étiquette et l'empreinte du pipeline |
-| `TOFU_DEPLOY_APPS` | azure | `false` pour un premier passage sans hub ni relais (défaut `true`) |
-| `HELM_VALUES` | kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab) |
-| `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
-| `KUBE_NAMESPACE` | kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
+| `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir ; le chart y tire les images |
+| `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (réseau, `hub_allowed_ips`, zone DNS, ACR, administrateurs ; aucun secret) |
+| `AKS_RESOURCE_GROUP`, `AKS_NAME` | azure | groupe et nom du cluster (sorties `resource_group_name`, `cluster_name`), pour l'arrêt et le démarrage planifiés |
+| `AKS_ACTION` | azure | dans un pipeline planifié seulement : `stop` (le soir) ou `start` (le matin) |
+| `HELM_VALUES` | azure, kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab, inutile avec l'ACR) |
+| `KUBE_CONTEXT` ou `KUBECONFIG` | azure, kubernetes | agent GitLab (`groupe/projet:agent`, obligatoire pour AKS), sinon kubeconfig (fichier, protégé) |
+| `KUBE_NAMESPACE` | azure, kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
 
-Ajouter une couche des sessions : son nom dans la matrice de `images` (et `images:porte` pour Azure). Le pipeline
-n'a pas encore tourné sur un vrai GitLab : le cas `mission-distance-ci-gitlab` joue `ci/kaniko.sh` avec un
-exécuteur simulé, la syntaxe shell de chaque job, les épinglages et la réécriture des images.
+Ajouter une couche des sessions : son nom dans la matrice de `images`. Le pipeline n'a pas encore tourné sur un
+vrai GitLab : le cas `mission-distance-ci-gitlab` joue `ci/kaniko.sh` avec un exécuteur simulé, `ci/aks.sh` face à
+un Entra ID et une API d'Azure simulés, la syntaxe shell de chaque job, les épinglages et les règles des jobs.
 
 ## Recette de sécurité (`recette.py`)
 
@@ -763,8 +742,8 @@ S=/opt/myskills/deploy/remote-mission/service/scripts/recette.py
 kubectl -n myskills exec deploy/s-<id> -c agent -- uv run $S sonde --role agent \
   --interdit <adresse d'une autre session>:8080 --interdit <adresse du hub>:8780 --permis pypi.org
 kubectl -n myskills exec deploy/s-<id> -c session -- uv run $S sonde --role porte --permis gitlab.exemple.fr
-# Container Apps
-az containerapp exec -g <groupe> -n s-<id> --container agent --command "uv run $S sonde --role agent"
+# AKS privé : la même commande par l'API d'Azure
+az aks command invoke -g <groupe> -n <cluster> --command "kubectl -n myskills exec deploy/s-<id> -c agent -- uv run $S sonde --role agent"
 # De n'importe où : pages du hub, session sans connexion
 uv run deploy/remote-mission/service/scripts/recette.py web --hub https://missions.exemple.fr \
   --session https://s-<id>.sessions.exemple.fr
@@ -787,14 +766,10 @@ la porte est root par construction et la sonde de la porte le signale ; l'agent 
 
 ## Limites connues
 
-- Container Apps : le hub et les sessions partagent un environnement, donc le même NSG. Les sessions peuvent joindre
-  ARM et Entra ID, dont le hub a besoin. Sans identifiant, elles n'en tirent rien, mais un agent qui recevrait les
-  identifiants d'un tiers pourrait écrire dans son abonnement. La parade serait de mettre le hub dans un
-  environnement à part, la session étant alors jointe par son nom interne (piste S4).
 - Pas encore essayé sur Azure ni sur un cluster réel : chaque morceau est testé face à des API simulées
   (Azure Resource Manager, API Kubernetes, GitLab), et le dev local de bout en bout sans Docker.
-- Backend `aca` : chaque session gardée (jusqu'à `retention_days` d'inactivité) reste une app de
-  l'environnement, même endormie : le quota d'apps borne le nombre de sessions ouvertes.
+- AKS : un cluster arrêté (pipeline planifié) ne sert rien ; une session ouverte à ce moment reprend au démarrage
+  suivant, avec son espace. Le premier nœud ajouté par la mise à l'échelle met quelques minutes à venir.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
 - Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
 - Les pièces jointes passent par l'interface d'OpenCode. Le vault se parcourt dans la page des fichiers

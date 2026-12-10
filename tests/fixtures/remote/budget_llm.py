@@ -1,11 +1,11 @@
-"""Coût LLM et budget par session (lib/budget.py, hub_server.py, k8s_sessions.py, aca_sessions.py).
+"""Coût LLM et budget par session (lib/budget.py, hub_server.py, k8s_sessions.py).
 
 Face à un LiteLLM simulé : clé virtuelle de la session dérivée de la clé du hub (la même à chaque calcul), créée
 avec le budget de la mission (budget_usd) ou celui du hub, métadonnées sans identifiant (pseudonyme), clé
 d'administration seulement ; session reprise : budget mis à jour ; coût et budget lus (cache), budget atteint
 signalé sur la carte, coût de la mission ; clé retirée avec la session ; sans clé d'administration : session
-refusée ; budget absent : rien. Backends : clé de la session dans son Secret (Kubernetes, chargé en dernier
-pour l'emporter sur la clé partagée) ou dans ses secrets (ACA, à la place de la clé partagée).
+refusée ; budget absent : rien. Backend : clé de la session dans son Secret (Kubernetes, chargé en dernier
+pour l'emporter sur la clé partagée).
 
 Usage : python budget_llm.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -126,7 +126,6 @@ def check_hub(temp: Path, api: str) -> None:
 
 
 def check_backends() -> None:
-    import aca_sessions
     import k8s_sessions
     derive = lambda purpose, value: "k" * 40  # noqa: E731
     plan = {"api": "https://litellm.exemple", "max_usd": 10}
@@ -141,16 +140,6 @@ def check_backends() -> None:
     kcfg["hub"]["backend"].pop("budget")
     items = dict(k8s_sessions.KubeBackend(kcfg, derive, lambda *a, **k: None).resources("m", "u", "c" * 32, "r", "main", 1))
     expect("k8s : sans budget, clé partagée", "LITELLM_API_KEY" not in items["secrets"]["stringData"])
-
-    os.environ["CLE_PARTAGEE"] = "partagee"
-    acfg = {"hub": {"backend": {"kind": "aca", "image": "img", "subscription": "s", "resource_group": "g", "environment": "e",
-                                "storage_account": "a", "session_secrets": {"LITELLM_API_KEY": "CLE_PARTAGEE"}, "budget": plan}}}
-    body = aca_sessions.AcaBackend(acfg, derive, lambda *a, **k: None).app_body("s-x", {"mission": "m"}, "u", "d" * 32, "r", "main")
-    secrets = {s["name"]: s["value"] for s in body["properties"]["configuration"]["secrets"]}
-    env = [e for e in body["properties"]["template"]["containers"][0]["env"] if e["name"] == "LITELLM_API_KEY"]
-    expect(f"aca : clé de la session à la place de la clé partagée ({env})",
-           env == [{"name": "LITELLM_API_KEY", "secretRef": "llm-budget-key"}]
-           and secrets.get("llm-budget-key") == budget.key_of(derive, "d" * 32))
 
 
 def main() -> int:

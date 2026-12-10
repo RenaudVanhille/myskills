@@ -102,7 +102,7 @@ jobs:
           uv run tests/triage_eval.py --markdown tri-eval.md --min-f1 0.9
           cat tri-eval.md >> "$GITHUB_STEP_SUMMARY"
 
-  # Hub des missions à distance : module OpenTofu de Container Apps, chart Helm (lint, rendu avec LiteLLM, autorité
+  # Hub des missions à distance : module OpenTofu du cluster AKS privé, chart Helm (lint, rendu avec LiteLLM, autorité
   # interne, Foundry ; configuration du hub générée validée par hub_server.py check) et docker-compose du dev local.
   deploiement:
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
@@ -118,9 +118,9 @@ jobs:
         with:
           tofu_version: 1.13.2
           tofu_wrapper: false
-      - name: Infrastructure Container Apps (OpenTofu)
+      - name: Infrastructure AKS privé (OpenTofu)
         # Format, validation et plans simulés (tests/plan.tftest.hcl) : ni Azure, ni état.
-        working-directory: deploy/remote-mission/infra/aca
+        working-directory: deploy/remote-mission/infra/aks
         run: |
           tofu fmt -check -recursive
           tofu init -backend=false -input=false -lockfile=readonly

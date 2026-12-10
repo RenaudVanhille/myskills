@@ -2,16 +2,15 @@
 # Construit UNE image des missions à distance avec kaniko (sans démon Docker ni conteneur privilégié) et la pousse
 # vers chaque registre de DESTINATIONS ; écrit son empreinte dans images.env (rapport dotenv de GitLab : les jobs de
 # déploiement tirent l'image par empreinte, pas par étiquette). Shell POSIX : l'image kaniko n'a que busybox.
-# Lancé par .gitlab-ci.yml (jobs images et images:porte) depuis la racine du dépôt :
+# Lancé par .gitlab-ci.yml (jobs images) depuis la racine du dépôt :
 #
 #   NOM=session DESTINATIONS="registry.gitlab.exemple/archi/myskills acr.azurecr.io/myskills" IMAGE_TAG=abc123 \
 #     sh deploy/remote-mission/ci/kaniko.sh
 #
-# NOM : hub | session | session-<couche> | session-porte | session-<couche>-porte (porte : BASE_IMAGE, l'image de la
-# session déjà poussée, par empreinte). CACHE=1 (défaut) : couches en cache dans <première destination>/cache.
+# NOM : hub | session | session-<couche>. CACHE=1 (défaut) : couches en cache dans <première destination>/cache.
 # EXECUTOR : chemin de l'exécuteur kaniko (défaut /kaniko/executor).
 set -eu
-: "${NOM:?NOM attendu (hub, session, session-<couche>, ...-porte)}"
+: "${NOM:?NOM attendu (hub, session, session-<couche>)}"
 : "${DESTINATIONS:?DESTINATIONS attendu : préfixes des images, séparés par des espaces}"
 : "${IMAGE_TAG:?IMAGE_TAG attendu}"
 CACHE=${CACHE:-1}
@@ -25,10 +24,6 @@ PREMIERE=$1
 
 case "$NOM" in
   hub) fichier="$REMOTE/Dockerfile.service"; contexte=$ROOT; options="" ;;
-  *-porte)
-    : "${BASE_IMAGE:?BASE_IMAGE attendu : image de la session à reprendre, par empreinte}"
-    case "$BASE_IMAGE" in *@sha256:*) ;; *) echo "BASE_IMAGE sans empreinte (@sha256:...) : $BASE_IMAGE" >&2; exit 1 ;; esac
-    fichier="$REMOTE/Dockerfile.porte"; contexte=$REMOTE; options="--build-arg=IMAGE=$BASE_IMAGE" ;;
   session) fichier="$REMOTE/Dockerfile"; contexte=$ROOT; options="--target=myskills" ;;
   session-*)
     couche=${NOM#session-}

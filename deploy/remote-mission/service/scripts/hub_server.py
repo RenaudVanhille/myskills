@@ -30,8 +30,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
                                 sait la mettre en veille, oublie le cookie de la session ; renvoie l'accueil
     *    /...                   relayé vers la session si le cookie est valide
 
-Sessions : un backend de lib/backends.py, static (une interface déjà lancée), aca (une app Azure
-Container Apps par session) ou kubernetes (un Deployment par session), derrière la même interface. Chaque requête relayée est signée avec la clé de la session, que sa
+Sessions : un backend de lib/backends.py, static (une interface déjà lancée) ou kubernetes (un
+Deployment par session, AKS privé ou autre cluster), derrière la même interface. Chaque requête relayée est signée avec la clé de la session, que sa
 porte vérifie (session_entry.py). Droits d'écriture revérifiés toutes les hub.sweep_minutes ;
 session inutilisée depuis hub.retention_days (21) supprimée avec son espace.
 
@@ -1060,8 +1060,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
     def leave(self, record: dict) -> None:
         """Déconnecter (bouton ajouté par la porte) : requête du script de la page, même origine, en-tête propre.
 
-        Publie, puis met la session en veille (kubernetes ; sur Container Apps, la plateforme la met à zéro
-        sans requête). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
+        Publie, puis met la session en veille (backend qui sait l'endormir : kubernetes). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
         origin = self.headers.get("Origin")
         if (self.command != "POST" or self.headers.get("X-Myskills-Quitter") != "1"
                 or (origin and urlparse(origin).netloc != self.headers.get("Host", ""))):

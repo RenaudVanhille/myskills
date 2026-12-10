@@ -1,4 +1,4 @@
-# Dev local du hub des missions, comme sur Azure Container Apps mais sur le poste : un GitLab simulé
+# Dev local du hub des missions, comme sur le cluster mais sur le poste : un GitLab simulé
 # (connexion OAuth, droits), le hub, une session (porte signée et OpenCode web) et le LLM simulé
 # (aucun crédit). Depuis ce dossier :
 #

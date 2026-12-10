@@ -4,8 +4,8 @@ jetons signés, falsification refusée ; porte avec GitLab, modèles et tout le 
 seules entrées, aucune par défaut ; choix lu dans les topics sortie-<id> ; relais face à un serveur simulé :
 domaine permis relayé et journalisé, sans jeton (407), domaine hors liste, adresse IP en clair, port refusé, adresse
 privée sans egress.hosts, nom TLS différent du nom demandé, ECH, portée agent sans le domaine de la porte refusés ;
-porte : relais de la porte jamais transmis à l'agent ; relais LLM de la porte par le tunnel ; backends Kubernetes
-et Container Apps : jetons dans la session, renouvelés par set_egress, session sans DNS ; hub : sorties remises au
+porte : relais de la porte jamais transmis à l'agent ; relais LLM de la porte par le tunnel ; backend Kubernetes
+: jetons dans la session, renouvelés par set_egress, session sans DNS ; hub : sorties remises au
 choix de la mission à l'entrée (une fois), choix d'un mainteneur écrit en topics GitLab (Developer refusé).
 
 Usage : python sortie.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -281,7 +281,6 @@ def main() -> int:
 
     # -- backends ---------------------------------------------------------------------------------
     import k8s_sessions
-    import aca_sessions
     kcfg = {"hub": {"backend": {"kind": "kubernetes", "image": "img", "namespace": "ns", "api": "https://127.0.0.1:1"}}}
     kube = k8s_sessions.KubeBackend(kcfg, lambda p, v: "k" * 40, lambda *a, **k: None)
     items = dict((kind, body) for kind, body in kube.resources("m", "u", "c" * 32, "https://g/m.git", "main", 1, None, plan))
@@ -300,26 +299,6 @@ def main() -> int:
     expect("k8s : set_egress", patches and patches[0][2]["spec"]["template"]["metadata"]["annotations"]["myskills/egress-gate"] == none["gate"]
            and patches[0][2]["metadata"]["annotations"]["myskills/egress"] == none["fp"])
 
-    acfg = {"hub": {"backend": {"kind": "aca", "image": "img", "gate_image": "porte", "subscription": "s", "resource_group": "g",
-                                "environment": "e", "storage_account": "a"}}}
-    aca = aca_sessions.AcaBackend(acfg, lambda p, v: "k" * 40, lambda *a, **k: None)
-    body = aca.app_body("s-x", {"mission": "m"}, "u", "d" * 32, "https://g/m.git", "main", None, plan)
-    containers = body["properties"]["template"]["containers"]
-    gate_vars = {e["name"]: e.get("value") for e in containers[0]["env"]}
-    expect("aca : relais de la porte absent", gate_vars.get("HTTPS_PROXY") == plan["gate"] and gate_vars.get("EGRESS_AGENT_PROXY") == plan["agent"])
-    expect("aca : relais dans le conteneur de l'agent", not any(e["name"] in ("HTTPS_PROXY", "EGRESS_AGENT_PROXY") for e in containers[1]["env"]))
-    calls = []
-
-    def arm(method, url, api, body=None, ok=()):
-        calls.append((method, url, body))
-        return 200, {"properties": {"template": {"containers": [{"name": "session", "env": containers[0]["env"]}, containers[1]]}}}
-    aca.arm.call = arm
-    aca.set_egress("d" * 32, none)
-    patched = [c for c in calls if c[0] == "PATCH" and "tags" not in c[1]]
-    new_env = {e["name"]: e.get("value") for e in patched[0][2]["properties"]["template"]["containers"][0]["env"]}
-    expect("aca : set_egress", new_env.get("HTTPS_PROXY") == none["gate"] and new_env.get("EGRESS_AGENT_PROXY") == ""
-           and sum(1 for e in patched[0][2]["properties"]["template"]["containers"][0]["env"] if e["name"] == "HTTPS_PROXY") == 1)
-    expect("aca : étiquette egress", any("tags" in c[1] and c[2]["properties"]["tags"]["egress"] == none["fp"] for c in calls))
 
     # -- hub : sorties appliquées à l'entrée, choix d'un mainteneur ------------------------------------
     import hub_server

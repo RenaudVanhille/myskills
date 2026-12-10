@@ -3,7 +3,7 @@
 # ///
 """Recette de sécurité d'un déploiement réel : ce que la configuration promet, vérifié depuis l'endroit attaqué.
 
-    sonde  lancée DANS un conteneur de session (agent ou porte), par kubectl exec ou az containerapp exec :
+    sonde  lancée DANS un conteneur de session (agent ou porte), par kubectl exec :
            compte non root, sans capacité ni élévation (no_new_privs), sans jeton Kubernetes ; pas de DNS externe ;
            Internet, métadonnées du cloud, API Kubernetes et cibles --interdit injoignables en direct ; relais de
            sortie (HTTPS_PROXY) qui refuse un client sans jeton (407), une adresse IP en clair et un domaine hors

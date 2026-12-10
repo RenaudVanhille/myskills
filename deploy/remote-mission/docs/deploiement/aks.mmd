@@ -1,0 +1,44 @@
+---
+title: "Déploiement sur Azure : AKS privé (infra/aks)"
+---
+flowchart LR
+  subgraph g1["Cluster AKS privé (CNI Overlay, Cilium, nœuds sans adresse publique)"]
+    ing["Contrôleur d'Ingress (hub et *.sessions)"]
+    hub["Hub et sessions (chart Helm, namespace myskills)"]
+    cm["cert-manager (workload identity)"]
+    agk["Agent GitLab pour Kubernetes"]
+    api["API du cluster (adresse privée seulement)"]
+  end
+  subgraph g2["Groupe de ressources des missions"]
+    pip["Adresse d'entrée fixe (NSG : 443 depuis la liste blanche)"]
+    out["Adresse de sortie fixe"]
+    dnsz[("Zone Azure DNS (hub, *.sessions)")]
+  end
+  u(["Navigateur (plages hub_allowed_ips)"])
+  acr[("ACR existant (AcrPull des nœuds)")]
+  gl["GitLab (OAuth, API, git, KAS)"]
+  ci["Pipeline GitLab (id_token, Entra ID)"]
+  le["Let's Encrypt"]
+  llm["LiteLLM ou Foundry"]
+  u -->|"HTTPS"| pip
+  pip -->|"443"| ing
+  ing -->|"hub.host et s-ID"| hub
+  hub -->|"sessions : crée, endort, supprime"| api
+  agk -->|"connexion sortante (KAS)"| gl
+  agk -->|"helm upgrade du pipeline"| api
+  ci -->|"déclenche"| gl
+  ci -->|"pousse les images (kaniko)"| acr
+  cm -->|"défi DNS-01"| dnsz
+  cm -->|"certificats hub et joker"| le
+  hub -->|"tire les images par empreinte"| acr
+  hub -->|"sorties"| out
+  out -->|"OAuth, git HTTPS"| gl
+  out -->|"HTTPS, clé"| llm
+  classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
+  classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
+  classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
+  classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+  class dnsz,acr db
+  class gl,ci,le,llm external
+  class u person
+  class pip,ing,hub,cm,agk,api,out system

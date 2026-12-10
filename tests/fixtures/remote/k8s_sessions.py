@@ -272,7 +272,7 @@ def main() -> int:
         pass
     STATE["fail_kind"] = ""
     expect("création à moitié laissée", not [k for k in STORE if ("e" * 30) in k])
-    # Conformité à l'interface commune des backends (lib/backends.py), comme static et aca.
+    # Conformité à l'interface commune des backends (lib/backends.py), comme static.
     errors.extend(conformite_backend.behaviour(backend, "archi/portail", "dave", "7" * 32, "8" * 32, "r"))
     expect("jeton refusé par l'API simulée", STATE["bad_token"] == 0)
 

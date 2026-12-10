@@ -2,18 +2,18 @@
   "service": "remote-mission",
   "description": "Contrat du service des missions à distance (hors des skills) : hub, porte des sessions et relais de sortie, schémas de la configuration et des rapports. tests/run.py valide chaque rapport contre lui.",
   "inputs": [
-    "hub.json : missions déclarées ou découvertes par topic GitLab, contrôle d'accès (API GitLab), application OAuth GitLab, backend des sessions (static, aca, kubernetes)",
+    "hub.json : missions déclarées ou découvertes par topic GitLab, contrôle d'accès (API GitLab), application OAuth GitLab, backend des sessions (static, kubernetes)",
     "Navigateur de l'utilisateur connecté par GitLab"
   ],
   "outputs": [
     "Une session par utilisateur et par mission (OpenCode web en lecture seule), espace persistant entre deux visites",
     "Une branche session/<utilisateur> par session dans le dépôt de la mission, publiée au nom de l'utilisateur",
-    "Déploiement, hors des skills (deploy/remote-mission/) : images, Azure Container Apps ou chart Helm (Kubernetes), dev local docker-compose, guide"
+    "Déploiement, hors des skills (deploy/remote-mission/) : images, AKS privé (OpenTofu, infra/aks) et chart Helm (Kubernetes), dev local docker-compose, guide"
   ],
   "scripts": [
     {
       "name": "hub_server.py",
-      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static), une app Azure Container Apps interne par session (aca : deux partages Azure Files gardés entre deux visites, espace et état git, secrets dérivés de la clé du hub, étiquettes qui font foi) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu ; sorties par nom de domaine (egress) : jetons signés du relais de sortie remis à chaque session d'après le choix de sa mission (topics sortie-<id>, cases d'un mainteneur dans le hub ou à la création), renouvelés à l'entrée quand le choix a changé. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API d'Azure ou du cluster en https, clé de signature hors de la machine, section egress : noms de domaine, jokers trop larges refusés, domaines où l'on écrit signalés).",
+      "role": "Hub des missions, seul point exposé : connexion GitLab (OAuth read_api write_repository, state, PKCE ; jeton passé à la session dans l'appel signé de publication, jamais gardé par elle), page d'accueil des missions où l'utilisateur peut lire (vues avec son propre jeton) et de ses sessions (une par utilisateur et par mission, avec les autres utilisateurs présents sur la mission), ouverture d'une session après contrôle du droit d'écriture, entrée par un ticket à usage unique de 60 s échangé sur l'hôte de la session (s-<id>.<sessions_domain>) contre un cookie signé, propre à cet hôte (__Host-), lié à la session et à l'utilisateur, de courte durée (droits GitLab revérifiés à chaque nouvelle entrée) ; chaque requête de l'hôte de session est vérifiée puis relayée en flux (SSE) vers l'interface de session, cookie retiré, requête signée avec la clé de la session (HMAC de l'heure, de la méthode et du chemin, vérifiée par la porte de la session) ; sessions en local (static) ou un Deployment Kubernetes par session (kubernetes : Secret, deux PVC, Service interne, endormie après idle_minutes sans requête et réveillée à la suivante), page d'attente pendant le démarrage ; publication du travail à chaque entrée et par le bouton Publier, état (changements non publiés, conflit, échec) sur la page d'accueil, suppression de la session et de son espace avertie et confirmée si du travail n'est pas publié ; espace supprimé après retention_days sans usage ; droits d'écriture des propriétaires revérifiés toutes les sweep_minutes, entrée coupée tout de suite ; formulaires protégés (origine, jeton anti-CSRF), journal d'audit sans contenu ; sorties par nom de domaine (egress) : jetons signés du relais de sortie remis à chaque session d'après le choix de sa mission (topics sortie-<id>, cases d'un mainteneur dans le hub ou à la création), renouvelés à l'entrée quand le choix a changé. check valide la configuration (https, cookies sûrs, domaine des sessions hors du hub, hôte GitLab autorisé, API du cluster en https, clé de signature hors de la machine, section egress : noms de domaine, jokers trop larges refusés, domaines où l'on écrit signalés).",
       "usage": "uv run deploy/remote-mission/service/scripts/hub_server.py serve|check --config hub.json [--host H] [--port P] | --schema",
       "options": {
         "serve": "lance le hub (clé de signature dans hub.secret_env) ; rapport à l'arrêt",
@@ -200,11 +200,6 @@
                       "minLength": 1,
                       "description": "Image des sessions de la couche (défaut : backend.image)."
                     },
-                    "gate_image": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Azure Container Apps sans root : image de la porte de la couche (même construction, USER porte ; défaut : backend.gate_image)."
-                    },
                     "upstream": {
                       "type": "string",
                       "pattern": "^https?://",
@@ -295,7 +290,7 @@
                   }
                 },
                 "backend": {
-                  "description": "Où tournent les sessions : static (dev, tests), aca (Azure Container Apps) ou kubernetes.",
+                  "description": "Où tournent les sessions : static (dev, tests) ou kubernetes (AKS privé ou autre cluster).",
                   "anyOf": [
                     {
                       "type": "object",
@@ -325,226 +320,6 @@
                           "type": "string",
                           "pattern": "^[A-Z_][A-Z0-9_]*$",
                           "description": "Variable de la clé de signature partagée avec la porte de la session (session_entry.py), 32 caractères au moins."
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "kind",
-                        "subscription",
-                        "resource_group",
-                        "environment",
-                        "storage_account",
-                        "image"
-                      ],
-                      "additionalProperties": false,
-                      "description": "aca : une app Azure Container Apps par session, créée et supprimée par le hub (lib/aca_sessions.py).",
-                      "properties": {
-                        "kind": {
-                          "enum": [
-                            "aca"
-                          ]
-                        },
-                        "subscription": {
-                          "type": "string",
-                          "pattern": "^[0-9a-fA-F-]{36}$",
-                          "description": "Abonnement Azure."
-                        },
-                        "resource_group": {
-                          "type": "string",
-                          "pattern": "^[-\\w.()]{1,90}$",
-                          "description": "Groupe de ressources des sessions."
-                        },
-                        "environment": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9-]{0,59}$",
-                          "description": "Environnement Container Apps (en VNet, sortie filtrée)."
-                        },
-                        "storage_account": {
-                          "type": "string",
-                          "pattern": "^[a-z0-9]{3,24}$",
-                          "description": "Compte de stockage des partages Azure Files de session."
-                        },
-                        "image": {
-                          "type": "string",
-                          "minLength": 3,
-                          "description": "Image de session (Dockerfile), version épinglée."
-                        },
-                        "management_url": {
-                          "type": "string",
-                          "pattern": "^https?://[^/@]+$",
-                          "description": "Azure Resource Manager (défaut : https://management.azure.com) ; http seulement sur la machine (tests)."
-                        },
-                        "identity_client_id": {
-                          "type": "string",
-                          "description": "Identité managée du hub, si elle est affectée par l'utilisateur."
-                        },
-                        "registry": {
-                          "type": "object",
-                          "required": [
-                            "server",
-                            "identity"
-                          ],
-                          "additionalProperties": false,
-                          "description": "Registre privé de l'image, tiré avec une identité managée affectée aux sessions.",
-                          "properties": {
-                            "server": {
-                              "type": "string"
-                            },
-                            "identity": {
-                              "type": "string",
-                              "description": "Identifiant de ressource de l'identité."
-                            }
-                          }
-                        },
-                        "session_env": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string"
-                          },
-                          "description": "Variables non secrètes des sessions (adresse du LLM...)."
-                        },
-                        "session_secrets": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "string",
-                            "pattern": "^[A-Z_][A-Z0-9_]*$"
-                          },
-                          "description": "Secrets des sessions : variable de la session -> variable du hub qui tient la valeur (clé du LLM...)."
-                        },
-                        "branch_prefix": {
-                          "type": "string",
-                          "pattern": "^[\\w./-]+/$",
-                          "description": "Préfixe de la branche de session, suivi de l'utilisateur (défaut : session/)."
-                        },
-                        "agent_user": {
-                          "type": "string",
-                          "pattern": "^[a-z_][a-z0-9_-]*$",
-                          "description": "Porte en root seulement (sans gate_image) : compte de l'agent dans la session (défaut : myskills)."
-                        },
-                        "gate_image": {
-                          "type": "string",
-                          "minLength": 3,
-                          "description": "Image de la porte (cible -porte du Dockerfile, USER porte uid 10002), version épinglée : session sans root, porte et agent (image, USER myskills) en deux conteneurs. Absente : porte en root dans un seul conteneur (à éviter)."
-                        },
-                        "gate_cpu": {
-                          "type": "number",
-                          "minimum": 0.25,
-                          "description": "Sans root : vCPU de la porte, pris sur cpu (défaut : 0,25)."
-                        },
-                        "gate_memory": {
-                          "type": "string",
-                          "pattern": "^[0-9.]+Gi$",
-                          "description": "Sans root : mémoire de la porte, prise sur memory (défaut : 0.5Gi)."
-                        },
-                        "cpu": {
-                          "type": "number",
-                          "minimum": 0.25,
-                          "description": "vCPU par session (défaut : 1)."
-                        },
-                        "memory": {
-                          "type": "string",
-                          "pattern": "^[0-9.]+Gi$",
-                          "description": "Mémoire par session (défaut : 2Gi)."
-                        },
-                        "min_replicas": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "description": "0 (défaut) : la session s'endort sans requête et sauve son travail."
-                        },
-                        "share_gib": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "description": "Taille du partage de session en Gio (défaut : 5)."
-                        },
-                        "workload_profile": {
-                          "type": "string",
-                          "description": "Profil de charge (défaut : Consumption)."
-                        },
-                        "mount_options": {
-                          "type": "string",
-                          "description": "Options de montage du partage (défaut : compte de l'agent, nobrl)."
-                        },
-                        "budget": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "api",
-                            "max_usd"
-                          ],
-                          "description": "Coût LLM et budget par session (lib/budget.py, mode LiteLLM seulement) : une clé virtuelle LiteLLM par session, créée par le hub avec un budget en dollars et donnée à la session à la place de la clé partagée ; LiteLLM refuse les appels une fois le budget atteint. Coût affiché sur la carte de la session et sommé sur chaque mission.",
-                          "properties": {
-                            "api": {
-                              "type": "string",
-                              "pattern": "^https://|^http://(127\\.0\\.0\\.1|localhost)[:/]",
-                              "description": "Adresse de LiteLLM (API d'administration), en https."
-                            },
-                            "admin_key_env": {
-                              "type": "string",
-                              "description": "Variable du hub qui porte la clé d'administration LiteLLM (défaut : LITELLM_ADMIN_KEY)."
-                            },
-                            "key_env": {
-                              "type": "string",
-                              "pattern": "^[A-Z_][A-Z0-9_]*$",
-                              "description": "Variable de la session qui reçoit sa clé, celle citée par la configuration d'OpenCode ({env:...}) (défaut : LITELLM_API_KEY)."
-                            },
-                            "max_usd": {
-                              "type": "number",
-                              "exclusiveMinimum": 0,
-                              "description": "Budget d'une session en dollars (budget_usd d'une mission de la configuration le remplace)."
-                            },
-                            "duration": {
-                              "type": "string",
-                              "pattern": "^[0-9]+[smhd]$",
-                              "description": "Remise à zéro du budget (ex. 30d) ; absent : budget pour toute la vie de la session."
-                            },
-                            "models": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              },
-                              "description": "Modèles permis à la clé (défaut : ceux de LiteLLM)."
-                            }
-                          }
-                        },
-                        "telemetry": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "description": "Télémétrie LLM facultative (désactivée par défaut), vers la passerelle LiteLLM des sessions seulement (lib/telemetrie.py) : métadonnées en en-têtes (litellm) et/ou traces LiteLLM Lens avec le contenu des tours (lens).",
-                          "properties": {
-                            "litellm": {
-                              "type": "boolean",
-                              "description": "true : en-têtes x-litellm-session-id, x-litellm-tags et x-litellm-spend-logs-metadata (session, mission, utilisateur) sur les appels existants ; aucun contenu en plus (défaut : false)."
-                            },
-                            "user": {
-                              "enum": [
-                                "pseudonyme",
-                                "identifiant",
-                                "aucun"
-                              ],
-                              "description": "Utilisateur envoyé : pseudonyme stable tiré de la clé du hub (défaut), identifiant GitLab, ou rien."
-                            },
-                            "tags": {
-                              "type": "array",
-                              "maxItems": 10,
-                              "items": {
-                                "type": "string",
-                                "pattern": "^[\\w.:/@-]{1,80}$"
-                              },
-                              "description": "Étiquettes ajoutées à myskills et mission:<chemin> (équipe, centre de coût...)."
-                            },
-                            "lens": {
-                              "type": "boolean",
-                              "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
-                            },
-                            "lens_max_content": {
-                              "type": "integer",
-                              "minimum": 1000,
-                              "maximum": 1000000,
-                              "description": "Longueur maximale gardée par prompt, réponse ou résultat d'outil dans une trace Lens, en caractères (défaut : 200000)."
-                            }
-                          }
                         }
                       }
                     },

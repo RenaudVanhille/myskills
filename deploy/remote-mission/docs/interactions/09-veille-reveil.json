@@ -19,7 +19,7 @@
   },
   {
    "id": "pf",
-   "label": "ACA ou Kubernetes",
+   "label": "Kubernetes",
    "box": "Tiers"
   }
  ],
@@ -37,31 +37,10 @@
    "kind": "call"
   },
   {
-   "block": "alt",
-   "branches": [
-    {
-     "when": "Kubernetes",
-     "messages": [
-      {
-       "from": "hub",
-       "to": "pf",
-       "label": "replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)",
-       "kind": "call"
-      }
-     ]
-    },
-    {
-     "when": "Container Apps",
-     "messages": [
-      {
-       "note": "min_replicas 0 : la plateforme met l'app à zéro sans requête",
-       "over": [
-        "pf"
-       ]
-      }
-     ]
-    }
-   ]
+   "from": "hub",
+   "to": "pf",
+   "label": "replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)",
+   "kind": "call"
   },
   {
    "from": "pf",
@@ -88,31 +67,10 @@
    "kind": "call"
   },
   {
-   "block": "alt",
-   "branches": [
-    {
-     "when": "Kubernetes",
-     "messages": [
-      {
-       "from": "hub",
-       "to": "pf",
-       "label": "replicas 1 (upstream)",
-       "kind": "call"
-      }
-     ]
-    },
-    {
-     "when": "Container Apps",
-     "messages": [
-      {
-       "from": "hub",
-       "to": "pf",
-       "label": "première requête : la plateforme démarre l'app",
-       "kind": "call"
-      }
-     ]
-    }
-   ]
+   "from": "hub",
+   "to": "pf",
+   "label": "replicas 1 (upstream)",
+   "kind": "call"
   },
   {
    "from": "hub",

@@ -1,12 +1,11 @@
 """Backends de sessions du hub : une interface, plusieurs plateformes.
 
 Le hub ne connaît que Backend : il le crée par make() d'après hub.backend.kind et ne teste que ses
-capacités déclarées (can_sleep, can_set_egress), jamais la plateforme. Ajouter une plateforme (AKS avec
-Kata, ACA dynamic sessions...) = une classe qui hérite de Backend et une ligne dans KINDS, sans toucher
+capacités déclarées (can_sleep, can_set_egress), jamais la plateforme. Ajouter une plateforme (Kata,
+sessions isolées d'un fournisseur...) = une classe qui hérite de Backend et une ligne dans KINDS, sans toucher
 au hub. Le cas mission-distance-backends joue la même conformité sur chaque backend.
 
     static      StaticBackend (ce module) : interface déjà lancée, poste seul, dev, tests
-    aca         AcaBackend (aca_sessions.py) : une app Azure Container Apps par session
     kubernetes  KubeBackend (k8s_sessions.py) : un Deployment par session
 
 Un enregistrement de session (record) a au moins id, mission, owner, created ; selon le backend
@@ -166,9 +165,8 @@ class StaticBackend(Backend):
         return []
 
 
-# kind -> (module, classe) ; import à la demande : un hub ACA ne charge pas le backend Kubernetes.
-KINDS = {"static": ("backends", "StaticBackend"), "aca": ("aca_sessions", "AcaBackend"),
-         "kubernetes": ("k8s_sessions", "KubeBackend")}
+# kind -> (module, classe) ; import à la demande : un hub de dev ne charge pas le backend Kubernetes.
+KINDS = {"static": ("backends", "StaticBackend"), "kubernetes": ("k8s_sessions", "KubeBackend")}
 
 
 def backend_class(kind: str) -> type[Backend]:
