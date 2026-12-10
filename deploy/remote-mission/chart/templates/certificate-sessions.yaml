@@ -1,0 +1,16 @@
+{{- if and .Values.hub.ingress.enabled .Values.hub.ingress.clusterIssuer }}
+# Certificat joker des sessions (*.<sessionsDomain>), demandé à cert-manager : un nom par session, sans DNS à
+# toucher à l'ouverture d'une session.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "myskills.name" . }}-sessions
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.hub.ingress.sessionsTlsSecret }}
+  dnsNames: [{{ printf "*.%s" .Values.hub.sessionsDomain | quote }}]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.hub.ingress.clusterIssuer }}
+{{- end }}

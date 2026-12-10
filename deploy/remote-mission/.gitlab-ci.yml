@@ -44,6 +44,11 @@ variables:
   TOFU_SHA256: ac05d9952662c7db28dd57e93f0a68018837bfdf9342384ec0987977c16a9645    # tofu_<v>_linux_amd64.tar.gz
   KUBECTL_VERSION: v1.34.2
   KUBECTL_SHA256: 9591f3d75e1581f3f7392e6ad119aab2f28ae7d6c6e083dc5d22469667f27253  # linux/amd64
+  # Socle du cluster AKS (ci/socle.sh) : charts vérifiés contre ces empreintes, images épinglées dans socle/*.yaml.
+  TRAEFIK_CHART_VERSION: 43.1.0
+  TRAEFIK_CHART_SHA256: 301a57a778c4ad7130dfe6bd13a5ed6c546551b9a22df45cc90a3fb206acf53f
+  CERT_MANAGER_CHART_VERSION: v1.21.3
+  CERT_MANAGER_CHART_SHA256: 9ec67938b2981d8b333af61b3fcf53e26b4f6f5deb7ccda3de4ea116bb373a17
 
 # -- outils ---------------------------------------------------------------------------------------------
 # Sections repliables des journaux (debut, fin) et variables obligatoires (requis).
@@ -85,6 +90,7 @@ verifier:chart:
       for values in "$chart/ci/dns-values.yaml" "$chart/ci/sortie-values.yaml" deploy/remote-mission/dev/k8s/values.yaml; do
         helm template myskills "$chart" -n myskills -f "$values" > /dev/null
       done
+      helm template myskills "$chart" -n myskills -f "$chart/ci/dns-values.yaml" -f "$chart/ci/aks-values.yaml" > /dev/null
       if [ -n "${HELM_VALUES:-}" ] && [ -f "$HELM_VALUES" ]; then
         helm template myskills "$chart" -n myskills -f "$HELM_VALUES" > /dev/null
       fi
@@ -228,7 +234,11 @@ azure:apply:
     - |
       debut sorties "Sorties (DNS, listes blanches, valeurs du chart)"
       tofu output   # aucune sortie sensible : adresses, noms, serveurs DNS, identifiant de cert-manager
+      tofu output -raw socle_env > "$CI_PROJECT_DIR/socle.env"   # pour aks:socle (rapport dotenv)
       fin sorties
+  artifacts:
+    reports:
+      dotenv: socle.env
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
@@ -266,17 +276,9 @@ aks:demarrer:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $AKS_ACTION == "start" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
 # -- Kubernetes (chart Helm) -----------------------------------------------------------------------------
-# HELM_VALUES : variable CI/CD de type fichier, protégée (mes-valeurs.yaml du README) ; images imposées par le
-# pipeline, par empreinte. Accès au cluster : agent GitLab pour Kubernetes (KUBE_CONTEXT, accès CI limité à ce
-# projet et à l'environnement protégé) ou KUBECONFIG (fichier, protégé). Les Secrets du namespace (myskills-hub,
-# myskills-session...) sont créés à part, jamais par la CI.
-kubernetes:deploy:
-  stage: deployer
+# kubectl épinglé et contexte du cluster (agent GitLab pour Kubernetes ou KUBECONFIG).
+.kube:
   image: $HELM_IMAGE
-  resource_group: missions-kubernetes
-  needs: [images, {job: "azure:apply", optional: true}]
-  environment:
-    name: missions-kubernetes
   before_script:
     - *fonctions
     - |
@@ -286,6 +288,40 @@ kubernetes:deploy:
       chmod +x /usr/local/bin/kubectl
       [ -z "$KUBE_CONTEXT" ] || kubectl config use-context "$KUBE_CONTEXT"
       fin outils
+
+# Socle de l'AKS (ci/socle.sh), après azure:apply, dont il reçoit les sorties (SOCLE_*) : Traefik sur l'adresse fixe
+# et la liste blanche, cert-manager et son émetteur Let's Encrypt (DNS-01, workload identity). Une fois, puis à
+# chaque changement du module ou d'une version du socle.
+aks:socle:
+  extends: .kube
+  stage: deployer
+  resource_group: missions-kubernetes
+  needs: [azure:apply]
+  environment:
+    name: missions-azure
+  script:
+    - |
+      requis KUBE_CONTEXT SOCLE_DNS_ZONE
+      debut socle "Socle : Traefik $TRAEFIK_CHART_VERSION, cert-manager $CERT_MANAGER_CHART_VERSION"
+      sh deploy/remote-mission/ci/socle.sh
+      fin socle
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+
+# HELM_VALUES : variable CI/CD de type fichier, protégée (mes-valeurs.yaml du README) ; images imposées par le
+# pipeline, par empreinte. Accès au cluster : agent GitLab pour Kubernetes (KUBE_CONTEXT, accès CI limité à ce
+# projet et à l'environnement protégé) ou KUBECONFIG (fichier, protégé). Les Secrets du namespace (myskills-hub,
+# myskills-session...) sont créés à part, jamais par la CI.
+kubernetes:deploy:
+  extends: .kube
+  stage: deployer
+  resource_group: missions-kubernetes
+  needs: [images, {job: "azure:apply", optional: true}, {job: "aks:socle", optional: true}]
+  environment:
+    name: missions-kubernetes
   script:
     - |
       requis HELM_VALUES DIGEST_HUB DIGEST_SESSION

@@ -1,0 +1,11 @@
+# Configuration de l'agent GitLab pour Kubernetes du cluster AKS privé (agent missions-aks). À copier dans le projet
+# GitLab qui porte ce dépôt, sous .gitlab/agents/missions-aks/config.yaml, en remplaçant <groupe/projet> : seul ce
+# projet, et seulement ses jobs des environnements protégés de déploiement, reçoivent un contexte vers le cluster
+# (KUBE_CONTEXT=<groupe/projet>:missions-aks). L'agent ouvre lui-même la connexion vers GitLab (KAS) : l'API du
+# cluster reste privée. Installation : README, « Déployer depuis GitLab CI ».
+ci_access:
+  projects:
+    - id: <groupe/projet>
+      environments:
+        - missions-azure
+        - missions-kubernetes

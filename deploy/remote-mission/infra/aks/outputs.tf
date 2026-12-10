@@ -45,3 +45,22 @@ output "dns_zone_resource_group" {
 output "subscription_id" {
   value = data.azurerm_client_config.courant.subscription_id
 }
+
+# Socle du cluster (ci/socle.sh) au format dotenv : la CI l'écrit en rapport d'azure:apply pour le job aks:socle.
+# Noms et adresses seulement, aucun secret.
+output "socle_env" {
+  value = join("\n", [
+    "SOCLE_RESOURCE_GROUP=${azurerm_resource_group.missions.name}",
+    "SOCLE_CLUSTER=${azurerm_kubernetes_cluster.missions.name}",
+    "SOCLE_INGRESS_IP_NAME=${azurerm_public_ip.ingress.name}",
+    "SOCLE_INGRESS_IP=${azurerm_public_ip.ingress.ip_address}",
+    "SOCLE_ALLOWED_IPS=${join(",", var.hub_allowed_ips)}",
+    "SOCLE_SUBSCRIPTION_ID=${data.azurerm_client_config.courant.subscription_id}",
+    "SOCLE_DNS_ZONE=${local.dns_zone.name}",
+    "SOCLE_DNS_ZONE_RG=${local.dns_zone.resource_group_name}",
+    "SOCLE_CERT_MANAGER_CLIENT_ID=${azurerm_user_assigned_identity.cert_manager.client_id}",
+    "SOCLE_HUB_HOST=${var.hub_label}.${var.dns_zone_name}",
+    "SOCLE_SESSIONS_DOMAIN=${var.sessions_label}.${var.dns_zone_name}",
+    "",
+  ])
+}

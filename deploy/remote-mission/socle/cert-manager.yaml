@@ -1,0 +1,33 @@
+# cert-manager du cluster AKS (ci/socle.sh) : certificats Let's Encrypt du hub et joker des sessions par le défi
+# DNS-01 sur la zone Azure DNS du module, sans secret (workload identity : identité cert_manager_client_id du module,
+# fédérée au compte de service cert-manager/cert-manager). Images épinglées par empreinte (v1.21.3).
+crds:
+  enabled: true
+  keep: true
+global:
+  leaderElection:
+    namespace: cert-manager
+image:
+  digest: sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc
+podLabels:
+  azure.workload.identity/use: "true"   # jeton fédéré monté par le webhook de workload identity d'AKS
+serviceAccount:
+  labels:
+    azure.workload.identity/use: "true"
+prometheus:
+  enabled: false
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+webhook:
+  image:
+    digest: sha256:055ac8e9de6a0ba6763794838fe38944acc650f68ebe1b01dd8be079e580f458
+cainjector:
+  image:
+    digest: sha256:083d0e906f8eb44e255fe4ff817ae54e49f9ed82e22f1011bb4e9e4f4b8a641f
+acmesolver:
+  image:
+    digest: sha256:c8c1225bb2fe8ab37a330b77f0d8c2ee6a41210fcb54fc07ca606ab9a022b8b7
+startupapicheck:
+  image:
+    digest: sha256:1c519d4afca1413d1e4ccd78bdc756184418ab55a34569a3b3de39d32f9974e1

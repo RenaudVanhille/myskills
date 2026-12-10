@@ -1,0 +1,15 @@
+{{- if and .Values.hub.ingress.enabled .Values.hub.ingress.clusterIssuer }}
+# Certificat de l'hôte du hub, demandé à cert-manager (socle AKS : Let's Encrypt par DNS-01, ci/socle.sh).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "myskills.name" . }}-hub
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.hub.ingress.tlsSecret }}
+  dnsNames: [{{ .Values.hub.host | quote }}]
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef:
+    kind: ClusterIssuer
+    name: {{ .Values.hub.ingress.clusterIssuer }}
+{{- end }}
