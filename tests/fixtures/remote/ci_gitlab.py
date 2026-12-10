@@ -290,6 +290,8 @@ def check_pipeline(temp: Path) -> None:
     expect(f"Azure : id_token pour Entra ID ({tokens})", tokens == ["api://AzureADTokenExchange"] * 2
            and pipeline[".azure-tofu"]["variables"]["ARM_USE_OIDC"] == "true"
            and pipeline[".azure-tofu"]["variables"].get("TF_VAR_state_use_oidc") == "true")
+    expect("Azure : tofu output sans -var-file (clé de l'état : variables exigées)",
+           all("-var-file=" in l for l in text.splitlines() if re.match(r"\s*-?\s*tofu (output|plan|init -lockfile=readonly -var)", l)))
     expect("Azure : timeout des jobs à id_token trop long", pipeline[".kaniko"]["timeout"] == "2h" and pipeline[".azure-tofu"]["timeout"] == "30m")
     expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret|AZURE_PASSWORD", text))
     kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
