@@ -98,6 +98,10 @@ litellm:
     enabled: false
     lens: false
     lensMaxContent: 200000   # caractères gardés par prompt, réponse ou résultat d'outil
+    # Adresse de Lens quand LiteLLM ne sert pas /v1/traces (autre hôte, https) ; vide : litellm.url. Joint par le
+    # relais de sortie (egress.enabled), ou par ses adresses (lensCidrs, plus sessions.hostAliases sans DNS).
+    lensUrl: ""
+    lensCidrs: []
     user: pseudonyme   # pseudonyme (stable, tiré de la clé du hub) | identifiant (login GitLab) | aucun
     tags: []           # étiquettes ajoutées à myskills et mission:<chemin>, ex. [equipe:archi]
   # Budget LLM par session (facultatif, sans effet avec llm.provider: foundry) : le hub crée dans LiteLLM une clé

@@ -7,8 +7,9 @@ Désactivée par défaut, réglée par hub.backend.telemetry :
   x-litellm-spend-logs-metadata), rangées dans les journaux de dépenses. Aucun contenu en plus.
 - lens : plugin OpenCode de LiteLLM Lens (litellm-lens-opencode, MIT, épinglé dans l'image) qui
   envoie chaque tour en trace : prompt, réponse, appels de modèle et d'outils AVEC LEUR CONTENU
-  (fichiers lus, sorties de commandes). Envoyé à la passerelle LiteLLM des sessions seulement
-  (LITELLM_BASE_URL, même hôte que les appels de modèle : aucun nouveau flux), avec la clé des sessions.
+  (fichiers lus, sorties de commandes). Envoyé à la passerelle LiteLLM des sessions (LITELLM_BASE_URL, même
+  hôte que les appels de modèle : aucun nouveau flux) ou, avec lens_url, à l'adresse de Lens quand LiteLLM ne la
+  sert pas (un hôte de plus, en https seulement), toujours avec la clé des sessions et par le relais de la porte.
 
 Côté hub : session_env() donne la variable LLM_TELEMETRY de la session (JSON). Côté session :
 opencode_config() ajoute en-têtes et plugin à une copie de la configuration d'OpenCode ; la
@@ -48,6 +49,8 @@ def session_env(backend: dict, mission: str, user: str, sid: str, derive) -> dic
         spec.update(session_id=sid, tags=[t for t in tags if TAG.match(t)], metadata=metadata)
     if options.get("lens"):
         spec["lens"] = {"max_content": int(options.get("lens_max_content", LENS_MAX))}
+        if options.get("lens_url"):
+            spec["lens"]["url"] = str(options["lens_url"])
     return {VARIABLE: json.dumps(spec, ensure_ascii=True, separators=(",", ":"))}
 
 
@@ -88,10 +91,12 @@ def opencode_config(config: dict, raw: str, lens_plugin: str = "", gateway: str 
         changed = True
     lens = spec.get("lens")
     if isinstance(lens, dict):
+        if lens.get("url"):  # Lens hors de LiteLLM : https seulement (pas de repli sur la passerelle)
+            gateway = str(lens["url"]) if str(lens["url"]).startswith("https://") else ""
         if not lens_plugin:
             warnings.append("traces Lens demandées mais plugin absent de l'image (LENS_PLUGIN) : non envoyées")
         elif not gateway.startswith(("https://", "http://127.0.0.1", "http://localhost", "http://llm-simule")):
-            warnings.append("traces Lens demandées sans adresse LiteLLM sûre (LITELLM_BASE_URL en https) : non envoyées")
+            warnings.append("traces Lens demandées sans adresse sûre (LITELLM_BASE_URL ou lens_url en https) : non envoyées")
         else:
             limit = lens.get("max_content")
             plugin = {"package": lens_plugin, "options": {

@@ -517,6 +517,11 @@
                               "type": "boolean",
                               "description": "true : plugin OpenCode de LiteLLM Lens, une trace par tour envoyée à LITELLM_BASE_URL/v1/traces avec la clé des sessions. ATTENTION : la trace contient prompts, réponses et entrées/sorties des outils (fichiers de la mission). Défaut : false."
                             },
+                            "lens_url": {
+                              "type": "string",
+                              "pattern": "^https://[^/?#@\\s]+(/[^?#\\s]*)?$",
+                              "description": "Adresse de LiteLLM Lens quand la passerelle LiteLLM ne sert pas /v1/traces (autre hôte, https seulement) : les traces y vont, par le relais de la porte, avec la clé des sessions. Vide : LITELLM_BASE_URL."
+                            },
                             "lens_max_content": {
                               "type": "integer",
                               "minimum": 1000,

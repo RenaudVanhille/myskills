@@ -38,6 +38,19 @@ spec:
         {{- end }}
       ports: [{port: {{ $llm.port }}}]
     {{- end }}
+    {{- if include "myskills.lensHost" . }}
+    {{- $t := .Values.litellm.telemetry }}
+    {{- if $t.lensCidrs }}
+    # LiteLLM Lens (traces, litellm.telemetry.lensUrl) : la porte seule l'appelle, par son relais LLM.
+    - to:
+        {{- range $t.lensCidrs }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      ports: [{port: 443}]
+    {{- else if not .Values.egress.enabled }}
+    {{- fail "litellm.telemetry.lensUrl : adresses de Lens attendues (litellm.telemetry.lensCidrs), ou egress.enabled (Lens joint par le relais de sortie)" }}
+    {{- end }}
+    {{- end }}
     {{- if .Values.egress.enabled }}
     # Relais de sortie : domaines de la mission (jeton signé de la session), GitLab et modèles sans adresses fixes.
     - to:

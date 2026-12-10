@@ -95,6 +95,13 @@ def main() -> int:
     expect("fournisseurs non dirigés vers le relais", copy["providers"]["foundry"]["settings"]["baseURL"] == f"http://127.0.0.1:{port}/foundry"
            and copy["providers"]["litellm"]["settings"]["baseURL"] == f"http://127.0.0.1:{port}/litellm"
            and copy["plugins"][0]["options"]["url"] == f"http://127.0.0.1:{port}/traces")
+    # Lens sur un autre hôte que LiteLLM (lens_url) : la route des traces vise cet hôte, avec la même clé.
+    lens_config = json.loads(json.dumps(config))
+    lens_config["plugins"][0]["options"]["url"] = "https://lens.exemple.local"
+    _, lens_routes, _ = llm_relay.plan(lens_config, {"LITELLM_LENS_OPENCODE_API_KEY": LITELLM_KEY, "LITELLM_API_KEY": LITELLM_KEY}, port)
+    traces = [r for r in lens_routes if r["prefix"] == "/traces"]
+    expect(f"traces Lens hors de lens_url ({traces})", len(traces) == 1 and traces[0]["upstream"] == "https://lens.exemple.local"
+           and traces[0]["paths"] == ("/v1/traces",))
     relay = llm_relay.Relay(port, routes)
     try:
         sub = env["ANTHROPIC_FOUNDRY_API_KEY"]

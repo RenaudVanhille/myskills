@@ -107,6 +107,15 @@ def main() -> int:
         expect("Lens sans plugin accepté", copy is None and any("plugin absent" in w for w in warnings))
         copy, warnings = telemetrie.opencode_config(json.loads(before), lens_only[telemetrie.VARIABLE], str(plugin), "http://litellm.exemple.local/v1")
         expect("Lens vers LiteLLM en http hors de la machine accepté", copy is None and any("https" in w for w in warnings))
+        # Lens sur un autre hôte que LiteLLM (lens_url) : traces vers lui, https seulement, sans repli sur LiteLLM.
+        lens_url = telemetrie.session_env({"telemetry": {"lens": True, "lens_url": "https://lens.exemple.local"}},
+                                          "archi/demo", "alice", sid, derive)
+        expect("lens_url absent de LLM_TELEMETRY", json.loads(lens_url[telemetrie.VARIABLE])["lens"].get("url") == "https://lens.exemple.local")
+        copy, warnings = telemetrie.opencode_config(json.loads(before), lens_url[telemetrie.VARIABLE], str(plugin), "https://litellm.exemple.local/v1")
+        expect("traces Lens pas envoyées à lens_url", copy is not None and copy["plugins"][-1]["options"]["url"] == "https://lens.exemple.local")
+        lens_http = telemetrie.session_env({"telemetry": {"lens": True, "lens_url": "http://lens.exemple.local"}}, "archi/demo", "alice", sid, derive)
+        copy, warnings = telemetrie.opencode_config(json.loads(before), lens_http[telemetrie.VARIABLE], str(plugin), "https://litellm.exemple.local/v1")
+        expect("lens_url en http accepté ou repli sur LiteLLM", copy is None and any("https" in w for w in warnings))
 
         foundry = REMOTE / "dev" / "opencode.foundry.json"
         copy, warnings = telemetrie.opencode_config(json.loads(foundry.read_text(encoding="utf-8")), values[telemetrie.VARIABLE])
