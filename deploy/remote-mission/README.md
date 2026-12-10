@@ -724,8 +724,11 @@ aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'a
 
 Agent GitLab sur l'AKS privé, une fois après `azure:apply` :
 
-1. Dans le projet GitLab, `.gitlab/agents/missions-aks/config.yaml`, copié de `socle/agent-gitlab.config.yaml` :
-   accès CI limité à ce projet et à ses environnements `missions-azure` et `missions-kubernetes`.
+1. `.gitlab/agents/missions-aks/config.yaml`, copié de `socle/agent-gitlab.config.yaml` : accès CI limité au projet
+   qui porte ce dépôt et à ses environnements `missions-azure` et `missions-kubernetes`. De préférence dans un petit
+   projet GitLab à part (configuration de l'agent), et non dans ce dépôt : un dépôt mis en miroir depuis GitHub
+   reste ainsi générique, sans rien de l'environnement GitLab. L'agent enregistré dans ce projet sert les pipelines
+   du projet du dépôt, désigné dans `ci_access`.
 2. Opérer > Clusters Kubernetes > Connecter un cluster, agent `missions-aks` : GitLab donne le jeton
    de l'agent : un secret, gardé dans le cluster seulement (jamais dans le dépôt ni dans une variable CI) ; il y
    arrive par l'API d'Azure (HTTPS, droits d'administrateur du cluster). En cas de doute, le révoquer dans GitLab et
@@ -739,7 +742,9 @@ Agent GitLab sur l'AKS privé, une fois après `azure:apply` :
      --set config.kasAddress=wss://<gitlab>/-/kubernetes-agent/ --set config.token=<jeton de l'agent>"
    ```
 
-`KUBE_CONTEXT` vaut alors `<groupe/projet>:missions-aks`. Ensuite, dans l'ordre : `azure:plan`, `azure:apply`,
+`KUBE_CONTEXT` vaut alors `<projet de l'agent>:missions-aks`. Le reste de l'environnement GitLab ne vit pas non
+plus dans le dépôt : variables CI/CD (tableau ci-dessous, `TOFU_VARS` et `HELM_VALUES` en type fichier), chemin du
+pipeline et pipelines planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `azure:apply`,
 `aks:socle` (une fois, puis à chaque changement du socle), `kubernetes:deploy`.
 
 | Variable CI/CD | Cible | Contenu |
