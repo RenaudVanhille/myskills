@@ -65,6 +65,9 @@ hub:
     className: nginx
     tlsSecret: missions-tls          # certificat de hub.host
     sessionsTlsSecret: sessions-tls  # certificat wildcard *.<sessionsDomain>
+    # ClusterIssuer de cert-manager (AKS : letsencrypt-azure-dns, posé par ci/socle.sh) : le chart demande alors les
+    # deux certificats ci-dessus. Vide : secrets TLS créés à part.
+    clusterIssuer: ""
     # Dépôt de documents dans une session : 50 Mo par fichier (UPLOAD_MAX_MB de la session), relayés en flux.
     annotations:
       nginx.ingress.kubernetes.io/proxy-body-size: "60m"

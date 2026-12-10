@@ -6,6 +6,8 @@
 GitLab ni Azure : kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destination par registre,
 cache, empreinte exportée en dotenv, couche inconnue et échec refusés) ; aks.sh contre un Entra ID et un ARM simulés
 (federated token échangé, arrêt puis attente de l'état, cluster déjà arrêté, échange refusé, variable manquante) ;
+socle.sh avec helm, kubectl et wget simulés (chart vérifié par empreinte, adresse fixe et liste blanche du contrôleur
+d'Ingress, émetteur DNS-01 par workload identity, plage invalide et chart altéré refusés), images du socle épinglées ;
 pipeline : syntaxe shell de chaque job (ancres et !reference résolues) ; chaîne d'approvisionnement (images d'outils
 par empreinte, binaires vérifiés contre une empreinte écrite dans le pipeline, verrou OpenTofu en lecture seule, ni
 dind ni privileged) ; identifiants (pas de secret Azure, federated token, ACR par acr-env, jobs sensibles sur
@@ -35,6 +37,7 @@ REMOTE = SKILLS.parent / "deploy" / "remote-mission"
 PIPELINE = REMOTE / ".gitlab-ci.yml"
 KANIKO = REMOTE / "ci" / "kaniko.sh"
 AKS = REMOTE / "ci" / "aks.sh"
+SOCLE = REMOTE / "ci" / "socle.sh"
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -198,11 +201,73 @@ def check_aks() -> None:
         server.shutdown()
 
 
+SOCLE_STUB = r"""#!/bin/sh
+echo "$(basename "$0") $*" >> "$JOURNAL"
+case "$(basename "$0")" in
+  wget) while [ $# -gt 0 ]; do [ "$1" = -O ] && { printf 'chart' > "$2"; shift; }; shift; done ;;
+  kubectl) cat >> "$JOURNAL" ;;
+esac
+exit 0
+"""
+
+
+def socle(temp: Path, **extra: str) -> tuple[int, str, str]:
+    stubs = temp / "socle-bin"
+    stubs.mkdir(exist_ok=True)
+    for tool in ("wget", "helm", "kubectl"):
+        (stubs / tool).write_text(SOCLE_STUB, encoding="utf-8", newline="\n")
+        (stubs / tool).chmod(0o755)
+    journal = temp / "socle.txt"
+    journal.write_text("", encoding="utf-8")
+    keep = {k: v for k, v in os.environ.items() if k in ("HOME", "LANG", "SYSTEMROOT", "TMP", "TEMP")}
+    empreinte = "cc57fc1903e444cf6a726490b43b27ee9f87facc037f86872201847c565b45fb"   # sha256("chart")
+    env = dict(keep, PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", JOURNAL=str(journal), TMPDIR=str(temp),
+               SOCLE_RESOURCE_GROUP="rg-missions", SOCLE_INGRESS_IP_NAME="myskills-entree",
+               SOCLE_ALLOWED_IPS="203.0.113.0/24,198.51.100.4/32", SOCLE_SUBSCRIPTION_ID="s", SOCLE_DNS_ZONE="missions.exemple.fr",
+               SOCLE_DNS_ZONE_RG="rg-missions", SOCLE_CERT_MANAGER_CLIENT_ID="1111", TRAEFIK_CHART_VERSION="43.1.0",
+               TRAEFIK_CHART_SHA256=empreinte, CERT_MANAGER_CHART_VERSION="v1.21.3", CERT_MANAGER_CHART_SHA256=empreinte)
+    env.update(extra)
+    done = subprocess.run(["sh", str(SOCLE)], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8")
+
+
+def check_socle(temp: Path) -> None:
+    import hashlib
+    expect("socle : empreinte du chart simulé", hashlib.sha256(b"chart").hexdigest() == "cc57fc1903e444cf6a726490b43b27ee9f87facc037f86872201847c565b45fb")
+    code, out, journal = socle(temp)
+    expect(f"socle.sh : échec ({out[-300:]})", code == 0 and "ok : socle installé" in out)
+    expect("socle.sh : charts téléchargés ailleurs", "https://traefik.github.io/charts/traefik/traefik-43.1.0.tgz" in journal
+           and "https://charts.jetstack.io/charts/cert-manager-v1.21.3.tgz" in journal)
+    traefik = next((l for l in journal.splitlines() if l.startswith("helm upgrade --install traefik")), "")
+    expect(f"socle.sh : Traefik sans adresse fixe ou liste blanche ({traefik[:300]})",
+           "azure-load-balancer-resource-group=rg-missions" in traefik and "azure-pip-name=myskills-entree" in traefik
+           and 'service.spec.loadBalancerSourceRanges=["203.0.113.0/24","198.51.100.4/32"]' in traefik
+           and "socle/traefik.yaml" in traefik and "--wait" in traefik)
+    expect("socle.sh : émetteur DNS-01 sans workload identity", "kind: ClusterIssuer" in journal and "hostedZoneName: missions.exemple.fr" in journal
+           and "clientID: 1111" in journal and "acme-v02.api.letsencrypt.org" in journal and "secret" not in journal.split("kind: ClusterIssuer")[1].replace("privateKeySecretRef", ""))
+    code, out, journal = socle(temp, SOCLE_ALLOWED_IPS="")
+    expect("socle.sh : liste blanche vide mal traitée", code == 0 and "loadBalancerSourceRanges" not in journal)
+    code, out, journal = socle(temp, SOCLE_ALLOWED_IPS="0.0.0.0/0 ;rm")
+    expect("socle.sh : plage invalide acceptée", code == 1 and "plage invalide" in out and "helm" not in journal)
+    code, out, journal = socle(temp, TRAEFIK_CHART_SHA256="0" * 64)
+    expect(f"socle.sh : chart altéré accepté (code {code}, {out[-200:]!r}, {journal[-200:]!r})", code == 1 and "empreinte différente" in out and "helm" not in journal)
+    code, out, journal = socle(temp, SOCLE_DNS_ZONE="")
+    expect("socle.sh : variable manquante acceptée", code == 1 and "SOCLE_DNS_ZONE manquante" in out)
+    for name in ("traefik", "cert-manager"):
+        values = yaml.safe_load((REMOTE / "socle" / f"{name}.yaml").read_text(encoding="utf-8"))
+        digests = [values["image"]["digest"]] + [values[k]["image"]["digest"] for k in ("webhook", "cainjector", "acmesolver", "startupapicheck")
+                                                 if name == "cert-manager"]
+        expect(f"socle/{name}.yaml : image sans empreinte", all(re.fullmatch(r"sha256:[0-9a-f]{64}", d or "") for d in digests))
+    traefik_values = yaml.safe_load((REMOTE / "socle" / "traefik.yaml").read_text(encoding="utf-8"))
+    expect("socle/traefik.yaml : port 80, tableau de bord ou CRD exposés", traefik_values["ports"]["web"]["expose"]["default"] is False
+           and traefik_values["api"]["dashboard"] is False and traefik_values["providers"]["kubernetesCRD"]["enabled"] is False)
+
+
 def check_pipeline(temp: Path) -> None:
     text = PIPELINE.read_text(encoding="utf-8")
     pipeline = yaml.load(text, Loader=Loader)
     jobs = {k: v for k, v in pipeline.items() if isinstance(v, dict) and not k.startswith(".") and k not in ("workflow", "variables")}
-    expect(f"jobs attendus ({sorted(jobs)})", {"images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "kubernetes:deploy"} <= set(jobs)
+    expect(f"jobs attendus ({sorted(jobs)})", {"images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:socle", "kubernetes:deploy"} <= set(jobs)
            and "images:porte" not in jobs)
     for name, job in jobs.items():
         script = resolve(pipeline, job, "before_script") + resolve(pipeline, job, "script")
@@ -211,7 +276,7 @@ def check_pipeline(temp: Path) -> None:
     variables = pipeline["variables"]
     for key in ("ALPINE_IMAGE", "HELM_IMAGE", "KANIKO_IMAGE"):
         expect(f"{key} non épinglée par empreinte", re.search(r"@sha256:[0-9a-f]{64}$", variables[key]) is not None)
-    for key in ("TOFU_SHA256", "KUBECTL_SHA256"):
+    for key in ("TOFU_SHA256", "KUBECTL_SHA256", "TRAEFIK_CHART_SHA256", "CERT_MANAGER_CHART_SHA256"):
         expect(f"{key} : empreinte absente", re.fullmatch(r"[0-9a-f]{64}", variables[key]) is not None)
     expect("binaires : empreinte lue dans un fichier téléchargé", "SHA256SUMS" not in text and "kubectl.sha256" not in text
            and text.count('sha256sum -c -') == 2)
@@ -232,11 +297,11 @@ def check_pipeline(temp: Path) -> None:
     expect("images : kaniko.sh non lancé", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
            and jobs["images"]["parallel"]["matrix"][0]["NOM"] == ["hub", "session", "session-bmad"])
     expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")
-    for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "kubernetes:deploy"):
+    for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:socle", "kubernetes:deploy"):
         rules = jobs[name].get("rules") or pipeline[".kaniko"]["rules"]
         expect(f"{name} : lancé hors d'une référence protégée", all(r.get("when") == "never" or "$CI_COMMIT_REF_PROTECTED == \"true\"" in r.get("if", "")
                                                                    for r in rules))
-    for name in ("azure:apply", "kubernetes:deploy"):
+    for name in ("azure:apply", "aks:socle", "kubernetes:deploy"):
         rules = jobs[name]["rules"]
         expect(f"{name} : déploiement non manuel", all(r.get("when") in ("manual", "never") for r in rules))
         expect(f"{name} : lancé par un pipeline planifié", rules[0] == {"if": '$CI_PIPELINE_SOURCE == "schedule"', "when": "never"})
@@ -277,6 +342,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="myskills-ci-gitlab-") as name:
         check_kaniko(Path(name))
         check_aks()
+        check_socle(Path(name))
         check_pipeline(Path(name))
     print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))
     return 1 if errors else 0

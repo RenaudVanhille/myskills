@@ -1,0 +1,55 @@
+# Contrôleur d'Ingress Traefik du cluster AKS (ci/socle.sh), seule entrée du cluster : hôte du hub et *.sessions,
+# relayés au hub (chart myskills-remote, hub.ingress.className: traefik). Image épinglée par empreinte ; adresse
+# publique fixe et liste blanche posées par ci/socle.sh (sorties d'OpenTofu), en plus du NSG du module.
+image:
+  registry: docker.io
+  repository: traefik
+  digest: sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17   # v3.8.0, index multi-architecture
+versionOverride: v3.8.0
+deployment:
+  replicas: 1
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+  name: traefik
+providers:
+  kubernetesCRD:
+    enabled: false        # Ingress Kubernetes seulement : rien d'autre ne publie une route
+  kubernetesIngress:
+    enabled: true
+  kubernetesGateway:
+    enabled: false
+gateway:
+  enabled: false
+gatewayClass:
+  enabled: false
+api:
+  dashboard: false
+ingressRoute:
+  dashboard:
+    enabled: false
+ports:
+  web:
+    expose:
+      default: false      # HTTPS seul ; le NSG ne laisse entrer que le 443
+  websecure:
+    http:
+      tls:
+        enabled: true
+    transport:
+      respondingTimeouts:
+        readTimeout: 600s # dépôts de documents (50 Mo) depuis une connexion lente ; flux SSE : writeTimeout 0
+        writeTimeout: 0s
+        idleTimeout: 180s
+  metrics:
+    expose:
+      default: false
+service:
+  spec:
+    type: LoadBalancer
+    externalTrafficPolicy: Local   # adresse du client conservée (journal du hub, liste blanche)
+accessLog:
+  enabled: false          # pas d'URL de session dans les journaux du contrôleur
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {memory: 256Mi}

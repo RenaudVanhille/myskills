@@ -1,0 +1,11 @@
+# Valeurs de vérification en CI (helm template), pas de déploiement : AKS privé du module infra/aks, contrôleur
+# Traefik et cert-manager du socle (ci/socle.sh), certificats demandés par le chart. À rendre avec dns-values.yaml.
+hub:
+  host: hub.missions.exemple.fr
+  sessionsDomain: sessions.missions.exemple.fr
+  ingress:
+    className: traefik
+    annotations: null
+    clusterIssuer: letsencrypt-azure-dns
+networkPolicy:
+  ingressNamespace: traefik

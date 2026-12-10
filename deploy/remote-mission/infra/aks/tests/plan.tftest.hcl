@@ -108,6 +108,13 @@ run "plan" {
     condition     = length(azurerm_role_assignment.admins) == 1
     error_message = "administrateurs du cluster non attribués"
   }
+  assert {
+    condition = alltrue([for ligne in [
+      "SOCLE_INGRESS_IP_NAME=myskills-entree", "SOCLE_ALLOWED_IPS=203.0.113.0/24", "SOCLE_DNS_ZONE=missions.exemple.fr",
+      "SOCLE_DNS_ZONE_RG=rg-missions", "SOCLE_SESSIONS_DOMAIN=sessions.missions.exemple.fr",
+    ] : contains(split("\n", output.socle_env), ligne)])
+    error_message = "socle_env : sorties du socle (ci/socle.sh) incomplètes"
+  }
 }
 
 run "sans_liste_blanche" {
