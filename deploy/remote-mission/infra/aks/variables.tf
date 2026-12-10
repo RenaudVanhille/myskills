@@ -143,6 +143,12 @@ variable "cluster_admin_object_ids" {
   default     = []
 }
 
+variable "assign_roles" {
+  description = "Le module attribue lui-même les rôles (réseau et identité des nœuds au plan de contrôle, AcrPull, DNS Zone Contributor à cert-manager, administrateurs du cluster). false : un administrateur les pose une fois à la main (README) et l'identité qui déploie n'a aucun droit d'attribution de rôles."
+  type        = bool
+  default     = true
+}
+
 variable "dns_zone_name" {
   description = "Zone Azure DNS créée et déléguée depuis le domaine parent (NS de la sortie dns_name_servers à poser chez le registraire, ex. OVH) : hub et sessions y sont publiés."
   type        = string

@@ -93,7 +93,7 @@ run "plan" {
     error_message = "le reste d'Internet n'est pas refusé en entrée"
   }
   assert {
-    condition     = azurerm_role_assignment.pull.role_definition_name == "AcrPull" && azurerm_role_assignment.pull.principal_id == azurerm_user_assigned_identity.kubelet.principal_id
+    condition     = azurerm_role_assignment.pull[0].role_definition_name == "AcrPull" && azurerm_role_assignment.pull[0].principal_id == azurerm_user_assigned_identity.kubelet.principal_id
     error_message = "identité des nœuds sans AcrPull sur le registre existant"
   }
   assert {
@@ -101,7 +101,7 @@ run "plan" {
     error_message = "hub et *.sessions doivent pointer vers l'adresse de l'Ingress"
   }
   assert {
-    condition     = azurerm_role_assignment.cert_manager_dns.scope == azurerm_dns_zone.missions[0].id && azurerm_federated_identity_credential.cert_manager.subject == "system:serviceaccount:cert-manager:cert-manager"
+    condition     = azurerm_role_assignment.cert_manager_dns[0].scope == azurerm_dns_zone.missions[0].id && azurerm_federated_identity_credential.cert_manager.subject == "system:serviceaccount:cert-manager:cert-manager"
     error_message = "cert-manager : écriture limitée à la zone, depuis son seul compte de service"
   }
   assert {
@@ -141,7 +141,20 @@ run "zone_existante" {
     error_message = "zone existante : enregistrements dans sa zone, aucune zone créée"
   }
   assert {
-    condition     = azurerm_role_assignment.cert_manager_dns.scope == data.azurerm_dns_zone.existing[0].id
+    condition     = azurerm_role_assignment.cert_manager_dns[0].scope == data.azurerm_dns_zone.existing[0].id
     error_message = "zone existante : cert-manager limité à cette zone"
+  }
+}
+
+run "roles_hors_ci" {
+  command = apply
+  variables {
+    assign_roles = false
+  }
+
+  assert {
+    condition = (length(azurerm_role_assignment.cluster_network) + length(azurerm_role_assignment.cluster_kubelet)
+    + length(azurerm_role_assignment.pull) + length(azurerm_role_assignment.cert_manager_dns) + length(azurerm_role_assignment.admins)) == 0
+    error_message = "assign_roles = false : aucune attribution de rôle par le module"
   }
 }

@@ -711,7 +711,23 @@ n'est écrit dans un fichier. L'`id_token` vit jusqu'au timeout du job, gardé a
 Rôles de l'identité : `AcrPush` sur l'ACR existant (avec le droit d'y attribuer `AcrPull` aux nœuds), « Key Vault
 Crypto User » sur le coffre, création du groupe des missions et de ses ressources, attribution de rôles (Owner, ou
 Contributor + Role Based Access Control Administrator) ; sur une zone DNS existante, le droit d'y écrire et d'y
-attribuer un rôle. `ci/aks.sh` appelle l'API d'Azure (arrêt, démarrage du cluster) avec le même jeton échangé, sans
+attribuer un rôle.
+
+Moindre privilège : avec `"assign_roles": false` dans `TOFU_VARS`, l'identité n'a **aucun** droit d'attribution
+de rôles (Contributor sur le groupe, `AcrPush`, « Key Vault Crypto User »). Un administrateur pose une fois les
+rôles après un premier `azure:apply`, qui crée les identités puis s'arrête avant le cluster faute de rôles :
+
+```bash
+pid() { az identity show -g "$RG" -n "$1" --query principalId -o tsv; }
+ra() { az role assignment create --assignee-object-id "$1" --assignee-principal-type "$2" --role "$3" --scope "$4"; }
+ra "$(pid myskills-aks)" ServicePrincipal "Network Contributor" "$(az group show -n "$RG" --query id -o tsv)"
+ra "$(pid myskills-aks)" ServicePrincipal "Managed Identity Operator" "$(az identity show -g "$RG" -n myskills-noeuds --query id -o tsv)"
+ra "$(pid myskills-noeuds)" ServicePrincipal AcrPull "$(az acr show -n "$ACR" --query id -o tsv)"
+ra "$(pid myskills-cert-manager)" ServicePrincipal "DNS Zone Contributor" "$(az network dns zone show -g "$RG" -n "$ZONE" --query id -o tsv)"
+ra "$ADMIN" User "Azure Kubernetes Service RBAC Cluster Admin" "$(az group show -n "$RG" --query id -o tsv)"
+```
+
+Le rôle des administrateurs, posé sur le groupe, vaut pour le cluster qui y sera créé. `ci/aks.sh` appelle l'API d'Azure (arrêt, démarrage du cluster) avec le même jeton échangé, sans
 Azure CLI. L'état, lui, est dans GitLab : aucun droit sur un compte de stockage.
 
 ```bash
