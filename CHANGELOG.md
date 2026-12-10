@@ -1,5 +1,19 @@
 # Journal des versions
 
+## [3.8.0](https://github.com/RenaudVanhille/myskills/compare/v3.7.0...v3.8.0) (2026-12-10)
+
+
+### Ajouts
+
+* **remote-mission:** rôles Azure posés par un administrateur, sans droit d'attribution pour la CI ([#221](https://github.com/RenaudVanhille/myskills/issues/221)) ([8238ec5](https://github.com/RenaudVanhille/myskills/commit/8238ec54016abcc2c056ad22f9a331b3ad73bc54))
+* **remote-mission:** traces Lens vers une adresse distincte de LiteLLM ([#218](https://github.com/RenaudVanhille/myskills/issues/218)) ([98f1aee](https://github.com/RenaudVanhille/myskills/commit/98f1aee885318ebc29fbd00f175e195609896c44))
+
+
+### Corrections
+
+* **remote-mission:** chiffrement de l'état OpenTofu par le jeton fédéré en CI ([#220](https://github.com/RenaudVanhille/myskills/issues/220)) ([2a4b039](https://github.com/RenaudVanhille/myskills/commit/2a4b0392f2edcc4cd868e2b367fbd240a444abda))
+* **remote-mission:** sorties OpenTofu de azure:apply avec les variables de la clé d'état ([#222](https://github.com/RenaudVanhille/myskills/issues/222)) ([68c08fe](https://github.com/RenaudVanhille/myskills/commit/68c08fef2d5190be5f625154f05b3bc56172e14d))
+
 ## [3.7.0](https://github.com/RenaudVanhille/myskills/compare/v3.6.0...v3.7.0) (2026-12-10)
 
 
