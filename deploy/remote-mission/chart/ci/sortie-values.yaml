@@ -10,3 +10,6 @@ gitlab:
   cidrs: null
 litellm:
   cidrs: null
+  telemetry:
+    lens: true
+    lensUrl: https://lens.exemple.local   # Lens sur un autre hôte que LiteLLM : joint par le relais de sortie

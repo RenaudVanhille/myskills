@@ -31,7 +31,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
       "resources" $v.sessions.resources "gate_resources" $v.sessions.gateResources "session_env" $sessionEnv -}}
 {{- if and (not $v.sessions.clusterDns) $v.sessions.hostAliases }}{{ $_ := set $backend "host_aliases" $v.sessions.hostAliases }}{{ end -}}
 {{- $t := $v.litellm.telemetry -}}
-{{- if and (or $t.enabled $t.lens) (not (include "myskills.foundry" .)) }}{{ $_ := set $backend "telemetry" (dict "litellm" (eq $t.enabled true) "lens" (eq $t.lens true) "lens_max_content" (int ($t.lensMaxContent | default 200000)) "user" ($t.user | default "pseudonyme") "tags" ($t.tags | default list)) }}{{ end -}}
+{{- if and (or $t.enabled $t.lens) (not (include "myskills.foundry" .)) }}{{ $_ := set $backend "telemetry" (dict "litellm" (eq $t.enabled true) "lens" (eq $t.lens true) "lens_max_content" (int ($t.lensMaxContent | default 200000)) "user" ($t.user | default "pseudonyme") "tags" ($t.tags | default list)) }}{{ if and $t.lens $t.lensUrl }}{{ $_ := set $backend.telemetry "lens_url" $t.lensUrl }}{{ end }}{{ end -}}
 {{- $b := $v.litellm.budget | default dict -}}
 {{- if and $b.enabled (not (include "myskills.foundry" .)) }}{{ $budget := dict "api" ($b.adminUrl | default (trimSuffix "/v1" (trimSuffix "/" $v.litellm.url))) "max_usd" $b.maxUsd "key_env" "LITELLM_API_KEY" }}{{ if $b.duration }}{{ $_ := set $budget "duration" $b.duration }}{{ end }}{{ $_ := set $backend "budget" $budget }}{{ end -}}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
@@ -147,6 +147,9 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end }}
 
 {{/* Modèles : LiteLLM ou Azure AI Foundry (adresses, nom d'hôte, port). */}}
+{{/* Hôte de LiteLLM Lens quand il diffère de LiteLLM (litellm.telemetry.lensUrl, traces activées), sinon vide. */}}
+{{- define "myskills.lensHost" -}}{{ $t := .Values.litellm.telemetry }}{{ if and $t.lens $t.lensUrl (not (include "myskills.foundry" .)) }}{{ include "myskills.host" $t.lensUrl }}{{ end }}{{- end }}
+
 {{- define "myskills.llmHost" -}}{{ if include "myskills.foundry" . }}{{ include "myskills.foundryHost" . }}{{ else }}{{ include "myskills.host" .Values.litellm.url }}{{ end }}{{- end }}
 
 {{/* Section egress de hub.json : relais de sortie du namespace ; GitLab et modèles dans la porte quand ils n'ont
@@ -158,6 +161,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $direct := $v.egress.direct | default list -}}
 {{- if $v.gitlab.cidrs }}{{ $direct = append $direct (include "myskills.host" $v.gitlab.url) }}{{ else }}{{ $gate = append $gate (include "myskills.host" $v.gitlab.url) }}{{ end -}}
 {{- if $llm.cidrs }}{{ $direct = append $direct (include "myskills.llmHost" .) }}{{ else }}{{ $gate = append $gate (include "myskills.llmHost" .) }}{{ end -}}
+{{- if include "myskills.lensHost" . }}{{ if $v.litellm.telemetry.lensCidrs }}{{ $direct = append $direct (include "myskills.lensHost" .) }}{{ else }}{{ $gate = append $gate (include "myskills.lensHost" .) }}{{ end }}{{ end -}}
 {{- $egress := dict "proxy" (printf "http://%s-egress.%s.svc.cluster.local:%v" (include "myskills.name" .) .Release.Namespace $v.egress.port)
       "gate" ($gate | uniq) "direct" ($direct | uniq) "ports" $v.egress.ports "max_connections" $v.egress.maxConnections -}}
 {{- if $v.egress.hosts }}{{ $_ := set $egress "hosts" $v.egress.hosts }}{{ end -}}

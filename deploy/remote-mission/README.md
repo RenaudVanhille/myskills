@@ -512,7 +512,11 @@ génère dans une ConfigMap montée dans les sessions.
     avec la clé des sessions (jamais écrite dans un fichier) : prompt, réponse, appels de modèle (jetons,
     coût facturé par la passerelle) et d'outils. **La trace contient le contenu des tours** (fichiers de la
     mission lus, sorties de commandes, jusqu'à `lensMaxContent` caractères par élément), gardé par Lens :
-    à n'activer que si Lens est hébergé et protégé comme LiteLLM. Lens doit être activé sur la passerelle.
+    à n'activer que si Lens est hébergé et protégé comme LiteLLM. Lens doit être activé sur la passerelle. Si la passerelle ne sert pas `/v1/traces` (Lens sur un autre
+    hôte), `litellm.telemetry.lensUrl` (`telemetry.lens_url` dans `hub.json`, https seulement) y envoie les traces,
+    toujours par le relais LLM de la porte et avec la clé des sessions : Lens est alors joint par le relais de sortie
+    (`egress.enabled`, son hôte ajouté aux domaines de la porte) ou par ses adresses (`litellm.telemetry.lensCidrs`,
+    plus `sessions.hostAliases` sans DNS). C'est un hôte de plus qui reçoit le contenu des tours.
 - **Coût et budget LLM par session** (facultatif, LiteLLM seulement : `hub.backend.budget`, `litellm.budget`
   dans le chart ; `lib/budget.py`) : à l'ouverture d'une session, le hub crée dans LiteLLM
   (`POST /key/generate`, clé d'administration `LITELLM_ADMIN_KEY` du hub) une clé virtuelle propre à la
