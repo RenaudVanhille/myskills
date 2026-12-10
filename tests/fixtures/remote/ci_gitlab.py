@@ -288,7 +288,8 @@ def check_pipeline(temp: Path) -> None:
     expect("images : docker:dind ou privileged", "dind" not in text and "privileged" not in text)
     tokens = [pipeline[".kaniko"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"], pipeline[".azure-tofu"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"]]
     expect(f"Azure : id_token pour Entra ID ({tokens})", tokens == ["api://AzureADTokenExchange"] * 2
-           and pipeline[".azure-tofu"]["variables"]["ARM_USE_OIDC"] == "true")
+           and pipeline[".azure-tofu"]["variables"]["ARM_USE_OIDC"] == "true"
+           and pipeline[".azure-tofu"]["variables"].get("TF_VAR_state_use_oidc") == "true")
     expect("Azure : timeout des jobs à id_token trop long", pipeline[".kaniko"]["timeout"] == "2h" and pipeline[".azure-tofu"]["timeout"] == "30m")
     expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret|AZURE_PASSWORD", text))
     kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))

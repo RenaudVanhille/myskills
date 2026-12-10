@@ -181,6 +181,7 @@ images:
   variables:
     ARM_USE_OIDC: "true"
     ARM_USE_AZUREAD: "true"
+    TF_VAR_state_use_oidc: "true"   # chiffrement de l'état : azure_vault ignore ARM_USE_OIDC
     TF_STATE_NAME: missions-aks
     TF_HTTP_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}
     TF_HTTP_LOCK_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}/lock
