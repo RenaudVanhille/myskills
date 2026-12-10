@@ -234,8 +234,8 @@ azure:apply:
     - tofu apply -auto-approve -var-file=missions.tfvars.json plan.tfplan   # le plan relu dans azure:plan
     - |
       debut sorties "Sorties (DNS, listes blanches, valeurs du chart)"
-      tofu output   # aucune sortie sensible : adresses, noms, serveurs DNS, identifiant de cert-manager
-      tofu output -raw socle_env > "$CI_PROJECT_DIR/socle.env"   # pour aks:socle (rapport dotenv)
+      tofu output -var-file=missions.tfvars.json   # aucune sortie sensible : adresses, noms, serveurs DNS, identifiant de cert-manager
+      tofu output -var-file=missions.tfvars.json -raw socle_env > "$CI_PROJECT_DIR/socle.env"   # pour aks:socle (rapport dotenv)
       fin sorties
   artifacts:
     reports:
