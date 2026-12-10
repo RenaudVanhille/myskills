@@ -18,6 +18,7 @@ resource "azurerm_user_assigned_identity" "cluster" {
 }
 
 resource "azurerm_role_assignment" "cluster_network" {
+  count                = var.assign_roles ? 1 : 0
   scope                = azurerm_resource_group.missions.id
   role_definition_name = "Network Contributor"
   principal_id         = azurerm_user_assigned_identity.cluster.principal_id
@@ -32,6 +33,7 @@ resource "azurerm_user_assigned_identity" "kubelet" {
 }
 
 resource "azurerm_role_assignment" "cluster_kubelet" {
+  count                = var.assign_roles ? 1 : 0
   scope                = azurerm_user_assigned_identity.kubelet.id
   role_definition_name = "Managed Identity Operator"
   principal_id         = azurerm_user_assigned_identity.cluster.principal_id
@@ -39,6 +41,7 @@ resource "azurerm_role_assignment" "cluster_kubelet" {
 
 # Images tirées par les nœuds depuis l'ACR existant, sans secret dans le cluster.
 resource "azurerm_role_assignment" "pull" {
+  count                            = var.assign_roles ? 1 : 0
   scope                            = data.azurerm_container_registry.images.id
   role_definition_name             = "AcrPull"
   principal_id                     = azurerm_user_assigned_identity.kubelet.principal_id
@@ -156,7 +159,7 @@ resource "azurerm_kubernetes_cluster" "missions" {
 }
 
 resource "azurerm_role_assignment" "admins" {
-  for_each             = toset(var.cluster_admin_object_ids)
+  for_each             = toset(var.assign_roles ? var.cluster_admin_object_ids : [])
   scope                = azurerm_kubernetes_cluster.missions.id
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
   principal_id         = each.value
