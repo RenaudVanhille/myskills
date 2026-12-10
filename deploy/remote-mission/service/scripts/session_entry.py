@@ -3,7 +3,7 @@
 # ///
 """Point d'entrée d'une session : espace de travail persistant, OpenCode web, porte signée, publication.
 
-Lancé dans le conteneur de la session (une app Container Apps par session, créée par le hub).
+Lancé dans le conteneur de la session (un Deployment Kubernetes par session, créé par le hub).
 L'espace de la session vit sur deux volumes persistants (Azure Files), gardés quand le conteneur
 s'arrête : WORKSPACE (fichiers de la mission, conversation d'OpenCode, accessibles à l'agent) et
 GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, tout est là.
@@ -775,7 +775,7 @@ def serve() -> int:
         os.umask(0o002)
         split.mkdir(mode=0o755, parents=True, exist_ok=True)
         unsafe = state_unsafe(split, os.geteuid())
-        if unsafe:  # dossier posé par l'agent (Azure Container Apps : volume partagé inscriptible par les deux)
+        if unsafe:  # dossier posé par l'agent (volume partagé inscriptible par les deux)
             print(json.dumps({"command": "serve", "commits": 0, "errors": [f"{LAUNCH_ENV} refusé : {unsafe}"],
                               "warnings": warnings}, ensure_ascii=False))
             return 1

@@ -28,8 +28,8 @@
   {
    "id": "plateforme",
    "kind": "external",
-   "label": "Azure Container Apps ou Kubernetes",
-   "description": "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+   "label": "Kubernetes (AKS privé ou existant)",
+   "description": "Exécute et met en veille les sessions ; volumes persistants (PVC)"
   },
   {
    "id": "missions",
@@ -104,7 +104,7 @@
    "from": "hub",
    "to": "plateforme",
    "label": "crée, réveille, endort, supprime les sessions",
-   "tech": "ARM ou API Kubernetes"
+   "tech": "API Kubernetes"
   },
   {
    "from": "hub",

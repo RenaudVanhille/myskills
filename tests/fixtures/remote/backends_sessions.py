@@ -1,8 +1,8 @@
-"""Interface des backends de sessions (lib/backends.py) : forme des trois classes (héritage, signatures,
+"""Interface des backends de sessions (lib/backends.py) : forme des deux classes (héritage, signatures,
 capacités déclarées cohérentes avec sleep et set_egress), choix par hub.backend.kind, conformité du backend
-static (cycle d'une session) ; le hub ne connaît plus les plateformes (ni aca_sessions, ni k8s_sessions,
+static (cycle d'une session) ; le hub ne connaît plus les plateformes (ni k8s_sessions,
 ni hasattr) ; contrôles de configuration propres au backend (clé de la porte du backend static hors de la
-machine). Les backends aca et kubernetes jouent la même conformité dans leurs cas, plateforme simulée.
+machine). Le backend kubernetes joue la même conformité dans leurs cas, plateforme simulée.
 
 Usage : python backends_sessions.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """

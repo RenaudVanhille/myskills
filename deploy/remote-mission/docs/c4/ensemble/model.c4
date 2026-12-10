@@ -3,7 +3,7 @@ model {
   admin = person "Administrateur" "Installe le hub, gère secrets, images et quotas"
   gitlab = external "GitLab" "Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue"
   llm = external "LiteLLM ou Azure AI Foundry" "Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives"
-  plateforme = external "Azure Container Apps ou Kubernetes" "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+  plateforme = external "Kubernetes (AKS privé ou existant)" "Exécute et met en veille les sessions ; volumes persistants (PVC)"
   missions = system "Missions à distance" "Hub exposé et une session par utilisateur et par mission" {
     hub = container "Hub" "Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session" {
       technology "Python, hub_server.py"
@@ -35,7 +35,7 @@ model {
     technology "API REST"
   }
   missions.hub -> plateforme "crée, réveille, endort, supprime les sessions" {
-    technology "ARM ou API Kubernetes"
+    technology "API Kubernetes"
   }
   missions.hub -> missions.porte "relaie l'interface ; copie, publication (jeton chiffré)" {
     technology "HTTP signé HMAC, SSE"

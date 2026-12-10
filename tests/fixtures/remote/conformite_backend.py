@@ -1,6 +1,6 @@
 """Conformité d'un backend de sessions à l'interface lib/backends.Backend, jouée sur chaque backend.
 
-Importé par backends_sessions.py (static et contrôle de forme des trois classes), aca_sessions.py et
+Importé par backends_sessions.py (static et contrôle de forme des deux classes) et
 k8s_sessions.py (avec leur plateforme simulée). Renvoie la liste des écarts, vide si conforme.
 """
 

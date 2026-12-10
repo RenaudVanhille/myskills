@@ -117,7 +117,7 @@ def guard(repo: Repo) -> list[str]:
 
 def chmod_nofollow(path: Path, mode: int) -> None:
     """chmod sans suivre un lien que l'agent aurait posé entre-temps (sinon la porte changerait les droits de sa
-    cible : état git, lancement) ; sans effet sur un partage Azure Files (SMB), dont les droits sont fixés au montage."""
+    cible : état git, lancement)."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)  # NONBLOCK : tube nommé de l'agent
     except OSError:

@@ -3,7 +3,7 @@ model {
   admin = person "Administrateur" "Installe le hub, gère secrets, images et quotas"
   gitlab = external "GitLab" "Comptes et SSO (OAuth), droits par projet, dépôts des missions, MR et revue"
   llm = external "LiteLLM ou Azure AI Foundry" "Passerelle des modèles (clé virtuelle, budget) ; traces Lens facultatives"
-  plateforme = external "Azure Container Apps ou Kubernetes" "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+  plateforme = external "Kubernetes (AKS privé ou existant)" "Exécute et met en veille les sessions ; volumes persistants (PVC)"
   missions = system "Missions à distance" "Hub exposé et une session par utilisateur et par mission" {
     hub = container "Hub" "Seul point exposé : connexion GitLab, accueil, cycle de vie des sessions, relais vers chaque session" {
       technology "Python, hub_server.py"
@@ -34,8 +34,8 @@ model {
       controle = component "Contrôle périodique" "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)" {
         technology "sweep"
       }
-      backend = component "Backend des sessions" "Crée, réveille, endort et supprime app ou Deployment et volumes ; étiquettes = état" {
-        technology "aca_sessions.py, k8s_sessions.py"
+      backend = component "Backend des sessions" "Crée, réveille, endort et supprime Deployment et volumes ; étiquettes = état" {
+        technology "k8s_sessions.py"
       }
     }
     porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab" {
@@ -118,7 +118,7 @@ model {
   missions.hub.controle -> missions.hub.droits "revérifie les propriétaires"
   missions.hub.controle -> missions.hub.backend "supprime, endort"
   missions.hub.backend -> plateforme "crée apps ou Deployments, volumes, secrets" {
-    technology "ARM ou API Kubernetes"
+    technology "API Kubernetes"
   }
   missions.porte.signature -> missions.porte.depot "/_gate/synchro, /_gate/etat"
   missions.porte.signature -> missions.porte.fichiers "/_myskills/"

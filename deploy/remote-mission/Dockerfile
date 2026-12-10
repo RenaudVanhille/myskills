@@ -1,4 +1,4 @@
-# Images des sessions du hub des missions (une app Container Apps ou un Deployment Kubernetes par session) :
+# Images des sessions du hub des missions (un Deployment Kubernetes par session) :
 # une base commune et une couche par méthode (layers/<id>/layer.json), chacune une cible de ce fichier.
 #
 #   base      OpenCode, uv et Python, git, ripgrep, la porte de la session (session_entry.py) et l'aperçu des
@@ -57,7 +57,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ripgrep ca-
 # Compte de l'agent et dossiers qu'il remplit à la construction, avant d'y écrire : un `chown -R` après
 # coup recopierait dans une nouvelle couche tout ce que root y a mis (Python, cache uv). Compte de la porte
 # (porte, uid 10002) pour une session sans root, porte et agent en deux conteneurs ; groupe de la session (10000)
-# commun aux deux, pour l'espace de la mission. Image de la porte sur Azure Container Apps : Dockerfile.porte.
+# commun aux deux, pour l'espace de la mission.
 RUN groupadd --gid 10000 session \
     && useradd --create-home --uid 10001 --groups session myskills \
     && useradd --uid 10002 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --groups session porte \

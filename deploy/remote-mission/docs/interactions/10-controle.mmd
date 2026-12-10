@@ -8,7 +8,7 @@ sequenceDiagram
   end
   box Tiers
     participant gl as GitLab
-    participant pf as ACA ou Kubernetes
+    participant pf as Kubernetes
   end
   loop toutes les sweep_minutes (10)
     hub->>pf: liste des sessions (étiquettes : propriétaire, mission, dernier usage)

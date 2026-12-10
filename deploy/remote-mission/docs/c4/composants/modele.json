@@ -28,8 +28,8 @@
   {
    "id": "plateforme",
    "kind": "external",
-   "label": "Azure Container Apps ou Kubernetes",
-   "description": "Exécute et met en veille les sessions ; volumes persistants (Azure Files ou PVC)"
+   "label": "Kubernetes (AKS privé ou existant)",
+   "description": "Exécute et met en veille les sessions ; volumes persistants (PVC)"
   },
   {
    "id": "missions",
@@ -111,8 +111,8 @@
        "id": "backend",
        "kind": "component",
        "label": "Backend des sessions",
-       "tech": "aca_sessions.py, k8s_sessions.py",
-       "description": "Crée, réveille, endort et supprime app ou Deployment et volumes ; étiquettes = état"
+       "tech": "k8s_sessions.py",
+       "description": "Crée, réveille, endort et supprime Deployment et volumes ; étiquettes = état"
       }
      ]
     },
@@ -336,7 +336,7 @@
    "from": "backend",
    "to": "plateforme",
    "label": "crée apps ou Deployments, volumes, secrets",
-   "tech": "ARM ou API Kubernetes"
+   "tech": "API Kubernetes"
   },
   {
    "from": "signature",

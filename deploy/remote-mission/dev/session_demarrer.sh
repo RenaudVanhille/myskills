@@ -1,7 +1,7 @@
 #!/bin/sh
 # Session du hub en dev local : dépôt de la mission de démonstration (dépôt nu dans le volume
 # « depot », qui tient lieu de GitLab) créé au premier lancement, puis la porte de la session
-# (session_entry.py) comme dans Azure Container Apps. L'espace de la session vit dans des volumes :
+# (session_entry.py) comme dans un pod Kubernetes. L'espace de la session vit dans des volumes :
 # il survit à « docker compose restart session », comme sur Azure Files. La mission dépend de la
 # couche de l'image (SESSION_LAYER) : myskills, espace de mission (mission.py init) ; bmad, projet
 # presque vide, BMAD y est posé et commité par la porte à la première session.

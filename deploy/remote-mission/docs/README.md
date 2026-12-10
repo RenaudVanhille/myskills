@@ -2,7 +2,7 @@
 
 Documentation de l'architecture de `deploy/remote-mission/` selon le [modèle C4](https://c4model.com) :
 contexte, conteneurs, composants du hub et de la porte des sessions, puis les interactions clés en
-schémas de séquence et le déploiement sur Azure Container Apps ou Kubernetes. Elle décrit **l'état de
+schémas de séquence et le déploiement sur Kubernetes (AKS privé ou cluster existant). Elle décrit **l'état de
 `main`**, sécurité de l'audit de décembre 2026 comprise (section « Sécurité de la session »).
 
 | Dossier | Contenu | Source | Rendus |
@@ -10,7 +10,7 @@ schémas de séquence et le déploiement sur Azure Container Apps ou Kubernetes.
 | `c4/ensemble/` | niveaux 1 et 2 | `modele.json` (skill `c4-architecture`) → `model.c4` LikeC4 | `contexte.png`, `conteneurs.png`, `.drawio` |
 | `c4/composants/` | niveau 3 : hub et porte | `modele.json` → `model.c4` | `hub.png`, `porte.png`, `.drawio` |
 | `interactions/` | 10 schémas de séquence | `NN-nom.json` (skill `mermaid-diagram`) → `.mmd` | `NN-nom.png` |
-| `deploiement/` | Container Apps, Kubernetes, une session | `nom.json` → `.mmd` | `nom.png` |
+| `deploiement/` | AKS privé, Kubernetes, une session | `nom.json` → `.mmd` | `nom.png` |
 
 Les `.json` font foi : on les modifie, puis on régénère (le reste est produit par les scripts) :
 
@@ -38,8 +38,8 @@ recopiés des `.mmd` ; pour Confluence, Word ou PowerPoint, prendre les PNG (ou 
   des missions, découverte par topic, création des nouvelles missions.
 - **LiteLLM ou Azure AI Foundry** : seuls fournisseurs de modèles des sessions ; seules les sessions les
   appellent.
-- **Azure Container Apps ou Kubernetes** : exécute le hub et une app (ou un Deployment) par session,
-  avec ses deux volumes persistants ; le hub les pilote (ARM ou API du cluster).
+- **Kubernetes (AKS privé ou existant)** : exécute le hub et un Deployment par session, avec ses deux
+  volumes persistants ; le hub les pilote par l'API du cluster.
 - **Administrateur** : installe le hub (OpenTofu ou Helm), les images, les secrets et les quotas.
 
 ## Niveau 2 : conteneurs
@@ -48,16 +48,15 @@ recopiés des `.mmd` ; pour Confluence, Word ou PowerPoint, prendre les PNG (ou 
 
 | Conteneur | Technologie | Rôle | Données et secrets |
 | --- | --- | --- | --- |
-| Hub | Python, `hub_server.py`, image `Dockerfile.service` | seul point exposé : connexion, accueil, cycle de vie des sessions, relais de `s-<id>.<sessions_domain>` | connexions et jetons OAuth en mémoire ; `HUB_SECRET`, `HUB_GITLAB_SECRET`, `GITLAB_ACCESS_TOKEN`, `GITLAB_CREATE_TOKEN` facultatif ; état des sessions = étiquettes des apps ou Deployments |
+| Hub | Python, `hub_server.py`, image `Dockerfile.service` | seul point exposé : connexion, accueil, cycle de vie des sessions, relais de `s-<id>.<sessions_domain>` | connexions et jetons OAuth en mémoire ; `HUB_SECRET`, `HUB_GITLAB_SECRET`, `GITLAB_ACCESS_TOKEN`, `GITLAB_CREATE_TOKEN` facultatif ; état des sessions = étiquettes des Deployments |
 | Porte de la session | Python, `session_entry.py`, conteneur uid 10002 | vérifie chaque requête du hub, filtre OpenCode, relaie les appels de modèles, tient l'historique git, copie et publie | clé de session (dérivée de `HUB_SECRET`), clé du modèle, jeton GitLab chiffré, déchiffré le temps d'un appel, jamais écrit |
 | OpenCode web et agent | OpenCode 2.4.3 lancé par `agent_entry.py`, conteneur uid 10001 | interface web (127.0.0.1, mot de passe) et agent ; skills et scripts de la couche par `uv run` | aucun secret : clé du modèle remplacée par une valeur de substitution |
-| Espace de la session | volume `w-<id>` (Azure Files, PVC) | fichiers de la mission, conversation, `HOME` de l'agent | groupe de la session (10000), partagé par l'agent et la porte |
+| Espace de la session | volume `w-<id>` (PVC) | fichiers de la mission, conversation, `HOME` de l'agent | groupe de la session (10000), partagé par l'agent et la porte |
 | État git | volume `g-<id>`, 0700 | historique local de la porte | monté par la porte seule |
 
-La porte et OpenCode sont **deux conteneurs sans root** du même pod (Kubernetes) ou de la même app
-(Container Apps). L'agent prend l'image de la couche (`Dockerfile`, cible `myskills` ou `bmad`) ; la porte
-prend la même image sur Kubernetes (compte fixé par `securityContext`), son image `Dockerfile.porte` sur
-Container Apps (`gate_image`). La porte écrit le lancement d'OpenCode (`launch.json`) dans un dossier
+La porte et OpenCode sont **deux conteneurs sans root** du même pod. L'agent prend l'image de la
+couche (`Dockerfile`, cible `myskills` ou `bmad`) ; la porte prend la même image (compte fixé par
+`securityContext`). La porte écrit le lancement d'OpenCode (`launch.json`) dans un dossier
 partagé (`AGENT_LAUNCH`), que `agent_entry.py` lit dans le conteneur de l'agent. Une session par
 utilisateur et par mission ; plusieurs personnes travaillent sur une mission chacune dans sa session
 et sur sa branche.
@@ -77,7 +76,7 @@ et sur sa branche.
 | Relais | `lib/relay.py`, `Handler.relay` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente |
 | Synchro | `Hub.synchro`, `prepare`, `refresh`, `gate` | `POST /_gate/synchro` (empreinte du corps dans le chemin) avec jeton chiffré par la clé de la session (`relay.seal`), nom, courriel ; `GET /_gate/etat` |
 | Contrôle périodique | `Hub.sweep`, `sweeper` | rétention, droits retirés, veille des sessions inactives (Kubernetes) |
-| Backend des sessions | `lib/backends.py` (interface, `StaticBackend`), `lib/aca_sessions.py`, `lib/k8s_sessions.py` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |
+| Backend des sessions | `lib/backends.py` (interface, `StaticBackend`), `lib/k8s_sessions.py` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |
 
 Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 
@@ -192,7 +191,7 @@ sequenceDiagram
   end
   box Tiers
     participant gl as GitLab
-    participant pf as ACA ou Kubernetes
+    participant pf as Kubernetes
   end
   box Session
     participant porte as Porte (uid 10002)
@@ -419,7 +418,7 @@ Image : [`interactions/08-photos.png`](interactions/08-photos.png)
 
 ### 9. Déconnecter, veille et réveil
 
-Sur Container Apps, la plateforme réveille l'app à la première requête relayée ; sur Kubernetes, le hub remet la réplique à 1.
+Le hub met la réplique à zéro (Déconnecter, Arrêter, `idle_minutes` sans requête) et la remet à 1 au retour.
 
 ```mermaid
 ---
@@ -435,24 +434,16 @@ sequenceDiagram
     participant porte as Porte (uid 10002)
   end
   box Tiers
-    participant pf as ACA ou Kubernetes
+    participant pf as Kubernetes
   end
   u->>hub: POST /_hub/quitter (bouton Déconnecter, X-Myskills-Quitter)
   hub->>porte: synchro : publication (schéma 7)
-  alt Kubernetes
-    hub->>pf: replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)
-  else Container Apps
-    Note over pf: min_replicas 0 : la plateforme met l'app à zéro sans requête
-  end
+  hub->>pf: replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)
   pf-)porte: SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête
   hub-->>u: cookie de session oublié, retour à l'accueil
   Note over pf: volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation
   u->>hub: plus tard : Reprendre (schéma 4)
-  alt Kubernetes
-    hub->>pf: replicas 1 (upstream)
-  else Container Apps
-    hub->>pf: première requête : la plateforme démarre l'app
-  end
+  hub->>pf: replicas 1 (upstream)
   hub-->>u: page d'attente rechargée tant que la porte ne répond pas
   pf-)porte: démarre, espace repris tel quel, sans GitLab
 ```
@@ -472,7 +463,7 @@ sequenceDiagram
   end
   box Tiers
     participant gl as GitLab
-    participant pf as ACA ou Kubernetes
+    participant pf as Kubernetes
   end
   loop toutes les sweep_minutes (10)
     hub->>pf: liste des sessions (étiquettes : propriétaire, mission, dernier usage)
@@ -494,56 +485,64 @@ Image : [`interactions/10-controle.png`](interactions/10-controle.png)
 
 ## Déploiement
 
-### Azure Container Apps (backend `aca`)
+### Azure : AKS privé (`infra/aks/`)
 
-Une app par session (conteneurs porte et agent, chacun avec le compte de son image : Container Apps n'a
-pas de `securityContext`) dans un environnement en VNet, ingress interne, sortie filtrée par NSG vers
-GitLab, le LLM et Azure ; deux partages Azure Files par session. Les requêtes DNS passent par le DNS
-d'Azure, que le NSG ne filtre pas : une politique de sécurité DNS d'Azure sur le VNet ne répond qu'aux noms
-utiles (infrastructure, hors du hub). Le hub crée et supprime ces
-ressources avec son identité managée. Configuration : `hub.example.json`.
+Azure Container Apps a été retiré : il ne route pas le nom joker des sessions. Sur Azure, le module OpenTofu crée un
+cluster AKS **privé** (API sans adresse publique) : nœuds sans adresse publique mis à l'échelle selon les sessions,
+Cilium pour les NetworkPolicy, adresses d'entrée et de sortie fixes, NSG qui ne laisse entrer en 443 que les plages
+de `hub_allowed_ips`, zone Azure DNS (hub et `*.sessions`), identité de cert-manager limitée à la zone (certificats
+Let's Encrypt par DNS-01, sans secret), images tirées de l'ACR par l'identité des nœuds. Le pipeline GitLab déploie le
+chart par l'agent GitLab pour Kubernetes, qui ouvre lui-même la connexion depuis le cluster, et arrête ou démarre le
+cluster hors des heures d'usage. Dans le cluster, le chart pose le même déploiement que ci-dessous.
 
 ```mermaid
 ---
-title: "Déploiement sur Azure Container Apps"
+title: "Déploiement sur Azure : AKS privé (infra/aks)"
 ---
 flowchart LR
-  subgraph g1["Environnement Container Apps (VNet, NSG)"]
-    hub["App hub (ingress externe, identité managée)"]
+  subgraph g1["Cluster AKS privé (CNI Overlay, Cilium, nœuds sans adresse publique)"]
+    ing["Contrôleur d'Ingress (hub et *.sessions)"]
+    hub["Hub et sessions (chart Helm, namespace myskills)"]
+    cm["cert-manager (workload identity)"]
+    agk["Agent GitLab pour Kubernetes"]
+    api["API du cluster (adresse privée seulement)"]
   end
-  subgraph g2["App s-ID par session, même environnement (0 à 1 réplique)"]
-    porte["Conteneur porte (gate_image, compte porte)"]
-    agent["Conteneur agent (image de la couche, compte myskills)"]
+  subgraph g2["Groupe de ressources des missions"]
+    pip["Adresse d'entrée fixe (NSG : 443 depuis la liste blanche)"]
+    out["Adresse de sortie fixe"]
+    dnsz[("Zone Azure DNS (hub, *.sessions)")]
   end
-  subgraph g3["Compte de stockage"]
-    w[("Azure Files w-ID (uid 10001, groupe 10000)")]
-    g[("Azure Files g-ID (porte seule, 0700)")]
-  end
-  u(["Navigateur"])
-  arm["Azure Resource Manager"]
-  dns["DNS Azure (politique de sécurité DNS)"]
-  gl["GitLab"]
+  u(["Navigateur (plages hub_allowed_ips)"])
+  acr[("ACR existant (AcrPull des nœuds)")]
+  gl["GitLab (OAuth, API, git, KAS)"]
+  ci["Pipeline GitLab (id_token, Entra ID)"]
+  le["Let's Encrypt"]
   llm["LiteLLM ou Foundry"]
-  u -->|"HTTPS hub et *.sessions"| hub
-  hub -->|"HTTP interne signé HMAC"| porte
-  hub -->|"apps, partages, stockages"| arm
-  hub -->|"OAuth, API"| gl
-  porte -->|"localhost"| agent
-  porte -->|"monte"| g
-  porte -->|"monte"| w
-  agent -->|"monte"| w
-  porte -->|"git HTTPS"| gl
-  porte -->|"HTTPS, clé"| llm
-  porte -->|"noms autorisés seulement"| dns
+  u -->|"HTTPS"| pip
+  pip -->|"443"| ing
+  ing -->|"hub.host et s-ID"| hub
+  hub -->|"sessions : crée, endort, supprime"| api
+  agk -->|"connexion sortante (KAS)"| gl
+  agk -->|"helm upgrade du pipeline"| api
+  ci -->|"déclenche"| gl
+  ci -->|"pousse les images (kaniko)"| acr
+  cm -->|"défi DNS-01"| dnsz
+  cm -->|"certificats hub et joker"| le
+  hub -->|"tire les images par empreinte"| acr
+  hub -->|"sorties"| out
+  out -->|"OAuth, git HTTPS"| gl
+  out -->|"HTTPS, clé"| llm
   classDef db fill:#dcfce7,stroke:#15803d,color:#1f2937
   classDef external fill:#f3f4f6,stroke:#6b7280,color:#1f2937,stroke-dasharray:4 3
   classDef person fill:#fef3c7,stroke:#b45309,color:#1f2937
   classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
-  class w,g db
-  class arm,dns,gl,llm external
+  class dnsz,acr db
+  class gl,ci,le,llm external
   class u person
-  class hub,porte,agent system
+  class pip,ing,hub,cm,agk,api,out system
 ```
+
+Image : [`deploiement/aks.png`](deploiement/aks.png)
 
 ### Kubernetes (backend `kubernetes`, chart Helm)
 
@@ -607,7 +606,7 @@ Après l'audit de sécurité de décembre 2026 (PR #181, #186 à #190) :
 - **Sans root** : porte (uid 10002) et agent (uid 10001) en deux conteneurs ; seule la porte monte l'état
   git et tient la clé de la session. Python, outils et dépôt de l'image appartiennent à root : la porte et
   l'agent ne peuvent que les lire. L'ancienne session à un conteneur (porte root) reste possible
-  (`root_gate` sur Kubernetes, sans `gate_image` sur Container Apps), à éviter.
+  (`root_gate`), à éviter.
 - **Clé du modèle dans la porte** : relais LLM (127.0.0.1:8081), qui refuse les outils exécutés par le
   fournisseur ; l'agent n'a qu'une valeur de substitution.
 - **Jeton GitLab chiffré** entre le hub et la porte avec la clé de la session ; jamais écrit, jamais chez
@@ -616,7 +615,7 @@ Après l'audit de sécurité de décembre 2026 (PR #181, #186 à #190) :
   tour de sauvegarde automatique ; **liens symboliques** de l'agent jamais suivis par la porte.
 - **CSP** des pages d'OpenCode limitée à l'origine de la session : une image Markdown d'une réponse ne
   fait plus sortir de contenu vers un hôte tiers.
-- **Sans DNS** : `hostAliases` sur Kubernetes, politique de sécurité DNS d'Azure sur Container Apps.
+- **Sans DNS** : `hostAliases` dans le pod de session (`dnsPolicy: None`).
 
 ```mermaid
 ---

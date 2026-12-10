@@ -24,20 +24,14 @@
       "client_secret_env": "HUB_GITLAB_SECRET"
     },
     "backend": {
-      "kind": "aca",
-      "subscription": "00000000-0000-0000-0000-000000000000",
-      "resource_group": "rg-missions",
-      "environment": "msk-env",
-      "storage_account": "mskmissions",
-      "image": "registry.exemple.local/myskills/session:X.Y.Z",
-      "gate_image": "registry.exemple.local/myskills/session-porte:X.Y.Z",
+      "kind": "kubernetes",
+      "namespace": "myskills",
+      "image": "registre.azurecr.io/myskills/session:X.Y.Z",
       "session_env": {
         "LITELLM_BASE_URL": "https://litellm.exemple.local/v1",
         "OPENCODE_CONFIG": "/opt/myskills/deploy/remote-mission/dev/opencode.litellm.json"
       },
-      "session_secrets": {
-        "LITELLM_API_KEY": "SESSION_LLM_KEY"
-      },
+      "session_secret": "myskills-session",
       "telemetry": {
         "litellm": false,
         "lens": false,
