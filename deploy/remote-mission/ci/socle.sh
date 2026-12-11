@@ -11,7 +11,7 @@
 #
 # Chaque chart est vérifié contre une empreinte écrite dans le pipeline (pas contre un fichier servi avec lui), ses
 # images sont épinglées par empreinte dans socle/*.yaml. ACME_EMAIL (facultatif) : contact Let's Encrypt ;
-# ACME_SERVER : défaut production. Shell POSIX ; code 0 : socle installé, 1 : erreur.
+# ACME_SERVER : défaut production. Lançable aussi par az aks command invoke (wget ou curl). Shell POSIX ; code 0 : socle installé, 1 : erreur.
 set -eu
 for v in SOCLE_RESOURCE_GROUP SOCLE_INGRESS_IP_NAME SOCLE_SUBSCRIPTION_ID SOCLE_DNS_ZONE SOCLE_DNS_ZONE_RG \
          SOCLE_CERT_MANAGER_CLIENT_ID TRAEFIK_CHART_VERSION TRAEFIK_CHART_SHA256 CERT_MANAGER_CHART_VERSION \
@@ -25,8 +25,20 @@ ISSUER=${ISSUER:-letsencrypt-azure-dns}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+reessaie() {  # commande... : relancée (3 essais) si l'accès au cluster par l'agent GitLab tombe (KAS instable)
+  n=1
+  while :; do
+    sortie=$("$@" 2>&1) && { [ -z "$sortie" ] || printf '%s\n' "$sortie"; return 0; }
+    code=$?
+    printf '%s\n' "$sortie" >&2
+    case "$sortie" in *"cluster unreachable"*|*"error on the server"*|*"connection reset"*|*"unexpected EOF"*|*"http2: "*) ;; *) return $code ;; esac
+    [ "$n" -lt 3 ] || return $code
+    n=$((n + 1)); echo "accès au cluster interrompu : essai $n sur 3 dans 15 s" >&2; sleep 15
+  done
+}
+
 chart() {  # nom url empreinte -> chemin de l'archive vérifiée
-  wget -q -O "$TMP/$1.tgz" "$2" || { echo "chart $1 introuvable : $2" >&2; exit 1; }
+  if command -v wget > /dev/null; then wget -q -O "$TMP/$1.tgz" "$2"; else curl -fsSL -o "$TMP/$1.tgz" "$2"; fi || { echo "chart $1 introuvable : $2" >&2; exit 1; }
   echo "$3  $TMP/$1.tgz" | sha256sum -c - > /dev/null || { echo "chart $1 : empreinte différente de celle du pipeline" >&2; exit 1; }
   echo "$TMP/$1.tgz"
 }
@@ -43,16 +55,16 @@ set -- --set-string "service.annotations.service\.beta\.kubernetes\.io/azure-loa
        --set-string "service.annotations.service\.beta\.kubernetes\.io/azure-pip-name=$SOCLE_INGRESS_IP_NAME"
 [ -z "$plages" ] || set -- "$@" --set-json "service.spec.loadBalancerSourceRanges=[$plages]"
 echo "Traefik $TRAEFIK_CHART_VERSION : adresse $SOCLE_INGRESS_IP_NAME, liste blanche [${plages:-tout Internet}]"
-helm upgrade --install traefik "$traefik" -n traefik --create-namespace -f "$SOCLE/traefik.yaml" "$@" --wait --timeout 10m
+reessaie helm upgrade --install traefik "$traefik" -n traefik --create-namespace -f "$SOCLE/traefik.yaml" "$@" --wait --timeout 10m
 
 manager=$(chart cert-manager "https://charts.jetstack.io/charts/cert-manager-$CERT_MANAGER_CHART_VERSION.tgz" "$CERT_MANAGER_CHART_SHA256")
 echo "cert-manager $CERT_MANAGER_CHART_VERSION"
-helm upgrade --install cert-manager "$manager" -n cert-manager --create-namespace -f "$SOCLE/cert-manager.yaml" \
+reessaie helm upgrade --install cert-manager "$manager" -n cert-manager --create-namespace -f "$SOCLE/cert-manager.yaml" \
   --wait --timeout 10m
 
 contact=""; [ -z "${ACME_EMAIL:-}" ] || contact="    email: $ACME_EMAIL"
 echo "Émetteur $ISSUER : DNS-01 sur $SOCLE_DNS_ZONE ($ACME_SERVER)"
-kubectl apply -f - <<EOF
+cat > "$TMP/emetteur.yaml" <<EOF
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -73,4 +85,5 @@ $contact
             managedIdentity:
               clientID: $SOCLE_CERT_MANAGER_CLIENT_ID
 EOF
+reessaie kubectl apply -f "$TMP/emetteur.yaml"
 echo "ok : socle installé (Traefik, cert-manager, émetteur $ISSUER) ; certificats demandés par le chart (hub.ingress.clusterIssuer)"

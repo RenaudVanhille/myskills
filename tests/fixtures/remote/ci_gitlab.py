@@ -205,7 +205,7 @@ SOCLE_STUB = r"""#!/bin/sh
 echo "$(basename "$0") $*" >> "$JOURNAL"
 case "$(basename "$0")" in
   wget) while [ $# -gt 0 ]; do [ "$1" = -O ] && { printf 'chart' > "$2"; shift; }; shift; done ;;
-  kubectl) cat >> "$JOURNAL" ;;
+  kubectl) if [ "${2:-}" = -f ] && [ "${3:--}" != - ]; then cat "$3"; else cat; fi >> "$JOURNAL" ;;
 esac
 exit 0
 """
