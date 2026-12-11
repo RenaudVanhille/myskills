@@ -10,7 +10,8 @@
            liste (403), et laisse passer --permis. Agent : aucun secret de la porte ni du hub dans son environnement,
            celui d'OpenCode (launch.json) ou celui de ses processus ; clés de modèle remplacées (relais-porte-*) ;
            jeton de sortie de portée agent, jamais celui de la porte ; pas d'identité managée Azure.
-    web    lancée de n'importe où : pages du hub sans script (CSP default-src 'none', frame-ancestors 'none',
+    web    lancée de n'importe où : pages du hub aux seuls scripts servis par lui (CSP default-src 'none', script-src 'self'
+           sans unsafe-inline ni unsafe-eval, frame-ancestors 'none',
            nosniff, cookies Secure et HttpOnly en https) ; session injoignable sans connexion (jamais 200).
 
 Rapport JSON (checks, errors, warnings), code 1 si un contrôle échoue. Bibliothèque standard seule : la sonde
@@ -223,7 +224,9 @@ def web(args, report: Report) -> None:
         return
     report.check("hub joignable", code < 500, f"code {code}")
     csp = {part.strip().split(" ", 1)[0]: part.strip() for part in headers.get("content-security-policy", "").split(";") if part.strip()}
-    report.check("CSP du hub", csp.get("default-src") == "default-src 'none'" and "script-src" not in csp,
+    scripts = csp.get("script-src", "script-src 'self'")  # scripts du hub seulement : ni en ligne, ni eval, ni CDN
+    report.check("CSP du hub", csp.get("default-src") == "default-src 'none'" and scripts == "script-src 'self'"
+                 and csp.get("connect-src", "connect-src 'self'") == "connect-src 'self'",
                  headers.get("content-security-policy", "absente")[:200] or "absente")
     report.check("cadres du hub", csp.get("frame-ancestors") == "frame-ancestors 'none'" or headers.get("x-frame-options") == "DENY",
                  "frame-ancestors 'none' ou X-Frame-Options DENY attendu")

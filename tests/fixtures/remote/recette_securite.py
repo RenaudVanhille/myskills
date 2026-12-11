@@ -1,7 +1,7 @@
 """Recette de sécurité (recette.py) face à un relais de sortie réel et à des pages simulées : sonde de l'agent saine
 (aucun secret, DNS et cible directe refusés, jeton de portée agent, relais : 407 sans jeton, 403 hors liste, IP en
 clair et métadonnées, domaine permis relayé) ; agent fautif (clé de la porte, vraie clé de modèle, identité managée,
-nom résolu, cible joignable, jeton de la porte) signalé avec code 1 ; sonde de la porte ; web : hub sans script,
+nom résolu, cible joignable, jeton de la porte) signalé avec code 1 ; sonde de la porte ; web : hub aux seuls scripts servis par lui (ni en ligne, ni eval),
 session ouverte sans connexion signalée, hub sans CSP signalé.
 
 Usage : python recette_securite.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -58,9 +58,10 @@ class Pages(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        code, headers = {"/hub": (200, [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"),
+        code, headers = {"/hub": (200, [("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; "
+                                                                   "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"),
                                         ("X-Content-Type-Options", "nosniff")]),
-                         "/hub-ouvert": (200, [("Content-Security-Policy", "default-src 'self'; script-src 'self'")]),
+                         "/hub-ouvert": (200, [("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-eval'")]),
                          "/session-fermee": (302, [("Location", "/hub")]),
                          "/session-ouverte": (200, [])}.get(self.path, (404, []))
         self.send_response(code)
