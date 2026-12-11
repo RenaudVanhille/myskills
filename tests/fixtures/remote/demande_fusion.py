@@ -127,7 +127,7 @@ def check_hub(temp: Path) -> None:
     expect("numéro revérifié", all(hub.merge_request_url("portail", {"merge_request": bad}) == ""
                                    for bad in ("7", True, 0, -1, 10 ** 10, None)))
     hub.saves["s1"] = {"published": True, "ready": True, "merge_request": 7}
-    page = hub_server.Handler.session_card(types.SimpleNamespace(hub=hub), record, "Portail", "c")
+    page = hub_server.Handler.session_card(types.SimpleNamespace(hub=hub, simple=lambda: False), record, "Portail", "c")
     expect("lien sur la carte de la session", 'href="https://gitlab.example/archi/portail/-/merge_requests/7"' in page
            and "Demande de fusion !7" in page)
     config["hub"]["merge_requests"] = False

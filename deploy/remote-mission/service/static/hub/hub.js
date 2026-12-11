@@ -1,4 +1,5 @@
-// Pages du hub : notifications, boutons occupés, menus, visite guidée (Driver.js) à la première venue.
+// Pages du hub : notifications, boutons occupés, menus, visite guidée (Driver.js) à la première venue,
+// assistant de création de mission en étapes (sans script, toutes ses étapes restent visibles).
 // Servi par le hub (CSP script-src 'self'), sans eval ni code en ligne. Les actions lourdes passent par htmx
 // (attributs hx-* posés par le serveur) ; ce fichier n'appelle jamais le serveur lui-même.
 (function () {
@@ -45,6 +46,7 @@
   // -- boutons occupés (formulaires classiques) ----------------------------------------------------------------
   document.addEventListener("submit", function (event) {
     var form = event.target;
+    if (form.hasAttribute("data-wizard") && !wizardDone(form)) { event.preventDefault(); return; }
     if (event.defaultPrevented || form.hasAttribute("hx-post")) return;  // htmx : hx-disabled-elt
     var button = event.submitter || form.querySelector("button");
     if (!button) return;
@@ -85,6 +87,11 @@
       {popover: {title: "Bienvenue dans vos missions",
                  description: "Chaque mission a son espace de travail en ligne, avec un agent qui avance avec vous. " +
                               "Faisons le tour en une minute."}},
+      {element: "[data-tour=afaire]", popover: {title: "À faire par vous",
+        description: "Les étapes où l’agent attend votre avis. Relisez, validez, et il continue."}},
+      {element: "[data-tour=mode]", popover: {title: "Simple ou expert",
+        description: "Le mode simple garde l’essentiel. Le mode expert montre aussi les branches GitLab, " +
+                     "les demandes de fusion et le coût du modèle."}},
       {element: "[data-tour=recherche]", popover: {title: "Retrouver une mission",
         description: "Cherchez par nom, groupe ou description. Les filtres montrent vos sessions ou celles de l’équipe."}},
       {element: "[data-tour=nouvelle]", popover: {title: "Créer une mission",
@@ -116,7 +123,71 @@
     }).drive();
   }
 
+  // -- assistant de création : une étape à la fois, récapitulatif avant l'envoi ------------------------------------
+  function wizardSteps(form) { return Array.prototype.slice.call(form.querySelectorAll("[data-step]")); }
+  function wizardAt(form) {
+    var steps = wizardSteps(form);
+    for (var i = 0; i < steps.length; i++) if (!steps[i].hidden) return i;
+    return 0;
+  }
+  function wizardValid(step) {
+    var fields = step.querySelectorAll("input, select, textarea");
+    for (var i = 0; i < fields.length; i++) if (!fields[i].checkValidity()) { fields[i].reportValidity(); return false; }
+    return true;
+  }
+  function wizardRecap(form) {
+    form.querySelectorAll("[data-of]").forEach(function (cell) {
+      var name = cell.getAttribute("data-of"), value = "—";
+      var field = form.querySelector("[name=" + name + "]:checked") || form.querySelector("[name=" + name + "]:not([type=radio])");
+      if (field && field.type === "radio") {
+        var title = field.closest("label") && field.closest("label").querySelector("b");
+        value = title ? title.textContent : field.value;
+      } else if (field && field.tagName === "SELECT") {
+        value = field.options[field.selectedIndex] ? field.options[field.selectedIndex].text : "—";
+      } else if (field && field.value.trim()) {
+        value = field.value.trim();
+      }
+      cell.textContent = value;
+    });
+  }
+  function wizardShow(form, index) {
+    var steps = wizardSteps(form);
+    index = Math.max(0, Math.min(index, steps.length - 1));
+    steps.forEach(function (step, i) { step.hidden = i !== index; });
+    document.querySelectorAll(".stepper .st").forEach(function (mark, i) {
+      mark.classList.toggle("on", i === index);
+      mark.classList.toggle("done", i < index);
+      if (i === index) mark.setAttribute("aria-current", "step"); else mark.removeAttribute("aria-current");
+    });
+    var prev = form.querySelector("[data-prev]"), next = form.querySelector("[data-next]");
+    if (prev) prev.style.visibility = index === 0 ? "hidden" : "visible";
+    if (next) next.style.visibility = index === steps.length - 1 ? "hidden" : "visible";
+    if (index === steps.length - 1) wizardRecap(form);
+    var focus = steps[index].querySelector("input:not([type=hidden]):not([type=radio]), select, textarea, input:checked");
+    if (focus && index > 0) focus.focus();
+  }
+  function wizardDone(form) {  // envoi seulement depuis la dernière étape ; avant, Entrée passe à la suivante
+    var at = wizardAt(form), steps = wizardSteps(form);
+    if (at === steps.length - 1) return true;
+    if (wizardValid(steps[at])) wizardShow(form, at + 1);
+    return false;
+  }
+  function wizard(form) {
+    var steps = wizardSteps(form);
+    var start = 0;  // formulaire renvoyé avec une erreur : on reprend à l'étape du nom
+    if (document.querySelector(".wizard .alert")) start = Math.min(1, steps.length - 1);
+    form.querySelector("[data-next]").addEventListener("click", function () { wizardDone(form); });
+    form.querySelector("[data-prev]").addEventListener("click", function () { wizardShow(form, wizardAt(form) - 1); });
+    form.querySelectorAll("input[type=radio]").forEach(function (radio) {
+      radio.addEventListener("dblclick", function () { wizardDone(form); });
+    });
+    wizardShow(form, start);
+  }
+
   function ready() {
+    document.documentElement.classList.add("js");
+    document.querySelectorAll("form[data-wizard]").forEach(wizard);
+    document.querySelectorAll("[data-visite]").forEach(function (button) { button.addEventListener("click", tour); });
     var notices = document.getElementById("avis");
     if (notices) {
       try {

@@ -16,5 +16,19 @@
     "revue": "Revue de dossier d'architecture",
     "avant-vente": "Avant-vente (réponse à un appel d'offres)"
   },
+  "nature_cards": {
+    "avant-vente": {
+      "description": "Répondre à un appel d’offres : exigences, options de solution, chiffrage, planning et mémoire technique.",
+      "steps": "10 à 15 étapes",
+      "deliverables": "Dossier de réponse, chiffrage, Gantt",
+      "icon": "briefcase"
+    },
+    "revue": {
+      "description": "Relire un dossier d’architecture existant, noter ses écarts et proposer des corrections.",
+      "steps": "3 à 5 étapes",
+      "deliverables": "Rapport de revue, recommandations",
+      "icon": "search"
+    }
+  },
   "skeleton": {"mode": "mission-workspace"}
 }

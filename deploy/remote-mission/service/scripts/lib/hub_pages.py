@@ -44,26 +44,46 @@ def when(stamp: float) -> str:
     return time.strftime("le %d/%m à %H:%M", time.localtime(stamp))
 
 
-def save_state(state: dict | None, starting: bool = False) -> tuple[str, str]:
-    """Ce qui manque à GitLab pour une session (dernier état vu par le hub) : classe et texte."""
+def save_state(state: dict | None, starting: bool = False, simple: bool = False) -> tuple[str, str]:
+    """Ce qui manque à GitLab pour une session (dernier état vu par le hub) : classe et texte.
+
+    simple : mots du mode simple (« envoyer » plutôt que « publier », pas de branche ni de commit)."""
     if starting and (not state or state.get("unreachable") or not state.get("ready")):
-        return "muted", "La session démarre : copie de la mission dès qu’elle est prête"
+        return "muted", ("Démarrage : vos documents arrivent dans une minute" if simple
+                         else "La session démarre : copie de la mission dès qu’elle est prête")
     if not state or "published" not in state:
-        return "muted", "Publication : état inconnu"
+        return "muted", "Envoi : état inconnu" if simple else "Publication : état inconnu"
     if state.get("rescue"):
-        return "err", f"Conflit avec GitLab : travail publié sur la branche {state.get('branch')}"
+        return "err", ("Conflit avec GitLab : votre travail est mis de côté, rien n’est perdu" if simple
+                       else f"Conflit avec GitLab : travail publié sur la branche {state.get('branch')}")
     if state.get("error"):
-        return "err", f"Publication en échec : {str(state['error'])[:120]}"
+        return "err", f"{'Envoi' if simple else 'Publication'} en échec : {str(state['error'])[:120]}"
     if state.get("published"):
-        return "ok", "Tout est publié" + (f" ({when(state['last_publish'])})" if state.get("last_publish") else "")
+        done = f" ({when(state['last_publish'])})" if state.get("last_publish") else ""
+        return "ok", ("Tout votre travail est enregistré dans GitLab" if simple else "Tout est publié") + done
     count = state.get("unpublished") or 0
-    return "warn", f"{count} changement{'s' if count > 1 else ''} non publié{'s' if count > 1 else ''}"
+    s = "s" if count > 1 else ""
+    return "warn", (f"{count} changement{s} pas encore envoyé{s}" if simple else f"{count} changement{s} non publié{s}")
+
+
+def phase_bar(phases: list | None) -> str:
+    """Barre des zones d'un workflow (lecture, cadrage...) : validée, entamée, pas commencée ; libellés dessous."""
+    if not phases:
+        return ""
+    names = {"done": "validée", "now": "en cours", "todo": "à venir"}
+    cells = "".join(f'<i class="p-{state}" title="{html.escape(label)} : {names[state]}"></i>' for label, state in phases)
+    labels = "".join(f"<span>{html.escape(label)}</span>" for label, _ in phases)
+    text = ", ".join(f"{label} {names[state]}" for label, state in phases)
+    return (f'<div class="phases" role="img" aria-label="{html.escape(text)}">{cells}</div>'
+            f'<div class="plabels" aria-hidden="true">{labels}</div>')
 
 
 def progress_lines(items: list[dict] | None) -> str:
-    """Avancement des workflows d'une mission, une ligne chacun (texte échappé : il vient des fichiers de la mission)."""
+    """Avancement des workflows d'une mission, une ligne chacun et la barre de ses zones (texte échappé : il vient
+    des fichiers de la mission)."""
     rows = "".join(f'<div class="progress{" wait" if i["status"] in ("en-revue", "a-reprendre") else ""}">'
-                   f'{icon("flag", 14)}<span>{html.escape(avancement.line(i))}</span></div>' for i in items or [])
+                   f'{icon("flag", 14)}<span>{html.escape(avancement.line(i))}</span></div>{phase_bar(i.get("phases"))}'
+                   for i in items or [])
     return f'<div class="steps">{rows}</div>' if rows else ""
 
 
@@ -86,8 +106,18 @@ def budget_line(cost: dict | None) -> str:
     return f'<div class="muted small">{icon("coin", 14)} Coût LLM : {budget.dollars(spent)}{share}</div>'
 
 
-def remedy(state: dict | None, branch: str) -> str:
+def remedy(state: dict | None, branch: str, simple: bool = False) -> str:
     """Que faire, pour l'utilisateur, d'après le dernier état de la session (vide : rien à faire)."""
+    text = _remedy(state, branch)
+    return plain(text) if simple else text
+
+
+def plain(text: str) -> str:
+    """Consigne dite avec les mots du mode simple : le bouton Publier s'y appelle Envoyer."""
+    return text.replace("sur Publier", "sur Envoyer").replace("avec Publier", "avec Envoyer")
+
+
+def _remedy(state: dict | None, branch: str) -> str:
     if not state or "published" not in state:
         return "Entrez dans la session pour actualiser son état."
     error = str(state.get("error") or "").lower()
@@ -127,6 +157,13 @@ ICONS = {
     "chevron": '<path d="M6 9l6 6 6-6"/>',
     "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     "coin": '<circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2 0 0 0-5 0c0 3 5 2 5 5a2.5 2 0 0 1-5 0"/><path d="M12 6v2"/><path d="M12 16v2"/>',
+    "briefcase": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+    "compass": '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+    "layers": '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/>',
+    "cloud": '<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>',
+    "book": '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
+    "box": '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4"/><path d="M12 11v10"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/><path d="M12 17h.01"/>',
     "merge": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10"/><path d="M6 7c0 6 6 6 12 10"/>',
 }
 
@@ -164,6 +201,44 @@ def ago(stamp: float) -> str:
         days = int(delta // 86400)
         return "hier" if days == 1 else f"il y a {days} jours"
     return when(stamp)
+
+
+def tip(text: str, label: str = "Aide") -> str:
+    """Pastille « ? » et son info-bulle, montrée au survol et au clavier (CSS seul : rien à charger)."""
+    return (f'<span class="q" tabindex="0" role="button" aria-label="{html.escape(label)}">?'
+            f'<span class="tip" role="tooltip">{text}</span></span>')
+
+
+GLOSSARY = [
+    ("Mission", "Un projet GitLab qui rassemble les documents d’entrée, les livrables et l’historique d’un travail "
+                "(avant-vente, revue...). Vous voyez ici les missions que GitLab vous ouvre."),
+    ("Session (espace de travail)", "Votre espace en ligne sur une mission : une copie de ses fichiers et un agent "
+                                    "qui travaille avec vous. Elle se met en pause seule et se reprend là où vous l’aviez laissée."),
+    ("Agent", "L’assistant qui lit vos documents, rédige et prépare les livrables, étape par étape. Il ne modifie "
+              "jamais GitLab sans vous : c’est vous qui envoyez."),
+    ("Étape et zone", "Une mission suit un parcours : lecture, cadrage, solution, chiffrage, restitution. Chaque zone "
+                      "regroupe des étapes ; la barre colorée montre où vous en êtes."),
+    ("En attente de validation", "L’agent a terminé une étape et attend votre avis avant de continuer. Elle apparaît "
+                                 "dans « À faire par vous »."),
+    ("Envoyer (publier)", "Enregistre votre travail dans GitLab, sur votre copie de la mission (une branche), et "
+                          "ouvre une demande de validation pour l’équipe. Rien n’est perdu en attendant."),
+    ("Demande de validation (demande de fusion)", "La proposition, dans GitLab, d’intégrer votre travail à la mission. "
+                                                   "Un mainteneur la relit puis l’accepte."),
+    ("Relecteur", "Un collègue invité à suivre la conversation et les fichiers d’une session, sans pouvoir écrire à "
+                  "l’agent."),
+    ("Pause (veille)", "Une session inutilisée s’arrête pour ne rien coûter ; son espace est gardé. Entrer la relance "
+                       "en une minute environ."),
+    ("Mode simple et mode expert", "Le mode simple garde l’essentiel et des mots de tous les jours. Le mode expert "
+                                   "montre aussi les branches, les demandes de fusion et le coût du modèle."),
+]
+
+
+def glossary() -> str:
+    """Corps de la page d'aide : les mots du hub, en clair."""
+    rows = "".join(f"<dt>{html.escape(term)}</dt><dd>{html.escape(text)}</dd>" for term, text in GLOSSARY)
+    return (f'<main class="wrap narrow"><a class="muted small" href="/">← Retour aux missions</a><h1>Aide</h1>'
+            '<p class="muted">Les mots du hub, en clair. La visite guidée de l’accueil montre aussi chaque bouton.</p>'
+            f'<dl class="glossary">{rows}</dl></main>')
 
 
 def tile(name: str) -> str:
@@ -292,6 +367,46 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .driver-popover.visite .driver-popover-progress-text{color:var(--muted)}.driver-popover.visite .driver-popover-arrow{border-color:var(--card)}
 .driver-popover.visite .driver-popover-footer button{border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;text-shadow:none;border:1px solid var(--field);background:var(--card);color:var(--text)}
 .driver-popover.visite .driver-popover-footer button.driver-popover-next-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--on-accent);font-weight:600}
+.mode{display:inline-flex;padding:3px;border-radius:999px;background:var(--chip);gap:2px;margin:0}
+.mode button{border:0;background:none;padding:5px 12px;border-radius:999px;font:600 13px/1.2 inherit;color:var(--chip-ink);cursor:pointer}
+.mode button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.todo{background:linear-gradient(135deg,var(--accent-soft),var(--card));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.todo h2{display:flex;gap:8px;align-items:center}.todo .it{display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.todo .it .t{flex:1;min-width:200px}.todo .it b{display:block}.pill{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.phases{display:flex;gap:4px;margin-top:6px}.phases i{flex:1;height:8px;border-radius:4px;background:var(--chip)}
+.phases i.p-done{background:var(--ok)}.phases i.p-now{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.plabels{display:flex;gap:4px;font-size:11px;color:var(--muted)}.plabels span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tech{font-size:13px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}.tech summary{cursor:pointer;width:max-content}
+.tech .meta,.tech .muted{margin-top:6px}
+.q{display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--chip);color:var(--chip-ink);font-size:11px;font-weight:700;align-items:center;justify-content:center;margin-left:6px;position:relative;cursor:help;vertical-align:middle}
+.q .tip{display:none;position:absolute;z-index:20;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:260px;background:#111827;color:#fff;font-size:12px;font-weight:400;padding:10px 12px;border-radius:10px;line-height:1.45;box-shadow:var(--pop);text-align:left}
+.q:hover .tip,.q:focus .tip,.q:focus-within .tip{display:block}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:40px;box-shadow:var(--shadow)}
+.hero .intro{display:flex;flex-direction:column;gap:16px}.hero .intro .tag{align-self:flex-start}.hero h1{font-size:32px}.hero .lead{font-size:16px}
+.steps3{display:flex;flex-direction:column;gap:14px;margin:0;padding:0;list-style:none}.s3{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:14px;background:var(--bg)}
+.num{width:34px;height:34px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+@media (max-width:760px){.hero{grid-template-columns:1fr;padding:24px}}
+.wizard{max-width:980px;margin:32px auto;padding:0 16px;display:flex;flex-direction:column;gap:20px}
+.wizard fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.wizard legend{float:left;width:100%;font-size:18px;font-weight:700;margin-bottom:4px;padding:0}.wizard legend+*{clear:both}
+.wizard .fields{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:var(--shadow)}
+.stepper{display:none;gap:8px;align-items:center;flex-wrap:wrap}.js .stepper{display:flex}
+.stepper .st{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.stepper .st b{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--chip);color:var(--chip-ink);font-size:13px}
+.stepper .st.on{color:var(--text);font-weight:600}.stepper .st.on b,.stepper .st.done b{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.stepper .bar2{flex:1;min-width:16px;height:2px;background:var(--line)}
+.natures{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.nat{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);cursor:pointer}
+.nat input{position:absolute;opacity:0;pointer-events:none}.nat:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.nat:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.nat .ico{width:40px;height:40px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center}
+.nat .meta2{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}.chip2{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink)}
+.layer-title{font-size:14px;font-weight:600;color:var(--muted);margin-top:8px}
+.wizard .nav{display:none;justify-content:space-between;gap:12px}.js .wizard .nav{display:flex}
+.js .wizard [data-step][hidden]{display:none}.recap{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.recap dt{color:var(--muted)}.recap dd{margin:0}
+.wizard .end{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.narrow{max-width:760px;display:flex;flex-direction:column;gap:16px;padding-top:28px;padding-bottom:40px}
+.glossary{margin:0;display:flex;flex-direction:column;gap:4px}.glossary dt{font-weight:700;margin-top:14px}.glossary dd{margin:0;color:var(--muted)}
 .driver-popover.visite .driver-popover-close-btn{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}""" + demarrage.CSS
 

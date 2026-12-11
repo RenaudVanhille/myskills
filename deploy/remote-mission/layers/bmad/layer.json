@@ -6,7 +6,7 @@
   "source": {"name": "bmad-method", "version": "7.1.0", "license": "MIT", "url": "https://github.com/bmad-code-org/BMAD-METHOD"},
   "skills": {"mode": "project", "seed": "/opt/layer/bmad/projet", "marker": "_bmad", "fill": ["_bmad/config.toml"]},
   "deny_skills": ["bmad-agent-dev", "bmad-build", "bmad-build-auto", "bmad-code-review", "bmad-qa-generate-e2e-tests",
-                  "bmad-retrospective", "bmad-walkthrough", "bmad-tea-automate", "bmad-tea-framework"],
+                "bmad-retrospective", "bmad-walkthrough", "bmad-tea-automate", "bmad-tea-framework"],
   "rules": "regles.md",
   "shell": ["uv run *"],
   "kickoff": {
@@ -16,11 +16,19 @@
   "natures": {
     "produit": "Produit (brief, PRD, UX, architecture, plan de tests)"
   },
+  "nature_cards": {
+    "produit": {
+      "description": "Concevoir un produit avec la méthode BMAD : brief, PRD, expérience utilisateur, architecture et plan de tests.",
+      "steps": "5 phases",
+      "deliverables": "Brief, PRD, UX, architecture",
+      "icon": "box"
+    }
+  },
   "skeleton": {
     "mode": "files",
     "files": {
-      "README.md": "# {title}\n\n{description}\n\nProjet BMAD ({nature}), mené dans une session du hub des missions : BMAD 7 (modules method et tea) est installé et commité à la première session. Documents d'entrée dans documents/, livrables dans _bmad-output/.\n",
-      "documents/.gitkeep": ""
+    "README.md": "# {title}\n\n{description}\n\nProjet BMAD ({nature}), mené dans une session du hub des missions : BMAD 7 (modules method et tea) est installé et commité à la première session. Documents d'entrée dans documents/, livrables dans _bmad-output/.\n",
+    "documents/.gitkeep": ""
     }
   }
 }
