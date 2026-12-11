@@ -459,6 +459,10 @@ try:
            and request("POST", HUB_HOST, f"/sessions/{sid}/arreter", alice, form, origin)[0] == 404)
     expect("arrêt de la session d'un autre", request("POST", HUB_HOST, f"/sessions/{sid}/arreter", bob,
                                                       urlencode({"csrf": bob_csrf}), origin)[0] == 403)
+    status, headers, _, body = request("GET", session_host, "/sw.js")  # sans cookie : mise à jour du service worker
+    expect(f"service worker d'OpenCode relayé ou non désinscrit ({status})",
+           status == 200 and headers.get("Content-Type", "").startswith("text/javascript")
+           and "registration.unregister()" in body and "fetch" not in body)
     quit_head = {"X-Myskills-Quitter": "1", "Origin": f"http://{session_host}"}
     expect("Déconnecter sans l'en-tête du bouton accepté",
            request("POST", session_host, "/_hub/quitter", f"{alice}; {alice_s}")[0] == 403)
