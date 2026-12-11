@@ -100,6 +100,19 @@ def audit(event: str, **fields) -> None:
     print(json.dumps({"t": int(time.time()), "event": event, **fields}, ensure_ascii=False), file=sys.stderr, flush=True)
 
 
+# Service worker d'OpenCode 2.x (Workbox, /sw.js) : il sert sa page en cache à toute navigation de l'adresse de la
+# session, sauf /api et /_assets. L'entrée par ticket (/_hub/entrer), la page d'attente du réveil, la connexion
+# après expiration du cookie et les pages /_myskills/ n'atteindraient plus le hub. Le hub ne relaie donc jamais
+# /sw.js : il sert ce script, qui vide les caches et se désinscrit (et remplace, à sa mise à jour, celui déjà
+# installé). Pas de rechargement des onglets : l'interface le réinscrit à chaque chargement, une boucle naîtrait.
+SW_KILL = b"""self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil((async () => {
+  for (const key of await caches.keys()) await caches.delete(key);
+  await self.registration.unregister();
+})()));
+"""
+
+
 class Hub:
     def __init__(self, config: dict, base: Path):
         self.config, self.hub = config, config["hub"]
@@ -1014,6 +1027,9 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
     # -- hôte d'une session -------------------------------------------------------------------
     def session(self, sid: str) -> None:
         url = urlparse(self.path)
+        if url.path == "/sw.js":  # avant le cookie : la mise à jour d'un service worker déjà installé doit l'atteindre
+            return self.send(200, SW_KILL, "text/javascript; charset=utf-8",
+                             [("Content-Security-Policy", "default-src 'none'"), ("Service-Worker-Allowed", "/")])
         record = self.hub.backend.get(sid)
         if url.path == "/_hub/entrer":
             user, role = self.hub.take_ticket(parse_qs(url.query).get("ticket", [""])[0], sid)
