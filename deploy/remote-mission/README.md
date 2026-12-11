@@ -755,15 +755,36 @@ CLUSTER=$(az aks show -g "$RG" -n myskills-aks --query id -o tsv)
 D=$(mktemp -d); mkdir -p "$D/deploy/remote-mission"; cp -r deploy/remote-mission/ci deploy/remote-mission/socle "$D/deploy/remote-mission/"
 (cd "$D" && az aks command invoke -g "$RG" -n myskills-aks --file . \
   --command "SOCLE_RESOURCE_GROUP=... TRAEFIK_CHART_VERSION=... ACME_EMAIL=... sh deploy/remote-mission/ci/socle.sh")
-# 2. Namespace et Secrets (section « Installer sur Kubernetes ») : valeurs dans des fichiers joints (--file,
-#    kubectl create secret --from-env-file), jamais dans la ligne de commande.
+# 2. Namespace, avec ses labels Pod Security (le chart ne le crée pas) :
+az aks command invoke -g "$RG" -n myskills-aks --command "kubectl create namespace myskills && kubectl label namespace \
+  myskills pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted"
 # 3. Droits de l'identité de la CI, sur le namespace seulement :
 az role assignment create --assignee-object-id "$CI" --assignee-principal-type ServicePrincipal \
-  --role "Azure Kubernetes Service RBAC Admin" --scope "$CLUSTER/namespaces/myskills"
+  --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$CLUSTER/namespaces/myskills"   # RBAC Admin ne peut pas écrire le ResourceQuota du chart
 ```
 
 L'appel de runCommand demande aussi `Microsoft.ContainerService/managedClusters/runcommand/action` sur le cluster
-(compris dans Contributor sur le groupe). Le reste de l'environnement GitLab ne vit pas dans le dépôt : variables
+(compris dans Contributor sur le groupe).
+
+**Secrets** : dans le Key Vault du module (sortie `secrets_store`), jamais dans la CI ni dans le cluster à la main.
+Le hub les lit avec son identité de charge de travail (« Key Vault Secrets User », compte de service
+`secrets_service_account`) par le module Secrets Store CSI d'AKS ; le chart (`secretsStore`, valeurs de la sortie
+`secrets_store`) en tire les Secrets `myskills-hub`, `myskills-session` et `myskills-egress`. Le coffre n'est joignable
+que depuis l'adresse de sortie du cluster et `secrets_admin_ips` (défaut : `hub_allowed_ips`). Un administrateur
+(« Key Vault Secrets Officer », donné par le module à `cluster_admin_object_ids` ou à la main avec
+`assign_roles = false`, comme « Key Vault Secrets User » à l'identité `<prefix>-secrets`) écrit les valeurs, sans les
+laisser dans l'historique du shell :
+
+```bash
+KV=<keyVaultName de la sortie secrets_store>
+ecrire() { printf '%s : ' "$1"; read -rs v; echo; az keyvault secret set --vault-name "$KV" -n "$1" --value "$v" -o none; }
+az keyvault secret set --vault-name "$KV" -n hub-secret --value "$(openssl rand -hex 32)" -o none
+az keyvault secret set --vault-name "$KV" -n egress-secret --value "$(openssl rand -hex 32)" -o none
+ecrire hub-gitlab-secret; ecrire gitlab-access-token; ecrire gitlab-create-token; ecrire litellm-api-key
+```
+
+Rotation : nouvelle version dans le coffre ; les Secrets suivent en 2 minutes, le hub et les sessions la lisent à leur
+redémarrage (`kubectl rollout restart deploy/myskills`). Le reste de l'environnement GitLab ne vit pas dans le dépôt : variables
 CI/CD (tableau ci-dessous, `TOFU_VARS` et `HELM_VALUES` en type fichier), chemin du pipeline et pipelines
 planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `azure:apply`, `aks:deploy`.
 
@@ -776,7 +797,7 @@ planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `
 | `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (réseau, `hub_allowed_ips`, zone DNS, ACR, administrateurs ; aucun secret) |
 | `AKS_RESOURCE_GROUP`, `AKS_NAME` | azure | groupe et nom du cluster (sorties `resource_group_name`, `cluster_name`), pour le déploiement, l'arrêt et le démarrage planifiés |
 | `AKS_ACTION` | azure | dans un pipeline planifié seulement : `stop` (le soir) ou `start` (le matin) |
-| `HELM_VALUES` | azure, kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab, inutile avec l'ACR) |
+| `HELM_VALUES` | azure, kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes » ; AKS : `secretsStore` de la sortie `secrets_store`) ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab, inutile avec l'ACR) |
 | `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
 | `KUBE_NAMESPACE` | azure, kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
 

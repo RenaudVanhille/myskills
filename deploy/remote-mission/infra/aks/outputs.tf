@@ -64,3 +64,12 @@ output "socle_env" {
     "",
   ])
 }
+
+# Valeurs du chart (secretsStore) : coffre des secrets et identité du hub. Noms seulement, aucun secret.
+output "secrets_store" {
+  value = {
+    keyVaultName = azurerm_key_vault.secrets.name
+    tenantId     = data.azurerm_client_config.courant.tenant_id
+    clientId     = azurerm_user_assigned_identity.secrets.client_id
+  }
+}

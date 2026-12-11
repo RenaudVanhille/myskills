@@ -280,7 +280,7 @@ def check_aks_deploy(temp: Path) -> None:
         expect(f"aks-deploy.sh : un id_token par jeton ({Azure.state['scopes']})", sorted(Azure.state["scopes"]) == sorted(
             [("jeton-gitlab", f"{base}/.default"), ("jeton-gitlab-aks", "6dae42f8-4368-4678-94ff-3960e28e3630/.default")]))
         command = run.get("command", "")
-        expect(f"aks-deploy.sh : commande ({command[:200]})", "get secret myskills-hub myskills-session" in command
+        expect(f"aks-deploy.sh : commande ({command[:200]})", "secret" not in command.replace("--set-string", "")
                and "helm upgrade --install myskills chart -n myskills -f valeurs.yaml" in command
                and "image.tag=main@sha256:" + "2" * 64 in command and "hubImage.tag=main@sha256:" + "1" * 64 in command
                and "create secret" not in command and run.get("clusterToken") == "arm")
