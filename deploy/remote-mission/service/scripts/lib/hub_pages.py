@@ -163,6 +163,14 @@ ICONS = {
     "cloud": '<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>',
     "book": '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
     "box": '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4"/><path d="M12 11v10"/>',
+    "shield": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    "monitor": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>',
+    "code": '<path d="M8 8l-4 4 4 4"/><path d="M16 8l4 4-4 4"/><path d="M14 5l-4 14"/>',
+    "server": '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/>',
+    "lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "laptop": '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/>',
+    "refresh": '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+    "present": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4"/><path d="M8 20h8"/><path d="M8 12l3-3 2 2 3-3"/>',
     "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5"/><path d="M12 17h.01"/>',
     "merge": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M6 7v10"/><path d="M6 7c0 6 6 6 12 10"/>',
 }
@@ -407,6 +415,22 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .wizard .end{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 .narrow{max-width:760px;display:flex;flex-direction:column;gap:16px;padding-top:28px;padding-bottom:40px}
 .glossary{margin:0;display:flex;flex-direction:column;gap:4px}.glossary dt{font-weight:700;margin-top:14px}.glossary dd{margin:0;color:var(--muted)}
+.nat .top2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.fam{font-size:12px;font-weight:600;color:var(--muted)}
+.bmad{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn)}
+.nat.off{background:var(--bg);box-shadow:none;border-style:dashed}.nat.off .ico{background:var(--chip);color:var(--muted)}
+.lockt{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--chip-ink)}
+.why{border-top:1px dashed var(--line);padding-top:8px;font-size:13px}.why summary{color:var(--accent);cursor:pointer}.why ol{margin:6px 0 0;padding-left:18px;color:var(--muted)}
+.bar3{display:none;gap:12px;align-items:center;flex-wrap:wrap}.js .bar3{display:flex}
+.bar3 .find{flex:1;min-width:240px;display:flex;align-items:center;gap:8px;border:1px solid var(--field);border-radius:12px;padding:0 12px;background:var(--card)}
+.bar3 .find input{border:0;outline:0;background:none;flex:1;padding:10px 0;font:inherit;color:var(--text)}
+.bar3 .chips{display:flex;gap:4px;flex-wrap:wrap}.bar3 .chip{border:0;font:inherit;cursor:pointer}.bar3 .chip[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.nat[hidden]{display:none}
+.wizard section.local,.wizard section.suites{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
+.wizard section h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}
+.suite{display:flex;gap:12px;flex-wrap:wrap}.suite .it{flex:1;min-width:260px;display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg)}
+.suite .ico{color:var(--accent)}
+span[data-where=local]{display:none}.local-pick span[data-where=local]{display:inline}.local-pick span[data-where=hub]{display:none}
 .driver-popover.visite .driver-popover-close-btn{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}""" + demarrage.CSS
 

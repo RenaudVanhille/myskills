@@ -21,7 +21,8 @@
       "description": "Concevoir un produit avec la méthode BMAD : brief, PRD, expérience utilisateur, architecture et plan de tests.",
       "steps": "5 phases",
       "deliverables": "Brief, PRD, UX, architecture",
-      "icon": "box"
+      "icon": "box",
+      "family": "Produit (BMAD)"
     }
   },
   "skeleton": {

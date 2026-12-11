@@ -17,6 +17,7 @@ from pathlib import Path
 LAYERS = Path(__file__).resolve().parents[3] / "layers"
 DEFAULT = "myskills"
 TOPIC = "couche-"
+LOCAL_TOPIC = "mission-locale"  # nature qui lit du code : menée sur le poste, le hub n'ouvre pas de session
 READING = "lecture.json"
 sys.path.insert(1, str(Path(__file__).resolve().parents[5] / "shared" / "scripts"))
 try:
@@ -143,6 +144,11 @@ def default(config: dict) -> str:
     if config.get("default_layer") in names:
         return config["default_layer"]
     return DEFAULT if DEFAULT in names else next(iter(names))
+
+
+def where(layer: dict, nature: str) -> str:
+    """Où se mène une nature de la couche : hub (session, défaut) ou local (elle lit du code, voir nature_cards)."""
+    return ((layer.get("nature_cards") or {}).get(nature) or {}).get("where", "hub")
 
 
 def of_topics(config: dict, topics: list) -> str:

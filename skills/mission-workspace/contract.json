@@ -16,10 +16,10 @@
     {
       "name": "mission.py",
       "role": "Ouvre une mission dans un dossier (mission.json, documents/, vault, code/ pour une revue, workflow de sa nature lancé avec son vault ; refusé dans une mission existante), ajoute ses dépôts et fige leur commit, fait le point (workflows, étape courante, dépôts, référentiels) et contrôle sans modèle la cohérence entre livrables : exigence indispensable hors de l'option retenue, composant non chiffré, exigence non fonctionnelle indispensable sans scénario de revue, livrable validé modifié, revue ou chiffrage d'une autre option, dépôt absent ou hors du commit figé, référentiel introuvable. Réécrit la note Mission du vault, vérifiée contre l'ontologie. upgrade remet une mission ouverte avec une version antérieure au niveau des scripts actuels, à blanc sauf --apply, qui garde l'état d'avant (commit git ou .historique/) : la mise à niveau se défait. Crée en dernier le dépôt git local de la mission (jamais poussé), où journal.py fait un commit par étape validée. tidy range les copies de sauvegarde laissées à côté des livrables et les dossiers de travail dans .historique/, à blanc sauf --apply ; tidy --remove retire seulement les chemins donnés (un agent sans commande de suppression range ainsi un fichier de travail). photo prend une photo d'étape nommée (commit du dépôt git de la mission ; dans une session à distance, demandée à la porte qui tient l'historique) pour y revenir en cas de problème.",
-      "usage": "uv run scripts/mission.py init DOSSIER --nature avant-vente|revue --name NOM [--client C] [--echeance AAAA-MM-JJ] [--referentiel DOSSIER] [--file MISSION.json] [--no-git] | repo [DOSSIER] --name NOM [--path P] [--url U] [--component C] [--alias A...] | freeze [DOSSIER] | status [DOSSIER] | check [DOSSIER] [--fail-on haute|moyenne|basse|aucune] | upgrade [DOSSIER] [--apply] [--keep-definition] | tidy [DOSSIER] [--apply] [--remove CHEMIN...] | photo [DOSSIER] --name NOM | --schema",
+      "usage": "uv run scripts/mission.py init DOSSIER --nature NATURE --name NOM [--client C] [--echeance AAAA-MM-JJ] [--referentiel DOSSIER] [--file MISSION.json] [--no-git] | repo [DOSSIER] --name NOM [--path P] [--url U] [--component C] [--alias A...] | freeze [DOSSIER] | status [DOSSIER] | check [DOSSIER] [--fail-on haute|moyenne|basse|aucune] | upgrade [DOSSIER] [--apply] [--keep-definition] | tidy [DOSSIER] [--apply] [--remove CHEMIN...] | photo [DOSSIER] --name NOM | --schema",
       "options": {
-        "init DOSSIER": "ouvre la mission : mission.json, documents/, vault/, code/ (revue), workflow architecture (avant-vente) ou revue-dossier (revue) démarré ; en dernier, dépôt git local de la mission (.gitignore, premier commit), jamais poussé",
-        "--nature": "avant-vente ou revue",
+        "init DOSSIER": "ouvre la mission : mission.json, documents/, vault/, code/ (revue, retro-documentation) ou infra/ (cloud-existant), workflow de la nature démarré ; en dernier, dépôt git local de la mission (.gitignore, premier commit), jamais poussé",
+        "--nature": "nature de la mission, qui choisit le workflow démarré : avant-vente, revue (workflow revue-dossier) ou le nom d'un workflow autonome (cadrage, architecture, migration-cloud, conformite, maquettes, documentation, retro-documentation, cloud-existant)",
         "--name": "init : nom court de la mission ; repo : nom du dépôt ; photo : nom parlant de la photo d'étape",
         "--client": "client",
         "--echeance": "date de remise ou de comité",
@@ -52,7 +52,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "$id": "https://github.com/RenaudVanhille/myskills/shared/schemas/mission.schema.json",
           "title": "Mission (mission.json)",
-          "description": "Fichier à la racine d'un espace de travail : un répertoire = une mission (avant-vente ou revue d'architecture), un vault Obsidian unique. Les scripts le trouvent en remontant depuis les fichiers qu'ils reçoivent (shared/scripts/workspace.py). Chemins relatifs à la racine de la mission, sans en sortir.",
+          "description": "Fichier à la racine d'un espace de travail : un répertoire = une mission (avant-vente, revue d'architecture, cadrage... : une nature par workflow autonome), un vault Obsidian unique. Les scripts le trouvent en remontant depuis les fichiers qu'ils reçoivent (shared/scripts/workspace.py). Chemins relatifs à la racine de la mission, sans en sortir.",
           "type": "object",
           "required": [
             "name",
@@ -71,9 +71,17 @@
             "nature": {
               "enum": [
                 "avant-vente",
-                "revue"
+                "revue",
+                "cadrage",
+                "architecture",
+                "migration-cloud",
+                "conformite",
+                "maquettes",
+                "documentation",
+                "retro-documentation",
+                "cloud-existant"
               ],
-              "description": "avant-vente : documents en entrée, solution, chiffrage, schémas, POS ; revue : documentation et code en entrée, avis d'architecture."
+              "description": "Parcours de la mission, qui choisit le workflow démarré : avant-vente (documents en entrée, solution, chiffrage, schémas, POS), revue (documentation et code en entrée, avis d'architecture, workflow revue-dossier) ; les autres natures portent le nom de leur workflow. revue, retro-documentation (code/) et cloud-existant (infra/) lisent du code."
             },
             "client": {
               "type": "string",
@@ -115,7 +123,7 @@
             },
             "workflows": {
               "type": "array",
-              "description": "Workflows de la mission (skill decision-log). Défaut : avant-vente pour une avant-vente, revue-dossier pour une revue, à la racine.",
+              "description": "Workflows de la mission (skill decision-log). Défaut : celui de la nature (avant-vente pour une avant-vente, revue-dossier pour une revue, sinon le workflow du même nom), à la racine.",
               "items": {
                 "type": "object",
                 "required": [

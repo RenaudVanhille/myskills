@@ -59,8 +59,15 @@ flowchart LR
   zones (lecture, cadrage, solutioning, chiffrage, restitution). Sans session ni invitation, l'accueil
   explique les premiers pas en trois temps. Info-bulles « ? » (CSS seul) et page d'aide `/aide` (glossaire).
   La création d'une mission se fait en étapes (type par cartes, nom, sorties, récapitulatif) ; chaque
-  couche décrit ses natures dans `nature_cards` (description, nombre d'étapes, livrables, icône). Sans
+  couche décrit ses natures dans `nature_cards` (description, famille, nombre d'étapes, livrables, icône). Sans
   script, toutes les étapes restent visibles et le formulaire fonctionne.
+- **Catalogue complet** : chaque workflow autonome de myskills est une nature (avant-vente, cadrage,
+  architecture, migration cloud, conformité, maquettes, documentation...), plus celles des autres couches
+  (BMAD), avec recherche et filtres par famille. Une nature qui lit du code (`"where": "local"` : revue de
+  dossier, rétro-documentation, infrastructure existante) est rangée dans « À mener sur votre poste » : le hub
+  crée le projet GitLab (topic `mission-locale`) et donne la marche à suivre, sans ouvrir d'espace de
+  travail ; dans la liste, son bouton mène au projet GitLab et le hub refuse d'y ouvrir une session. Les suites d'une
+  mission (`follow_ups` : évolution, restitution) sont montrées pour information.
 - **Interface qui ne se fige pas** : les actions lourdes (ouvrir, créer, publier, arrêter, supprimer,
   Déconnecter) tournent en tâche de fond dans le hub (`lib/operations.py`), une à la fois par session : un
   second clic rejoint l'action en cours. Le bouton passe en attente au clic, la carte de la session montre
@@ -440,7 +447,8 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | `shell` | commandes propres à la couche, en plus de la lecture commune (`layers/lecture.json`) ; tout le reste est refusé : la porte remplace les règles shell de la configuration montée |
 | `kickoff` | agent et premier message (création, reprise) |
 | `natures`, `skeleton` | natures proposées à la création et squelette du projet GitLab créé |
-| `nature_cards` | facultatif : carte de chaque nature dans l'assistant de création (description, étapes, livrables, icône) |
+| `nature_cards` | facultatif : carte de chaque nature dans l'assistant de création (description, famille, étapes, livrables, icône, `where` : hub ou local) |
+| `follow_ups` | facultatif : suites d'une mission existante, montrées dans le catalogue sans être proposées |
 
 | Couche | Image | Contenu |
 | --- | --- | --- |

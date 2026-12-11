@@ -13,22 +13,32 @@
     "resume": "Reprise de la mission « {title} » ({nature}) dans une nouvelle session. Fais le point : où en est le workflow (étapes faites, en cours, à faire), ce qui attend une décision et la prochaine action. Ne lance pas d'étape sans mon accord.\n\nDans cette session, je dépose mes documents avec le bouton « Déposer » en haut à droite : ils arrivent dans le dossier des documents de la mission (documents de mission.json). Je n'ai ni explorateur de fichiers ni terminal : ne me propose pas d'autre moyen."
   },
   "natures": {
+    "avant-vente": "Avant-vente (réponse à un appel d'offres)",
+    "cadrage": "Cadrage d'un projet",
+    "architecture": "Architecture",
+    "migration-cloud": "Migration vers le cloud",
+    "conformite": "Conformité (sécurité, RGPD, hébergement)",
+    "maquettes": "Maquettes d'écrans",
+    "documentation": "Documentation",
     "revue": "Revue de dossier d'architecture",
-    "avant-vente": "Avant-vente (réponse à un appel d'offres)"
+    "retro-documentation": "Rétro-documentation",
+    "cloud-existant": "Infrastructure existante"
   },
   "nature_cards": {
-    "avant-vente": {
-      "description": "Répondre à un appel d’offres : exigences, options de solution, chiffrage, planning et mémoire technique.",
-      "steps": "10 à 15 étapes",
-      "deliverables": "Dossier de réponse, chiffrage, Gantt",
-      "icon": "briefcase"
-    },
-    "revue": {
-      "description": "Relire un dossier d’architecture existant, noter ses écarts et proposer des corrections.",
-      "steps": "3 à 5 étapes",
-      "deliverables": "Rapport de revue, recommandations",
-      "icon": "search"
-    }
+    "avant-vente": {"description": "Répondre à un appel d’offres : dépouillement, exigences, solution, chiffrage, planning et mémoire technique.", "family": "Avant-vente et cadrage", "steps": "7 à 19 étapes", "deliverables": "Dossier de réponse, chiffrage, Gantt", "icon": "briefcase"},
+    "cadrage": {"description": "Des ateliers aux exigences : processus métier, données, interfaces, dimensionnement et plan de recette.", "family": "Avant-vente et cadrage", "steps": "3 à 11 étapes", "deliverables": "Exigences, processus, recette", "icon": "compass"},
+    "architecture": {"description": "Des documents du projet à deux ou trois options d’architecture comparées, puis aux schémas.", "family": "Architecture et cloud", "steps": "2 à 9 étapes", "deliverables": "Options, schémas, dossier", "icon": "layers"},
+    "migration-cloud": {"description": "D’un inventaire d’applications à la trajectoire : évaluation 6R, vagues, architecture cible et coûts.", "family": "Architecture et cloud", "steps": "2 à 7 étapes", "deliverables": "Trajectoire, vagues, coûts", "icon": "cloud"},
+    "conformite": {"description": "Sécurité, RGPD et hébergement d’une solution décrite : menaces, revue Well-Architected, dossier.", "family": "Architecture et cloud", "steps": "2 à 5 étapes", "deliverables": "Dossier de conformité", "icon": "shield"},
+    "maquettes": {"description": "Des maquettes d’écrans aux pages HTML, avec revue d’ergonomie et chiffrage du front.", "family": "Architecture et cloud", "steps": "1 à 4 étapes", "deliverables": "Pages HTML, design system", "icon": "monitor"},
+    "documentation": {"description": "Des documents en vrac à une documentation claire : notes rangées, synthèse, schémas et document final.", "family": "Documentation", "steps": "4 à 5 étapes", "deliverables": "Synthèse, schémas, document", "icon": "book"},
+    "revue": {"description": "Instruire un dossier reçu pour un comité, en le comparant au code du projet : exigences, revue, risques et avis.", "family": "Architecture et cloud", "steps": "1 à 4 étapes", "deliverables": "Rapport de revue, avis", "icon": "search", "where": "local"},
+    "retro-documentation": {"description": "Documenter une application existante à partir de son code : architecture, données, menaces, modernisation.", "family": "Architecture et cloud", "steps": "2 à 9 étapes", "deliverables": "Architecture, données, trajectoire", "icon": "code", "where": "local"},
+    "cloud-existant": {"description": "Du code d’infrastructure (Terraform, Kubernetes, docker-compose) au schéma cloud et aux menaces.", "family": "Architecture et cloud", "steps": "1 à 3 étapes", "deliverables": "Schéma cloud, menaces", "icon": "server", "where": "local"}
+  },
+  "follow_ups": {
+    "evolution": {"label": "Évolution", "description": "Une demande de changement sur une solution validée : écarts, impacts, décision et chiffrage.", "icon": "refresh"},
+    "restitution": {"label": "Restitution", "description": "Présenter l’architecture retenue au comité ou aux décideurs.", "icon": "present"}
   },
   "skeleton": {"mode": "mission-workspace"}
 }

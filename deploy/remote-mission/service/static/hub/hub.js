@@ -172,7 +172,41 @@
     if (wizardValid(steps[at])) wizardShow(form, at + 1);
     return false;
   }
+  function catalog(form) {  // recherche et filtre par famille des parcours ; parcours en local : bouton et texte adaptés
+    var search = form.querySelector("[data-catalog-search]"), family = "";
+    var cards = Array.prototype.slice.call(form.querySelectorAll("[data-catalog] .nat"));
+    function apply() {
+      var words = (search && search.value || "").toLowerCase().trim().split(/\s+/).filter(Boolean), shown = 0;
+      cards.forEach(function (card) {
+        var text = card.getAttribute("data-text") || "";
+        var ok = (!family || card.getAttribute("data-family") === family) &&
+                 words.every(function (w) { return text.indexOf(w) !== -1; });
+        card.hidden = !ok && !card.querySelector("input:checked");
+        if (!card.hidden) shown++;
+      });
+      var empty = form.querySelector("[data-catalog-empty]");
+      if (empty) empty.hidden = shown > 0;
+    }
+    if (search) search.addEventListener("input", apply);
+    form.querySelectorAll("[data-filter]").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        family = chip.getAttribute("data-filter");
+        form.querySelectorAll("[data-filter]").forEach(function (c) { c.setAttribute("aria-pressed", String(c === chip)); });
+        apply();
+      });
+    });
+    var submit = form.querySelector("[data-label-local]"), label = submit ? submit.textContent : "";
+    function where() {
+      var picked = form.querySelector("input[name=nature]:checked");
+      var local = !!picked && picked.getAttribute("data-where") === "local";
+      form.classList.toggle("local-pick", local);
+      if (submit) submit.textContent = local ? submit.getAttribute("data-label-local") : label;
+    }
+    form.querySelectorAll("input[name=nature]").forEach(function (radio) { radio.addEventListener("change", where); });
+    where();
+  }
   function wizard(form) {
+    catalog(form);
     var steps = wizardSteps(form);
     var start = 0;  // formulaire renvoyé avec une erreur : on reprend à l'étape du nom
     if (document.querySelector(".wizard .alert")) start = Math.min(1, steps.length - 1);
