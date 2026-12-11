@@ -69,9 +69,16 @@ resource "azurerm_kubernetes_cluster" "missions" {
     tenant_id          = data.azurerm_client_config.courant.tenant_id
   }
 
-  # Identité de charge de travail : cert-manager écrit dans la zone DNS (défi DNS-01) sans secret.
+  # Identité de charge de travail : cert-manager écrit dans la zone DNS (défi DNS-01), le hub lit le coffre des
+  # secrets, sans secret.
   oidc_issuer_enabled       = true
   workload_identity_enabled = true
+
+  # Module Secrets Store CSI (secrets.tf) : secrets du coffre montés et synchronisés, rotation reprise.
+  key_vault_secrets_provider {
+    secret_rotation_enabled  = true
+    secret_rotation_interval = "2m"
+  }
 
   automatic_upgrade_channel    = "patch"
   node_os_upgrade_channel      = "NodeImage"

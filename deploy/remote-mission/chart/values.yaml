@@ -143,6 +143,28 @@ secrets:
   session: myskills-session   # LITELLM_API_KEY (ou ANTHROPIC_FOUNDRY_API_KEY)
   egress: myskills-egress     # EGRESS_SECRET (32 caractères au moins, distinct de HUB_SECRET), lu par le hub et le relais de sortie
 
+# Secrets tirés d'un Key Vault par le cluster (AKS : module Secrets Store CSI, infra/aks/secrets.tf) au lieu d'être
+# créés à la main : le hub monte le coffre avec son identité de charge de travail, le module en tire les Secrets
+# ci-dessus (noms de secrets.*). Valeurs : sortie secrets_store d'OpenTofu. objects : pour chaque Secret, variable ->
+# nom du secret dans le coffre (lettres, chiffres, tirets) ; tout secret listé doit exister dans le coffre (retirer
+# GITLAB_CREATE_TOKEN sans « Nouvelle mission », ajouter LITELLM_ADMIN_KEY avec litellm.budget...). egress : seulement
+# avec egress.enabled. Rotation dans le coffre : Secrets mis à jour en 2 min, hub et sessions relus à leur redémarrage.
+secretsStore:
+  enabled: false
+  keyVaultName: ""
+  tenantId: ""
+  clientId: ""
+  objects:
+    hub:
+      HUB_SECRET: hub-secret
+      HUB_GITLAB_SECRET: hub-gitlab-secret
+      GITLAB_ACCESS_TOKEN: gitlab-access-token
+      GITLAB_CREATE_TOKEN: gitlab-create-token
+    session:
+      LITELLM_API_KEY: litellm-api-key
+    egress:
+      EGRESS_SECRET: egress-secret
+
 # Sorties des sessions par nom de domaine (relais de sortie, egress_proxy.py) : liste blanche explicite, réglée par
 # mission, quand GitLab, les modèles ou d'autres services ne sont pas joignables par des adresses fixes (Private Link).
 # Les sessions ne sortent que vers le relais (et les cidrs donnés ci-dessus) ; le relais seul résout les noms et

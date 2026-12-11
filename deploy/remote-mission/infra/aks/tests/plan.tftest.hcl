@@ -34,6 +34,11 @@ mock_provider "azurerm" {
       oidc_issuer_url = "https://oidc.exemple/"
     }
   }
+  mock_resource "azurerm_key_vault" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-missions/providers/Microsoft.KeyVault/vaults/myskills-sec-abcdef"
+    }
+  }
   mock_resource "azurerm_dns_zone" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-missions/providers/Microsoft.Network/dnsZones/missions.exemple.fr"
@@ -105,6 +110,20 @@ run "plan" {
     error_message = "cert-manager : écriture limitée à la zone, depuis son seul compte de service"
   }
   assert {
+    condition = (azurerm_key_vault.secrets.rbac_authorization_enabled && azurerm_key_vault.secrets.network_acls[0].default_action == "Deny"
+      && contains(azurerm_key_vault.secrets.network_acls[0].ip_rules, "198.51.100.7/32")
+      && contains(azurerm_key_vault.secrets.network_acls[0].ip_rules, "203.0.113.0/24")
+    && length(azurerm_key_vault.secrets.name) <= 24)
+    error_message = "coffre des secrets : RBAC, fermé sauf sortie du cluster et administrateurs, nom valide"
+  }
+  assert {
+    condition = (azurerm_federated_identity_credential.secrets.subject == "system:serviceaccount:myskills:myskills"
+      && azurerm_role_assignment.secrets_reader[0].role_definition_name == "Key Vault Secrets User"
+      && length(azurerm_role_assignment.secrets_officers) == 1
+    && azurerm_kubernetes_cluster.missions.key_vault_secrets_provider[0].secret_rotation_enabled)
+    error_message = "coffre des secrets : lu par le seul compte de service du hub, écrit par les administrateurs, module CSI actif"
+  }
+  assert {
     condition     = length(azurerm_role_assignment.admins) == 1
     error_message = "administrateurs du cluster non attribués"
   }
@@ -154,7 +173,8 @@ run "roles_hors_ci" {
 
   assert {
     condition = (length(azurerm_role_assignment.cluster_network) + length(azurerm_role_assignment.cluster_kubelet)
-    + length(azurerm_role_assignment.pull) + length(azurerm_role_assignment.cert_manager_dns) + length(azurerm_role_assignment.admins)) == 0
+      + length(azurerm_role_assignment.pull) + length(azurerm_role_assignment.cert_manager_dns) + length(azurerm_role_assignment.admins)
+    + length(azurerm_role_assignment.secrets_reader) + length(azurerm_role_assignment.secrets_officers)) == 0
     error_message = "assign_roles = false : aucune attribution de rôle par le module"
   }
 }

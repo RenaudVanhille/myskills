@@ -149,6 +149,28 @@ variable "assign_roles" {
   default     = true
 }
 
+variable "secrets_key_vault_name" {
+  description = "Nom du Key Vault des secrets des missions (unique dans Azure, 3 à 24 caractères) ; défaut : <prefix>-sec-<6 caractères tirés du groupe>."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.secrets_key_vault_name == null || can(regex("^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$", var.secrets_key_vault_name))
+    error_message = "secrets_key_vault_name : 3 à 24 lettres, chiffres ou tirets, commençant par une lettre."
+  }
+}
+
+variable "secrets_admin_ips" {
+  description = "Plages IPv4 (CIDR) d'où les administrateurs écrivent dans le coffre des secrets, en plus de l'adresse de sortie du cluster ; défaut : hub_allowed_ips."
+  type        = list(string)
+  default     = null
+}
+
+variable "secrets_service_account" {
+  description = "Compte de service du hub (namespace/nom), seul à lire le coffre des secrets : release Helm myskills dans le namespace myskills par défaut."
+  type        = string
+  default     = "myskills/myskills"
+}
+
 variable "dns_zone_name" {
   description = "Zone Azure DNS créée et déléguée depuis le domaine parent (NS de la sortie dns_name_servers à poser chez le registraire, ex. OVH) : hub et sessions y sont publiés."
   type        = string

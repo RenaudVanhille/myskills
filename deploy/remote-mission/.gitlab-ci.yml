@@ -339,7 +339,7 @@ kubernetes:deploy:
       when: manual
 
 # AKS privé : le chart part par l'API d'Azure (runCommand, ci/aks-deploy.sh), sans agent GitLab : la même identité
-# fédérée, « Azure Kubernetes Service RBAC Admin » sur le seul namespace (README). Images de l'ACR (AcrPull des nœuds),
+# fédérée, « Azure Kubernetes Service RBAC Cluster Admin » limité au namespace (README). Images de l'ACR (AcrPull des nœuds),
 # par empreinte. Socle (Traefik, cert-manager) installé à part par un administrateur.
 aks:deploy:
   extends: .aks-alimentation

@@ -10,9 +10,9 @@
 #
 # Deux id_token GitLab (federated token), chacun échangé une fois par l'identité fédérée de la CI : un jeton ARM
 # (appel de runCommand) et un jeton du cluster (Entra ID, application serveur AKS), avec lequel la commande s'exécute
-# dans le cluster. L'identité n'a besoin que de « Azure Kubernetes Service RBAC Admin » sur le namespace (README).
-# Le chart du dépôt et HELM_VALUES (sans secret) partent en pièce jointe ; images par empreinte. Les Secrets du
-# namespace sont créés à part, jamais ici. Shell POSIX (curl, jq, zip). Code 0 : déployé ; 1 : erreur.
+# dans le cluster. L'identité n'a besoin que de « Azure Kubernetes Service RBAC Cluster Admin » limité au namespace (README).
+# Le chart du dépôt et HELM_VALUES (sans secret) partent en pièce jointe ; images par empreinte. Les secrets ne
+# passent jamais ici : le hub les tire du Key Vault (secretsStore du chart). Shell POSIX (curl, jq, zip). Code 0 : déployé ; 1 : erreur.
 set -eu
 for v in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_SUBSCRIPTION_ID AZURE_ID_TOKEN AZURE_ID_TOKEN_AKS AKS_RESOURCE_GROUP \
          AKS_NAME HELM_VALUES REGISTRY_IMAGE IMAGE_TAG DIGEST_HUB DIGEST_SESSION; do
@@ -55,8 +55,8 @@ images="$images --set-string hubImage.repository=$REGISTRY_IMAGE/hub --set-strin
 for valeur in $REGISTRY_IMAGE $IMAGE_TAG $DIGEST_HUB $DIGEST_SESSION ${DIGEST_SESSION_BMAD:-}; do
   case "$valeur" in *[!A-Za-z0-9._:/@-]*) echo "valeur d'image refusée : « $valeur »" >&2; exit 1 ;; esac
 done
-commande="kubectl -n $NS get secret myskills-hub myskills-session -o name"
-commande="$commande && helm upgrade --install myskills chart -n $NS -f valeurs.yaml $images --wait --timeout 15m"
+# Secrets du namespace : tirés du coffre par le hub (secretsStore) ou créés à part ; helm --wait échoue sans eux.
+commande="helm upgrade --install myskills chart -n $NS -f valeurs.yaml $images --wait --timeout 15m"
 commande="$commande && kubectl -n $NS rollout status deploy/myskills --timeout=5m"
 
 base64 < "$TMP/ctx.zip" | tr -d '\n' > "$TMP/ctx.b64"
