@@ -1,0 +1,27 @@
+{
+  "tfvars": "missions.tfvars.json",
+  "helm_values": "mes-valeurs.yaml",
+  "subscription_id": "00000000-0000-0000-0000-000000000000",
+  "namespace": "myskills",
+  "state": {
+    "resource_group": "rg-missions-etat",
+    "location": "francecentral"
+  },
+  "ci_identity": {
+    "resource_group": "rg-missions-etat",
+    "name": "gitlab-myskills",
+    "client_id": null
+  },
+  "gitlab": {
+    "host": "gitlab.exemple.fr",
+    "project": "groupe/myskills",
+    "branch": "main",
+    "environment": "missions-azure",
+    "schedules": {
+      "stop": "0 20 * * 1-5",
+      "start": "30 7 * * 1-5",
+      "timezone": "Europe/Paris"
+    }
+  },
+  "acme_email": null
+}

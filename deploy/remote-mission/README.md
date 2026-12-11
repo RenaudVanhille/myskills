@@ -17,6 +17,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `socle/` | socle du cluster AKS : valeurs de Traefik et de cert-manager (images par empreinte) |
 | `infra/aks/` | cluster AKS privé en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseau, NSG et liste blanche, adresses d'entrée et de sortie fixes, zone DNS, identités (nœuds, cert-manager) ; état géré par GitLab, chiffré par OpenTofu |
 | `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), cluster AKS privé (OpenTofu, Entra ID par id_token, arrêt et démarrage planifiés) puis chart Helm par l'API d'Azure (runCommand), ou chart seul sur un cluster existant : section « Déployer depuis GitLab CI » |
+| `outils/` | `preparer-azure.sh` et `preparer-azure.ps1` (az, glab) : partie manuelle du déploiement AKS hors OpenTofu et Helm, relançable : section « Partie manuelle en deux commandes » |
 | `hub.example.json` | configuration du hub (backend `kubernetes`) ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
@@ -829,6 +830,34 @@ planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `
 | `HELM_VALUES` | azure, kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes » ; AKS : `secretsStore` de la sortie `secrets_store`) ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab, inutile avec l'ACR) |
 | `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
 | `KUBE_NAMESPACE` | azure, kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
+
+### Partie manuelle en deux commandes (`outils/preparer-azure.sh`, `.ps1`)
+
+Tout ce qui précède hors OpenTofu et Helm (coffre et clé de l'état, identité fédérée et rôles de la CI, réglages et
+variables du projet GitLab, rôles d'`assign_roles = false`, socle, namespace, secrets du coffre) est fait par
+`outils/preparer-azure.sh` (bash, avec `jq`) ou son équivalent `outils/preparer-azure.ps1` (Windows PowerShell
+5.1 ou PowerShell 7), avec `az` et `glab`, connectés en administrateur. Configuration : copie de
+`outils/preparer-azure.example.json` (abonnement, projet GitLab, identité de la CI : créée, ou existante par
+`ci_identity.client_id`, pipelines planifiés) ; `tfvars` est le fichier de `TOFU_VARS`, `helm_values` celui de
+`HELM_VALUES`.
+
+```bash
+bash deploy/remote-mission/outils/preparer-azure.sh avant --config preparer-azure.json   # puis azure:plan, azure:apply
+bash deploy/remote-mission/outils/preparer-azure.sh apres --config preparer-azure.json   # puis aks:deploy
+```
+
+```powershell
+.\deploy\remote-mission\outils\preparer-azure.ps1 avant -Config preparer-azure.json
+.\deploy\remote-mission\outils\preparer-azure.ps1 apres -Config preparer-azure.json
+```
+
+Chaque étape lit avant d'écrire : on peut relancer sans risque (avec `assign_roles = false`, relancer `apres` après
+le second `azure:apply`). `--simulation` (`-Simulation`) affiche les écritures sans les faire. Les 4 secrets
+fournis par l'humain sont demandés sans écho et passés à `az` par un fichier, jamais en argument ;
+`--remplacer-secrets` pour une rotation. Le bilan donne les enregistrements `NS` à créer chez le registraire, les
+adresses d'entrée et de sortie, l'URL de retour OAuth, et les valeurs `secretsStore` et `kubernetes.apiCidrs` à
+reporter dans `HELM_VALUES` (envoyée par l'étape `gitlab` seulement sans `A-FOURNIR`). Restent à la main :
+la délégation DNS chez le registraire, l'application OAuth GitLab du hub et la liste blanche de LiteLLM.
 
 Ajouter une couche des sessions : son nom dans la matrice de `images`. Le pipeline n'a pas encore tourné sur un
 vrai GitLab : le cas `mission-distance-ci-gitlab` joue `ci/kaniko.sh` avec un exécuteur simulé, `ci/aks.sh` face à
