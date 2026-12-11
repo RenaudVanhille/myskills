@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/RenaudVanhille/myskills/shared/schemas/mission.schema.json",
   "title": "Mission (mission.json)",
-  "description": "Fichier à la racine d'un espace de travail : un répertoire = une mission (avant-vente ou revue d'architecture), un vault Obsidian unique. Les scripts le trouvent en remontant depuis les fichiers qu'ils reçoivent (shared/scripts/workspace.py). Chemins relatifs à la racine de la mission, sans en sortir.",
+  "description": "Fichier à la racine d'un espace de travail : un répertoire = une mission (avant-vente, revue d'architecture, cadrage... : une nature par workflow autonome), un vault Obsidian unique. Les scripts le trouvent en remontant depuis les fichiers qu'ils reçoivent (shared/scripts/workspace.py). Chemins relatifs à la racine de la mission, sans en sortir.",
   "type": "object",
   "required": ["name", "nature"],
   "additionalProperties": false,
   "patternProperties": {"^_": {}},
   "properties": {
     "name": {"type": "string", "minLength": 1, "description": "Nom court de la mission (titre des workflows et de la note du vault)."},
-    "nature": {"enum": ["avant-vente", "revue"], "description": "avant-vente : documents en entrée, solution, chiffrage, schémas, POS ; revue : documentation et code en entrée, avis d'architecture."},
+    "nature": {"enum": ["avant-vente", "revue", "cadrage", "architecture", "migration-cloud", "conformite", "maquettes", "documentation", "retro-documentation", "cloud-existant"], "description": "Parcours de la mission, qui choisit le workflow démarré : avant-vente (documents en entrée, solution, chiffrage, schémas, POS), revue (documentation et code en entrée, avis d'architecture, workflow revue-dossier) ; les autres natures portent le nom de leur workflow. revue, retro-documentation (code/) et cloud-existant (infra/) lisent du code."},
     "client": {"type": "string", "minLength": 1},
     "statut": {"enum": ["en-cours", "remise", "gagnee", "perdue", "livree", "abandonnee"], "description": "Défaut : en-cours."},
     "echeance": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date de remise ou de comité (AAAA-MM-JJ)."},
@@ -18,7 +18,7 @@
     "documents": {"type": "string", "minLength": 1, "description": "Documents reçus (défaut : documents)."},
     "workflows": {
       "type": "array",
-      "description": "Workflows de la mission (skill decision-log). Défaut : avant-vente pour une avant-vente, revue-dossier pour une revue, à la racine.",
+      "description": "Workflows de la mission (skill decision-log). Défaut : celui de la nature (avant-vente pour une avant-vente, revue-dossier pour une revue, sinon le workflow du même nom), à la racine.",
       "items": {
         "type": "object",
         "required": ["definition"],

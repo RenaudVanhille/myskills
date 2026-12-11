@@ -65,7 +65,20 @@
           "description": {"type": "string", "minLength": 1, "maxLength": 200},
           "steps": {"type": "string", "maxLength": 40, "description": "Nombre d'étapes indicatif, ex. « 10 à 15 étapes »."},
           "deliverables": {"type": "string", "maxLength": 80, "description": "Livrables attendus, en quelques mots."},
-          "icon": {"enum": ["briefcase", "compass", "layers", "search", "cloud", "book", "box"]}
+          "icon": {"enum": ["briefcase", "compass", "layers", "search", "cloud", "book", "box", "shield", "monitor", "code", "server", "refresh", "present"]},
+          "family": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Famille de la nature : filtre du catalogue (ex. « Architecture et cloud »)."},
+          "where": {"enum": ["hub", "local"], "description": "hub (défaut) : la mission s'ouvre dans une session du hub ; local : la nature lit du code, le hub crée seulement le projet GitLab et la mission se mène sur le poste de l'utilisateur."}
+        }}}
+    },
+    "follow_ups": {
+      "type": "object", "description": "Suites d'une mission existante montrées dans le catalogue sans être proposées à la création (elles reprennent une mission aux étapes validées, depuis son espace de travail).",
+      "additionalProperties": false,
+      "patternProperties": {"^[a-z][a-z0-9-]{1,30}$": {
+        "type": "object", "required": ["label", "description"], "additionalProperties": false,
+        "properties": {
+          "label": {"type": "string", "minLength": 1, "maxLength": 60},
+          "description": {"type": "string", "minLength": 1, "maxLength": 200},
+          "icon": {"enum": ["briefcase", "compass", "layers", "search", "cloud", "book", "box", "shield", "monitor", "code", "server", "refresh", "present"]}
         }}}
     },
     "skeleton": {

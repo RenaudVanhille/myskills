@@ -1027,22 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
         options = "".join(f'<option value="{html.escape(g)}"{" selected" if values.get("groupe") == g else ""}>{html.escape(g)}</option>'
                           for g in groups)
         groups_of = creation.choices(self.hub.config)
-        chosen = values.get("nature") or groups_of[0][2][0][0]
-        layers = self.hub.layers
-
-        def nature_card(value: str, label: str) -> str:
-            layer, _, key = value.partition("/")
-            info = (layers.get(layer, {}).get("nature_cards") or {}).get(key, {})
-            chips = "".join(f'<span class="chip2">{html.escape(info[k])}</span>' for k in ("steps", "deliverables") if info.get(k))
-            text = f'<span class="muted small">{html.escape(info["description"])}</span>' if info.get("description") else ""
-            return (f'<label class="nat"><input type="radio" name="nature" value="{html.escape(value)}" required'
-                    f'{" checked" if value == chosen else ""}><span class="ico">{icon(info.get("icon", "layers"), 22)}</span>'
-                    f'<b>{html.escape(label)}</b>{text}{f"<span class=meta2>{chips}</span>" if chips else ""}</label>')
-        if len(groups_of) == 1:  # une seule couche : ses natures seules, comme avant les couches
-            natures = f'<div class="natures">{"".join(nature_card(v, label) for v, label in groups_of[0][2])}</div>'
-        else:
-            natures = "".join(f'<div class="layer-title">{html.escape(title)}</div><div class="natures">'
-                              + "".join(nature_card(v, label) for v, label in items) + "</div>" for _, title, items in groups_of)
+        natures, chosen = self.catalogue(groups_of, values.get("nature"))
         exits = self.exit_fields(values.get("exits") or [], bare=True)
         labels = ["Type de mission", "Nom et description"] + (["Sorties"] if exits else []) + ["Récapitulatif"]
         stepper = '<span class="bar2"></span>'.join(f'<span class="st" data-st="{i}"><b>{i}</b>{t}</span>'
@@ -1054,8 +1039,7 @@ class Handler(BaseHTTPRequestHandler):
 <nav class="stepper" aria-label="Étapes de la création">{stepper}</nav>
 <form method="post" action="/missions" id="nouvelle" class="wizard-form" data-wizard>
 <input type="hidden" name="csrf" value="{csrf}">
-<fieldset class="fields" data-step="1"><legend>Que voulez-vous faire ?</legend>
-<p class="muted">Choisissez le type de mission : l’agent suivra les étapes adaptées, et vous pourrez en sauter.</p>{natures}</fieldset>
+<fieldset class="fields" data-step="1"><legend>Que voulez-vous faire ?</legend>{natures}</fieldset>
 <fieldset class="fields" data-step="2"><legend>Nom et description</legend>
 <label for="titre">Nom de la mission</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(values.get("titre", ""))}"
  placeholder="Ex. Portail sinistres">
@@ -1066,10 +1050,89 @@ class Handler(BaseHTTPRequestHandler):
 {exits_step}
 <fieldset class="fields" data-step="{len(labels)}"><legend>Récapitulatif</legend>
 <dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd></dl>
-<p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab. Votre espace de travail s’ouvre ensuite, en une minute environ.</p>
-<div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary">Créer et ouvrir</button></div></fieldset>
+<p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.
+<span data-where="hub">Votre espace de travail s’ouvre ensuite, en une minute environ.</span>
+<span data-where="local">Ce parcours lit du code : la mission se mène ensuite sur votre poste, le hub n’ouvre pas d’espace de travail.</span></p>
+<div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary" data-label-local="Créer le projet pour mon poste">Créer et ouvrir</button></div></fieldset>
 <div class="nav"><button class="btn" type="button" data-prev>Retour</button><button class="btn primary" type="button" data-next>Continuer{icon("arrow")}</button></div>
 </form></main>""", code)
+
+    def created_for_local(self, path: str, title: str) -> None:
+        """Projet d'une mission à mener en local : lien GitLab, commande de clonage et marche à suivre."""
+        web = f"{self.hub.gitlab}/{path}"
+        steps = "".join(f"<li>{t}</li>" for t in (
+            f"Récupérez le projet : <code>git clone {html.escape(web)}.git</code>",
+            "Mettez le code à étudier dans son dossier <code>code/</code> (ou <code>infra/</code> pour l’infrastructure).",
+            "Ouvrez le dossier avec votre agent (Claude Code, Copilot, OpenCode...) et demandez-lui de démarrer la mission.",
+            "Poussez votre travail sur une branche : l’équipe le relit dans GitLab."))
+        self.html("Projet créé", card(f"{html.escape(title)} : projet créé",
+                                      '<p class="muted">Ce parcours lit du code : il se mène sur votre poste, pas dans un espace de '
+                                      f'travail du hub.</p><ol class="small">{steps}</ol>',
+                                      f'<a class="btn" href="/">Retour aux missions</a><a class="btn primary" href="{html.escape(web)}" '
+                                      f'target="_blank" rel="noopener noreferrer">Ouvrir dans GitLab{icon("arrow")}</a>'))
+
+    def where(self, value: str) -> str:
+        """Où se mène une nature (« couche/nature ») : hub (session) ou local (le hub crée seulement le projet)."""
+        layer, _, key = value.rpartition("/")
+        info = (self.hub.layers.get(layer or couches.default(self.hub.config), {}).get("nature_cards") or {}).get(key, {})
+        return info.get("where", "hub")
+
+    def catalogue(self, groups_of: list, wanted: str | None) -> tuple[str, str]:
+        """Catalogue des natures de toutes les couches : cartes à lancer dans le hub (recherche et filtres par famille),
+        cartes à mener sur son poste (elles lisent du code), suites d'une mission existante (information seule)."""
+        default = couches.default(self.hub.config)
+        here, away, families = [], [], []
+        values = [v for _, _, items in groups_of for v, _ in items]
+        chosen = wanted if wanted in values else next((v for v in values if self.where(v) == "hub"), values[0])
+        for name, title, items in groups_of:
+            cards = self.hub.layers.get(name, {}).get("nature_cards") or {}
+            for value, label in items:
+                info = cards.get(value.rpartition("/")[2], {})
+                family = info.get("family") or title
+                if family not in families and info.get("where") != "local":
+                    families.append(family)
+                badge = (f'<span class="bmad">{html.escape(title)}</span>' if name != default
+                         else f'<span class="fam">{html.escape(family)}</span>')
+                local = info.get("where") == "local"
+                if local:
+                    badge = f'<span class="lockt">{icon("lock", 12)}Demande le code</span>'
+                chips = "".join(f'<span class="chip2">{html.escape(info[k])}</span>' for k in ("steps", "deliverables") if info.get(k))
+                text = f'<span class="muted small">{html.escape(info["description"])}</span>' if info.get("description") else ""
+                how = ('<details class="why"><summary>Comment le mener en local ?</summary><span class="muted">Ce parcours lit le '
+                       'code du projet ; un espace de travail du hub ne voit que le dépôt de la mission.</span><ol>'
+                       '<li>Choisissez-le ici : le hub crée le projet dans GitLab, prêt à l’emploi.</li>'
+                       '<li>Récupérez le projet sur votre poste avec votre code, puis ouvrez-le avec votre agent '
+                       '(Claude Code, Copilot, OpenCode...).</li><li>Demandez à l’agent de démarrer : il suit les mêmes étapes.</li>'
+                       '</ol></details>') if local else ""
+                search = html.escape(f"{label} {family} {info.get('description', '')} {info.get('deliverables', '')}".lower())
+                card = (f'<label class="nat{" off" if local else ""}" data-family="{html.escape(family)}" data-text="{search}">'
+                        f'<input type="radio" name="nature" value="{html.escape(value)}" required data-where="{"local" if local else "hub"}"'
+                        f'{" checked" if value == chosen else ""}><span class="top2"><span class="ico">{icon(info.get("icon", "layers"), 22)}</span>'
+                        f'{badge}</span><b>{html.escape(label)}</b>{text}{f"<span class=meta2>{chips}</span>" if chips else ""}{how}</label>')
+                (away if local else here).append(card)
+        chips = "".join(f'<button type="button" class="chip" data-filter="{html.escape(f)}" aria-pressed="false">{html.escape(f)}</button>'
+                        for f in families)
+        tools = (f'<div class="bar3" data-catalog-tools><div class="find">{icon("search", 18)}<label class="sr" for="cherche">'
+                 'Rechercher un parcours</label><input id="cherche" type="search" placeholder="Rechercher : appel d’offres, cloud, RGPD..."'
+                 ' data-catalog-search></div><div class="chips" role="group" aria-label="Familles">'
+                 f'<button type="button" class="chip" data-filter="" aria-pressed="true">Toutes</button>{chips}</div></div>'
+                 if len(here) > 4 else "")
+        out = (f'<p class="muted">{len(here)} parcours se lancent ici. L’agent suit leurs étapes, et vous pourrez en sauter.</p>'
+               f'{tools}<div class="natures" data-catalog>{"".join(here)}</div>'
+               '<p class="muted small" data-catalog-empty hidden>Aucun parcours ne correspond à votre recherche.</p>')
+        if away:
+            out += (f'<section class="local" aria-labelledby="poste"><h3 id="poste">{icon("laptop")} À mener sur votre poste '
+                    f'<span class="count">{len(away)}</span></h3><p class="muted small">Ces parcours lisent le code d’une application. '
+                    'Le hub crée leur projet ; le travail se fait ensuite en local.</p>'
+                    f'<div class="natures">{"".join(away)}</div></section>')
+        follow = {k: v for name in self.hub.layers for k, v in (self.hub.layers[name].get("follow_ups") or {}).items()}
+        if follow:
+            rows = "".join(f'<div class="it"><span class="ico">{icon(v.get("icon", "layers"), 20)}</span><div><b>{html.escape(v["label"])}</b>'
+                           f'<div class="muted small">{html.escape(v["description"])}</div></div></div>' for v in follow.values())
+            out += ('<section class="suites" aria-labelledby="suites"><h3 id="suites">Suites d’une mission existante</h3>'
+                    '<p class="muted small">Elles reprennent une mission aux étapes validées : lancez-les depuis son espace de '
+                    f'travail, pas d’ici.</p><div class="suite">{rows}</div></section>')
+        return out, chosen
 
     def create_mission(self, login_id: str, login: dict, form: dict) -> None:
         if not creation.enabled(self.hub.config):
@@ -1088,6 +1151,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         audit("mission_creee", user=login["user"], mission=path, nature=values["nature"], sorties=values["exits"])
         self.hub.forget_missions(login["user"])
+        if self.where(values["nature"]) == "local":  # parcours qui lit du code : projet créé, mission menée sur le poste
+            return self.created_for_local(path, values["titre"].strip())
         self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})

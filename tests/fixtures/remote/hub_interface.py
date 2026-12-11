@@ -30,6 +30,8 @@ sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS / "lib"))
 import avancement  # noqa: E402
 import couches  # noqa: E402
+sys.path.insert(0, str(SKILLS / "mission-workspace" / "scripts" / "lib"))
+import workspace  # noqa: E402
 import hub_pages  # noqa: E402
 import hub_server  # noqa: E402
 import k8s_sessions  # noqa: E402
@@ -201,8 +203,12 @@ def check_layers() -> None:
     for folder in sorted(couches.LAYERS.iterdir()):
         if (folder / "layer.json").is_file():
             layer = couches.load(folder.name)
-            icons = {c.get("icon", "layers") for c in (layer.get("nature_cards") or {}).values()}
+            icons = {c.get("icon", "layers") for key in ("nature_cards", "follow_ups") for c in (layer.get(key) or {}).values()}
             expect(f"couche {folder.name} : icône de nature inconnue du hub", icons <= set(hub_pages.ICONS))
+            if layer["skeleton"]["mode"] == "mission-workspace":  # chaque nature doit ouvrir une mission (mission.py init)
+                unknown = set(layer["natures"]) - set(workspace.WORKFLOWS)
+                expect(f"couche {folder.name} : natures inconnues de mission.py ({sorted(unknown)})", not unknown)
+                expect(f"couche {folder.name} : suite proposée comme nature", not set(layer.get("follow_ups") or {}) & set(layer["natures"]))
     layer = json.loads((couches.LAYERS / "myskills" / "layer.json").read_text("utf-8"))
     layer["nature_cards"]["inconnue"] = {"description": "x"}
     expect("carte d'une nature absente acceptée", any("nature_cards/inconnue" in e for e in couches.check(layer)))

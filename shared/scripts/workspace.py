@@ -51,7 +51,13 @@ PHOTO_INBOX = "MYSKILLS_PHOTO_INBOX"
 PHOTO_KINDS = ("photo", "validation")
 # Auteur des commits quand git n'en a pas de configuré.
 GIT_AUTHOR = ["-c", "user.name=myskills", "-c", "user.email=myskills@localhost"]
-WORKFLOWS = {"avant-vente": "avant-vente", "revue": "revue-dossier"}
+# Nature d'une mission -> workflow démarré à l'ouverture (une nature par workflow autonome ; evolution et
+# restitution reprennent une mission existante, elles ne sont pas des natures).
+WORKFLOWS = {"avant-vente": "avant-vente", "revue": "revue-dossier", **{n: n for n in (
+    "cadrage", "architecture", "migration-cloud", "conformite", "maquettes", "documentation",
+    "retro-documentation", "cloud-existant")}}
+# Natures qui lisent du code : dossier créé à l'ouverture pour l'y déposer (code applicatif ou d'infrastructure).
+CODE_FOLDERS = {"revue": "code", "retro-documentation": "code", "cloud-existant": "infra"}
 _HERE = Path(__file__).resolve().parent
 _SCHEMA = next((p for p in (_HERE / "mission.schema.json", _HERE.parent / "schemas" / "mission.schema.json")
                 if p.is_file()), None)

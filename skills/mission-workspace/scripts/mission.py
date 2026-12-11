@@ -11,7 +11,7 @@ ses dépôts et ses référentiels ; les scripts des autres skills le trouvent e
 remontant depuis leurs fichiers et prennent alors le vault de la mission sans
 qu'on le leur donne.
 
-    uv run scripts/mission.py init DOSSIER --nature avant-vente|revue --name NOM [--client C] [--echeance AAAA-MM-JJ] [--referentiel DOSSIER] [--file MISSION.json] [--no-git]
+    uv run scripts/mission.py init DOSSIER --nature NATURE --name NOM [--client C] [--echeance AAAA-MM-JJ] [--referentiel DOSSIER] [--file MISSION.json] [--no-git]
     uv run scripts/mission.py repo [DOSSIER] --name NOM [--path P] [--url U] [--component C] [--alias A...]
     uv run scripts/mission.py freeze [DOSSIER]
     uv run scripts/mission.py status [DOSSIER]
@@ -187,8 +187,8 @@ def init(args, errors: list[str], warnings: list[str]) -> dict:
         return {}
     created = []
     folders = [workspace.path_of(root, mission, "documents"), workspace.path_of(root, mission, "vault")]
-    if mission["nature"] == "revue":
-        folders.append(root / "code")
+    if mission["nature"] in workspace.CODE_FOLDERS:
+        folders.append(root / workspace.CODE_FOLDERS[mission["nature"]])
     for folder in folders:
         if not folder.is_dir():
             folder.mkdir(parents=True)
@@ -819,8 +819,8 @@ def main() -> int:
         if args.command == "upgrade" and report["upgrade"]["applied"]:
             # En dernier : le commit prend la mission mise à niveau, note et mémoire comprises.
             report["upgrade"]["commit"] = workspace.git_commit(root, mission, "upgrade(mission): mise à niveau myskills")
-        if mission["nature"] == "revue" and not mission.get("repos"):
-            warnings.append("revue sans dépôt : ajoutez le code avec mission.py repo (un par service)")
+        if workspace.CODE_FOLDERS.get(mission["nature"]) == "code" and not mission.get("repos"):
+            warnings.append(f"{mission['nature']} sans dépôt : ajoutez le code avec mission.py repo (un par service)")
     if args.command == "init" and root is not None and not errors and not args.no_git:
         # En dernier : le premier commit prend la mission entière (vault, note de mission, workflows).
         report["git"], warning = workspace.git_init(root, mission)

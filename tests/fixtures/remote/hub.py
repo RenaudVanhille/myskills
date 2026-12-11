@@ -451,13 +451,16 @@ try:
     status, _, _, page = request("GET", HUB_HOST, "/missions/nouvelle", alice)
     expect("alice : formulaire de création", status == 200 and 'value="archi"' in page and 'value="myskills/avant-vente"' in page
            and "<optgroup" not in page)
+    expect("catalogue : parcours en local, suites ou filtres absents", "À mener sur votre poste" in page
+           and 'value="myskills/retro-documentation"' in page and 'data-where="local"' in page
+           and "Suites d’une mission existante" in page and "data-catalog-search" in page and 'value="myskills/cadrage" required data-where="hub"' in page)
     expect("alice : création en étapes par cartes absente", "data-wizard" in page and 'class="nat"' in page
            and 'data-step="1"' in page and "Créer et ouvrir" in page)
     expect("aide fermée ou vide", request("GET", HUB_HOST, "/aide", alice)[0] == 200 and "<dt>" in request("GET", HUB_HOST, "/aide", alice)[3])
     status, _, set_cookies, _ = request("POST", HUB_HOST, "/mode", alice, urlencode({"csrf": alice_csrf, "mode": "expert"}), post)
     expect(f"mode expert non retenu ({status})", status == 303 and any("mode=expert" in c and "Max-Age=" in c for c in set_cookies))
     expect("mode sans jeton anti-CSRF accepté", request("POST", HUB_HOST, "/mode", alice, urlencode({"mode": "expert"}), post)[0] == 403)
-    form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "revue", "description": "Revue du portail"}
+    form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "cadrage", "description": "Revue du portail"}
     expect("création sans jeton anti-CSRF", request("POST", HUB_HOST, "/missions", alice,
                                                     urlencode({**form, "csrf": ""}), post)[0] == 403)
     expect("nom invalide accepté", request("POST", HUB_HOST, "/missions", alice, urlencode({**form, "titre": "x"}), post)[0] == 400)
@@ -482,11 +485,18 @@ try:
     expect("projet créé sans le topic ou public", made.get("path") == "archi/sinistres-ete-2027"
            and made["body"].get("topics") == ["myskills-mission", "couche-myskills"] and made["body"].get("visibility") == "private")
     expect("squelette de mission absent", "mission.json" in made.get("files", {})
-           and json.loads(made["files"]["mission.json"]).get("nature") == "revue")
+           and json.loads(made["files"]["mission.json"]).get("nature") == "cadrage")
     expect("alice non Maintainer du projet créé", made.get("members") == {USERS["alice"]: 40})
     expect("mission créée absente de l'accueil", "archi/sinistres-ete-2027" in request("GET", HUB_HOST, "/", alice)[3])
     status, _, _, page = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
     expect("mission en double non signalée", status == 400 and "existe déjà" in page)
+    sessions_before = len(TOKENS)
+    status, _, _, page = request("POST", HUB_HOST, "/missions", alice, urlencode({**form, "titre": "Rétro facturation",
+                                                                                  "nature": "retro-documentation"}), post)
+    local = next((c for c in CREATED.values() if c["path"] == "archi/retro-facturation"), {})
+    expect(f"parcours en local : projet non créé ou session ouverte ({status})", status == 200 and "projet créé" in page
+           and "git clone" in page and local.get("path") == "archi/retro-facturation" and len(TOKENS) == sessions_before
+           and json.loads(local.get("files", {}).get("mission.json", "{}")).get("nature") == "retro-documentation")
 
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
