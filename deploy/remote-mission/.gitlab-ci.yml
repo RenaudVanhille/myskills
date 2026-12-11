@@ -291,6 +291,12 @@ aks:demarrer:
         echo "KUBE_CONTEXT inconnu. Contextes donnés à ce job par l'agent GitLab (vide : aucun agent ne l'autorise," >&2
         echo "voir ci_access de sa configuration : projet et environnement $CI_ENVIRONMENT_NAME) :" >&2
         kubectl config get-contexts -o name >&2 || true; exit 1; }
+      # Accès au cluster vérifié tout de suite, avec de quoi diagnostiquer (adresse de l'API servie par GitLab, proxy du
+      # runner, code HTTP), sans afficher de jeton ni la valeur des variables de proxy.
+      [ -z "$KUBE_CONTEXT" ] || kubectl get --raw /version > /dev/null 2>&1 || {
+        echo "Cluster injoignable par l'agent GitLab. API : $(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')" >&2
+        echo "Variables de proxy du runner : $(env | grep -io '^[a-z_]*proxy' | sort -u | tr '\n' ' ')" >&2
+        kubectl get --raw /version -v=6 2>&1 | grep -E 'GET |Response|error' | sed 's/Bearer [^ ]*/Bearer ***/' >&2; exit 1; }
       fin outils
 
 # Socle de l'AKS (ci/socle.sh), après azure:apply, dont il reçoit les sorties (SOCLE_*) : Traefik sur l'adresse fixe
