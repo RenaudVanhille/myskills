@@ -138,7 +138,7 @@ variable "existing_registry" {
 }
 
 variable "cluster_admin_object_ids" {
-  description = "Identifiants d'objet Entra ID (personnes ou groupes) administrateurs du cluster (rôle Azure Kubernetes Service RBAC Cluster Admin) : installation de l'agent GitLab par az aks command invoke, dépannage. Comptes locaux désactivés."
+  description = "Identifiants d'objet Entra ID (personnes ou groupes) administrateurs du cluster (rôle Azure Kubernetes Service RBAC Cluster Admin) : installation du socle par az aks command invoke, dépannage. Comptes locaux désactivés."
   type        = list(string)
   default     = []
 }

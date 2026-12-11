@@ -1,5 +1,5 @@
 # Pipeline GitLab des missions à distance : vérifications, images (kaniko), cluster AKS privé (OpenTofu, infra/aks),
-# puis chart Helm par l'agent GitLab pour Kubernetes. Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD >
+# puis chart Helm par l'API d'Azure (runCommand). Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD >
 # Pipelines généraux > Fichier de configuration CI/CD = deploy/remote-mission/.gitlab-ci.yml.
 #
 # Cible : variable DEPLOY_TARGET du projet. azure : images dans l'ACR existant, cluster AKS (OpenTofu), chart ;
@@ -14,8 +14,8 @@
 #
 # Identifiants : aucun secret Azure. Une identité Entra ID (AZURE_CLIENT_ID) construit, pousse vers l'ACR, crée le
 # cluster et l'arrête ou le démarre ; chaque job Azure reçoit un id_token GitLab (federated token) que l'identité
-# échange elle-même. L'API du cluster est privée : le chart passe par l'agent GitLab pour Kubernetes (KUBE_CONTEXT),
-# qui ouvre lui-même la connexion depuis le cluster. Jobs qui touchent un registre ou un cloud : branche par défaut
+# échange elle-même. L'API du cluster est privée : le chart passe par l'API d'Azure (runCommand, ci/aks-deploy.sh),
+# avec des droits limités au namespace. Jobs qui touchent un registre ou un cloud : branche par défaut
 # protégée (et tags protégés pour Kubernetes) ; déploiements manuels, dans un environnement GitLab protégé.
 
 workflow:
@@ -35,7 +35,7 @@ variables:
   AZURE_ACR: ""                          # Azure : nom de l'ACR existant (sans .azurecr.io)
   AKS_ACTION: ""                         # pipelines planifiés : stop | start (cluster AKS)
   KUBE_NAMESPACE: myskills
-  KUBE_CONTEXT: ""                       # agent GitLab pour Kubernetes (groupe/projet:agent) ; sinon KUBECONFIG
+  KUBE_CONTEXT: ""                       # cible kubernetes : agent GitLab (groupe/projet:agent) ; sinon KUBECONFIG
   # Outils, épinglés (version et empreinte).
   ALPINE_IMAGE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
   HELM_IMAGE: alpine/helm:3.19.0@sha256:aef9b56f64e866207d9591d0abd8f6d767b36aadd12edf68f8a719716d9d29c9
@@ -246,11 +246,7 @@ azure:apply:
     - |
       debut sorties "Sorties (DNS, listes blanches, valeurs du chart)"
       tofu output -var-file=missions.tfvars.json   # aucune sortie sensible : adresses, noms, serveurs DNS, identifiant de cert-manager
-      tofu output -var-file=missions.tfvars.json -raw socle_env > "$CI_PROJECT_DIR/socle.env"   # pour aks:socle (rapport dotenv)
       fin sorties
-  artifacts:
-    reports:
-      dotenv: socle.env
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
@@ -310,28 +306,6 @@ aks:demarrer:
         kubectl get --raw /version -v=6 2>&1 | grep -E 'GET |Response|error' | sed 's/Bearer [^ ]*/Bearer ***/' >&2; exit 1; }
       fin outils
 
-# Socle de l'AKS (ci/socle.sh), après azure:apply, dont il reçoit les sorties (SOCLE_*) : Traefik sur l'adresse fixe
-# et la liste blanche, cert-manager et son émetteur Let's Encrypt (DNS-01, workload identity). Une fois, puis à
-# chaque changement du module ou d'une version du socle.
-aks:socle:
-  extends: .kube
-  stage: deployer
-  resource_group: missions-kubernetes
-  needs: [azure:apply]
-  environment:
-    name: missions-azure
-  script:
-    - |
-      requis KUBE_CONTEXT SOCLE_DNS_ZONE
-      debut socle "Socle : Traefik $TRAEFIK_CHART_VERSION, cert-manager $CERT_MANAGER_CHART_VERSION"
-      sh deploy/remote-mission/ci/socle.sh
-      fin socle
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: never
-    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
-
 # HELM_VALUES : variable CI/CD de type fichier, protégée (mes-valeurs.yaml du README) ; images imposées par le
 # pipeline, par empreinte. Accès au cluster : agent GitLab pour Kubernetes (KUBE_CONTEXT, accès CI limité à ce
 # projet et à l'environnement protégé) ou KUBECONFIG (fichier, protégé). Les Secrets du namespace (myskills-hub,
@@ -340,15 +314,13 @@ kubernetes:deploy:
   extends: .kube
   stage: deployer
   resource_group: missions-kubernetes
-  needs: [images, {job: "azure:apply", optional: true}, {job: "aks:socle", optional: true}]
+  needs: [images]
   environment:
     name: missions-kubernetes
   script:
     - |
       requis HELM_VALUES DIGEST_HUB DIGEST_SESSION
       [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
-      # AKS : les nœuds tirent de l'ACR (AcrPull de l'identité kubelet), pas du registre GitLab.
-      if [ "$DEPLOY_TARGET" = azure ]; then requis AZURE_ACR KUBE_CONTEXT; REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills"; fi
       debut secrets "Secrets attendus dans $KUBE_NAMESPACE"
       reessaie kubectl -n "$KUBE_NAMESPACE" get secret myskills-hub myskills-session -o name
       fin secrets
@@ -365,5 +337,30 @@ kubernetes:deploy:
       when: never
     - if: $DEPLOY_TARGET == "kubernetes" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
       when: manual
+
+# AKS privé : le chart part par l'API d'Azure (runCommand, ci/aks-deploy.sh), sans agent GitLab : la même identité
+# fédérée, « Azure Kubernetes Service RBAC Admin » sur le seul namespace (README). Images de l'ACR (AcrPull des nœuds),
+# par empreinte. Socle (Traefik, cert-manager) installé à part par un administrateur.
+aks:deploy:
+  extends: .aks-alimentation
+  stage: deployer
+  needs: [images, {job: "azure:apply", optional: true}]
+  id_tokens:
+    AZURE_ID_TOKEN:
+      aud: api://AzureADTokenExchange
+    AZURE_ID_TOKEN_AKS:   # un id_token par échange auprès d'Entra ID (jeton ARM, jeton du cluster)
+      aud: api://AzureADTokenExchange
+  timeout: 45m   # helm --wait (15 min) et rollout (5 min) compris ; les id_token vivent jusque-là
+  environment:
+    name: missions-azure
+  script:
+    - |
+      requis HELM_VALUES DIGEST_HUB DIGEST_SESSION AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AKS_RESOURCE_GROUP AKS_NAME
+      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
+      apk add --no-cache zip > /dev/null
+      REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills" sh deploy/remote-mission/ci/aks-deploy.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual

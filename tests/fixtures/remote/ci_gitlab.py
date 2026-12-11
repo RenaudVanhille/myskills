@@ -37,6 +37,7 @@ REMOTE = SKILLS.parent / "deploy" / "remote-mission"
 PIPELINE = REMOTE / ".gitlab-ci.yml"
 KANIKO = REMOTE / "ci" / "kaniko.sh"
 AKS = REMOTE / "ci" / "aks.sh"
+AKS_DEPLOY = REMOTE / "ci" / "aks-deploy.sh"
 SOCLE = REMOTE / "ci" / "socle.sh"
 
 errors: list[str] = []
@@ -128,7 +129,7 @@ def check_kaniko(temp: Path) -> None:
 class Azure(BaseHTTPRequestHandler):
     """Entra ID et ARM simulés : un jeton pour le bon federated token, puis un cluster qui s'arrête ou démarre."""
 
-    state = {"power": "Running", "calls": []}
+    state = {"power": "Running", "calls": [], "scopes": [], "run": None, "polls": 0, "exit": 0}
 
     def log_message(self, *args) -> None:
         pass
@@ -146,10 +147,19 @@ class Azure(BaseHTTPRequestHandler):
         self.state["calls"].append(f"POST {self.path}")
         if "/oauth2/v2.0/token" in self.path:
             form = parse_qs(body)
-            ok = form.get("client_assertion") == ["jeton-gitlab"] and form.get("grant_type") == ["client_credentials"]
+            ok = form.get("client_assertion") in (["jeton-gitlab"], ["jeton-gitlab-aks"]) and form.get("grant_type") == ["client_credentials"]
+            self.state["scopes"].append((form.get("client_assertion", [""])[0], form.get("scope", [""])[0]))
             self.reply(200 if ok else 401, {"access_token": "arm"} if ok else {"error": "invalid_client"})
         elif self.headers.get("Authorization") != "Bearer arm":
             self.reply(401, {})
+        elif "/runCommand?" in self.path:
+            self.state["run"] = json.loads(body)
+            data = b"{}"
+            self.send_response(202)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/commandResults/1?api-version=2024-09-01")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         else:
             self.state["power"] = "Stopped" if "/stop?" in self.path else "Running"
             self.reply(202, {})
@@ -158,6 +168,13 @@ class Azure(BaseHTTPRequestHandler):
         self.state["calls"].append(f"GET {self.path}")
         if self.headers.get("Authorization") != "Bearer arm":
             return self.reply(401, {})
+        if self.path.startswith("/commandResults/"):
+            self.state["polls"] += 1
+            if self.state["polls"] < 2:
+                return self.reply(202, {})
+            code = self.state["exit"]
+            return self.reply(200, {"properties": {"provisioningState": "Succeeded", "exitCode": code,
+                                                   "logs": "release myskills déployée" if code == 0 else "Error: secrets absents"}})
         self.reply(200, {"properties": {"powerState": {"code": self.state["power"]}, "provisioningState": "Succeeded"}})
 
 
@@ -231,6 +248,56 @@ def socle(temp: Path, **extra: str) -> tuple[int, str, str]:
     return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8")
 
 
+def aks_deploy(base: str, temp: Path, **extra: str) -> tuple[int, str]:
+    keep = {k: v for k, v in os.environ.items() if k in ("HOME", "LANG", "PATH", "SYSTEMROOT", "TMP", "TEMP")}
+    values = temp / "mes-valeurs.yaml"
+    values.write_text("hub:\n  host: hub.missions.exemple.fr\n", encoding="utf-8")
+    env = dict(keep, AZURE_TENANT_ID="t", AZURE_CLIENT_ID="c", AZURE_SUBSCRIPTION_ID="s", AZURE_ID_TOKEN="jeton-gitlab",
+               AZURE_ID_TOKEN_AKS="jeton-gitlab-aks", AKS_RESOURCE_GROUP="rg-missions", AKS_NAME="myskills-aks",
+               HELM_VALUES=str(values), REGISTRY_IMAGE="acr.azurecr.io/myskills", IMAGE_TAG="main",
+               DIGEST_HUB="sha256:" + "1" * 64, DIGEST_SESSION="sha256:" + "2" * 64, AZURE_LOGIN_URL=base,
+               AZURE_ARM_URL=base, AKS_PAS="0", AKS_ATTENTE="5", NO_PROXY="127.0.0.1")
+    env.update(extra)
+    done = subprocess.run(["sh", str(AKS_DEPLOY)], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    return done.returncode, done.stdout + done.stderr
+
+
+def check_aks_deploy(temp: Path) -> None:
+    if not (shutil.which("curl") and shutil.which("jq") and shutil.which("zip")):
+        warnings.append("curl, jq ou zip absent : aks-deploy.sh non joué")
+        return
+    import base64
+    import io
+    import zipfile
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Azure)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        Azure.state.update(scopes=[], run=None, polls=0, exit=0)
+        code, out = aks_deploy(base, temp)
+        run = Azure.state["run"] or {}
+        expect(f"aks-deploy.sh : échec ({out[-300:]})", code == 0 and "ok : chart déployé" in out and "release myskills déployée" in out)
+        expect(f"aks-deploy.sh : un id_token par jeton ({Azure.state['scopes']})", sorted(Azure.state["scopes"]) == sorted(
+            [("jeton-gitlab", f"{base}/.default"), ("jeton-gitlab-aks", "6dae42f8-4368-4678-94ff-3960e28e3630/.default")]))
+        command = run.get("command", "")
+        expect(f"aks-deploy.sh : commande ({command[:200]})", "get secret myskills-hub myskills-session" in command
+               and "helm upgrade --install myskills chart -n myskills -f valeurs.yaml" in command
+               and "image.tag=main@sha256:" + "2" * 64 in command and "hubImage.tag=main@sha256:" + "1" * 64 in command
+               and "create secret" not in command and run.get("clusterToken") == "arm")
+        names = zipfile.ZipFile(io.BytesIO(base64.b64decode(run.get("context", "") or b""))).namelist() if run.get("context") else []
+        expect(f"aks-deploy.sh : pièce jointe ({names[:5]})", "valeurs.yaml" in names and "chart/Chart.yaml" in names
+               and all(n == "valeurs.yaml" or n.startswith("chart/") for n in names))
+        Azure.state.update(polls=0, exit=1)
+        code, out = aks_deploy(base, temp)
+        expect("aks-deploy.sh : échec de la commande non signalé", code == 1 and "ÉCHEC" in out and "secrets absents" in out)
+        code, out = aks_deploy(base, temp, AZURE_ID_TOKEN_AKS="autre")
+        expect("aks-deploy.sh : federated token refusé non signalé", code == 1 and "refusé par Entra ID" in out)
+        code, out = aks_deploy(base, temp, IMAGE_TAG="main;rm")
+        expect("aks-deploy.sh : valeur d'image douteuse acceptée", code == 1 and "refusée" in out)
+    finally:
+        server.shutdown()
+
+
 def check_socle(temp: Path) -> None:
     import hashlib
     expect("socle : empreinte du chart simulé", hashlib.sha256(b"chart").hexdigest() == "cc57fc1903e444cf6a726490b43b27ee9f87facc037f86872201847c565b45fb")
@@ -267,7 +334,7 @@ def check_pipeline(temp: Path) -> None:
     text = PIPELINE.read_text(encoding="utf-8")
     pipeline = yaml.load(text, Loader=Loader)
     jobs = {k: v for k, v in pipeline.items() if isinstance(v, dict) and not k.startswith(".") and k not in ("workflow", "variables")}
-    expect(f"jobs attendus ({sorted(jobs)})", {"images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:socle", "kubernetes:deploy"} <= set(jobs)
+    expect(f"jobs attendus ({sorted(jobs)})", {"images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:deploy", "kubernetes:deploy"} <= set(jobs)
            and "images:porte" not in jobs)
     for name, job in jobs.items():
         script = resolve(pipeline, job, "before_script") + resolve(pipeline, job, "script")
@@ -300,11 +367,11 @@ def check_pipeline(temp: Path) -> None:
     expect("images : kaniko.sh non lancé", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
            and jobs["images"]["parallel"]["matrix"][0]["NOM"] == ["hub", "session", "session-bmad"])
     expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")
-    for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:socle", "kubernetes:deploy"):
+    for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:deploy", "kubernetes:deploy"):
         rules = jobs[name].get("rules") or pipeline[".kaniko"]["rules"]
         expect(f"{name} : lancé hors d'une référence protégée", all(r.get("when") == "never" or "$CI_COMMIT_REF_PROTECTED == \"true\"" in r.get("if", "")
                                                                    for r in rules))
-    for name in ("azure:apply", "aks:socle", "kubernetes:deploy"):
+    for name in ("azure:apply", "aks:deploy", "kubernetes:deploy"):
         rules = jobs[name]["rules"]
         expect(f"{name} : déploiement non manuel", all(r.get("when") in ("manual", "never") for r in rules))
         expect(f"{name} : lancé par un pipeline planifié", rules[0] == {"if": '$CI_PIPELINE_SOURCE == "schedule"', "when": "never"})
@@ -319,9 +386,14 @@ def check_pipeline(temp: Path) -> None:
     state = pipeline[".azure-tofu"]["variables"]
     expect("azure : état non géré par GitLab", state["TF_HTTP_ADDRESS"].startswith("${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/")
            and state["TF_STATE_NAME"] == "missions-aks" and 'TF_HTTP_PASSWORD="$CI_JOB_TOKEN"' in tofu and "TOFU_BACKEND" not in text)
-    expect("kubernetes : images AKS hors de l'ACR ou sans agent GitLab",
-           'requis AZURE_ACR KUBE_CONTEXT; REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills"' in kube
-           and "@$DIGEST_SESSION" in kube and "@$DIGEST_HUB" in kube)
+    expect("kubernetes : images sans empreinte", "@$DIGEST_SESSION" in kube and "@$DIGEST_HUB" in kube)
+    deploy = "\n".join(resolve(pipeline, jobs["aks:deploy"], "script"))
+    expect("aks:deploy : images hors de l'ACR ou sans runCommand",
+           'REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills" sh deploy/remote-mission/ci/aks-deploy.sh' in deploy
+           and "KUBE_CONTEXT" not in deploy and "kubectl" not in deploy)
+    expect("aks:deploy : deux id_token pour Entra ID", sorted(jobs["aks:deploy"]["id_tokens"]) == ["AZURE_ID_TOKEN", "AZURE_ID_TOKEN_AKS"]
+           and all(v["aud"] == "api://AzureADTokenExchange" for v in jobs["aks:deploy"]["id_tokens"].values()))
+    expect("aks:socle : socle (droits sur tout le cluster) installé par la CI", "aks:socle" not in jobs)
     for name, action in (("aks:arreter", "stop"), ("aks:demarrer", "start")):
         job = jobs[name]
         rules = job["rules"]
@@ -345,6 +417,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="myskills-ci-gitlab-") as name:
         check_kaniko(Path(name))
         check_aks()
+        check_aks_deploy(Path(name))
         check_socle(Path(name))
         check_pipeline(Path(name))
     print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))

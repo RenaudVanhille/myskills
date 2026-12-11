@@ -6,7 +6,7 @@ flowchart LR
     ing["Contrôleur d'Ingress (hub et *.sessions)"]
     hub["Hub et sessions (chart Helm, namespace myskills)"]
     cm["cert-manager (workload identity)"]
-    agk["Agent GitLab pour Kubernetes"]
+    rc["Pod runCommand (helm, kubectl)"]
     api["API du cluster (adresse privée seulement)"]
   end
   subgraph g2["Groupe de ressources des missions"]
@@ -16,7 +16,7 @@ flowchart LR
   end
   u(["Navigateur (plages hub_allowed_ips)"])
   acr[("ACR existant (AcrPull des nœuds)")]
-  gl["GitLab (OAuth, API, git, KAS)"]
+  gl["GitLab (OAuth, API, git)"]
   ci["Pipeline GitLab (id_token, Entra ID)"]
   le["Let's Encrypt"]
   llm["LiteLLM ou Foundry"]
@@ -24,8 +24,8 @@ flowchart LR
   pip -->|"443"| ing
   ing -->|"hub.host et s-ID"| hub
   hub -->|"sessions : crée, endort, supprime"| api
-  agk -->|"connexion sortante (KAS)"| gl
-  agk -->|"helm upgrade du pipeline"| api
+  rc -->|"helm upgrade (droits du namespace)"| api
+  ci -->|"runCommand (API d'Azure, id_token)"| rc
   ci -->|"déclenche"| gl
   ci -->|"pousse les images (kaniko)"| acr
   cm -->|"défi DNS-01"| dnsz
@@ -41,4 +41,4 @@ flowchart LR
   class dnsz,acr db
   class gl,ci,le,llm external
   class u person
-  class pip,ing,hub,cm,agk,api,out system
+  class pip,ing,hub,cm,rc,api,out system

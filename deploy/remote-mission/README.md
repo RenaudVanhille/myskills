@@ -14,9 +14,9 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `Dockerfile.service` | image du hub : Python et les scripts (légère) |
 | `chart/` | chart Helm : hub, sessions (RBAC, quota, préchargement), NetworkPolicy ; un objet Kubernetes par fichier de `templates/` (vérifié par les tests) |
 | `dev/` | dev local docker-compose : GitLab simulé, hub, une session par méthode (myskills, BMAD), LLM simulé ; `dev/k8s/` : même chose sur un cluster local |
-| `socle/` | socle du cluster AKS : valeurs de Traefik et de cert-manager (images par empreinte), configuration de l'agent GitLab à copier |
+| `socle/` | socle du cluster AKS : valeurs de Traefik et de cert-manager (images par empreinte) |
 | `infra/aks/` | cluster AKS privé en OpenTofu (`*.tf`, `exemple.tfvars.json`, `backend.example.hcl`, tests de plan dans `tests/`) : réseau, NSG et liste blanche, adresses d'entrée et de sortie fixes, zone DNS, identités (nœuds, cert-manager) ; état géré par GitLab, chiffré par OpenTofu |
-| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), cluster AKS privé (OpenTofu, Entra ID par id_token, arrêt et démarrage planifiés) puis chart Helm par l'agent GitLab pour Kubernetes, ou chart seul sur un cluster existant : section « Déployer depuis GitLab CI » |
+| `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), cluster AKS privé (OpenTofu, Entra ID par id_token, arrêt et démarrage planifiés) puis chart Helm par l'API d'Azure (runCommand), ou chart seul sur un cluster existant : section « Déployer depuis GitLab CI » |
 | `hub.example.json` | configuration du hub (backend `kubernetes`) ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
 
@@ -194,8 +194,8 @@ injoignable, même sur son nom Azure). Les sessions tournent donc sur Kubernetes
 groupe de ressources, à l'identique à chaque déploiement :
 
 - **Cluster privé** : l'API n'a qu'une adresse privée (`private_cluster_enabled`, pas de nom public). Personne ne la
-  joint depuis Internet : le chart passe par l'agent GitLab pour Kubernetes, qui ouvre la connexion depuis le
-  cluster ; un administrateur passe par `az aks command invoke`. Comptes locaux coupés, droits par Entra ID et Azure
+  joint depuis Internet : le chart passe par l'API d'Azure (runCommand, ce que fait `az aks command invoke`), la
+  commande s'exécutant dans le cluster. Comptes locaux coupés, droits par Entra ID et Azure
   RBAC (`cluster_admin_object_ids` : « Azure Kubernetes Service RBAC Cluster Admin »).
 - **Nœuds** : un pool (`node_vm_size`, Standard_B4ms par défaut : 4 vCPU, 16 Gio), mis à l'échelle de
   `node_min_count` à `node_max_count` selon les sessions ouvertes, Azure Linux, sans adresse publique. Mises à jour
@@ -214,7 +214,7 @@ groupe de ressources, à l'identique à chaque déploiement :
   DNS-01 sur cette zone, sans secret : identité `cert_manager_client_id` (« DNS Zone Contributor » sur la zone
   seulement), fédérée au compte de service `cert_manager_service_account` par l'émetteur OIDC du cluster (workload
   identity). Renouvellement automatique.
-- **Socle du cluster** (`ci/socle.sh`, job `aks:socle`, valeurs dans `socle/`) : le contrôleur d'Ingress
+- **Socle du cluster** (`ci/socle.sh`, lancé par un administrateur, valeurs dans `socle/`) : le contrôleur d'Ingress
   [Traefik](https://doc.traefik.io/traefik/) (ingress-nginx est retiré, et le NGINX géré d'AKS le sera en novembre
   2026), sur l'adresse d'entrée fixe, avec la liste blanche reprise en `loadBalancerSourceRanges` ; HTTPS seul, ni
   tableau de bord, ni CRD, ni journal d'accès (pas d'URL de session dans les journaux), délai de lecture de 10 min
@@ -257,8 +257,7 @@ tofu output                                         # serveurs DNS à déléguer
 ```
 
 Puis : déléguer la zone (enregistrements NS de `dns_name_servers` chez le registraire du domaine parent),
-installer l'agent GitLab dans le cluster (`az aks command invoke`, section « Déployer depuis GitLab CI »), le
-socle (`aks:socle`, ou `tofu output -raw socle_env` puis `ci/socle.sh` depuis un poste qui joint le cluster) et le
+installer le socle (`ci/socle.sh` par `az aks command invoke`, section « Déployer depuis GitLab CI ») et le
 chart, avec ces valeurs en plus de celles de « Installer sur Kubernetes » :
 
 ```yaml
@@ -666,7 +665,7 @@ lire les volumes et d'entrer dans les pods du namespace.
 
 Dans le projet GitLab qui porte ce dépôt : Paramètres > CI/CD > Pipelines généraux > Fichier de configuration
 CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` choisit la cible :
-`azure` (images dans l'ACR existant, cluster AKS privé par OpenTofu, puis chart par l'agent GitLab) ou `kubernetes`
+`azure` (images dans l'ACR existant, cluster AKS privé par OpenTofu, puis chart par l'API d'Azure) ou `kubernetes`
 (chart seul, sur un cluster existant) ; vide, le pipeline vérifie seulement le chart et le module OpenTofu.
 
 | Étape | Job | Quand |
@@ -674,7 +673,7 @@ CI/CD = `deploy/remote-mission/.gitlab-ci.yml`. La variable `DEPLOY_TARGET` choi
 | vérifier | `verifier:chart` (`helm lint`, rendu), `verifier:opentofu` (`fmt`, `validate`, `test`) | changement du chart ou du module, ou cible choisie |
 | images | `images` (hub, session, session-bmad, en parallèle) : `ci/kaniko.sh`, poussées vers `REGISTRY_IMAGE` (registre du projet GitLab par défaut) et, pour Azure, vers l'ACR existant `AZURE_ACR` | cible choisie, branche par défaut protégée (et tags protégés pour Kubernetes) |
 | plan | `azure:plan` : `tofu plan`, plan chiffré gardé un jour | Azure, branche par défaut protégée |
-| déployer | `azure:apply` (applique ce plan, sorties du socle en rapport dotenv), `aks:socle` (`ci/socle.sh` : Traefik, cert-manager, émetteur), puis `kubernetes:deploy` (`helm upgrade --install --wait`, images de l'ACR pour Azure) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
+| déployer | `azure:apply` (applique ce plan), puis `aks:deploy` (Azure : `ci/aks-deploy.sh`, `helm upgrade --install --wait` par runCommand, images de l'ACR) ou `kubernetes:deploy` (cluster existant) | manuel, environnement GitLab `missions-azure` ou `missions-kubernetes` |
 | déployer | `aks:arreter`, `aks:demarrer` (`ci/aks.sh stop` ou `start`) | pipelines planifiés de la branche par défaut, variable `AKS_ACTION` (`stop`, `start`) ; rien d'autre n'y tourne |
 
 Les images sont construites par [kaniko](https://github.com/osscontainertools/kaniko) (suite maintenue du projet
@@ -740,33 +739,33 @@ az identity federated-credential create -g rg-missions-etat --identity-name gitl
 À régler dans GitLab : branche par défaut **protégée** (les jobs qui touchent un registre ou un cloud ne tournent
 que sur une référence protégée), variables **protégées et masquées**, environnements `missions-azure` et
 `missions-kubernetes` **protégés** (déploiement réservé aux mainteneurs), runner des jobs de déploiement réservé
-aux références protégées. Kubernetes : agent GitLab pour Kubernetes dont l'accès CI est limité à ce projet, ou
-`KUBECONFIG` d'un compte de service limité au namespace (cluster existant seulement : l'API d'AKS est privée).
+aux références protégées. Cluster existant (`kubernetes`) : agent GitLab pour Kubernetes dont l'accès CI est limité à
+ce projet (`KUBE_CONTEXT`), ou `KUBECONFIG` d'un compte de service limité au namespace.
 
-Agent GitLab sur l'AKS privé, une fois après `azure:apply` :
+AKS privé (`azure`) : aucun agent. `aks:deploy` appelle runCommand avec deux `id_token` (un jeton ARM, un jeton du
+cluster) ; la commande (`kubectl`, `helm` de l'image de runCommand) s'exécute dans le cluster avec les droits de
+l'identité, que l'on limite au namespace. Le chart du dépôt et `HELM_VALUES` partent en pièce jointe. Une fois,
+par un administrateur du cluster (`cluster_admin_object_ids`), après `azure:apply` :
 
-1. `.gitlab/agents/missions-aks/config.yaml`, copié de `socle/agent-gitlab.config.yaml` : accès CI limité au projet
-   qui porte ce dépôt et à ses environnements `missions-azure` et `missions-kubernetes`. De préférence dans un petit
-   projet GitLab à part (configuration de l'agent), et non dans ce dépôt : un dépôt mis en miroir depuis GitHub
-   reste ainsi générique, sans rien de l'environnement GitLab. L'agent enregistré dans ce projet sert les pipelines
-   du projet du dépôt, désigné dans `ci_access`.
-2. Opérer > Clusters Kubernetes > Connecter un cluster, agent `missions-aks` : GitLab donne le jeton
-   de l'agent : un secret, gardé dans le cluster seulement (jamais dans le dépôt ni dans une variable CI) ; il y
-   arrive par l'API d'Azure (HTTPS, droits d'administrateur du cluster). En cas de doute, le révoquer dans GitLab et
-   réinstaller.
-3. Installer l'agent depuis un poste d'administrateur, par l'API d'Azure, sans joindre l'API privée du cluster
-   (version du chart de l'agent : celle de votre GitLab) :
+```bash
+export MSYS_NO_PATHCONV=1   # Git Bash sous Windows
+CLUSTER=$(az aks show -g "$RG" -n myskills-aks --query id -o tsv)
+# 1. Socle (droits sur tout le cluster), puis à chaque changement de socle/ ou des versions de .gitlab-ci.yml :
+#    variables de la sortie socle_env d'OpenTofu et TRAEFIK_CHART_*, CERT_MANAGER_CHART_* du pipeline.
+D=$(mktemp -d); mkdir -p "$D/deploy/remote-mission"; cp -r deploy/remote-mission/ci deploy/remote-mission/socle "$D/deploy/remote-mission/"
+(cd "$D" && az aks command invoke -g "$RG" -n myskills-aks --file . \
+  --command "SOCLE_RESOURCE_GROUP=... TRAEFIK_CHART_VERSION=... ACME_EMAIL=... sh deploy/remote-mission/ci/socle.sh")
+# 2. Namespace et Secrets (section « Installer sur Kubernetes ») : valeurs dans des fichiers joints (--file,
+#    kubectl create secret --from-env-file), jamais dans la ligne de commande.
+# 3. Droits de l'identité de la CI, sur le namespace seulement :
+az role assignment create --assignee-object-id "$CI" --assignee-principal-type ServicePrincipal \
+  --role "Azure Kubernetes Service RBAC Admin" --scope "$CLUSTER/namespaces/myskills"
+```
 
-   ```bash
-   az aks command invoke -g <groupe> -n <cluster> --command "helm repo add gitlab https://charts.gitlab.io && \
-     helm upgrade --install missions-aks gitlab/gitlab-agent --version <version> -n gitlab-agent --create-namespace \
-     --set config.kasAddress=wss://<gitlab>/-/kubernetes-agent/ --set config.token=<jeton de l'agent>"
-   ```
-
-`KUBE_CONTEXT` vaut alors `<projet de l'agent>:missions-aks`. Le reste de l'environnement GitLab ne vit pas non
-plus dans le dépôt : variables CI/CD (tableau ci-dessous, `TOFU_VARS` et `HELM_VALUES` en type fichier), chemin du
-pipeline et pipelines planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `azure:apply`,
-`aks:socle` (une fois, puis à chaque changement du socle), `kubernetes:deploy`.
+L'appel de runCommand demande aussi `Microsoft.ContainerService/managedClusters/runcommand/action` sur le cluster
+(compris dans Contributor sur le groupe). Le reste de l'environnement GitLab ne vit pas dans le dépôt : variables
+CI/CD (tableau ci-dessous, `TOFU_VARS` et `HELM_VALUES` en type fichier), chemin du pipeline et pipelines
+planifiés sont des réglages du projet. Ensuite, dans l'ordre : `azure:plan`, `azure:apply`, `aks:deploy`.
 
 | Variable CI/CD | Cible | Contenu |
 | --- | --- | --- |
@@ -775,16 +774,15 @@ pipeline et pipelines planifiés sont des réglages du projet. Ensuite, dans l'o
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | azure | identité fédérée (aucun secret) |
 | `AZURE_ACR` | azure | nom de l'ACR existant (sans `.azurecr.io`) ; `existing_registry.name` de `TOFU_VARS` doit le valoir ; le chart y tire les images |
 | `TOFU_VARS` | azure | fichier, protégé : `missions.tfvars.json` (réseau, `hub_allowed_ips`, zone DNS, ACR, administrateurs ; aucun secret) |
-| `AKS_RESOURCE_GROUP`, `AKS_NAME` | azure | groupe et nom du cluster (sorties `resource_group_name`, `cluster_name`), pour l'arrêt et le démarrage planifiés |
+| `AKS_RESOURCE_GROUP`, `AKS_NAME` | azure | groupe et nom du cluster (sorties `resource_group_name`, `cluster_name`), pour le déploiement, l'arrêt et le démarrage planifiés |
 | `AKS_ACTION` | azure | dans un pipeline planifié seulement : `stop` (le soir) ou `start` (le matin) |
 | `HELM_VALUES` | azure, kubernetes | fichier, protégé : `mes-valeurs.yaml` (section « Installer sur Kubernetes ») ; images imposées par le pipeline (`imagePullSecrets` pour le registre GitLab, inutile avec l'ACR) |
-| `KUBE_CONTEXT` ou `KUBECONFIG` | azure, kubernetes | agent GitLab (`groupe/projet:agent`, obligatoire pour AKS), sinon kubeconfig (fichier, protégé) |
-| `ACME_EMAIL` | azure | facultatif : adresse de contact du compte Let's Encrypt |
+| `KUBE_CONTEXT` ou `KUBECONFIG` | kubernetes | agent GitLab (`groupe/projet:agent`), sinon kubeconfig (fichier, protégé) |
 | `KUBE_NAMESPACE` | azure, kubernetes | namespace (défaut `myskills`) ; les Secrets y sont créés à part, la CI vérifie seulement qu'ils existent |
 
 Ajouter une couche des sessions : son nom dans la matrice de `images`. Le pipeline n'a pas encore tourné sur un
 vrai GitLab : le cas `mission-distance-ci-gitlab` joue `ci/kaniko.sh` avec un exécuteur simulé, `ci/aks.sh` face à
-un Entra ID et une API d'Azure simulés, `ci/socle.sh` avec helm et kubectl simulés, la syntaxe shell de chaque job, les épinglages et les règles des jobs.
+un Entra ID et une API d'Azure simulés, `ci/aks-deploy.sh` face à un runCommand simulé, `ci/socle.sh` avec helm et kubectl simulés, la syntaxe shell de chaque job, les épinglages et les règles des jobs.
 
 ## Recette de sécurité (`recette.py`)
 
