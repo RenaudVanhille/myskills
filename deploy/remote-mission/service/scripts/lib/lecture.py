@@ -41,9 +41,17 @@ def messages(answer: object) -> list[dict]:
         if not isinstance(item, dict):
             continue
         info = item.get("info") if isinstance(item.get("info"), dict) else item
-        parts = item.get("parts") if isinstance(item.get("parts"), list) else []
+        if item.get("type") in ("user", "assistant"):  # OpenCode 2.4 : message à plat, texte ou contenu
+            role = item["type"]
+            content = item.get("content")
+            parts = content if isinstance(content, list) else [{"type": "text", "text": str(item.get("text") or "")}]
+        elif item.get("type"):  # événements de la conversation (idle, changement de modèle...) : pas des messages
+            continue
+        else:
+            role = "user" if info.get("role") == "user" else "assistant"
+            parts = item.get("parts") if isinstance(item.get("parts"), list) else []
         stamp = (info.get("time") or {}).get("created") or 0
-        found.append({"role": "user" if info.get("role") == "user" else "assistant", "parts": parts,
+        found.append({"role": role, "parts": parts,
                       "time": stamp if isinstance(stamp, (int, float)) else 0})
     return sorted(found, key=lambda m: m["time"])
 

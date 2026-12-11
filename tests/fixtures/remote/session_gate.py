@@ -63,7 +63,11 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps({"data": [
                 {"info": {"role": "assistant", "time": {"created": 1700000002000}},
                  "parts": [{"type": "text", "text": "Réponse <script>alert(1)</script>"}, {"type": "tool", "tool": "read", "state": {"title": "mission.json"}}]},
-                {"info": {"role": "user", "time": {"created": 1700000001000}}, "parts": [{"type": "text", "text": "Fais la revue"}]}],
+                {"info": {"role": "user", "time": {"created": 1700000001000}}, "parts": [{"type": "text", "text": "Fais la revue"}]},
+                # format d'OpenCode 2.4 : messages à plat (type, text ou content) et événements à ignorer
+                {"id": "msg_c", "type": "idle", "time": {"created": 1700000005000}},
+                {"id": "msg_b", "type": "assistant", "time": {"created": 1700000004000}, "content": [{"type": "text", "text": "Suite notée"}]},
+                {"id": "msg_a", "type": "user", "time": {"created": 1700000003000}, "text": "Et la sécurité ?"}],
                 "cursor": None}).encode()
             self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if self.path == "/api/session/active":  # agent au travail tant que le fichier .busy existe
@@ -262,7 +266,8 @@ def check_reader(port: int) -> None:
     expect("relecteur : script dans la page de lecture", "<script" not in text and "&lt;script&gt;" in text
            and headers.get("content-security-policy", "").startswith("default-src 'none'"))
     expect("relecteur : messages absents ou dans le désordre",
-           0 < text.find("Fais la revue") < text.find("Réponse") and "Outil : read · mission.json" in text)
+           0 < text.find("Fais la revue") < text.find("Réponse") < text.find("Et la sécurité ?") < text.find("Suite notée")
+           and "Outil : read · mission.json" in text and "idle" not in text)
     expect("relecteur : formulaire dans la page de lecture", "<form" not in text and "<textarea" not in text)
     code, _, tree = call(port, "GET", "/_myskills/api/arbre", b"", role)
     expect(f"relecteur : fichiers non lisibles ou boutons d'écriture annoncés ({code})",
