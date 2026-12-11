@@ -183,7 +183,7 @@ def readers_pop(names: list[str], sid: str, token: str) -> str:
                    f'<button class="btn small">Retirer</button></form></li>' for n in names)
     listing = f'<ul class="readers">{rows}</ul>' if rows else '<p class="muted small">Aucun relecteur invité.</p>'
     count = f' <span class="count">{len(names)}</span>' if names else ""
-    return f"""<details class="pop" data-tour="relecteurs"><summary class="btn">{icon("eye")}Relecteurs{count}{icon("chevron", 14)}</summary>
+    return f"""<details class="pop start" data-tour="relecteurs"><summary class="btn">{icon("eye")}Relecteurs{count}{icon("chevron", 14)}</summary>
 <div class="panel">{listing}<form method="post" action="/sessions/{sid}/relecteurs">{token}
 <label for="r-{sid}">Inviter un relecteur</label>
 <input id="r-{sid}" name="nom" maxlength="255" required placeholder="Nom d’utilisateur GitLab">
@@ -320,7 +320,7 @@ section{display:flex;flex-direction:column;gap:16px}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--danger)}.btn.danger{border-color:var(--danger);color:var(--danger)}
 .btn.icon{width:40px;padding:0;justify-content:center}
 details.pop{position:relative}details.pop>summary{list-style:none}details.pop>summary::-webkit-details-marker{display:none}
-details.pop[open]>summary{background:var(--chip)}
+details.pop[open]>summary{background:var(--chip)}details.pop.start>.panel{right:auto;left:0}
 .panel{position:absolute;right:0;top:calc(100% + 8px);z-index:4;width:min(320px,calc(100vw - 32px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--pop);padding:14px;display:flex;flex-direction:column;gap:10px}
 .panel label{font-weight:600;font-size:13px}.panel input{width:100%;min-height:40px;padding:0 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
 .panel form{display:flex;flex-direction:column;gap:10px}.panel .btn{justify-content:center}

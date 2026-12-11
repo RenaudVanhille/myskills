@@ -11,6 +11,7 @@ schémas de séquence et le déploiement sur Kubernetes (AKS privé ou cluster e
 | `c4/composants/` | niveau 3 : hub et porte | `modele.json` → `model.c4` | `hub.png`, `porte.png`, `.drawio` |
 | `interactions/` | 10 schémas de séquence | `NN-nom.json` (skill `mermaid-diagram`) → `.mmd` | `NN-nom.png` |
 | `deploiement/` | AKS privé, Kubernetes, une session | `nom.json` → `.mmd` | `nom.png` |
+| `utilisation/` | guide de l'utilisateur, écran par écran | `README.md` | `captures/NN-nom.png` (hub en dev local) |
 
 Les `.json` font foi : on les modifie, puis on régénère (le reste est produit par les scripts) :
 

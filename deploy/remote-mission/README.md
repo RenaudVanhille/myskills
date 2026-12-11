@@ -2,7 +2,8 @@
 
 Les missions myskills menées à distance : une mission vit dans son dépôt GitLab ; l'utilisateur se
 connecte au hub avec son compte GitLab, ouvre sa session de la mission et travaille avec l'agent dans
-OpenCode web, comme en local, sans rien installer. Ce n'est pas un skill (aucun agent ne s'en sert) :
+OpenCode web, comme en local, sans rien installer. Côté utilisateur, tout est expliqué, écran par écran, dans le
+[guide de l'utilisateur](docs/utilisation/README.md). Ce n'est pas un skill (aucun agent ne s'en sert) :
 c'est un service et son déploiement, gardés hors de `skills/`, donc jamais copiés par
 `install.py sync` sur les postes ni dans les sessions.
 
@@ -19,6 +20,7 @@ c'est un service et son déploiement, gardés hors de `skills/`, donc jamais cop
 | `.gitlab-ci.yml`, `ci/` | pipeline GitLab : vérifications, images (kaniko, `ci/kaniko.sh`, registre GitLab et ACR existant), cluster AKS privé (OpenTofu, Entra ID par id_token, arrêt et démarrage planifiés) puis chart Helm par l'API d'Azure (runCommand), ou chart seul sur un cluster existant : section « Déployer depuis GitLab CI » |
 | `hub.example.json` | configuration du hub (backend `kubernetes`) ; le chart génère la sienne |
 | `docs/` | architecture au modèle C4 (contexte, conteneurs, composants du hub et de la porte), séquences des interactions clés, déploiement : [docs/README.md](docs/README.md) |
+| `docs/utilisation/` | guide de l'utilisateur, avec captures du hub : connexion, catalogue et création, session et agent, fichiers, dépôt, photos, livrables, envoi, relecteurs, missions locales : [docs/utilisation/README.md](docs/utilisation/README.md) |
 
 ## Fonctionnement
 
