@@ -16,18 +16,25 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /deconnexion           oublie la connexion
     GET  /missions/nouvelle     formulaire de nouvelle mission (creation : groupes où l'utilisateur a le rôle requis)
     POST /missions              crée le projet GitLab, le squelette, l'utilisateur Maintainer, puis ouvre la session
-    POST /sessions              mission=groupe/projet : ouvre (ou reprend) la session, puis y entre
+    POST /sessions              mission=groupe/projet : reprend la session (entrée directe) ou la crée (suivi sur
+                                /operations/ID, puis entrée)
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
     GET  /suivre/ID             relecteur invité : entrée en lecture seule (conversation, fichiers)
     POST /sessions/ID/publier   publie le travail de la session sur sa branche GitLab
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
+    POST /sessions/ID/garder    abandonne une suppression à confirmer
+    GET  /sessions/ID/carte     carte de la session (htmx) : relue pendant une action, résultat notifié à la fin
+    GET  /operations/ID[/etat]  suivi d'une action (ouverture, Déconnecter) : étapes, puis session ou accueil
+    GET  /accueil/details       avancement et coûts arrivés après la page (htmx, hx-swap-oob)
+    GET  /_static/EMPREINTE/NOM htmx, Driver.js, hub.js (adresse versionnée, gardée un an)
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
-    POST /_hub/quitter          bouton Déconnecter de la session : publie, arrête la session si le backend
-                                sait la mettre en veille, oublie le cookie de la session ; renvoie l'accueil
+    POST /_hub/quitter          bouton Déconnecter de la session : oublie le cookie de la session et renvoie la
+                                page de suivi (au hub) de la publication, puis de l'arrêt si le backend sait la
+                                mettre en veille
     *    /...                   relayé vers la session si le cookie est valide
 
 Sessions : un backend de lib/backends.py, static (une interface déjà lancée) ou kubernetes (un
@@ -39,6 +46,8 @@ Aucun secret dans la configuration : clé de signature (hub.secret_env), secret 
 (hub.gitlab.client_secret_env), clé de la porte ou mot de passe de l'interface (backend.key_env,
 backend.password_env) lus dans l'environnement. Une session ne publie que sur appel du hub, l'utilisateur
 présent, avec son jeton GitLab (OAuth read_api write_repository) passé dans l'appel signé, jamais gardé.
+Les actions lourdes (ouvrir, publier, arrêter, supprimer, Déconnecter) tournent en tâche de fond
+(lib/operations.py) : la page répond tout de suite et suit leurs étapes avec htmx (CSP script-src 'self').
 Ce fichier garde les routes (Handler) et le cycle de vie des sessions (Hub) ; la connexion GitLab et les
 valeurs signées sont dans lib/oauth.py, le gabarit et les fragments HTML dans lib/hub_pages.py, les
 backends dans lib/backends.py. Bibliothèque standard seulement.
@@ -63,6 +72,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlencode, urlparse
@@ -84,14 +94,19 @@ import relay  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
-from hub_pages import (ago, budget_line, card, cost_line, icon, initials, page, progress_lines,  # noqa: E402
-                       readers_pop, remedy, save_state, tile, when)
+import operations  # noqa: E402
+from hub_pages import (ago, asset, budget_line, card, cost_line, icon, initials, operation_steps, page,  # noqa: E402
+                       progress_lines, readers_pop, remedy, save_state, skeleton, tile, when)
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
 BACKEND_ERRORS = (backends.BackendError,)
 SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
+MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (secondes)
+PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
+SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
+HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
 FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
 
 
@@ -125,6 +140,10 @@ class Hub:
         self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
         self.started = time.time()
         self.lock = threading.Lock()
+        self.operations = operations.Operations(audit=audit)  # actions lourdes en tâche de fond
+        self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="accueil")  # avancement, coûts, rafraîchissements
+        self.mission_cache: dict[str, tuple[float, list[dict], list[str]]] = {}  # utilisateur -> missions vues (cache)
+        self.refreshing: set[str] = set()  # rafraîchissements en arrière-plan en cours (un seul par clé)
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
         self.oauth = oauth.GitLabLogin(self.hub, self.url, self.api, audit)  # connexions et jetons OAuth des utilisateurs
@@ -164,7 +183,55 @@ class Hub:
         return (data["l"], login) if login else (None, None)
 
     # -- missions et sessions -----------------------------------------------------------------------
+    def later(self, key: str, work) -> None:
+        """Rafraîchissement en arrière-plan, un seul à la fois par clé ; échec sans effet (cache gardé)."""
+        with self.lock:
+            if key in self.refreshing:
+                return
+            self.refreshing.add(key)
+
+        def run() -> None:
+            try:
+                work()
+            except Exception as error:  # cache gardé : la page suivante réessaiera
+                audit("rafraichissement_echec", cle=key.split(":")[0], erreur=repr(error)[:200])
+            finally:
+                with self.lock:
+                    self.refreshing.discard(key)
+        self.pool.submit(run)
+
     def missions(self, login: dict) -> tuple[list[dict], list[str]]:
+        """Missions de l'utilisateur, depuis le cache : fraîches (MISSIONS_FRESH) telles quelles, plus anciennes
+        (MISSIONS_STALE) rendues tout de suite et relues en arrière-plan, sinon relues dans GitLab."""
+        user = login["user"]
+        with self.lock:
+            hit = self.mission_cache.get(user)
+        age = time.monotonic() - hit[0] if hit else None
+        if hit and age < MISSIONS_FRESH:
+            return hit[1], hit[2]
+        if hit and age < MISSIONS_STALE:
+            self.later("missions:" + user, lambda: self.load_missions(login))
+            return hit[1], hit[2]
+        return self.load_missions(login)
+
+    def load_missions(self, login: dict) -> tuple[list[dict], list[str]]:
+        rows, errors = self.fetch_missions(login)
+        with self.lock:
+            if errors:
+                self.mission_cache.pop(login["user"], None)
+            else:
+                self.mission_cache[login["user"]] = (time.monotonic(), rows, errors)
+        return rows, errors
+
+    def forget_missions(self, user: str | None = None) -> None:
+        """Cache des missions oublié (mission créée, sorties changées) : l'accueil suivant relit GitLab."""
+        with self.lock:
+            if user is None:
+                self.mission_cache.clear()
+            else:
+                self.mission_cache.pop(user, None)
+
+    def fetch_missions(self, login: dict) -> tuple[list[dict], list[str]]:
         """Missions où l'utilisateur a au moins le rôle de lecture, vues avec son propre jeton GitLab."""
         level = self.config["access"].get("read_level", 20)
         if not discovery.enabled(self.config):
@@ -370,14 +437,117 @@ class Hub:
                 audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
 
-    def pause(self, record: dict, user: str) -> dict | None:
+    def pause(self, record: dict, user: str, op: operations.Operation | None = None) -> dict | None:
         """Arrêt demandé par l'utilisateur : publication tentée, puis réplique à 0 (backends qui savent
         mettre en veille). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
         state = self.synchro(record)
+        if op:
+            op.goto(VEILLE)
         self.backend.sleep(record["id"])
         self.seen.pop(record["id"], None)
         audit("session_arretee", user=user, session=record["id"], publiee=bool(state and state.get("published")))
         return state
+
+    # -- actions en tâche de fond (lib/operations.py) ----------------------------------------------
+    def remedy_for(self, record: dict, state: dict | None) -> str:
+        branch = self.hub["backend"].get("branch_prefix", "session/") + record["owner"]
+        return remedy(state, branch) or remedy({"published": False, "unreachable": True}, branch)
+
+    def run(self, record: dict, kind: str, user: str, steps: list[str], work) -> tuple[operations.Operation, bool]:
+        """Action sur une session, une à la fois : un second clic rejoint celle en cours."""
+        return self.operations.start("session:" + record["id"], kind, user, steps, work, sid=record["id"],
+                                     mission=record["mission"])
+
+    def publish_later(self, record: dict, message: str = "") -> tuple[operations.Operation, bool]:
+        def work(op: operations.Operation) -> None:
+            state = self.synchro(record, message=message, merge_request=True)
+            if not state or not state.get("published"):
+                return op.fail((state or {}).get("error") or "session sans porte ou injoignable", self.remedy_for(record, state))
+            op.notice = "Travail publié sur GitLab" + (f" (demande de fusion !{state['merge_request']})"
+                                                       if self.merge_request_url(record["mission"], state) else "")
+        return self.run(record, "publier", record["owner"], [PUBLICATION], work)
+
+    def stop_later(self, record: dict, user: str, leaving: bool = False) -> tuple[operations.Operation, bool]:
+        """Arrêter (bouton de l'accueil) ou Déconnecter (barre de la session) : publication puis mise en veille ;
+        backend sans veille (Déconnecter seulement) : publication seule."""
+        sleeps = self.backend.can_sleep
+
+        def work(op: operations.Operation) -> None:
+            try:
+                if sleeps:
+                    state = self.pause(record, user, op)
+                else:
+                    state = self.synchro(record)
+                    audit("session_quittee", user=user, session=record["id"], publiee=bool(state and state.get("published")))
+            except BACKEND_ERRORS as error:
+                audit("arret_echec", user=user, session=record["id"], erreur=str(error)[:200])
+                return op.fail(f"Session non arrêtée : {error}")
+            if not state or not state.get("published"):
+                why = (state or {}).get("error") or "publication impossible (connexion GitLab expirée ?)"
+                done = "Session arrêtée" if sleeps else "Session quittée"
+                return op.fail(f"{done}, mais travail non publié : {why}", self.remedy_for(record, state))
+            op.notice = "Travail publié, session arrêtée : l’espace est gardé" if sleeps else "Travail publié sur GitLab"
+        steps = [PUBLICATION, VEILLE] if sleeps else [PUBLICATION]
+        return self.run(record, "quitter" if leaving else "arreter", user, steps, work)
+
+    def delete_later(self, record: dict, user: str, confirmed: bool) -> tuple[operations.Operation, bool]:
+        """Supprime la session et son espace ; publie d'abord et demande confirmation si du travail serait perdu."""
+        def work(op: operations.Operation) -> None:
+            if not confirmed:
+                state = self.synchro(record)
+                if state is not None and not state.get("published"):
+                    audit("suppression_a_confirmer", user=user, session=record["id"])
+                    return op.confirm(state.get("error") or "publication incomplète")
+            op.goto(SUPPRESSION)
+            try:
+                self.backend.stop(record["id"])
+            except BACKEND_ERRORS as error:
+                audit("suppression_echec", user=user, session=record["id"], erreur=str(error)[:200])
+                return op.fail(f"Session non supprimée : {error}")
+            self.readers.drop(record["id"])
+            self.budget_close(record["id"])
+            with self.lock:
+                self.saves.pop(record["id"], None)
+            audit("session_supprimee", user=user, session=record["id"], mission=record["mission"], confirmee=confirmed)
+            op.notice = "Session supprimée"
+        return self.run(record, "supprimer", user, [SUPPRESSION] if confirmed else [PUBLICATION, SUPPRESSION], work)
+
+    def open_later(self, mission: str, user: str, layer: dict, kickoff: dict | None) -> tuple[operations.Operation, bool]:
+        """Création de la session : sorties, clé LiteLLM, ressources de la plateforme ; puis entrée (ticket)."""
+        info = self.config["missions"].get(mission, {})
+        steps = ([SORTIES] if egress.enabled(self.config) else []) + ([BUDGET] if budget.enabled(self.hub["backend"]) else [])
+
+        def work(op: operations.Operation) -> None:
+            sid = secrets.token_hex(16)
+            try:
+                exits = self.egress_plan(mission, sid)
+            except (OSError, PermissionError, ValueError) as error:
+                audit("session_echec", user=user, mission=mission, erreur=f"sorties : {error}"[:200])
+                return op.fail(f"Relais de sortie injoignable : {error}")
+            op.goto(BUDGET)
+            try:
+                self.budget_open(sid, mission, user)
+            except (OSError, PermissionError, ValueError) as error:
+                audit("session_echec", user=user, mission=mission, erreur=f"budget LLM : {error}"[:200])
+                return op.fail(f"Budget LLM non créé dans LiteLLM : {error}")
+            op.goto(CREATION)
+            try:
+                record = self.backend.open(mission, user, sid, info.get("repo", ""), info.get("base", "main"), layer, exits=exits)
+            except BACKEND_ERRORS as error:
+                self.budget_close(sid)
+                audit("session_echec", user=user, mission=mission, erreur=str(error)[:200])
+                return op.fail(str(error))
+            if record["id"] != sid:  # session existante : sa clé est la sienne, celle préparée pour sid ne sert pas
+                self.budget_close(sid)
+            audit("session_ouverte", user=user, mission=mission, session=record["id"], couche=layer["id"],
+                  **({"sorties": exits["domains"]} if exits else {}))
+            if record["id"] != sid:  # session existante : ses sorties suivent le choix actuel de la mission
+                self.apply_egress(record, user)
+            if kickoff:  # première copie : l'agent d'orientation démarre la mission avec le formulaire
+                with self.lock:
+                    self.kickoffs[record["id"]] = kickoff
+            op.result["sid"] = record["id"]
+        return self.operations.start(f"ouvrir:{user}:{mission}", "ouvrir", user, [*steps, CREATION], work, mission=mission)
 
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
@@ -471,6 +641,26 @@ def can_write(project: dict, level: int) -> bool | None:
     return max((perms.get(k) or {}).get("access_level", 0) for k in ("project_access", "group_access")) >= level
 
 
+def slot(prefix: str, mission: str) -> str:
+    """Identifiant HTML stable d'un emplacement de l'accueil pour une mission (avancement, coût)."""
+    return f"{prefix}-{hashlib.sha256(mission.encode('utf-8')).hexdigest()[:12]}"
+
+
+VERBS = {"publier": "Publication", "arreter": "Arrêt", "supprimer": "Suppression", "quitter": "Déconnexion",
+         "ouvrir": "Ouverture"}
+
+
+def notice_of(op: operations.Operation) -> dict | None:
+    """Notification du résultat d'une action finie ({message, kind}) ; None s'il n'y a rien à dire."""
+    if op.status == operations.DONE and op.notice:
+        return {"message": op.notice, "kind": "ok"}
+    if op.status == operations.FAILED:
+        return {"message": f"{VERBS.get(op.kind, 'Action')} impossible : {op.error}", "kind": "err"}
+    if op.status == operations.CONFIRM:
+        return {"message": "Du travail n’est pas publié : confirmez la suppression sur la carte de la session.", "kind": "warn"}
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     hub: Hub
@@ -490,11 +680,39 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def html(self, title: str, body: str, code: int = 200, headers=(), bar: str = "") -> None:
-        self.send(code, page(title, body, bar), "text/html; charset=utf-8",
-                  [("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "
-                    + self.hub.url + " " + self.hub.session_url("*").replace("s-*.", "*.") + "; frame-ancestors 'none'"),
-                   ("X-Frame-Options", "DENY"), *headers], referrer="same-origin")
+    def csp(self) -> str:
+        """Scripts et styles du hub seulement (aucun script en ligne, aucun eval), requêtes htmx vers le hub seul."""
+        return ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+                "form-action 'self' " + self.hub.url + " " + self.hub.session_url("*").replace("s-*.", "*.")
+                + "; frame-ancestors 'none'; base-uri 'none'")
+
+    def html(self, title: str, body: str, code: int = 200, headers=(), bar: str = "", tour: dict | None = None,
+             notices: list[dict] | None = None) -> None:
+        self.send(code, page(title, body, bar, tour=tour, notices=notices), "text/html; charset=utf-8",
+                  [("Content-Security-Policy", self.csp()), ("X-Frame-Options", "DENY"), *headers], referrer="same-origin")
+
+    def fragment(self, body: str, code: int = 200, headers=()) -> None:
+        """Morceau de page pour htmx (carte, étapes, données lentes de l'accueil)."""
+        self.send(code, body.encode("utf-8"), "text/html; charset=utf-8",
+                  [("Content-Security-Policy", self.csp()), ("Vary", "HX-Request"), *headers], referrer="same-origin")
+
+    def htmx(self) -> bool:
+        return self.headers.get("HX-Request") == "true"
+
+    def static(self, path: str) -> None:
+        """Fichiers du hub (htmx, Driver.js, hub.js) : adresse versionnée par empreinte, gardés un an."""
+        parts = path.split("/")
+        found = asset(parts[3]) if len(parts) == 4 else None
+        if not found or found[0] != path:
+            return self.send(404, "inconnu\n".encode())
+        self.send_response(200)
+        for key, value in [("Content-Type", found[2]), ("Content-Length", str(len(found[1]))),
+                           ("Cache-Control", "public, max-age=31536000, immutable"), ("X-Content-Type-Options", "nosniff"),
+                           ("Cross-Origin-Resource-Policy", "same-origin")]:
+            self.send_header(key, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(found[1])
 
     def fail(self, title: str, text: str, code: int) -> None:
         """Erreur lisible : titre, explication, retour aux missions."""
@@ -518,6 +736,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect(self.hub.url + "/")
             return self.send(404, "hôte inconnu\n".encode())
         url = urlparse(self.path)
+        if self.command == "GET" and url.path.startswith("/_static/"):
+            return self.static(url.path)
         if self.command == "GET" and url.path == "/sante":
             return self.send(200, b'{"ok":true}', "application/json")
         if self.command == "GET" and url.path == "/connexion":
@@ -546,6 +766,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.follow(url.path.split("/")[2], login)
         if self.command == "GET" and url.path == "/missions/nouvelle":
             return self.new_mission(login_id, login)
+        if self.command == "GET" and url.path == "/accueil/details":
+            return self.home_details(login_id, login, parse_qs(url.query))
+        if self.command == "GET" and url.path.startswith("/operations/"):
+            parts = url.path.strip("/").split("/")
+            return self.operation_page(parts[1], login, partial=len(parts) == 3 and parts[2] == "etat")
+        if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/carte", url.path):
+            return self.card_fragment(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
             return self.exits_page(login_id, login, (parse_qs(url.query).get("mission") or [""])[0])
         if self.command == "POST":
@@ -564,11 +791,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.save_exits(login_id, login, form)
             parts = url.path.strip("/").split("/")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "publier":
-                return self.publish_session(parts[1], login, form.get("message", ""))
+                return self.publish_session(parts[1], login_id, login, form.get("message", ""))
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "arreter":
-                return self.stop_session(parts[1], login)
+                return self.stop_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
-                return self.delete_session(parts[1], login, form.get("confirmer") == "1")
+                return self.delete_session(parts[1], login_id, login, form.get("confirmer") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "garder":
+                return self.keep_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "relecteurs":
                 return self.invite(parts[1], login, form.get("nom", ""), form.get("retirer") == "1")
         return self.send(404, "inconnu\n".encode())
@@ -587,8 +816,8 @@ class Handler(BaseHTTPRequestHandler):
         return fields
 
     # -- pages du hub -------------------------------------------------------------------------
-    def home(self, login_id: str, login: dict, query: dict) -> None:
-        csrf = html.escape(self.hub.signer.token("csrf", login_id))
+    def home_data(self, login: dict, query: dict) -> dict:
+        """Missions, sessions et filtres de l'accueil (sans l'avancement ni les coûts, plus lents)."""
         search = (query.get("q") or [""])[0].strip()[:100]
         chosen = (query.get("filtre") or [""])[0]
         chosen = chosen if chosen in FILTERS else "toutes"
@@ -605,12 +834,51 @@ class Handler(BaseHTTPRequestHandler):
         for s in sessions:
             if s["owner"] != login["user"] and s["mission"] in titles:
                 others.setdefault(s["mission"], []).append(s["owner"])
-        spent = self.hub.costs([s for s in sessions if s["mission"] in titles])
-        totals: dict[str, float] = {}
+        needle = search.lower()
+        shown = [m for m in missions
+                 if (not needle or needle in f'{m["path"]} {m["title"]} {m.get("description") or ""}'.lower())
+                 and (chosen == "toutes" or (chosen == "miennes" and m["path"] in own)
+                      or (chosen == "equipe" and m["path"] in others))]
+        return {"search": search, "chosen": chosen, "missions": missions, "errors": errors, "sessions": sessions,
+                "titles": titles, "mine": mine, "own": own, "others": others, "shown": shown,
+                "costed": [s for s in sessions if s["mission"] in titles]}
+
+    def slow_data(self, data: dict, token: str, wait: float | None) -> tuple[dict | None, dict | None]:
+        """(avancement, coûts) lus en parallèle ; wait : attente maximale, None pour ce qui n'est pas arrivé à temps
+        (l'accueil met alors un emplacement animé, rempli par /accueil/details)."""
+        progress = self.hub.pool.submit(self.hub.progress, data["shown"], data["own"], token)
+        costs = self.hub.pool.submit(self.hub.costs, data["costed"])
+        end = time.monotonic() + (wait if wait is not None else 120)
+        found = []
+        for future in (progress, costs):
+            try:
+                found.append(future.result(timeout=max(0.0, end - time.monotonic())))
+            except FutureTimeout:
+                found.append(None)
+        return found[0], found[1]
+
+    @staticmethod
+    def totals(sessions: list[dict], spent: dict) -> dict[str, float]:
+        out: dict[str, float] = {}
         for s in sessions:
             if s["id"] in spent:
-                totals[s["mission"]] = totals.get(s["mission"], 0.0) + spent[s["id"]]["spend"]
-        cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf, spent.get(s["id"])) for s in mine)
+                out[s["mission"]] = out.get(s["mission"], 0.0) + spent[s["id"]]["spend"]
+        return out
+
+    def notices(self, user: str) -> list[dict]:
+        """Résultats d'actions finies depuis la dernière page (publication, arrêt, suppression), une fois chacun."""
+        return [n for n in (notice_of(op) for op in self.hub.operations.unannounced(user)) if n]
+
+    def home(self, login_id: str, login: dict, query: dict) -> None:
+        csrf = html.escape(self.hub.signer.token("csrf", login_id))
+        data = self.home_data(login, query)
+        search, chosen, missions, errors, sessions = (data[k] for k in ("search", "chosen", "missions", "errors", "sessions"))
+        titles, mine, own, others, shown = (data[k] for k in ("titles", "mine", "own", "others", "shown"))
+        progress, spent = self.slow_data(data, login["token"], HOME_WAIT)
+        later = progress is None or spent is None
+        totals = self.totals(sessions, spent) if spent is not None else None
+        cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf, (spent or {}).get(s["id"]), pending=spent is None)
+                        for s in mine)
         cards = (f'<div class="cards">{cards}</div>' if cards
                  else '<p class="muted">Aucune session ouverte. Ouvrez une mission ci-dessous pour commencer.</p>')
         invited = set(self.hub.readers.sessions_for(login["user"]))
@@ -619,18 +887,17 @@ class Handler(BaseHTTPRequestHandler):
         follow = (f'<section aria-labelledby="relire"><div class="head"><h2 id="relire">À relire</h2>'
                   '<p class="muted small">Sessions où vous êtes invité à suivre le travail, en lecture seule.</p></div>'
                   f'<div class="cards">{follow}</div></section>' if follow else "")
-        needle = search.lower()
-        shown = [m for m in missions
-                 if (not needle or needle in f'{m["path"]} {m["title"]} {m.get("description") or ""}'.lower())
-                 and (chosen == "toutes" or (chosen == "miennes" and m["path"] in own)
-                      or (chosen == "equipe" and m["path"] in others))]
-        progress = self.hub.progress(shown, own, login["token"])
-        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf, progress.get(m["path"]),
-                                        totals.get(m["path"]))
-                       for m in shown)
+        rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf,
+                                        (progress or {}).get(m["path"]), (totals or {}).get(m["path"]),
+                                        pending=(progress is None, totals is None)) for m in shown)
         if not rows:
             rows = ('<div class="empty muted">Aucune mission ne correspond à votre recherche.</div>' if missions
                     else '<div class="empty muted">Aucune mission ne vous est ouverte dans GitLab.</div>')
+        details = ""
+        if later:  # avancement ou coûts trop lents : la page s'affiche, htmx les remplit dès qu'ils arrivent
+            filters = urlencode({k: v for k, v in (("q", search), ("filtre", chosen)) if v})
+            details = (f'<div hx-get="/accueil/details{"?" + html.escape(filters) if filters else ""}" hx-trigger="load" '
+                       'hx-swap="none" aria-hidden="true"></div>')
         chips = "".join(
             f'<a class="chip" href="/?{html.escape(urlencode({"filtre": key, "q": search} if search else {"filtre": key}))}"'
             + (' aria-current="page"' if key == chosen else "") + f'>{label}</a>' for key, label in FILTERS.items())
@@ -638,8 +905,10 @@ class Handler(BaseHTTPRequestHandler):
         days = self.hub.hub.get("retention_days", 21)
         new = ""
         if creation.enabled(self.hub.config) and creation.groups_for(self.hub.config, login["user"]):
-            new = f'<a class="btn primary" href="/missions/nouvelle">{icon("plus")}Nouvelle mission</a>'
-        bar = (f'<div class="me"><span class="avatar">{html.escape(initials(login["user"]))}</span>'
+            new = f'<a class="btn primary" href="/missions/nouvelle" data-tour="nouvelle">{icon("plus")}Nouvelle mission</a>'
+        bar = (f'<div class="me"><button class="btn quiet" type="button" id="visite" title="Revoir la visite guidée">'
+               f'{icon("muted")}<span class="who-text">Visite guidée</span></button>'
+               f'<span class="avatar">{html.escape(initials(login["user"]))}</span>'
                f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
                f'{html.escape(login["user"])} · via GitLab</span></span>'
                f'<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}">'
@@ -651,14 +920,25 @@ class Handler(BaseHTTPRequestHandler):
 <p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
 {cards}</section>{follow}
 <section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions <span class="count">{len(shown)}</span></h2></div>
-<div class="tools"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
+<div class="tools" data-tour="recherche"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
 <label class="sr" for="q">Rechercher une mission</label>
 <input id="q" type="search" name="q" value="{html.escape(search)}" placeholder="Rechercher par nom, groupe ou description">
 <input type="hidden" name="filtre" value="{chosen}"><button class="btn">Rechercher</button></form>
 <nav class="chips" aria-label="Filtrer les missions">{chips}</nav></div>
 <div class="list">{rows}</div>
 <p class="muted small">Seules les missions que GitLab vous ouvre apparaissent ici. Ouvrir une session demande le rôle Developer sur le projet.</p>
-</section></main>""", bar=bar)
+</section>{details}</main>""", bar=bar, tour={"days": days}, notices=self.notices(login["user"]))
+
+    def home_details(self, login_id: str, login: dict, query: dict) -> None:
+        """Avancement et coûts de l'accueil, arrivés après la page : remplacent leurs emplacements (hx-swap-oob)."""
+        data = self.home_data(login, query)
+        progress, spent = self.slow_data(data, login["token"], None)
+        totals = self.totals(data["sessions"], spent or {})
+        parts = [f'<div id="{slot("av", m["path"])}" hx-swap-oob="true">{progress_lines((progress or {}).get(m["path"]))}</div>'
+                 f'<div id="{slot("cm", m["path"])}" hx-swap-oob="true">{cost_line(totals.get(m["path"]))}</div>'
+                 for m in data["shown"]]
+        parts += [f'<div id="cs-{s["id"]}" hx-swap-oob="true">{budget_line((spent or {}).get(s["id"]))}</div>' for s in data["mine"]]
+        self.fragment("".join(parts))
 
     def new_mission(self, login_id: str, login: dict, values: dict | None = None, problem: str = "",
                     code: int = 200) -> None:
@@ -709,25 +989,35 @@ class Handler(BaseHTTPRequestHandler):
             audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200])
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         audit("mission_creee", user=login["user"], mission=path, nature=values["nature"], sorties=values["exits"])
+        self.hub.forget_missions(login["user"])
         self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})
 
-    def session_card(self, s: dict, title: str | None, csrf: str, cost: dict | None = None) -> str:
+    def session_card(self, s: dict, title: str | None, csrf: str, cost: dict | None = None, pending: bool = False) -> str:
+        """Carte d'une session de l'utilisateur ; action en cours : étape affichée, carte relue toutes les 2 s (htmx)."""
         sid, mission = s["id"], html.escape(s["mission"])
         state = self.hub.saves.get(sid)
+        op = self.hub.operations.of_key("session:" + sid)
+        running = bool(op and not op.done)
         kind, text = save_state(state, sid in self.hub.copying)
         branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
         todo = remedy(state, branch) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
+        if running:
+            kind, text, todo = "run", f"{op.label()}…", "L’action continue même si vous quittez la page."
+        elif op and op.status == operations.FAILED and time.time() - op.finished < 600:
+            kind, text, todo = "err", f"{VERBS.get(op.kind, 'Action')} impossible : {op.error}", op.hint
         todo = f'<div class="hint">{html.escape(todo)}</div>' if todo else ""
+        mark = '<span class="spinner" aria-hidden="true"></span>' if kind == "run" else icon(kind)
         badge = ""
         if "awake" in s:
             badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
         token = f'<input type="hidden" name="csrf" value="{csrf}">'
+        act = f'hx-target="#s-{sid}" hx-swap="outerHTML" hx-disabled-elt="find button"'
         stop = ""
         if s.get("awake") and self.hub.backend.can_sleep:  # sinon mise à zéro par la plateforme
-            stop = (f'<form method="post" action="/sessions/{sid}/arreter">{token}<button>{icon("pause")}'
-                    '<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
+            stop = (f'<form method="post" action="/sessions/{sid}/arreter" hx-post="/sessions/{sid}/arreter" {act}>{token}'
+                    f'<button>{icon("pause")}<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
         link = self.hub.merge_request_url(s["mission"], state)
         review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
                   f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
@@ -736,20 +1026,34 @@ class Handler(BaseHTTPRequestHandler):
         left = used + days * 86400 - time.time()
         expiry = (f'<div class="expire">{icon("clock", 14)}Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
                   if left < 7 * 86400 else "")
-        return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
+        confirm = ""
+        if op and op.status == operations.CONFIRM:
+            post = f'<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}'
+            confirm = (f'<div class="confirm" role="alert"><div><b>Supprimer cette session ?</b></div>'
+                       f'<p class="small">Le travail non publié sur GitLab sera perdu si vous supprimez sans publier '
+                       f'({html.escape(op.error)}). Ce qui est déjà publié reste sur la branche {html.escape(branch)}.</p>'
+                       f'<div class="actions"><form method="post" action="/sessions/{sid}/garder" hx-post="/sessions/{sid}/garder" {act}>'
+                       f'{token}<button class="btn small">Garder la session</button></form>'
+                       f'{post}<button class="btn small">Publier puis supprimer</button></form>'
+                       f'{post}<input type="hidden" name="confirmer" value="1"><button class="btn small danger">Supprimer sans publier'
+                       '</button></form></div></div>')
+        poll = f' hx-get="/sessions/{sid}/carte" hx-trigger="every 2s" hx-swap="outerHTML"' if running else ""
+        costs = skeleton(f"cs-{sid}") if pending else f'<div id="cs-{sid}">{budget_line(cost)}</div>'
+        disabled = " disabled" if running else ""
+        return f"""<article class="card session{" busy" if running else ""}" id="s-{sid}"{poll} aria-busy="{"true" if running else "false"}"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
-<div class="status {kind}">{icon(kind)}<div><div>{html.escape(text)}</div>{todo}</div></div>
-{budget_line(cost)}{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
-<div class="actions"><a class="btn primary" href="/entrer/{sid}">Entrer{icon("arrow")}</a>
-<details class="pop"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
-<div class="panel"><form method="post" action="/sessions/{sid}/publier">{token}
+<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}</div>{todo}</div></div>{confirm}
+{costs}{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
+<div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">Entrer{icon("arrow")}</a>
+<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
+<div class="panel"><form method="post" action="/sessions/{sid}/publier" hx-post="/sessions/{sid}/publier" {act}>{token}
 <label for="m-{sid}">Message du commit <span class="muted">(facultatif)</span></label>
 <input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
 <span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}{" ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""}.</span>
-<button class="btn primary">Publier sur GitLab</button></form></div></details>
+<button class="btn primary"{disabled}>Publier sur GitLab</button></form></div></details>
 {readers_pop(self.hub.readers.of(sid), sid, token)}
-<details class="pop"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
-<div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer">{token}<button class="danger-item">{icon("trash")}
+<details class="pop" data-tour="plus"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
+<div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}<button class="danger-item"{disabled}>{icon("trash")}
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 </article>"""
 
@@ -761,7 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
 <div class="actions"><a class="btn primary" href="/suivre/{s["id"]}">{icon("eye")}Suivre{icon("arrow")}</a></div></article>"""
 
     def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None,
-                    cost: float | None = None) -> str:
+                    cost: float | None = None, pending: tuple[bool, bool] = (False, False)) -> str:
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
         if session:
@@ -770,15 +1074,17 @@ class Handler(BaseHTTPRequestHandler):
             action = '<span class="muted small">Rôle Developer requis dans GitLab pour ouvrir une session</span>'
         else:
             action = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="{csrf}">'
-                      f'<input type="hidden" name="mission" value="{path}"><button class="btn outline">Ouvrir</button></form>')
+                      f'<input type="hidden" name="mission" value="{path}"><button class="btn outline" data-tour="ouvrir">Ouvrir</button></form>')
         who = ""
         if others:
             faces = "".join(f'<span class="avatar small" title="{html.escape(o)}">{html.escape(initials(o))}</span>' for o in others[:4])
             label = ("Session ouverte par " if len(others) == 1 else "Sessions ouvertes par ") + ", ".join(others)
             who = f'<div class="who muted small"><span class="faces">{faces}</span><span>{html.escape(label)}</span></div>'
+        steps = skeleton(slot("av", m["path"])) if pending[0] else f'<div id="{slot("av", m["path"])}">{progress_lines(progress)}</div>'
+        costs = skeleton(slot("cm", m["path"])) if pending[1] else f'<div id="{slot("cm", m["path"])}">{cost_line(cost)}</div>'
         return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
 <span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
-{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{progress_lines(progress)}{who}{self.exits_line(m)}{cost_line(cost)}</div></div>
+{f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{steps}{who}{self.exits_line(m)}{costs}</div></div>
 <div class="go">{action}</div></div>"""
 
     # -- sorties par domaine (egress) --------------------------------------------------------------
@@ -849,6 +1155,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.exits_page(login_id, login, mission, f"Sorties non enregistrées : {error}", 400, exits)
         audit("sorties_choisies", user=login["user"], mission=mission, sorties=saved,
               domaines=egress.domains(self.hub.config, saved))
+        self.hub.forget_missions()  # choix de sorties affiché sur la ligne de la mission, pour tous
         self.redirect("/")
 
     def open_session(self, mission: str, login: dict, kickoff: dict | None = None) -> None:
@@ -867,34 +1174,20 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         layer = self.hub.layers.get(info.get("layer") or couches.default(self.hub.config))
         if layer is None:
             return self.fail("Méthode inconnue", f"La couche « {info.get('layer')} » de cette mission n'est pas installée sur le hub.", 503)
-        sid = secrets.token_hex(16)
         try:
-            exits = self.hub.egress_plan(mission, sid)
-        except (OSError, PermissionError, ValueError) as error:
-            audit("session_echec", user=login["user"], mission=mission, erreur=f"sorties : {error}"[:200])
-            return self.fail("Session non créée", f"Relais de sortie injoignable : {error}", 503)
-        try:
-            self.hub.budget_open(sid, mission, login["user"])
-        except (OSError, PermissionError, ValueError) as error:
-            audit("session_echec", user=login["user"], mission=mission, erreur=f"budget LLM : {error}"[:200])
-            return self.fail("Session non créée", f"Budget LLM non créé dans LiteLLM : {error}", 503)
-        try:
-            record = self.hub.backend.open(mission, login["user"], sid, info.get("repo", ""),
-                                           info.get("base", "main"), layer, exits=exits)
-        except BACKEND_ERRORS as error:
-            self.hub.budget_close(sid)
-            audit("session_echec", user=login["user"], mission=mission, erreur=str(error)[:200])
-            return self.fail("Session non créée", str(error), 503)
-        if record["id"] != sid:  # session existante : sa clé est la sienne, celle préparée pour sid ne sert pas
-            self.hub.budget_close(sid)
-        audit("session_ouverte", user=login["user"], mission=mission, session=record["id"], couche=layer["id"],
-              **({"sorties": exits["domains"]} if exits else {}))
-        if record["id"] != sid:  # session existante : ses sorties suivent le choix actuel de la mission
-            self.hub.apply_egress(record, login["user"])
-        if kickoff:  # première copie : l'agent d'orientation démarre la mission avec le formulaire
-            with self.hub.lock:
-                self.hub.kickoffs[record["id"]] = kickoff
-        self.redirect(self.hub.session_url(record["id"]) + "/_hub/entrer?ticket=" + self.hub.ticket(record["id"], login["user"]))
+            existing = next((r for r in self.hub.backend.all() if r["mission"] == mission and r["owner"] == login["user"]), None)
+        except BACKEND_ERRORS:
+            existing = None
+        if existing:  # session déjà là : entrée directe (sorties remises au choix actuel de la mission)
+            audit("session_ouverte", user=login["user"], mission=mission, session=existing["id"], couche=layer["id"])
+            self.hub.apply_egress(existing, login["user"])
+            if kickoff:
+                with self.hub.lock:
+                    self.hub.kickoffs[existing["id"]] = kickoff
+            return self.redirect(self.hub.session_url(existing["id"]) + "/_hub/entrer?ticket="
+                                 + self.hub.ticket(existing["id"], login["user"]))
+        op, _ = self.hub.open_later(mission, login["user"], layer, kickoff)  # création : suivie sur /operations/<id>
+        self.redirect(f"/operations/{op.id}")
 
     def enter(self, sid: str, login: dict) -> None:
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
@@ -951,65 +1244,108 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         return record if record and record["owner"] == login["user"] else None
 
-    def publish_session(self, sid: str, login: dict, message: str = "") -> None:
+    def after_action(self, record: dict, op: operations.Operation, created: bool, login_id: str, login: dict) -> None:
+        """Réponse d'une action lancée : carte de la session (htmx, suivie en direct), sinon retour à l'accueil."""
+        if not self.htmx():
+            return self.redirect("/")
+        headers = [] if created else [("HX-Trigger", json.dumps({"toast": {
+            "message": f"Une action est déjà en cours sur cette session : {op.label().lower()}.", "kind": "warn"}}))]  # en-tête : ASCII
+        self.fragment(self.session_card(record, self.title_of(record, login), html.escape(self.hub.signer.token("csrf", login_id))),
+                      headers=headers)
+
+    def title_of(self, record: dict, login: dict) -> str | None:
+        rows, _ = self.hub.missions(login)
+        return next((m["title"] for m in rows if m["path"] == record["mission"]), None)
+
+    def publish_session(self, sid: str, login_id: str, login: dict, message: str = "") -> None:
         record = self.own(sid, login)
         if not record:
             return self.send(403, "session introuvable\n".encode())
-        state = self.hub.synchro(record, message=message, merge_request=True)
-        if not state or not state.get("published"):
-            why = (state or {}).get("error") or "session sans porte ou injoignable"
-            branch = self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"]
-            todo = remedy(state, branch) or remedy({"published": False, "unreachable": True}, branch)
-            return self.html("Missions", card("Publication impossible", f'<p class="alert">{html.escape(why)}</p>'
-                                              f'<p>{html.escape(todo)}</p>',
-                                              f'<a class="btn primary" href="/entrer/{record["id"]}">Entrer dans la session</a>'
-                                              '<a class="btn" href="/">Retour aux missions</a>'), 503)
-        self.redirect("/")
+        op, created = self.hub.publish_later(record, message)
+        self.after_action(record, op, created, login_id, login)
 
-    def stop_session(self, sid: str, login: dict) -> None:
+    def stop_session(self, sid: str, login_id: str, login: dict) -> None:
         record = self.own(sid, login)
         if not record or not self.hub.backend.can_sleep:
             return self.send(403 if not record else 404, "session introuvable ou arrêt non pris en charge\n".encode())
-        try:
-            self.hub.pause(record, login["user"])
-        except BACKEND_ERRORS as error:
-            audit("arret_echec", user=login["user"], session=sid, erreur=str(error)[:200])
-            return self.fail("Session non arrêtée", str(error), 503)
-        self.redirect("/")
+        op, created = self.hub.stop_later(record, login["user"])
+        self.after_action(record, op, created, login_id, login)
 
-    def delete_session(self, sid: str, login: dict, confirmed: bool) -> None:
-        """Supprime la session et son espace ; publie d'abord, et avertit si du travail serait perdu."""
+    def delete_session(self, sid: str, login_id: str, login: dict, confirmed: bool) -> None:
+        """Supprime la session et son espace ; publie d'abord, et demande confirmation si du travail serait perdu."""
         record = self.own(sid, login)
         if not record:
             return self.send(403, "session introuvable\n".encode())
-        if not confirmed:
-            state = self.hub.synchro(record)
-            if state is not None and not state.get("published"):
-                csrf = html.escape(self.hub.signer.token("csrf", self.hub.who(self.headers.get("Cookie"))[0] or ""))
-                why = html.escape(state.get("error") or "publication incomplète")
-                audit("suppression_a_confirmer", user=login["user"], session=sid)
-                branch = html.escape(self.hub.hub["backend"].get("branch_prefix", "session/") + record["owner"])
-                post = f'<form method="post" action="/sessions/{sid}/supprimer"><input type="hidden" name="csrf" value="{csrf}">'
-                return self.html("Missions", card(
-                    f"Supprimer la session {html.escape(record['mission'])} ?",
-                    f'<p class="alert">Le travail non publié sur GitLab sera perdu si vous supprimez sans publier ({why}).</p>'
-                    '<p class="muted">L’espace de travail et la conversation sont effacés. Ce qui est déjà publié reste '
-                    f"sur la branche {branch}.</p>",
-                    '<a class="btn" href="/">Garder la session</a>'
-                    f'{post}<button class="btn primary">Publier puis supprimer</button></form>'
-                    f'{post}<input type="hidden" name="confirmer" value="1"><button class="btn danger">Supprimer sans publier</button></form>'),
-                    409)
-        try:
-            self.hub.backend.stop(sid)
-        except BACKEND_ERRORS as error:
-            audit("suppression_echec", user=login["user"], session=sid, erreur=str(error)[:200])
-            return self.fail("Session non supprimée", str(error), 503)
-        self.hub.readers.drop(sid)
-        self.hub.budget_close(sid)
-        with self.hub.lock:
-            self.hub.saves.pop(sid, None)
-        audit("session_supprimee", user=login["user"], session=sid, mission=record["mission"], confirmee=confirmed)
-        self.redirect("/")
+        op, created = self.hub.delete_later(record, login["user"], confirmed)
+        self.after_action(record, op, created, login_id, login)
+
+    def keep_session(self, sid: str, login_id: str, login: dict) -> None:
+        """Garder la session (suppression à confirmer abandonnée)."""
+        record = self.own(sid, login)
+        if not record:
+            return self.send(403, "session introuvable\n".encode())
+        self.hub.operations.dismiss("session:" + sid)
+        if not self.htmx():
+            return self.redirect("/")
+        self.fragment(self.session_card(record, self.title_of(record, login), html.escape(self.hub.signer.token("csrf", login_id))))
+
+    def card_fragment(self, sid: str, login_id: str, login: dict) -> None:
+        """Carte relue par htmx pendant une action ; à la fin, notification du résultat (une fois)."""
+        op = self.hub.operations.of_key("session:" + sid)
+        record = self.own(sid, login)
+        headers = []
+        if op and op.done and op.owner == login["user"] and not op.announced:
+            op.announced = True
+            notice = notice_of(op)
+            if notice:
+                headers.append(("HX-Trigger", json.dumps({"toast": notice})))
+        if not record:  # session supprimée : la page est relue (compteurs, listes)
+            return self.fragment("", headers=[*headers, ("HX-Refresh", "true")] if op else headers)
+        self.fragment(self.session_card(record, self.title_of(record, login), html.escape(self.hub.signer.token("csrf", login_id))),
+                      headers=headers)
+
+    def operation_page(self, op_id: str, login: dict, partial: bool) -> None:
+        """Suivi d'une action (ouverture d'une session, Déconnecter) : étapes relues par htmx toutes les secondes ;
+        à la fin, vers la session (ouverture) ou l'accueil ; échec affiché avec la marche à suivre."""
+        op = self.hub.operations.get(op_id, login["user"])
+        if not op:
+            if partial:
+                return self.fragment("", headers=[("HX-Redirect", "/")])
+            return self.fail("Action introuvable", "Cette action est terminée depuis longtemps ou n'est pas la vôtre.", 404)
+        if op.status == operations.DONE or op.status == operations.CONFIRM:
+            target = "/"
+            if op.kind == "ouvrir" and op.result.get("sid"):
+                sid = op.result["sid"]
+                target = self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"])
+            if partial:
+                return self.fragment("", headers=[("HX-Redirect", target)])
+            return self.redirect(target)
+        if op.status == operations.FAILED and partial:
+            return self.fragment("", headers=[("HX-Refresh", "true")])
+        titles = {"ouvrir": f"Ouverture de la session {op.mission}", "quitter": "Publication et arrêt de la session",
+                  "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session"}
+        if op.status == operations.FAILED:
+            op.announced = True
+            retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'
+                     f'{html.escape(self.hub.signer.token("csrf", self.hub.who(self.headers.get("Cookie"))[0] or ""))}">'
+                     f'<input type="hidden" name="mission" value="{html.escape(op.mission)}"><button class="btn primary">Réessayer</button></form>'
+                     if op.kind == "ouvrir" else
+                     (f'<a class="btn primary" href="/entrer/{op.sid}">Entrer dans la session</a>' if op.kind != "supprimer" else ""))
+            return self.html("Missions", card(html.escape(f"{VERBS.get(op.kind, 'Action')} impossible"),
+                                              f'<p class="alert">{html.escape(op.error)}</p>'
+                                              + (f'<p>{html.escape(op.hint)}</p>' if op.hint else "")
+                                              + operation_steps(op.steps, op.index, False),
+                                              f'{retry}<a class="btn" href="/">Retour aux missions</a>'), 503)
+        steps = (f'<div id="etapes" hx-get="/operations/{op.id}/etat" hx-trigger="every 1s" hx-swap="outerHTML">'
+                 f'{operation_steps(op.steps, op.index, False)}</div>')
+        if partial:
+            return self.fragment(steps)
+        usual = (" Comptez quelques secondes, puis une minute environ pour le démarrage de la session." if op.kind == "ouvrir"
+                 else " Vous pouvez quitter cette page : l’action continue.")
+        self.html("Missions", f"""<main class="op"><div class="card" aria-live="polite"><div class="lead"><span class="spinner" aria-hidden="true"></span>
+<h1>{html.escape(titles.get(op.kind, "Action en cours"))}</h1></div>
+<p class="muted">{html.escape(usual.strip())}</p>{steps}
+<div class="actions"><a class="btn" href="/">Retour aux missions</a></div></div></main>""")
 
     # -- hôte d'une session -------------------------------------------------------------------
     def session(self, sid: str) -> None:
@@ -1060,25 +1396,15 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
     def leave(self, record: dict) -> None:
         """Déconnecter (bouton ajouté par la porte) : requête du script de la page, même origine, en-tête propre.
 
-        Publie, puis met la session en veille (backend qui sait l'endormir : kubernetes). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
+        Répond tout de suite avec la page de suivi de l'action, au hub : publication, puis mise en veille (backend
+        qui sait l'endormir : kubernetes). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
         origin = self.headers.get("Origin")
         if (self.command != "POST" or self.headers.get("X-Myskills-Quitter") != "1"
                 or (origin and urlparse(origin).netloc != self.headers.get("Host", ""))):
             return self.send(403, "déconnexion refusée : bouton de la session attendu\n".encode())
-        try:
-            if self.hub.backend.can_sleep:
-                state = self.hub.pause(record, record["owner"])
-            else:
-                state = self.hub.synchro(record)
-                audit("session_quittee", user=record["owner"], session=record["id"],
-                      publiee=bool(state and state.get("published")))
-        except BACKEND_ERRORS as error:
-            audit("arret_echec", user=record["owner"], session=record["id"], erreur=str(error)[:200])
-            return self.send(503, json.dumps({"error": f"session non arrêtée : {error}"[:300]}).encode(), "application/json")
-        answer = {"next": self.hub.url + "/", "published": bool(state and state.get("published")),
-                  "error": (state or {}).get("error") or (None if state else "publication impossible (connexion GitLab expirée ?)")}
-        self.send(200, json.dumps(answer, ensure_ascii=False).encode(), "application/json; charset=utf-8",
-                  [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
+        op, _ = self.hub.stop_later(record, record["owner"], leaving=True)  # suivie sur la page de l'action, au hub
+        self.send(200, json.dumps({"next": f"{self.hub.url}/operations/{op.id}"}, ensure_ascii=False).encode(),
+                  "application/json; charset=utf-8", [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
 
     def relay(self, record: dict, reader: bool = False) -> None:
         self.record = record  # page d'attente (unreachable) : étapes et durée du démarrage de cette session
@@ -1119,7 +1445,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                 "Cette page se recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
                 + demarrage.steps("conteneur"),
                 f'<a class="btn" href="{html.escape(self.hub.url)}/">Retour aux missions</a>'),
-                home=self.hub.url + "/").replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
+                home=self.hub.url + "/", scripts=False).replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
             return self.send(503, body, "text/html; charset=utf-8", [("Retry-After", "5")])
         self.send(502, f"session injoignable : {type(error).__name__}\n".encode())
 

@@ -30,6 +30,7 @@ import telemetrie
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 CACHE_SECONDS = 30
 REFRESH_SECONDS = 5
+STALE_SECONDS = 300  # liste plus vieille que CACHE_SECONDS mais plus jeune : rendue tout de suite, relue en fond
 LABEL = "myskills-session"
 BUNDLE = "/etc/myskills-ca-bundle/ca.crt"  # autorités de l'image et autorité interne (backend.ca_secret)
 # La porte tourne en root pour lancer OpenCode sous le compte de l'agent et lui donner l'espace : ces
@@ -90,7 +91,8 @@ class KubeBackend(Backend):
         self.cache: dict[str, dict] = {}
         self.loaded = 0.0
         self.lock = threading.Lock()
-        self.open_lock = threading.Lock()
+        self.open_locks: dict[str, threading.Lock] = {}  # une création à la fois par mission et utilisateur
+        self.refreshing = False
 
     # -- API du cluster -----------------------------------------------------------------------------
     def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202), patch: bool = False):
@@ -134,9 +136,30 @@ class KubeBackend(Backend):
         with self.lock:
             self.cache, self.loaded = found, time.monotonic()
 
+    def _refresh_later(self) -> None:
+        """Relecture en arrière-plan, une à la fois : l'accueil n'attend pas l'API du cluster."""
+        with self.lock:
+            if self.refreshing:
+                return
+            self.refreshing = True
+
+        def run() -> None:
+            try:
+                self._refresh()
+            except KubeError as error:
+                self.audit("sessions_illisibles", erreur=str(error)[:200])
+            finally:
+                with self.lock:
+                    self.refreshing = False
+        threading.Thread(target=run, daemon=True).start()
+
     def all(self) -> list[dict]:
-        if time.monotonic() - self.loaded > CACHE_SECONDS:
-            self._refresh()
+        age = time.monotonic() - self.loaded
+        if age > CACHE_SECONDS:
+            if self.loaded and age < STALE_SECONDS:
+                self._refresh_later()
+            else:
+                self._refresh()
         with self.lock:
             return [dict(r) for r in self.cache.values()]
 
@@ -157,7 +180,11 @@ class KubeBackend(Backend):
              exits: dict | None = None) -> dict:
         """Session de user sur mission : la sienne si elle existe, sinon créée (image et variables de la couche,
         sorties de la mission : egress.plan)."""
-        with self.open_lock:
+        with self.lock:
+            guard = self.open_locks.setdefault(f"{user}\n{mission}", threading.Lock())
+        with guard:
+            if time.monotonic() - self.loaded > REFRESH_SECONDS:
+                self._refresh()  # liste à jour : jamais deux sessions pour la même mission et le même utilisateur
             for record in self.all():
                 if record["mission"] == mission and record["owner"] == user:
                     return record

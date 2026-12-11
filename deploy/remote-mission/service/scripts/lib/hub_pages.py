@@ -1,18 +1,43 @@
 """Pages HTML du hub (hub_server.py) : feuille de style, icônes, gabarit de page et fragments de cartes.
 
-Aucun script (la CSP du hub l'interdit), styles en ligne. Tout texte venu d'ailleurs (GitLab, fichiers de la
-mission, porte) est échappé ici ou par l'appelant avec html.escape. Les routes et les contrôles d'accès
-restent dans hub_server.py. Bibliothèque standard seulement.
+Scripts servis par le hub seulement (CSP script-src 'self', ASSETS) : htmx pour les actions lourdes suivies
+en direct, Driver.js pour la visite guidée, static/hub/hub.js (notifications, boutons occupés). Aucun
+script en ligne, aucun eval. Tout texte venu d'ailleurs (GitLab, fichiers de la mission, porte) est échappé
+ici ou par l'appelant avec html.escape. Les routes et les contrôles d'accès restent dans hub_server.py.
+Bibliothèque standard seulement.
 """
 
+import hashlib
 import html
+import json
 import re
 import time
 import zlib
+from pathlib import Path
 
 import avancement
 import budget
 import demarrage
+
+
+STATIC = Path(__file__).resolve().parents[2] / "static"
+# Nom servi -> (fichier sous static/, type) ; versions épinglées : voir static/vendor/README.md.
+ASSETS = {"htmx.js": ("vendor/htmx-2.0.11.min.js", "text/javascript; charset=utf-8"),
+          "driver.js": ("vendor/driver-1.14.0.js", "text/javascript; charset=utf-8"),
+          "driver.css": ("vendor/driver-1.14.0.css", "text/css; charset=utf-8"),
+          "hub.js": ("hub/hub.js", "text/javascript; charset=utf-8")}
+HTMX_CONFIG = {"allowEval": False, "allowScriptTags": False, "selfRequestsOnly": True, "historyCacheSize": 0,
+               "includeIndicatorStyles": False, "defaultSettleDelay": 120}
+_assets: dict[str, tuple[str, bytes, str]] = {}
+
+
+def asset(name: str) -> tuple[str, bytes, str] | None:
+    """(adresse versionnée /_static/<empreinte>/<nom>, contenu, type) d'un fichier servi par le hub."""
+    if name not in _assets and name in ASSETS:
+        path, kind = ASSETS[name]
+        data = (STATIC / path).read_bytes()
+        _assets[name] = (f"/_static/{hashlib.sha256(data).hexdigest()[:12]}/{name}", data, kind)
+    return _assets.get(name)
 
 
 def when(stamp: float) -> str:
@@ -113,7 +138,7 @@ def readers_pop(names: list[str], sid: str, token: str) -> str:
                    f'<button class="btn small">Retirer</button></form></li>' for n in names)
     listing = f'<ul class="readers">{rows}</ul>' if rows else '<p class="muted small">Aucun relecteur invité.</p>'
     count = f' <span class="count">{len(names)}</span>' if names else ""
-    return f"""<details class="pop"><summary class="btn">{icon("eye")}Relecteurs{count}{icon("chevron", 14)}</summary>
+    return f"""<details class="pop" data-tour="relecteurs"><summary class="btn">{icon("eye")}Relecteurs{count}{icon("chevron", 14)}</summary>
 <div class="panel">{listing}<form method="post" action="/sessions/{sid}/relecteurs">{token}
 <label for="r-{sid}">Inviter un relecteur</label>
 <input id="r-{sid}" name="nom" maxlength="255" required placeholder="Nom d’utilisateur GitLab">
@@ -242,16 +267,71 @@ details.pop[open]>summary{background:var(--chip)}
 .center{max-width:560px;margin:64px auto;padding:0 16px}.center .card{padding:28px;gap:16px}
 .bar{height:6px;border-radius:999px;background:var(--chip);overflow:hidden}.bar span{display:block;width:40%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (max-width:560px){h1{font-size:24px}.me .who-text{display:none}}""" + demarrage.CSS
+@media (max-width:560px){h1{font-size:24px}.me .who-text{display:none}}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes shimmer{to{background-position:-200% 0}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}@keyframes fade{from{opacity:.35;transform:translateY(2px)}}
+.spinner{flex:none;width:16px;height:16px;margin-top:2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+button.busy,form.htmx-request button{cursor:progress;opacity:.85}
+button.busy::after,form.htmx-request button::after{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;flex:none}
+.session{position:relative;overflow:visible}.session.busy{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.session.busy::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:3px;border-radius:3px;overflow:hidden;background:linear-gradient(90deg,transparent,var(--accent),var(--accent2),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:slide 1.4s ease-in-out infinite}
+.status.run{background:var(--accent-soft);color:var(--accent)}.status.run .hint{color:var(--text)}
+.htmx-added{animation:fade .3s ease-out}
+.confirm{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:var(--danger-bg);color:var(--danger)}
+.confirm .actions{gap:6px}.confirm p{color:var(--text)}
+.skeleton{display:flex;flex-direction:column;gap:6px;margin-top:6px}.sk{display:block;height:12px;width:min(260px,70%);border-radius:6px;background:linear-gradient(90deg,var(--chip) 25%,var(--line) 50%,var(--chip) 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite}
+.toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px))}
+.toast{display:flex;align-items:flex-start;gap:12px;padding:12px 14px 12px 16px;border-radius:12px;background:var(--card);color:var(--text);border:1px solid var(--line);border-left:4px solid var(--ok);box-shadow:var(--pop);font-size:14px;transform:translateY(12px);opacity:0;transition:transform .25s,opacity .25s}
+.toast.in{transform:none;opacity:1}.toast.warn{border-left-color:var(--warn)}.toast.err{border-left-color:var(--danger)}
+.toast span{flex:1}.toast-x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--muted)}.btn.quiet:hover{background:var(--chip);color:var(--text)}
+.op{max-width:560px;margin:64px auto;padding:0 16px}.op .card{padding:28px;gap:14px}.op .lead{display:flex;gap:14px;align-items:center}
+.op .spinner{width:22px;height:22px;color:var(--accent)}.boot li .mark{margin-left:auto}
+.driver-popover.visite{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:var(--pop);padding:18px 20px;max-width:340px;font-family:inherit}
+.driver-popover.visite .driver-popover-title{font-size:17px;font-weight:700}.driver-popover.visite .driver-popover-description{color:var(--muted);font-size:14px;line-height:1.5}
+.driver-popover.visite .driver-popover-progress-text{color:var(--muted)}.driver-popover.visite .driver-popover-arrow{border-color:var(--card)}
+.driver-popover.visite .driver-popover-footer button{border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;text-shadow:none;border:1px solid var(--field);background:var(--card);color:var(--text)}
+.driver-popover.visite .driver-popover-footer button.driver-popover-next-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:var(--on-accent);font-weight:600}
+.driver-popover.visite .driver-popover-close-btn{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}""" + demarrage.CSS
 
 
-def page(title: str, body: str, bar: str = "", home: str = "/") -> bytes:
-    """Page du hub : bandeau (marque, utilisateur) et contenu ; aucun script (CSP), styles en ligne."""
+def page(title: str, body: str, bar: str = "", home: str = "/", tour: dict | None = None,
+         notices: list[dict] | None = None, scripts: bool = True) -> bytes:
+    """Page du hub : bandeau (marque, utilisateur) et contenu ; scripts du hub seulement (CSP script-src 'self').
+
+    tour : visite guidée (Driver.js) proposée à la première venue, avec ses réglages (jours de conservation) ;
+    notices : notifications à montrer à l'arrivée ({message, kind}), résultats d'actions finies entre-temps ;
+    scripts : False pour une page servie sur l'hôte d'une session (attente du réveil), où /_static n'est pas au hub."""
+    names = (["htmx.js", "hub.js"] + (["driver.js"] if tour else [])) if scripts else []
+    tags = "".join(f'<script src="{asset(n)[0]}" defer></script>' for n in names)
+    if tour:
+        tags += f'<link rel="stylesheet" href="{asset("driver.css")[0]}">'
+    attrs = (f' data-tour="accueil" data-jours="{int(tour.get("days", 21))}"' if tour else "")
+    avis = (f'<template id="avis" data-avis="{html.escape(json.dumps(notices, ensure_ascii=False))}"></template>'
+            if notices else "")
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>
-<style>{STYLE}</style></head><body><header class="top"><div class="wrap">
+{f'<meta name="htmx-config" content="{html.escape(json.dumps(HTMX_CONFIG))}">' if scripts else ""}{tags}
+<style>{STYLE}</style></head><body{attrs}><header class="top"><div class="wrap">
 <a class="brand" href="{html.escape(home)}"><span class="logo">{icon("logo", 18)}</span>Missions</a>{bar}</div></header>
-{body}</body></html>""".encode("utf-8")
+{body}<div id="toasts" class="toasts" aria-live="polite"></div>{avis}</body></html>""".encode("utf-8")
+
+
+def operation_steps(steps: list[str], index: int, done: bool) -> str:
+    """Étapes d'une action du hub : faites, en cours, à venir (même dessin que le démarrage d'une session)."""
+    rows = []
+    for i, label in enumerate(steps):
+        state = "done" if done or i < index else "now" if i == index else "todo"
+        mark = {"done": "fait", "now": "en cours", "todo": "à venir"}[state]
+        rows.append(f'<li class="{state}"><span>{html.escape(label)}</span><span class="muted small mark">{mark}</span></li>')
+    return f'<ol class="boot" aria-label="Étapes">{"".join(rows)}</ol>'
+
+
+def skeleton(element_id: str, lines: int = 1) -> str:
+    """Emplacement animé en attendant une donnée lente (avancement, coût), remplacé par htmx (hx-swap-oob)."""
+    bars = "".join('<span class="sk"></span>' for _ in range(lines))
+    return f'<div id="{element_id}" class="skeleton" aria-busy="true" aria-label="Chargement">{bars}</div>'
 
 
 def card(title: str, text: str, actions: str = "") -> str:

@@ -52,6 +52,16 @@ flowchart LR
   (`login_hours`, au plus sa durée de vie GitLab) ; après un redémarrage du hub, chacun se reconnecte.
 - **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
   la page d'accueil montre qui d'autre a une session ouverte sur la mission.
+- **Interface qui ne se fige pas** : les actions lourdes (ouvrir, créer, publier, arrêter, supprimer,
+  Déconnecter) tournent en tâche de fond dans le hub (`lib/operations.py`), une à la fois par session : un
+  second clic rejoint l'action en cours. Le bouton passe en attente au clic, la carte de la session montre
+  l'étape en cours et se met à jour seule (htmx), la création d'une session se suit étape par étape
+  (`/operations/<id>`) avant l'entrée, et le résultat arrive en notification. L'accueil s'affiche depuis le
+  cache des missions et de la liste des sessions (relus en arrière-plan) ; l'avancement et les coûts trop
+  lents arrivent ensuite à la place d'emplacements animés. Une visite guidée (Driver.js) accompagne la
+  première venue, relançable par « Visite guidée ». htmx et Driver.js sont copiés dans le dépôt, épinglés par
+  empreinte et servis par le hub (`static/vendor/README.md`) : CSP `script-src 'self'`, ni script en
+  ligne ni eval, aucun CDN.
 - **Entrée** : ticket à usage unique valable 60 s, échangé sur l'hôte de la session contre un cookie signé,
   propre à cet hôte (`__Host-`), lié à la session et à l'utilisateur, valable `session_cookie_minutes`.
   À son expiration, le hub revérifie les droits GitLab avant d'en donner un autre. Chaque entrée lance aussi
@@ -69,8 +79,9 @@ flowchart LR
   fichier déposé, écrit, changé ou supprimé (git status, toutes les `WATCH_SECONDS`), et l'arborescence se
   met à jour sans recharger la page (`lib/arbre.py`).
 - **Photos, Déposer et Déconnecter** : trois boutons ajoutés en haut à droite d'OpenCode par la porte.
-  Déconnecter publie le travail, arrête la session (réplique à zéro), oublie son cookie et revient à l'accueil du hub (`POST
-  /_hub/quitter`, traité par le hub : en-tête du bouton, même origine) ; l'espace est gardé, la session
+  Déconnecter oublie le cookie de la session et ouvre au hub la page de suivi de la publication puis de l'arrêt
+  (réplique à zéro), qui revient à l'accueil une fois fini (`POST /_hub/quitter`, traité par le hub : en-tête du
+  bouton, même origine) ; l'espace est gardé, la session
   redémarre à l'entrée. Déposer ouvre la page des fichiers de la mission (`/_myskills/fichiers`, onglet à
   part), qui montre aussi les fichiers : Markdown mis en forme (propriétés,
   callouts et liens `[[...]]` d'Obsidian, images), schémas Mermaid, images, PDF, texte ; le vault se

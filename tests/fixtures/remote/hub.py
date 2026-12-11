@@ -268,8 +268,32 @@ def login(user: str) -> tuple[str, str]:
 
 
 def open_session(hub: str, csrf: str, mission: str = "archi/portail", origin: str | None = None):
+    """POST /sessions ; création suivie sur /operations/<id> (étapes relues par htmx) jusqu'au ticket de la session."""
     headers = {"Origin": origin or f"http://{HUB_HOST}"}
-    return request("POST", HUB_HOST, "/sessions", hub, urlencode({"mission": mission, "csrf": csrf}), headers)
+    answer = request("POST", HUB_HOST, "/sessions", hub, urlencode({"mission": mission, "csrf": csrf}), headers)
+    location = answer[1].get("Location", "")
+    if answer[0] != 303 or not location.startswith("/operations/"):
+        return answer
+    status, _, _, page = request("GET", HUB_HOST, location, hub)
+    expect(f"suivi de l'ouverture : page des étapes ({status})", status in (200, 303) and (status == 303 or "hx-get" in page))
+    for _ in range(100):
+        partial = request("GET", HUB_HOST, location + "/etat", hub, headers={"HX-Request": "true"})
+        if "HX-Redirect" in partial[1] or "HX-Refresh" in partial[1]:
+            break
+        time.sleep(0.05)
+    return request("GET", HUB_HOST, location, hub)
+
+
+def settle(sid: str, hub: str) -> str:
+    """Attend la fin de l'action en cours sur la session (carte relue comme htmx) ; rend la dernière carte."""
+    card = ""
+    for _ in range(100):
+        status, headers, _, card = request("GET", HUB_HOST, f"/sessions/{sid}/carte", hub, headers={"HX-Request": "true"})
+        if status != 200 or 'hx-trigger="every 2s"' not in card:
+            trigger = json.loads(headers["HX-Trigger"]) if headers.get("HX-Trigger") else {}
+            return card + json.dumps(trigger, ensure_ascii=False)
+        time.sleep(0.05)
+    return card
 
 
 def check_readers(sid: str, host: str, alice: str, alice_csrf: str, bob: str, bob_csrf: str, carol: str) -> None:
@@ -334,6 +358,16 @@ try:
            headers.get("Referrer-Policy") == "same-origin")
     expect("accueil : redirection vers la session bloquée par form-action",
            "http://*.sessions.localhost:" in headers.get("Content-Security-Policy", ""))
+    policy = headers.get("Content-Security-Policy", "")
+    expect("accueil : scripts permis hors du hub, en ligne ou par eval",
+           "script-src 'self';" in policy and "unsafe-eval" not in policy and "default-src 'none'" in policy)
+    script = page.split('<script src="')[1].split('"')[0] if '<script src="' in page else ""
+    status, head, _, _ = request("GET", HUB_HOST, script)
+    expect(f"bibliothèque du hub non servie ({script} : {status})", script.startswith("/_static/") and status == 200
+           and "immutable" in head.get("Cache-Control", "") and head.get("Content-Type", "").startswith("text/javascript"))
+    expect("bibliothèque servie sous une autre empreinte",
+           request("GET", HUB_HOST, "/_static/000000000000/" + script.rsplit("/", 1)[-1])[0] == 404)
+    expect("accueil : repères de la visite guidée absents", all(f'data-tour="{k}"' in page for k in ("recherche", "ouvrir")))
     expect("POST sans jeton anti-CSRF accepté", open_session(alice, "")[0] == 403)
     expect("POST d'une autre origine accepté", open_session(alice, alice_csrf, origin="http://pirate.localhost")[0] == 403)
     expect("mission inconnue ouverte", open_session(alice, alice_csrf, "archi/inconnue")[0] == 404)
@@ -428,6 +462,10 @@ try:
     FAIL["commit"] = False
     expect("échec du squelette : projet laissé à moitié", status == 400 and "archi/sinistres-ete-2027" not in PROJECTS and not CREATED)
     status, headers, _, _ = request("POST", HUB_HOST, "/missions", alice, urlencode(form), post)
+    expect(f"création : suivi de l'ouverture attendu ({status})", status == 303 and headers.get("Location", "").startswith("/operations/"))
+    if headers.get("Location", "").startswith("/operations/"):
+        until(lambda: request("GET", HUB_HOST, headers["Location"], alice)[0] == 303)
+        status, headers, _, _ = request("GET", HUB_HOST, headers["Location"], alice)
     made = next(iter(CREATED.values()), {})
     expect(f"mission non créée ni ouverte ({status})", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
     entry = urlparse(headers.get("Location", ""))
@@ -448,10 +486,15 @@ try:
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
 
     form, origin = urlencode({"csrf": alice_csrf}), {"Origin": f"http://{HUB_HOST}"}
-    expect("publication refusée", request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)[0] == 303)
+    before = len(TOKENS)
+    status, _, _, card = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, {**origin, "HX-Request": "true"})
+    expect(f"publier (htmx) : carte de la session non rendue ({status})", status == 200 and f'id="s-{sid}"' in card)
+    done = settle(sid, alice)
+    expect("publication refusée", len(TOKENS) == before + 1 and "Travail publié sur GitLab" in done)
     expect("champ de message absent de Publier", 'name="message"' in request("GET", HUB_HOST, "/", alice)[3])
     request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice,
             urlencode({"csrf": alice_csrf, "message": "  Revue   du lot 2\n" + "x" * 300}), origin)
+    settle(sid, alice)
     expect("message de commit non transmis à la session",
            TOKENS[-1].get("message") == ("Revue du lot 2 " + "x" * 300)[:200] and "message" not in TOKENS[-2])
     expect("arrêt proposé sans veille possible (backend static)",
@@ -469,27 +512,44 @@ try:
     before = len(TOKENS)
     status, _, cookies, body = request("POST", session_host, "/_hub/quitter", f"{alice}; {alice_s}", headers=quit_head)
     answer = json.loads(body) if status == 200 else {}
-    expect(f"Déconnecter : non publié ou accueil non rendu ({status} {body[:120]})",
-           answer.get("published") is True and answer.get("next") == f"http://{HUB_HOST}/" and len(TOKENS) == before + 1)
+    follow = answer.get("next", "")
+    expect(f"Déconnecter : page de suivi non rendue ({status} {body[:120]})", follow.startswith(f"http://{HUB_HOST}/operations/"))
+    path = urlparse(follow).path
+    expect("Déconnecter : non publié", until(lambda: len(TOKENS) == before + 1))
+    expect("Déconnecter : suivi sans retour à l'accueil", until(lambda: request("GET", HUB_HOST, path, alice)[1].get("Location") == "/"))
+    expect("Déconnecter : résultat non notifié à l'accueil", "Travail publié sur GitLab" in request("GET", HUB_HOST, "/", alice)[3])
+    expect("Déconnecter : suivi ouvert à un autre", request("GET", HUB_HOST, path, bob)[0] == 404)
     expect("Déconnecter : cookie de la session gardé", any(c.startswith("msk_s=;") and "Max-Age=0" in c for c in cookies))
     GATE.update(published=False, error="git push : connexion refusée")
     status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
-    expect("échec de publication non signalé", status == 503 and "connexion refusée" in body)
-    expect("échec de publication sans marche à suivre", "Réessayez avec Publier" in body and f"/entrer/{sid}" in body)
+    expect(f"publier (formulaire) : retour à l'accueil attendu ({status})", status == 303)
+    body = settle(sid, alice)
+    expect("échec de publication non signalé", "Publication impossible" in body and "connexion refusée" in body)
+    expect("échec de publication sans marche à suivre", "Réessayez avec Publier" in body)
+    expect("échec de publication sans notification", '"kind": "err"' in body)
     expect("accueil : échec de publication sans marche à suivre", "Réessayez avec Publier" in request("GET", HUB_HOST, "/", alice)[3])
     GATE["error"] = "git push : HTTP 403 access denied"
     request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
+    settle(sid, alice)
     expect("refus de GitLab sans marche à suivre", "reconnectez-vous" in request("GET", HUB_HOST, "/", alice)[3])
     GATE["error"] = "git push : connexion refusée"
-    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice, form, origin)
+    status, _, _, body = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice, form, {**origin, "HX-Request": "true"})
+    body = settle(sid, alice)
     expect("suppression sans avertissement malgré du travail non publié",
-           status == 409 and "sera perdu" in body and "Supprimer sans publier" in body and "Publier puis supprimer" in body)
+           "sera perdu" in body and "Supprimer sans publier" in body and "Publier puis supprimer" in body and "Garder la session" in body)
     expect("session non publiée supprimée sans confirmation", request("GET", session_host, "/echo", alice_s)[0] == 200)
     page = request("GET", HUB_HOST, "/", alice)[3]
-    expect("échec de publication absent de la page d'accueil", "Publication en échec" in page)
+    expect("échec de publication absent de la page d'accueil", "Publication en échec" in page and "Supprimer sans publier" in page)
+    expect("garder la session : confirmation encore affichée", request(
+        "POST", HUB_HOST, f"/sessions/{sid}/garder", alice, form, {**origin, "HX-Request": "true"})[0] == 200
+        and "Supprimer sans publier" not in request("GET", HUB_HOST, "/", alice)[3])
     status, _, _, _ = request("POST", HUB_HOST, f"/sessions/{sid}/supprimer", alice,
                               urlencode({"csrf": alice_csrf, "confirmer": "1"}), origin)
     expect("suppression confirmée refusée", status == 303)
+    status, headers, _, _ = request("GET", HUB_HOST, f"/sessions/{sid}/carte", alice, headers={"HX-Request": "true"})
+    expect("session supprimée : accueil non relu", until(lambda: request("GET", HUB_HOST, f"/sessions/{sid}/carte", alice,
+                                                                         headers={"HX-Request": "true"})[1].get("HX-Refresh") == "true"
+                                                         or "Session supprimée" in request("GET", HUB_HOST, "/", alice)[3]))
     expect("session arrêtée encore joignable", request("GET", session_host, "/echo", alice_s)[0] == 401)
 
     status, _, cookies, _ = request("POST", HUB_HOST, "/deconnexion", alice, urlencode({"csrf": alice_csrf}),

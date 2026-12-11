@@ -1,6 +1,6 @@
 // Boutons de myskills ajoutés à OpenCode par la porte (isolés de son interface par un shadow DOM) :
 // Déposer ouvre la page de dépôt de documents dans un onglet à part, Photos ses photos d'étape ; Déconnecter demande au hub de
-// publier le travail et d'arrêter la session (POST /_hub/quitter), puis revient à l'accueil du hub.
+// publier le travail et d'arrêter la session (POST /_hub/quitter), puis ouvre la page de suivi de l'action au hub.
 (function () {
   "use strict";
   if (window.top !== window || document.getElementById("myskills-barre")) return;
