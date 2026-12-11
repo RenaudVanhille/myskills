@@ -29,8 +29,8 @@
    "kind": "system"
   },
   {
-   "id": "agk",
-   "label": "Agent GitLab pour Kubernetes",
+   "id": "rc",
+   "label": "Pod runCommand (helm, kubectl)",
    "kind": "system"
   },
   {
@@ -55,7 +55,7 @@
   },
   {
    "id": "gl",
-   "label": "GitLab (OAuth, API, git, KAS)",
+   "label": "GitLab (OAuth, API, git)",
    "kind": "external"
   },
   {
@@ -81,7 +81,7 @@
     "ing",
     "hub",
     "cm",
-    "agk",
+    "rc",
     "api"
    ]
   },
@@ -120,15 +120,15 @@
    "async": false
   },
   {
-   "from": "agk",
-   "to": "gl",
-   "label": "connexion sortante (KAS)",
+   "from": "rc",
+   "to": "api",
+   "label": "helm upgrade (droits du namespace)",
    "async": false
   },
   {
-   "from": "agk",
-   "to": "api",
-   "label": "helm upgrade du pipeline",
+   "from": "ci",
+   "to": "rc",
+   "label": "runCommand (API d'Azure, id_token)",
    "async": false
   },
   {

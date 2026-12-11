@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installe le socle du cluster AKS des missions : contrôleur d'Ingress Traefik sur l'adresse publique fixe du module
 # (liste blanche hub_allowed_ips), cert-manager et son émetteur Let's Encrypt par DNS-01 sur la zone Azure DNS
-# (workload identity, sans secret). Lancé par .gitlab-ci.yml (job aks:socle, par l'agent GitLab pour Kubernetes)
-# depuis la racine du dépôt, avec les sorties d'OpenTofu en variables SOCLE_* (rapport dotenv d'azure:apply) :
+# (workload identity, sans secret). Demande des droits sur tout le cluster : lancé par un administrateur, par
+# az aks command invoke (README), depuis la racine du dépôt, avec la sortie socle_env d'OpenTofu en variables SOCLE_* :
 #
 #   SOCLE_RESOURCE_GROUP=rg-missions SOCLE_INGRESS_IP_NAME=myskills-entree SOCLE_ALLOWED_IPS=203.0.113.0/24 \
 #   SOCLE_SUBSCRIPTION_ID=... SOCLE_DNS_ZONE=missions.exemple.fr SOCLE_DNS_ZONE_RG=rg-missions \
@@ -25,7 +25,7 @@ ISSUER=${ISSUER:-letsencrypt-azure-dns}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-reessaie() {  # commande... : relancée (3 essais) si l'accès au cluster par l'agent GitLab tombe (KAS instable)
+reessaie() {  # commande... : relancée (3 essais) si l'accès au cluster tombe
   n=1
   while :; do
     sortie=$("$@" 2>&1) && { [ -z "$sortie" ] || printf '%s\n' "$sortie"; return 0; }

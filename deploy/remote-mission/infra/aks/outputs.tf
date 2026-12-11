@@ -46,7 +46,7 @@ output "subscription_id" {
   value = data.azurerm_client_config.courant.subscription_id
 }
 
-# Socle du cluster (ci/socle.sh) au format dotenv : la CI l'écrit en rapport d'azure:apply pour le job aks:socle.
+# Socle du cluster (ci/socle.sh) au format dotenv : variables de la commande de l'administrateur (README).
 # Noms et adresses seulement, aucun secret.
 output "socle_env" {
   value = join("\n", [

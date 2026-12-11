@@ -60,7 +60,7 @@ resource "azurerm_kubernetes_cluster" "missions" {
   private_cluster_enabled             = true
   private_dns_zone_id                 = "System"
   private_cluster_public_fqdn_enabled = false
-  run_command_enabled                 = true # az aks command invoke : installation de l'agent GitLab sans joindre l'API
+  run_command_enabled                 = true # runCommand (az aks command invoke) : chart et socle sans joindre l'API
   local_account_disabled              = true
   role_based_access_control_enabled   = true
 

@@ -3,7 +3,7 @@
 #   tofu init -backend-config=backend.hcl   # mot de passe : TF_HTTP_PASSWORD (jeton GitLab), jamais dans le fichier
 #   tofu apply -var-file=missions.tfvars.json
 #
-# Puis le chart Helm (deploy/remote-mission/chart) par l'agent GitLab pour Kubernetes : l'API du cluster est privée,
+# Puis le chart Helm (deploy/remote-mission/chart) par l'API d'Azure (runCommand) : l'API du cluster est privée,
 # la CI ne la joint jamais directement (README, « Déployer depuis GitLab CI »).
 #
 # État géré par GitLab (backend http de l'API Terraform state de GitLab, verrou compris), chiffré par OpenTofu avant
