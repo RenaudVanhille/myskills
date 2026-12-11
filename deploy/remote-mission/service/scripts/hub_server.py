@@ -95,8 +95,8 @@ import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
 import operations  # noqa: E402
-from hub_pages import (ago, asset, budget_line, card, cost_line, icon, initials, operation_steps, page,  # noqa: E402
-                       progress_lines, readers_pop, remedy, save_state, skeleton, tile, when)
+from hub_pages import (ago, asset, budget_line, card, cost_line, glossary, icon, initials, operation_steps,  # noqa: E402
+                       page, plain, progress_lines, readers_pop, remedy, save_state, skeleton, tile, tip, when)
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
 BACKEND_ERRORS = (backends.BackendError,)
@@ -107,6 +107,7 @@ MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (sec
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
+MODES = ("simple", "expert")  # mode simple par défaut : l'essentiel, des mots de tous les jours
 FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
 
 
@@ -779,6 +780,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.follow(url.path.split("/")[2], login)
         if self.command == "GET" and url.path == "/missions/nouvelle":
             return self.new_mission(login_id, login)
+        if self.command == "GET" and url.path == "/aide":
+            return self.html("Aide", glossary(), bar=self.bar(login_id, login))
         if self.command == "GET" and url.path == "/accueil/details":
             return self.home_details(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/operations/"):
@@ -796,6 +799,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.hub.oauth.forget(login_id)
                 audit("deconnexion", user=login["user"])
                 return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk", "", 0))])
+            if url.path == "/mode":
+                chosen = form.get("mode") if form.get("mode") in MODES else MODES[0]
+                return self.redirect("/", [("Set-Cookie", self.hub.cookie("mode", chosen, 400 * 86400))])
             if url.path == "/sessions":
                 return self.open_session(form.get("mission", ""), login)
             if url.path == "/missions":
@@ -882,6 +888,63 @@ class Handler(BaseHTTPRequestHandler):
         """Résultats d'actions finies depuis la dernière page (publication, arrêt, suppression), une fois chacun."""
         return [n for n in (notice_of(op) for op in self.hub.operations.unannounced(user)) if n]
 
+    def simple(self) -> bool:
+        """Mode simple (par défaut) ou expert, choisi par l'utilisateur dans le bandeau (cookie, rien de secret)."""
+        return self.hub.read_cookie(self.headers.get("Cookie"), "mode") != "expert"
+
+    def bar(self, login_id: str, login: dict, home: bool = False) -> str:
+        """Bandeau : mode simple ou expert, aide, visite guidée (accueil), utilisateur, déconnexion."""
+        csrf = html.escape(self.hub.signer.token("csrf", login_id))
+        simple = self.simple()
+        modes = "".join(f'<button name="mode" value="{key}" aria-pressed="{"true" if (key == "simple") == simple else "false"}">'
+                        f'{key.capitalize()}</button>' for key in MODES)
+        visit = (f'<button class="btn quiet" type="button" id="visite" title="Revoir la visite guidée">'
+                 f'{icon("flag")}<span class="who-text">Visite guidée</span></button>' if home else "")
+        return (f'<div class="me"><form class="mode" method="post" action="/mode" data-tour="mode" '
+                f'aria-label="Affichage"><input type="hidden" name="csrf" value="{csrf}">{modes}</form>'
+                f'<a class="btn quiet" href="/aide">{icon("help")}<span class="who-text">Aide</span></a>{visit}'
+                f'<span class="avatar">{html.escape(initials(login["user"]))}</span>'
+                f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
+                f'{html.escape(login["user"])} · via GitLab</span></span>'
+                f'<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}">'
+                '<button class="btn">Se déconnecter</button></form></div>')
+
+    def todo(self, mine: list[dict], titles: dict) -> str:
+        """« À faire par vous » : étapes de vos sessions qui attendent votre validation ou une reprise."""
+        items = []
+        for s in mine:
+            for item in avancement.clean((self.hub.saves.get(s["id"]) or {}).get("progress")):
+                if item["status"] not in ("en-revue", "a-reprendre"):
+                    continue
+                verb = "Valider" if item["status"] == "en-revue" else "Reprendre"
+                items.append(f'<div class="it">{tile(s["mission"])}<div class="t"><b>{verb} : {html.escape(item["stage"] or item["workflow"])}</b>'
+                             f'<span class="muted small">{html.escape(titles.get(s["mission"]) or s["mission"])} · '
+                             f'{html.escape(item["workflow"])}, étape {item["position"]} sur {item["total"]}</span></div>'
+                             f'<span class="pill">{"En revue" if item["status"] == "en-revue" else "À reprendre"}</span>'
+                             f'<a class="btn primary" href="/entrer/{s["id"]}">{"Relire" if item["status"] == "en-revue" else "Reprendre"}{icon("arrow")}</a></div>')
+        if not items:
+            return ""
+        return (f'<section class="todo" aria-labelledby="afaire" data-tour="afaire"><h2 id="afaire">{icon("flag")}À faire par vous '
+                f'<span class="count">{len(items)}</span>{tip("L’agent a fini une étape et attend votre avis avant de continuer. Entrez dans la session pour relire et valider.")}</h2>'
+                f'{"".join(items[:8])}</section>')
+
+    def hero(self, login: dict, can_create: bool) -> str:
+        """Premiers pas : aucune session ni invitation, on explique en trois temps et on propose de commencer."""
+        first = html.escape(login["name"].split()[0] if login["name"].split() else login["user"])
+        create = (f'<a class="btn primary" href="/missions/nouvelle">{icon("plus")}Créer ma première mission</a>'
+                  if can_create else "")
+        steps = [("Choisissez une mission", "Celles que GitLab vous ouvre, listées ci-dessous, ou une nouvelle en quelques questions."),
+                 ("Ouvrez votre espace de travail", "Une minute de démarrage : vos documents et l’agent vous attendent."),
+                 ("Discutez, validez, envoyez", "L’agent avance étape par étape ; vous relisez, validez, puis envoyez votre travail dans GitLab.")]
+        rows = "".join(f'<li class="s3"><span class="num">{i}</span><div><b>{t}</b><div class="muted small">{d}</div></div></li>'
+                       for i, (t, d) in enumerate(steps, 1))
+        return (f'<section class="hero" aria-labelledby="bienvenue"><div class="intro"><span class="tag">Premiers pas</span>'
+                f'<h1 id="bienvenue">Bienvenue, {first}</h1><p class="muted lead">Ici, chaque mission a son espace de travail en '
+                'ligne. Un agent lit vos documents, rédige avec vous et prépare les livrables. Vous validez à chaque étape.</p>'
+                f'<div class="actions">{create}<button class="btn" type="button" data-visite>{icon("flag")}Faire la visite guidée</button></div>'
+                f'<p class="muted small">Ou choisissez une mission existante ci-dessous. Les mots du hub sont expliqués dans '
+                f'<a href="/aide">l’aide</a>.</p></div><ol class="steps3">{rows}</ol></section>')
+
     def home(self, login_id: str, login: dict, query: dict) -> None:
         csrf = html.escape(self.hub.signer.token("csrf", login_id))
         data = self.home_data(login, query)
@@ -892,8 +955,10 @@ class Handler(BaseHTTPRequestHandler):
         totals = self.totals(sessions, spent) if spent is not None else None
         cards = "".join(self.session_card(s, titles.get(s["mission"]), csrf, (spent or {}).get(s["id"]), pending=spent is None)
                         for s in mine)
+        simple = self.simple()
         cards = (f'<div class="cards">{cards}</div>' if cards
-                 else '<p class="muted">Aucune session ouverte. Ouvrez une mission ci-dessous pour commencer.</p>')
+                 else f'<p class="muted">Aucun{" espace de travail ouvert" if simple else "e session ouverte"}. '
+                      'Ouvrez une mission ci-dessous pour commencer.</p>')
         invited = set(self.hub.readers.sessions_for(login["user"]))
         follow = "".join(self.reader_card(s, titles.get(s["mission"])) for s in sessions
                          if s["id"] in invited and s["owner"] != login["user"] and s["mission"] in titles)
@@ -917,21 +982,16 @@ class Handler(BaseHTTPRequestHandler):
         problems = "".join(f'<p class="alert">{html.escape(e)}</p>' for e in errors)
         days = self.hub.hub.get("retention_days", 21)
         new = ""
-        if creation.enabled(self.hub.config) and creation.groups_for(self.hub.config, login["user"]):
+        can_create = creation.enabled(self.hub.config) and bool(creation.groups_for(self.hub.config, login["user"]))
+        if can_create:
             new = f'<a class="btn primary" href="/missions/nouvelle" data-tour="nouvelle">{icon("plus")}Nouvelle mission</a>'
-        bar = (f'<div class="me"><button class="btn quiet" type="button" id="visite" title="Revoir la visite guidée">'
-               f'{icon("muted")}<span class="who-text">Visite guidée</span></button>'
-               f'<span class="avatar">{html.escape(initials(login["user"]))}</span>'
-               f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
-               f'{html.escape(login["user"])} · via GitLab</span></span>'
-               f'<form method="post" action="/deconnexion"><input type="hidden" name="csrf" value="{csrf}">'
-               '<button class="btn">Se déconnecter</button></form></div>')
-        self.html("Missions", f"""<main class="wrap">{problems}
-<div class="hello"><div><h1>Bonjour {html.escape(login["name"].split()[0] if login["name"].split() else login["user"])}</h1>
-<p class="muted">{len(mine)} session{"s" if len(mine) > 1 else ""} ouverte{"s" if len(mine) > 1 else ""} · {len(missions)} mission{"s" if len(missions) > 1 else ""} accessible{"s" if len(missions) > 1 else ""}</p></div>{new}</div>
-<section aria-labelledby="reprendre"><div class="head"><h2 id="reprendre">Reprendre</h2>
-<p class="muted small">Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant.</p></div>
-{cards}</section>{follow}
+        welcome = self.hero(login, can_create) if not mine and not follow else ""
+        hello = "" if welcome else f"""<div class="hello"><div><h1>Bonjour {html.escape(login["name"].split()[0] if login["name"].split() else login["user"])}</h1>
+<p class="muted">{len(mine)} session{"s" if len(mine) > 1 else ""} ouverte{"s" if len(mine) > 1 else ""} · {len(missions)} mission{"s" if len(missions) > 1 else ""} accessible{"s" if len(missions) > 1 else ""}</p></div>{new}</div>"""
+        resume = "" if welcome else f"""<section aria-labelledby="reprendre"><div class="head"><h2 id="reprendre">{"Mes espaces de travail" if simple else "Reprendre"}</h2>
+<p class="muted small">{f"Votre espace est supprimé après {days} jours sans visite : envoyez votre travail avant." if simple else f"Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant."}</p></div>
+{cards}</section>"""
+        self.html("Missions", f"""<main class="wrap">{problems}{welcome}{hello}{self.todo(mine, titles)}{resume}{follow}
 <section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions <span class="count">{len(shown)}</span></h2></div>
 <div class="tools" data-tour="recherche"><form class="search" method="get" action="/" role="search">{icon("search", 18)}
 <label class="sr" for="q">Rechercher une mission</label>
@@ -940,7 +1000,8 @@ class Handler(BaseHTTPRequestHandler):
 <nav class="chips" aria-label="Filtrer les missions">{chips}</nav></div>
 <div class="list">{rows}</div>
 <p class="muted small">Seules les missions que GitLab vous ouvre apparaissent ici. Ouvrir une session demande le rôle Developer sur le projet.</p>
-</section>{details}</main>""", bar=bar, tour={"days": days}, notices=self.notices(login["user"]))
+</section>{details}</main>""", bar=self.bar(login_id, login, home=True), tour={"days": days},
+                  notices=self.notices(login["user"]))
 
     def home_details(self, login_id: str, login: dict, query: dict) -> None:
         """Avancement et coûts de l'accueil, arrivés après la page : remplacent leurs emplacements (hx-swap-oob)."""
@@ -967,24 +1028,48 @@ class Handler(BaseHTTPRequestHandler):
                           for g in groups)
         groups_of = creation.choices(self.hub.config)
         chosen = values.get("nature") or groups_of[0][2][0][0]
+        layers = self.hub.layers
 
-        def option(value: str, label: str) -> str:
-            return f'<option value="{html.escape(value)}"{" selected" if value == chosen else ""}>{html.escape(label)}</option>'
+        def nature_card(value: str, label: str) -> str:
+            layer, _, key = value.partition("/")
+            info = (layers.get(layer, {}).get("nature_cards") or {}).get(key, {})
+            chips = "".join(f'<span class="chip2">{html.escape(info[k])}</span>' for k in ("steps", "deliverables") if info.get(k))
+            text = f'<span class="muted small">{html.escape(info["description"])}</span>' if info.get("description") else ""
+            return (f'<label class="nat"><input type="radio" name="nature" value="{html.escape(value)}" required'
+                    f'{" checked" if value == chosen else ""}><span class="ico">{icon(info.get("icon", "layers"), 22)}</span>'
+                    f'<b>{html.escape(label)}</b>{text}{f"<span class=meta2>{chips}</span>" if chips else ""}</label>')
         if len(groups_of) == 1:  # une seule couche : ses natures seules, comme avant les couches
-            natures = "".join(option(v, label) for v, label in groups_of[0][2])
+            natures = f'<div class="natures">{"".join(nature_card(v, label) for v, label in groups_of[0][2])}</div>'
         else:
-            natures = "".join(f'<optgroup label="{html.escape(title)}">' + "".join(option(v, label) for v, label in items)
-                              + "</optgroup>" for _, title, items in groups_of)
-        alert = f'<p class="alert">{html.escape(problem)}</p>' if problem else ""
-        self.html("Nouvelle mission", card("Nouvelle mission", f"""{alert}<form class="fields" method="post" action="/missions" id="nouvelle">
+            natures = "".join(f'<div class="layer-title">{html.escape(title)}</div><div class="natures">'
+                              + "".join(nature_card(v, label) for v, label in items) + "</div>" for _, title, items in groups_of)
+        exits = self.exit_fields(values.get("exits") or [], bare=True)
+        labels = ["Type de mission", "Nom et description"] + (["Sorties"] if exits else []) + ["Récapitulatif"]
+        stepper = '<span class="bar2"></span>'.join(f'<span class="st" data-st="{i}"><b>{i}</b>{t}</span>'
+                                                    for i, t in enumerate(labels, 1))
+        alert = f'<p class="alert" role="alert">{html.escape(problem)}</p>' if problem else ""
+        exits_step = f'<fieldset class="fields" data-step="3"><legend>Sorties autorisées</legend>{exits}</fieldset>' if exits else ""
+        self.html("Nouvelle mission", f"""<main class="wizard"><div><a class="muted small" href="/">← Retour aux missions</a>
+<h1>Nouvelle mission</h1></div>{alert}
+<nav class="stepper" aria-label="Étapes de la création">{stepper}</nav>
+<form method="post" action="/missions" id="nouvelle" class="wizard-form" data-wizard>
 <input type="hidden" name="csrf" value="{csrf}">
-<label for="titre">Nom</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(values.get("titre", ""))}"
+<fieldset class="fields" data-step="1"><legend>Que voulez-vous faire ?</legend>
+<p class="muted">Choisissez le type de mission : l’agent suivra les étapes adaptées, et vous pourrez en sauter.</p>{natures}</fieldset>
+<fieldset class="fields" data-step="2"><legend>Nom et description</legend>
+<label for="titre">Nom de la mission</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(values.get("titre", ""))}"
  placeholder="Ex. Portail sinistres">
-<label for="groupe">Groupe GitLab</label><select id="groupe" name="groupe">{options}</select>
-<label for="nature">{"Nature" if len(groups_of) == 1 else "Méthode et nature"}</label><select id="nature" name="nature">{natures}</select>
-<label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3">{html.escape(values.get("description", ""))}</textarea>
-{self.exit_fields(values.get("exits") or [])}</form><p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.</p>""",
-            '<a class="btn" href="/">Annuler</a><button class="btn primary" form="nouvelle">Créer et ouvrir</button>'), code)
+<label for="groupe">Groupe GitLab {tip("Le groupe où le projet de la mission est créé. Ses membres pourront voir la mission ; vous en serez mainteneur.")}</label>
+<select id="groupe" name="groupe">{options}</select>
+<label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3"
+ placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea></fieldset>
+{exits_step}
+<fieldset class="fields" data-step="{len(labels)}"><legend>Récapitulatif</legend>
+<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd></dl>
+<p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab. Votre espace de travail s’ouvre ensuite, en une minute environ.</p>
+<div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary">Créer et ouvrir</button></div></fieldset>
+<div class="nav"><button class="btn" type="button" data-prev>Retour</button><button class="btn primary" type="button" data-next>Continuer{icon("arrow")}</button></div>
+</form></main>""", code)
 
     def create_mission(self, login_id: str, login: dict, form: dict) -> None:
         if not creation.enabled(self.hub.config):
@@ -1013,24 +1098,27 @@ class Handler(BaseHTTPRequestHandler):
         state = self.hub.saves.get(sid)
         op = self.hub.operations.of_key("session:" + sid)
         running = bool(op and not op.done)
-        kind, text = save_state(state, sid in self.hub.copying)
+        simple = self.simple()
+        kind, text = save_state(state, sid in self.hub.copying, simple)
         branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
-        todo = remedy(state, branch) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
+        todo = remedy(state, branch, simple) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
         if running:
             kind, text, todo = "run", f"{op.label()}…", "L’action continue même si vous quittez la page."
         elif op and op.status == operations.FAILED and time.time() - op.finished < 600:
-            kind, text, todo = "err", f"{VERBS.get(op.kind, 'Action')} impossible : {op.error}", op.hint
+            kind, text, todo = "err", f"{VERBS.get(op.kind, 'Action')} impossible : {op.error}", plain(op.hint) if simple else op.hint
         todo = f'<div class="hint">{html.escape(todo)}</div>' if todo else ""
         mark = '<span class="spinner" aria-hidden="true"></span>' if kind == "run" else icon(kind)
         badge = ""
         if "awake" in s:
-            badge = '<span class="badge on">Active</span>' if s["awake"] else '<span class="badge">En veille</span>'
+            badge = (f'<span class="badge on">{"Actif" if simple else "Active"}</span>' if s["awake"]
+                     else f'<span class="badge">{"En pause" if simple else "En veille"}</span>')
         token = f'<input type="hidden" name="csrf" value="{csrf}">'
         act = f'hx-target="#s-{sid}" hx-swap="outerHTML" hx-disabled-elt="find button"'
         stop = ""
         if s.get("awake") and self.hub.backend.can_sleep:  # sinon mise à zéro par la plateforme
             stop = (f'<form method="post" action="/sessions/{sid}/arreter" hx-post="/sessions/{sid}/arreter" {act}>{token}'
-                    f'<button>{icon("pause")}<span>Arrêter<small>Publie puis arrête ; l’espace est gardé</small></span></button></form>')
+                    f'<button>{icon("pause")}<span>{"Mettre en pause" if simple else "Arrêter"}<small>'
+                    f'{"Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
         link = self.hub.merge_request_url(s["mission"], state)
         review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
                   f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
@@ -1053,22 +1141,41 @@ class Handler(BaseHTTPRequestHandler):
         poll = f' hx-get="/sessions/{sid}/carte" hx-trigger="every 2s" hx-swap="outerHTML"' if running else ""
         costs = skeleton(f"cs-{sid}") if pending else f'<div id="cs-{sid}">{budget_line(cost)}</div>'
         disabled = " disabled" if running else ""
+        meta = (f'<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span>'
+                f'<span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>')
+        about = ""
+        if simple:  # branche, demande de fusion et coût repliés : l'essentiel reste visible
+            about = (f'<details class="tech"><summary>Détails techniques</summary>{costs}{meta}</details>')
+            costs, meta = "", f'<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span></div>'
+            if kind in ("ok", "warn"):
+                text_tip = tip("<b>Envoyer</b> : vos changements partent dans GitLab, sur votre copie de la mission, et une "
+                               "demande de validation est ouverte pour l’équipe. Rien n’est perdu en attendant.", "Qu’est-ce qu’envoyer ?")
+            else:
+                text_tip = ""
+        else:
+            text_tip = ""
+        mr = " ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""
+        send = (("Envoyer", "Envoyer dans GitLab", "Note pour l’équipe",
+                 f"Vos changements partent dans GitLab{' et une demande de validation est ouverte pour l’équipe' if mr else ''}.")
+                if simple else ("Publier", "Publier sur GitLab", "Message du commit",
+                                f"Utilisé s’il y a des changements à publier sur {html.escape(branch)}{mr}."))
         return f"""<article class="card session{" busy" if running else ""}" id="s-{sid}"{poll} aria-busy="{"true" if running else "false"}"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
-<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}</div>{todo}</div></div>{confirm}
-{costs}{progress_lines(avancement.clean((state or {}).get("progress")))}<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span><span>{icon("branch", 14)}{html.escape(branch)}</span>{review}</div>{expiry}
-<div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">Entrer{icon("arrow")}</a>
-<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}Publier{icon("chevron", 14)}</summary>
+{progress_lines(avancement.clean((state or {}).get("progress")))}
+<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}{text_tip}</div>{todo}</div></div>{confirm}
+{costs}{meta}{expiry}
+<div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">{"Continuer" if simple else "Entrer"}{icon("arrow")}</a>
+<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}{send[0]}{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier" hx-post="/sessions/{sid}/publier" {act}>{token}
-<label for="m-{sid}">Message du commit <span class="muted">(facultatif)</span></label>
+<label for="m-{sid}">{send[2]} <span class="muted">(facultatif)</span></label>
 <input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
-<span class="muted small">Utilisé s’il y a des changements à publier sur {html.escape(branch)}{" ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""}.</span>
-<button class="btn primary"{disabled}>Publier sur GitLab</button></form></div></details>
+<span class="muted small">{send[3]}</span>
+<button class="btn primary"{disabled}>{send[1]}</button></form></div></details>
 {readers_pop(self.hub.readers.of(sid), sid, token)}
 <details class="pop" data-tour="plus"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
 <div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}<button class="danger-item"{disabled}>{icon("trash")}
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
-</article>"""
+{about}</article>"""
 
     def reader_card(self, s: dict, title: str | None) -> str:
         """Session d'un autre où l'utilisateur est relecteur invité."""
@@ -1082,7 +1189,7 @@ class Handler(BaseHTTPRequestHandler):
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
         if session:
-            action = f'<a class="btn primary" href="/entrer/{session["id"]}">Reprendre{icon("arrow")}</a>'
+            action = f'<a class="btn primary" href="/entrer/{session["id"]}">{"Continuer" if self.simple() else "Reprendre"}{icon("arrow")}</a>'
         elif read_only:
             action = '<span class="muted small">Rôle Developer requis dans GitLab pour ouvrir une session</span>'
         else:
@@ -1101,8 +1208,9 @@ class Handler(BaseHTTPRequestHandler):
 <div class="go">{action}</div></div>"""
 
     # -- sorties par domaine (egress) --------------------------------------------------------------
-    def exit_fields(self, chosen: list[str]) -> str:
-        """Cases des entrées du catalogue de sorties (formulaire de création, page des sorties)."""
+    def exit_fields(self, chosen: list[str], bare: bool = False) -> str:
+        """Cases des entrées du catalogue de sorties (formulaire de création, page des sorties) ; bare : sans le cadre
+        ni sa légende (étape de l'assistant de création, qui a les siens)."""
         catalog = (self.hub.config.get("egress") or {}).get("catalog", {})
         if not catalog:
             return ""
@@ -1112,8 +1220,10 @@ class Handler(BaseHTTPRequestHandler):
             f'{" · porte seule" if e.get("scope") == "porte" else ""}<br><span class="muted small">'
             f'{html.escape(", ".join(e["domains"]))}{(" · " + html.escape(e["description"])) if e.get("description") else ""}'
             f'</span></span></label>' for key, e in catalog.items())
-        return (f'<fieldset class="exits"><legend>Sorties autorisées</legend><p class="muted small">Domaines que les sessions '
-                f'de la mission peuvent joindre, en plus de GitLab et des modèles. Aucune par défaut.</p>{boxes}</fieldset>')
+        intro = ('<p class="muted small">Domaines que les sessions de la mission peuvent joindre, en plus de GitLab et des '
+                 f'modèles. Aucune par défaut.</p>{boxes}')
+        return intro if bare else f'<fieldset class="exits"><legend>Sorties autorisées</legend>{intro}</fieldset>'
+
 
     def exits_line(self, m: dict) -> str:
         if not egress.enabled(self.hub.config):

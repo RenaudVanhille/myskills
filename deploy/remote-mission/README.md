@@ -52,6 +52,15 @@ flowchart LR
   (`login_hours`, au plus sa durée de vie GitLab) ; après un redémarrage du hub, chacun se reconnecte.
 - **Ouverture** : droit d'écriture vérifié (`access.write_level`), une session par utilisateur et par mission ;
   la page d'accueil montre qui d'autre a une session ouverte sur la mission.
+- **Accueil pour tous les profils** : mode simple par défaut (mots de tous les jours : « Continuer »,
+  « Envoyer », « Mes espaces de travail » ; branche, demande de fusion et coût repliés dans « Détails
+  techniques ») ou mode expert, au choix dans le bandeau (cookie `mode`, rien de secret). « À faire par
+  vous » liste les étapes de vos sessions en attente de validation ; chaque workflow montre la barre de ses
+  zones (lecture, cadrage, solutioning, chiffrage, restitution). Sans session ni invitation, l'accueil
+  explique les premiers pas en trois temps. Info-bulles « ? » (CSS seul) et page d'aide `/aide` (glossaire).
+  La création d'une mission se fait en étapes (type par cartes, nom, sorties, récapitulatif) ; chaque
+  couche décrit ses natures dans `nature_cards` (description, nombre d'étapes, livrables, icône). Sans
+  script, toutes les étapes restent visibles et le formulaire fonctionne.
 - **Interface qui ne se fige pas** : les actions lourdes (ouvrir, créer, publier, arrêter, supprimer,
   Déconnecter) tournent en tâche de fond dans le hub (`lib/operations.py`), une à la fois par session : un
   second clic rejoint l'action en cours. Le bouton passe en attente au clic, la carte de la session montre
@@ -431,6 +440,7 @@ couche, la méthode de la mission. Chaque couche a un manifeste, `layers/<id>/la
 | `shell` | commandes propres à la couche, en plus de la lecture commune (`layers/lecture.json`) ; tout le reste est refusé : la porte remplace les règles shell de la configuration montée |
 | `kickoff` | agent et premier message (création, reprise) |
 | `natures`, `skeleton` | natures proposées à la création et squelette du projet GitLab créé |
+| `nature_cards` | facultatif : carte de chaque nature dans l'assistant de création (description, étapes, livrables, icône) |
 
 | Couche | Image | Contenu |
 | --- | --- | --- |

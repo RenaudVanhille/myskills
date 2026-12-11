@@ -25,6 +25,7 @@ CACHE_SECONDS = 120
 STATUS = {"a-reprendre": "à reprendre", "en-revue": "en attente de validation", "en-cours": "en cours",
           "a-faire": "à démarrer", "termine": "terminé"}
 ORDER = ("a-reprendre", "en-revue", "en-cours")  # ce qui demande l'attention d'abord
+PHASE_STATES = ("done", "now", "todo")  # zone validée, entamée, pas commencée (barre d'avancement de l'accueil)
 
 
 def _phases() -> dict[str, str]:
@@ -76,7 +77,14 @@ def workflow(state: dict, fallback: str) -> dict | None:
         status = "a-faire" if current else "termine"
     info = defs.get(current["id"], {}) if current else {}
     active = sum(1 for s in stages if s.get("status") in ORDER)
-    return {"workflow": _text(state.get("title") or fallback), "total": len(stages),
+    seen: dict[str, list[str]] = {}
+    for s in stages:
+        zone = defs.get(s["id"], {}).get("phase")
+        if isinstance(zone, str) and zone in PHASES:
+            seen.setdefault(zone, []).append(s.get("status"))
+    zones = [[_text(PHASES[z], 30), "done" if all(x == "validee" for x in seen[z])
+              else "todo" if all(x == "a-faire" for x in seen[z]) else "now"] for z in PHASES if z in seen]
+    return {"phases": zones, "workflow": _text(state.get("title") or fallback), "total": len(stages),
             "done": sum(1 for s in stages if s.get("status") == "validee"),
             "position": stages.index(current) + 1 if current else len(stages),
             "stage": _text(info.get("label") or (current or {}).get("id") or ""),
@@ -130,7 +138,9 @@ def clean(items) -> list[dict]:
                         "stage": _text(item.get("stage")), "status": item["status"],
                         "total": max(0, min(int(item.get("total", 0)), 999)), "done": max(0, min(int(item.get("done", 0)), 999)),
                         "position": max(0, min(int(item.get("position", 0)), 999)),
-                        "parallel": max(0, min(int(item.get("parallel", 0)), 999))})
+                        "parallel": max(0, min(int(item.get("parallel", 0)), 999)),
+                        "phases": [[_text(z[0], 30), z[1]] for z in (item.get("phases") or [])[:8]
+                                   if isinstance(z, list) and len(z) == 2 and z[1] in PHASE_STATES]})
         except (TypeError, ValueError):
             continue
     return out[:MAX_WORKFLOWS]

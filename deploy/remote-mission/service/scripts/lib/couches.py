@@ -55,6 +55,8 @@ def check(layer, folder: Path | None = None) -> list[str]:
         errors = [f"{key} manquant" for key in schema["required"] if not isinstance(layer, dict) or key not in layer]
     if errors:
         return errors
+    for key in sorted(set(layer.get("nature_cards") or {}) - set(layer["natures"])):
+        errors.append(f"nature_cards/{key} : nature absente de natures ({', '.join(layer['natures'])})")
     if layer["skills"]["mode"] == "copy" and not layer["skills"].get("path"):
         errors.append("skills/path : dossier des skills attendu en mode copy")
     if layer["skills"]["mode"] == "project" and not (layer["skills"].get("seed") and layer["skills"].get("marker")):

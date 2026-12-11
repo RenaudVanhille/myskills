@@ -56,6 +56,18 @@
       "additionalProperties": false,
       "patternProperties": {"^[a-z][a-z0-9-]{1,30}$": {"type": "string", "minLength": 1}}
     },
+    "nature_cards": {
+      "type": "object", "description": "Carte de chaque nature dans l'assistant de création du hub (facultatif) : ce qu'on y fait, en combien d'étapes, pour quels livrables, avec quelle icône.",
+      "additionalProperties": false,
+      "patternProperties": {"^[a-z][a-z0-9-]{1,30}$": {
+        "type": "object", "required": ["description"], "additionalProperties": false,
+        "properties": {
+          "description": {"type": "string", "minLength": 1, "maxLength": 200},
+          "steps": {"type": "string", "maxLength": 40, "description": "Nombre d'étapes indicatif, ex. « 10 à 15 étapes »."},
+          "deliverables": {"type": "string", "maxLength": 80, "description": "Livrables attendus, en quelques mots."},
+          "icon": {"enum": ["briefcase", "compass", "layers", "search", "cloud", "book", "box"]}
+        }}}
+    },
     "skeleton": {
       "type": "object", "required": ["mode"], "additionalProperties": false,
       "description": "Squelette d'une mission créée : mission-workspace = mission.py init de myskills ; files = fichiers donnés (champs {title}, {description}, {nature}).",

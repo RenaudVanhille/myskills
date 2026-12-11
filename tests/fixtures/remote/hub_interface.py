@@ -6,7 +6,10 @@ d'attente de l'hôte de session sans script ; actions en tâche de fond : un sec
 cours, erreur imprévue rendue en échec, confirmation demandée, résultat notifié une fois ; accueil en deux
 temps : avancement lent remplacé par un emplacement animé, rempli par /accueil/details (hx-swap-oob) ; cache
 des missions (relu en arrière-plan, oublié à la demande) ; backend Kubernetes : liste périmée rendue tout de
-suite et relue en arrière-plan, un verrou d'ouverture par mission et utilisateur.
+suite et relue en arrière-plan, un verrou d'ouverture par mission et utilisateur. Accueil accueillant : premiers
+pas sans session, « À faire par vous » (étapes en attente de validation), barre des zones, mode simple par défaut
+(mots de tous les jours, détails techniques repliés) ou expert (cookie posé par /mode), page d'aide ; cartes de
+nature des couches cohérentes avec leurs natures.
 
 Usage : python hub_interface.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -25,6 +28,8 @@ SERVICE = SKILLS.parent / "deploy" / "remote-mission" / "service"
 SCRIPTS = SERVICE / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS / "lib"))
+import avancement  # noqa: E402
+import couches  # noqa: E402
 import hub_pages  # noqa: E402
 import hub_server  # noqa: E402
 import k8s_sessions  # noqa: E402
@@ -143,6 +148,66 @@ def check_home(temp: Path) -> None:
     expect("détails : avancement non remplacé", f'id="{slot}" hx-swap-oob="true"' in pages[-1] and "avancement arrivé" in pages[-1])
 
 
+def check_welcome(temp: Path) -> None:
+    hub = hub_for(temp)
+    hub.fetch_missions = lambda login: ([{"path": "archi/portail", "title": "Portail", "description": "", "write": True,
+                                          "egress": [], "branch": "main"}], [])
+    hub.progress = lambda shown, own, token: {}
+    hub.costs = lambda sessions: {}
+    login = {"user": "alice", "name": "Alice Martin", "token": "t"}
+    pages = []
+    handler = hub_server.Handler.__new__(hub_server.Handler)
+    handler.hub, handler.headers = hub, {}
+    handler.html = lambda title, body, *rest, **named: pages.append((body, named.get("bar", "")))
+    hub.backend.all = lambda: []
+    handler.home("alice-id", login, {})
+    body, bar = pages[-1]
+    expect("premiers pas absents sans session", "Bienvenue, Alice" in body and "data-visite" in body
+           and "Mes espaces de travail" not in body)
+    expect("bandeau : mode simple, aide ou visite absents", 'action="/mode"' in bar and 'value="simple" aria-pressed="true"' in bar
+           and 'href="/aide"' in bar and 'id="visite"' in bar)
+
+    sid = "a" * 32
+    hub.backend.all = lambda: [{"id": sid, "owner": "alice", "mission": "archi/portail", "created": time.time() - 60,
+                                "last_used": time.time() - 30, "awake": True}]
+    item = {"workflow": "Avant-vente", "phase": "Solutioning", "stage": "Architecture cible", "status": "en-revue",
+            "total": 9, "done": 4, "position": 5, "parallel": 0,
+            "phases": [["Lecture", "done"], ["Cadrage", "done"], ["Solutioning", "now"], ["Chiffrage", "todo"],
+                       ["Bidon", "inconnu"]]}
+    hub.saves[sid] = {"published": True, "last_publish": time.time() - 10, "branch": "session/alice", "progress": [item]}
+    handler.home("alice-id", login, {})
+    body, bar = pages[-1]
+    expect("À faire par vous absent", "À faire par vous" in body and "Valider : Architecture cible" in body
+           and f'href="/entrer/{sid}"' in body)
+    expect("barre des zones absente ou état inconnu gardé", 'class="phases"' in body and body.count('<i class="p-') == 4
+           and "Bidon" not in body)
+    expect("mode simple : mots techniques visibles", "Tout votre travail est enregistré dans GitLab" in body
+           and "Continuer" in body and "Mes espaces de travail" in body and '<details class="tech">' in body
+           and "Tout est publié" not in body)
+    expect("premiers pas montrés avec une session", "Bienvenue, Alice" not in body)
+    handler.headers = {"Cookie": f"{hub.prefix}msk=x; {hub.prefix}mode=expert"}
+    handler.home("alice-id", login, {})
+    body, bar = pages[-1]
+    expect("mode expert : mots du mode simple", "Tout est publié" in body and "Reprendre" in body
+           and '<details class="tech">' not in body and 'value="expert" aria-pressed="true"' in bar)
+    expect("aide : glossaire incomplet", hub_pages.glossary().count("<dt>") == len(hub_pages.GLOSSARY) >= 8)
+    expect("info-bulle : pas atteignable au clavier", 'tabindex="0"' in hub_pages.tip("x"))
+    script = (SERVICE / "static" / "hub" / "hub.js").read_text("utf-8")
+    expect("hub.js : assistant de création ou bouton de visite absent", "data-wizard" in script and "[data-visite]" in script)
+    expect("avancement : zone d'état inconnu gardée", avancement.clean([item])[0]["phases"][-1] == ["Chiffrage", "todo"])
+
+
+def check_layers() -> None:
+    for folder in sorted(couches.LAYERS.iterdir()):
+        if (folder / "layer.json").is_file():
+            layer = couches.load(folder.name)
+            icons = {c.get("icon", "layers") for c in (layer.get("nature_cards") or {}).values()}
+            expect(f"couche {folder.name} : icône de nature inconnue du hub", icons <= set(hub_pages.ICONS))
+    layer = json.loads((couches.LAYERS / "myskills" / "layer.json").read_text("utf-8"))
+    layer["nature_cards"]["inconnue"] = {"description": "x"}
+    expect("carte d'une nature absente acceptée", any("nature_cards/inconnue" in e for e in couches.check(layer)))
+
+
 def until(check, seconds: float = 5) -> bool:
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -175,6 +240,9 @@ def main() -> int:
     check_operations()
     with tempfile.TemporaryDirectory(prefix="myskills-interface-") as temp:
         check_home(Path(temp))
+    with tempfile.TemporaryDirectory(prefix="myskills-interface-") as temp:
+        check_welcome(Path(temp))
+    check_layers()
     if hasattr(k8s_sessions, "KubeBackend"):
         check_kubernetes()
     else:

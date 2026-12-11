@@ -451,6 +451,12 @@ try:
     status, _, _, page = request("GET", HUB_HOST, "/missions/nouvelle", alice)
     expect("alice : formulaire de création", status == 200 and 'value="archi"' in page and 'value="myskills/avant-vente"' in page
            and "<optgroup" not in page)
+    expect("alice : création en étapes par cartes absente", "data-wizard" in page and 'class="nat"' in page
+           and 'data-step="1"' in page and "Créer et ouvrir" in page)
+    expect("aide fermée ou vide", request("GET", HUB_HOST, "/aide", alice)[0] == 200 and "<dt>" in request("GET", HUB_HOST, "/aide", alice)[3])
+    status, _, set_cookies, _ = request("POST", HUB_HOST, "/mode", alice, urlencode({"csrf": alice_csrf, "mode": "expert"}), post)
+    expect(f"mode expert non retenu ({status})", status == 303 and any("mode=expert" in c and "Max-Age=" in c for c in set_cookies))
+    expect("mode sans jeton anti-CSRF accepté", request("POST", HUB_HOST, "/mode", alice, urlencode({"mode": "expert"}), post)[0] == 403)
     form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "revue", "description": "Revue du portail"}
     expect("création sans jeton anti-CSRF", request("POST", HUB_HOST, "/missions", alice,
                                                     urlencode({**form, "csrf": ""}), post)[0] == 403)
@@ -529,9 +535,9 @@ try:
     expect(f"publier (formulaire) : retour à l'accueil attendu ({status})", status == 303)
     body = settle(sid, alice)
     expect("échec de publication non signalé", "Publication impossible" in body and "connexion refusée" in body)
-    expect("échec de publication sans marche à suivre", "Réessayez avec Publier" in body)
+    expect("échec de publication sans marche à suivre", "Réessayez avec Envoyer" in body)
     expect("échec de publication sans notification", '"kind": "err"' in body)
-    expect("accueil : échec de publication sans marche à suivre", "Réessayez avec Publier" in request("GET", HUB_HOST, "/", alice)[3])
+    expect("accueil : échec de publication sans marche à suivre", "Réessayez avec Envoyer" in request("GET", HUB_HOST, "/", alice)[3])
     GATE["error"] = "git push : HTTP 403 access denied"
     request("POST", HUB_HOST, f"/sessions/{sid}/publier", alice, form, origin)
     settle(sid, alice)
@@ -543,7 +549,7 @@ try:
            "sera perdu" in body and "Supprimer sans publier" in body and "Publier puis supprimer" in body and "Garder la session" in body)
     expect("session non publiée supprimée sans confirmation", request("GET", session_host, "/echo", alice_s)[0] == 200)
     page = request("GET", HUB_HOST, "/", alice)[3]
-    expect("échec de publication absent de la page d'accueil", "Publication en échec" in page and "Supprimer sans publier" in page)
+    expect("échec de publication absent de la page d'accueil", "Envoi en échec" in page and "Supprimer sans publier" in page)
     expect("garder la session : confirmation encore affichée", request(
         "POST", HUB_HOST, f"/sessions/{sid}/garder", alice, form, {**origin, "HX-Request": "true"})[0] == 200
         and "Supprimer sans publier" not in request("GET", HUB_HOST, "/", alice)[3])
