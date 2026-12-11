@@ -265,6 +265,7 @@ class Hub:
                 rows += [{"path": p["path_with_namespace"], "title": p.get("name") or p["path_with_namespace"],
                           "description": p.get("description") or "", "write": can_write(p, write_level),
                           "egress": egress.of_topics(self.config, p.get("topics") or p.get("tag_list") or []),
+                          "local": couches.LOCAL_TOPIC in (p.get("topics") or p.get("tag_list") or []),
                           "branch": p.get("default_branch") or "main"}
                          for p in batch if discovery.in_scope(self.config, p)]
                 if len(batch) < 100:
@@ -1074,8 +1075,7 @@ class Handler(BaseHTTPRequestHandler):
     def where(self, value: str) -> str:
         """Où se mène une nature (« couche/nature ») : hub (session) ou local (le hub crée seulement le projet)."""
         layer, _, key = value.rpartition("/")
-        info = (self.hub.layers.get(layer or couches.default(self.hub.config), {}).get("nature_cards") or {}).get(key, {})
-        return info.get("where", "hub")
+        return couches.where(self.hub.layers.get(layer or couches.default(self.hub.config), {}), key)
 
     def catalogue(self, groups_of: list, wanted: str | None) -> tuple[str, str]:
         """Catalogue des natures de toutes les couches : cartes à lancer dans le hub (recherche et filtres par famille),
@@ -1253,7 +1253,10 @@ class Handler(BaseHTTPRequestHandler):
                     cost: float | None = None, pending: tuple[bool, bool] = (False, False)) -> str:
         path = html.escape(m["path"])
         read_only = m.get("write") is False and not session
-        if session:
+        if m.get("local") and not session:  # menée sur le poste : le projet GitLab, pas de session
+            action = (f'<a class="btn outline" href="{html.escape(self.hub.gitlab)}/{path}" target="_blank" rel="noopener noreferrer">'
+                      f'Ouvrir dans GitLab{icon("arrow")}</a>')
+        elif session:
             action = f'<a class="btn primary" href="/entrer/{session["id"]}">{"Continuer" if self.simple() else "Reprendre"}{icon("arrow")}</a>'
         elif read_only:
             action = '<span class="muted small">Rôle Developer requis dans GitLab pour ouvrir une session</span>'
@@ -1268,7 +1271,7 @@ class Handler(BaseHTTPRequestHandler):
         steps = skeleton(slot("av", m["path"])) if pending[0] else f'<div id="{slot("av", m["path"])}">{progress_lines(progress)}</div>'
         costs = skeleton(slot("cm", m["path"])) if pending[1] else f'<div id="{slot("cm", m["path"])}">{cost_line(cost)}</div>'
         return f"""<div class="item"><div class="text">{tile(m["path"])}<div class="body"><div class="line"><span class="title">{html.escape(m["title"])}</span>
-<span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}</div>
+<span class="muted small">{path}</span>{'<span class="tag">Lecture seule</span>' if read_only else ""}{'<span class="tag">Sur votre poste</span>' if m.get("local") else ""}</div>
 {f'<div class="muted">{html.escape(m["description"])}</div>' if m.get("description") else ""}{steps}{who}{self.exits_line(m)}{costs}</div></div>
 <div class="go">{action}</div></div>"""
 
@@ -1354,6 +1357,11 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             known = False
         if not known:
             return self.fail("Mission inconnue", "Cette mission n'existe pas ou ne vous est pas ouverte dans GitLab.", 404)
+        row = next((m for m in self.hub.missions(login)[0] if m["path"] == mission), {})
+        if row.get("local"):  # mission qui lit du code : menée sur le poste, jamais dans une session du hub
+            audit("session_refusee", user=login["user"], mission=mission, raison="mission-locale")
+            return self.fail("Mission à mener sur votre poste", "Cette mission lit du code : récupérez son projet GitLab "
+                             "sur votre poste et ouvrez-le avec votre agent.", 409)
         refused = access.check(self.hub.config, mission, login["user"], write=True, action="start")
         if refused:
             audit("session_refusee", user=login["user"], mission=mission)

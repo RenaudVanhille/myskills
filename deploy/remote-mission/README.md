@@ -65,7 +65,8 @@ flowchart LR
   architecture, migration cloud, conformité, maquettes, documentation...), plus celles des autres couches
   (BMAD), avec recherche et filtres par famille. Une nature qui lit du code (`"where": "local"` : revue de
   dossier, rétro-documentation, infrastructure existante) est rangée dans « À mener sur votre poste » : le hub
-  crée le projet GitLab et donne la marche à suivre, sans ouvrir d'espace de travail. Les suites d'une
+  crée le projet GitLab (topic `mission-locale`) et donne la marche à suivre, sans ouvrir d'espace de
+  travail ; dans la liste, son bouton mène au projet GitLab et le hub refuse d'y ouvrir une session. Les suites d'une
   mission (`follow_ups` : évolution, restitution) sont montrées pour information.
 - **Interface qui ne se fige pas** : les actions lourdes (ouvrir, créer, publier, arrêter, supprimer,
   Déconnecter) tournent en tâche de fond dans le hub (`lib/operations.py`), une à la fois par session : un

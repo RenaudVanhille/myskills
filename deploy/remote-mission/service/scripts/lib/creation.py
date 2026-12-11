@@ -155,7 +155,8 @@ def create(config: dict, user: str, group: str, title: str, nature: str, descrip
         raise CreationError(f"groupe {group} illisible avec le jeton de création (code {code})")
     code, project = _call(config, "POST", "/projects", {
         "name": title, "path": path, "namespace_id": found["id"], "description": description,
-        "visibility": "private", "topics": [config["discovery"]["topic"], couches.TOPIC + layer["id"], *topics_of(config, exits)], "default_branch": "main",
+        "visibility": "private", "topics": [config["discovery"]["topic"], couches.TOPIC + layer["id"], *topics_of(config, exits),
+                   *([couches.LOCAL_TOPIC] if couches.where(layer, nature) == "local" else [])], "default_branch": "main",
         "initialize_with_readme": False})
     if code == 400 and "taken" in json.dumps(project):
         raise CreationError(f"une mission {group}/{path} existe déjà")

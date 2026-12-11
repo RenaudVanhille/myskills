@@ -497,6 +497,13 @@ try:
     expect(f"parcours en local : projet non créé ou session ouverte ({status})", status == 200 and "projet créé" in page
            and "git clone" in page and local.get("path") == "archi/retro-facturation" and len(TOKENS) == sessions_before
            and json.loads(local.get("files", {}).get("mission.json", "{}")).get("nature") == "retro-documentation")
+    expect("mission locale sans son topic", "mission-locale" in (local.get("body") or {}).get("topics", [])
+           and "mission-locale" not in made["body"].get("topics", []))
+    home = request("GET", HUB_HOST, "/", alice)[3]
+    expect("mission locale : lien GitLab ou étiquette absents de l'accueil", "Sur votre poste" in home
+           and "/archi/retro-facturation\" target=\"_blank\"" in home)
+    status, _, _, page = request("POST", HUB_HOST, "/sessions", alice, urlencode({"csrf": alice_csrf, "mission": "archi/retro-facturation"}), post)
+    expect(f"mission locale : session ouverte ({status})", status == 409 and "votre poste" in page)
 
     status, headers, _, _ = request("GET", HUB_HOST, f"/entrer/{sid}", alice)
     expect("alice : nouvelle entrée refusée", status == 303 and "/_hub/entrer?ticket=" in headers.get("Location", ""))
