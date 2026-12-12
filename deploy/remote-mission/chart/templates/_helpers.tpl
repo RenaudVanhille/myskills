@@ -39,6 +39,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (list) }}{{ range $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (append $backend.image_pull_secrets .name) }}{{ end }}{{ end -}}
 {{- $config := (dict
       "missions" (dict)
+      "workdir" "/var/lib/myskills-hub"
       "discovery" $discovery
       "allowed_hosts" (concat (list (include "myskills.host" $v.gitlab.url)) ($v.extraAllowedHosts | default list))
       "access" (dict "provider" "gitlab" "api" (printf "%s/api/v4" $gitlab) "token_env" "GITLAB_ACCESS_TOKEN" "read_level" $v.gitlab.readLevel "write_level" $v.gitlab.writeLevel)

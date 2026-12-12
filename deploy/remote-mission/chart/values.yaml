@@ -60,6 +60,12 @@ hub:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}
+  # Données du hub gardées d'un redémarrage à l'autre (invitations de relecteurs), dans un petit volume. Le hub
+  # n'a qu'une réplique (Recreate) : un volume ReadWriteOnce suffit. false : emptyDir, perdu au redémarrage.
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""    # classe chiffrée au repos de préférence (défaut : celle des sessions)
   ingress:
     enabled: true
     className: nginx

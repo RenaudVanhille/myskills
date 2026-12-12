@@ -98,7 +98,7 @@
             "workdir": {
               "type": "string",
               "minLength": 1,
-              "description": "Dossier d'état du hub en backend static (défaut : clones, relatif à la configuration)."
+              "description": "Dossier de travail du hub, inscriptible : invitations de relecteurs, et état des sessions en backend static (défaut : clones, relatif à la configuration ; chart : /var/lib/myskills-hub, volume du hub)."
             },
             "allowed_hosts": {
               "type": "array",
