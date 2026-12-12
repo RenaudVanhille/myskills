@@ -461,7 +461,12 @@ le dit alors en une ligne, d'après le champ `session` du rapport de revue. À �
   vault) ; l'agent `architecture-workflow` la suit sans modification, et
   `build.py` en tire sa page dans `docs/workflows/`.
 
-Les règles complètes sont dans [`AGENTS.md`](AGENTS.md).
+- **Type de session du hub** (une méthode, comme BMAD) : un dossier
+  `deploy/remote-mission/layers/<id>/` et sa cible du `Dockerfile`, voir
+  [Ajouter un type de session](deploy/remote-mission/docs/ajouter-une-couche.md).
+
+Les règles complètes sont dans [`AGENTS.md`](AGENTS.md), le parcours d'une
+contribution dans [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Titres de PR et versions
 

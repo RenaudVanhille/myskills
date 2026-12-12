@@ -463,7 +463,8 @@ et `default_layer` celle des missions sans topic `couche-<id>` (défaut : myskil
 « Nouvelle mission » propose alors méthode et nature ; la mission créée porte le topic `couche-<id>`,
 qui choisit l'image de ses sessions. Sans `layers` : myskills seule, comme avant. Ajouter une couche :
 un dossier `layers/<id>/` (manifeste, consignes), une cible du `Dockerfile` qui pose `SESSION_LAYER`
-et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart : `layers`, `defaultLayer`).
+et prépare tout hors ligne, puis son image dans `layers` de `hub.json` (chart : `layers`, `defaultLayer`). Le
+guide pas à pas, avec tous les fichiers à toucher : [Ajouter un type de session](docs/ajouter-une-couche.md).
 
 ## Images
 
