@@ -934,7 +934,12 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         if not relecteurs.USER.match(name) or name == login["user"]:
             return self.fail("Relecteur refusé", "Donnez le nom d'utilisateur GitLab d'une autre personne.", 400)
         if remove:
-            self.hub.readers.remove(sid, name)
+            try:
+                self.hub.readers.remove(sid, name)
+            except relecteurs.StoreError as error:
+                audit("relecteur_echec", user=login["user"], session=sid, erreur=str(error)[:200])
+                return self.fail("Relecteur non retiré", "Le hub n'a pas pu enregistrer le retrait. Réessayez plus tard ; "
+                                 "si cela persiste, prévenez l'administrateur.", 503)
             audit("relecteur_retire", user=login["user"], session=sid, relecteur=name)
             return self.redirect("/")
         refused = access.check(self.hub.config, record["mission"], name, write=False)
@@ -944,6 +949,10 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             self.hub.readers.add(sid, name)
         except ValueError as error:
             return self.fail("Relecteur refusé", str(error), 400)
+        except relecteurs.StoreError as error:
+            audit("relecteur_echec", user=login["user"], session=sid, erreur=str(error)[:200])
+            return self.fail("Relecteur non invité", "Le hub n'a pas pu enregistrer l'invitation. Réessayez plus tard ; "
+                             "si cela persiste, prévenez l'administrateur.", 503)
         audit("relecteur_invite", user=login["user"], session=sid, relecteur=name, mission=record["mission"])
         self.redirect("/")
 
@@ -1239,6 +1248,10 @@ def main() -> int:
         print(json.dumps(report("check", url=config["hub"]["url"], warnings=egress.problems(config)[1]), ensure_ascii=False))
         return 0
     hub = Hub(config, Path(config["_base"]))
+    problem = hub.readers.writable()
+    if problem:  # invitations impossibles : refusé au démarrage plutôt qu'en erreur au premier clic
+        print(json.dumps(report("serve", errors=[problem]), ensure_ascii=False))
+        return 1
     handler = type("BoundHandler", (Handler,), {"hub": hub})
     server = ThreadingHTTPServer((args.host or "127.0.0.1", args.port), handler)
     server.daemon_threads = True

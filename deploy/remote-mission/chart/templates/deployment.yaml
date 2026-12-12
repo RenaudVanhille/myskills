@@ -31,6 +31,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
+        fsGroup: 10001   # volume des données du hub (invitations de relecteurs) inscriptible par le hub
         seccompProfile: {type: RuntimeDefault}
       {{- if .Values.caSecret }}
       initContainers: {{- include "myskills.caInit" . | nindent 8 }}
@@ -59,6 +60,7 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/myskills, readOnly: true}
             - {name: tmp, mountPath: /tmp}   # racine en lecture seule : squelette d'une nouvelle mission
+            - {name: donnees, mountPath: /var/lib/myskills-hub}   # workdir de hub.json : invitations de relecteurs
             {{- if .Values.secretsStore.enabled }}
             - {name: coffre, mountPath: /mnt/coffre, readOnly: true}   # monté : le module tire les Secrets du coffre
             {{- end }}
@@ -71,6 +73,12 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}
+        - name: donnees
+          {{- if .Values.hub.persistence.enabled }}
+          persistentVolumeClaim: {claimName: {{ include "myskills.name" . }}-donnees}
+          {{- else }}
+          emptyDir: {sizeLimit: 64Mi}   # perdu au redémarrage du hub : invitations à refaire
+          {{- end }}
         - name: config
           configMap: {name: {{ include "myskills.name" . }}-config}
         {{- if .Values.secretsStore.enabled }}

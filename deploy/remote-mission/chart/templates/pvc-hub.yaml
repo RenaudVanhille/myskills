@@ -1,0 +1,15 @@
+{{- if .Values.hub.persistence.enabled }}
+# Données du hub (workdir de hub.json) : invitations de relecteurs gardées d'un redémarrage à l'autre.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "myskills.name" . }}-donnees
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with (.Values.hub.persistence.storageClass | default .Values.sessions.storageClass) }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: {storage: {{ .Values.hub.persistence.size }}}
+{{- end }}

@@ -30,6 +30,10 @@ def allowed(method: str, path: str) -> bool:
     return method in ("GET", "HEAD") and bool(PATHS.match(path.split("?", 1)[0]))
 
 
+class StoreError(RuntimeError):
+    """Invitations impossibles à enregistrer (dossier de travail du hub absent ou en lecture seule)."""
+
+
 class Store:
     def __init__(self, path: Path):
         self.path, self.lock = path, threading.Lock()
@@ -43,10 +47,25 @@ class Store:
             if isinstance(data, dict) else {}
 
     def _write(self, data: dict) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, self.path)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.replace(temp, self.path)
+        except OSError as error:
+            raise StoreError(f"invitations non enregistrées ({type(error).__name__} sur {self.path.parent}) : "
+                             "workdir de hub.json inscriptible attendu") from None
+
+    def writable(self) -> str:
+        """Problème du dossier des invitations (vide : inscriptible), vérifié au démarrage du hub."""
+        probe = self.path.parent / ".ecriture"
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            probe.write_text("", encoding="utf-8")
+            probe.unlink()
+        except OSError as error:
+            return f"workdir : dossier « {self.path.parent} » non inscriptible ({type(error).__name__}) ; invitations de relecteurs impossibles"
+        return ""
 
     def of(self, sid: str) -> list[str]:
         with self.lock:
@@ -78,4 +97,7 @@ class Store:
         with self.lock:
             data = self._read()
             if data.pop(sid, None) is not None:
-                self._write(data)
+                try:
+                    self._write(data)
+                except StoreError:
+                    pass  # la session part quand même ; ses invitations ne servent plus (session absente)

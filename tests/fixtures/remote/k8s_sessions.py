@@ -286,6 +286,28 @@ def main() -> int:
     for template in sorted((SKILLS.parent / "deploy" / "remote-mission" / "chart" / "templates").glob("*.yaml")):
         kinds = [line for line in template.read_text(encoding="utf-8").splitlines() if line.startswith("kind:")]
         expect(f"chart : {template.name} contient {len(kinds)} objets (un seul par fichier)", len(kinds) <= 1)
+    # Données du hub : workdir inscriptible (volume du hub), jamais la ConfigMap en lecture seule.
+    chart = SKILLS.parent / "deploy" / "remote-mission" / "chart"
+    helpers = (chart / "templates" / "_helpers.tpl").read_text(encoding="utf-8")
+    deployment = (chart / "templates" / "deployment.yaml").read_text(encoding="utf-8")
+    expect("chart : workdir du hub absent (ConfigMap en lecture seule)", '"workdir" "/var/lib/myskills-hub"' in helpers
+           and "{name: donnees, mountPath: /var/lib/myskills-hub}" in deployment and "fsGroup: 10001" in deployment
+           and (chart / "templates" / "pvc-hub.yaml").is_file())
+    import relecteurs  # noqa: E402
+    with tempfile.TemporaryDirectory() as folder:
+        blocked = Path(folder) / "fichier"
+        blocked.write_text("", encoding="utf-8")  # un fichier à la place du dossier : non inscriptible, même en root
+        store = relecteurs.Store(blocked / "clones" / "_hub_relecteurs.json")
+        expect("workdir non inscriptible non signalé", "non inscriptible" in store.writable())
+        try:
+            store.add("s" * 32, "carol")
+            expect("invitation non enregistrée sans erreur", False)
+        except relecteurs.StoreError:
+            pass
+        store.drop("s" * 32)  # suppression d'une session jamais bloquée par les invitations
+        good = relecteurs.Store(Path(folder) / "hub" / "_hub_relecteurs.json")
+        good.add("s" * 32, "carol")
+        expect("workdir inscriptible refusé", good.writable() == "" and good.of("s" * 32) == ["carol"])
     print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0
 

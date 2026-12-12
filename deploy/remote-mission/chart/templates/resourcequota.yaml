@@ -9,7 +9,7 @@ metadata:
 spec:
   hard:
     pods: {{ add .maxSessions .nodes 2 (ternary $.Values.egress.replicas 0 $.Values.egress.enabled) | quote }}   # + hub, relais de sortie
-    persistentvolumeclaims: {{ .maxVolumes | quote }}
+    persistentvolumeclaims: {{ add .maxVolumes (ternary 1 0 $.Values.hub.persistence.enabled) | quote }}   # + données du hub
     requests.storage: {{ .storage }}
     limits.memory: {{ .memory }}
 {{- end }}
