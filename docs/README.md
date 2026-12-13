@@ -20,6 +20,7 @@ côté des skills et ne sont pas faites pour être lues d'abord.
 | Comprendre comment une mission est rangée, la reprendre, la mettre à niveau | [Mener une mission](utiliser/missions.md) |
 | Choisir un workflow selon ce que j'ai au départ | [Les workflows](workflows/README.md) |
 | Savoir quel agent ou skill fait quoi | [Agents et skills](utiliser/agents-et-skills.md) |
+| Lire la fiche complète d'un skill ou d'un agent : scripts, options, exemples | [Référence](reference/README.md) |
 | Relire, annoter et valider dans Obsidian | [Le vault Obsidian](utiliser/vault-obsidian.md) |
 | Savoir quel modèle travaille et ce que les agents peuvent faire | [Modèles, coûts et outils autorisés](utiliser/modeles-et-couts.md) |
 
@@ -39,4 +40,4 @@ côté des skills et ne sont pas faites pour être lues d'abord.
 | Savoir où est quoi dans le dépôt et comment vérifier | [Le dépôt](contribuer/depot.md) |
 | Mesurer le coût d'un changement | [Mesurer les coûts](contribuer/mesurer-les-couts.md) |
 | Ajouter un type de session au hub | [Ajouter une couche](../deploy/remote-mission/docs/ajouter-une-couche.md) |
-| Connaître les règles qui font foi | [AGENTS.md](../AGENTS.md) |
+| Connaître les règles qui font foi, et leur raison | [AGENTS.md](../AGENTS.md), [Les règles expliquées](contribuer/regles.md) |
