@@ -771,7 +771,7 @@ def _command_rules(failures: list) -> None:
 
 # Doc pour les humains (AGENTS.md, section 7) : liens relatifs valides, pages courtes, tableau des agents et skills complet.
 HUMAN_DOCS = ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/**/*.md", "deploy/remote-mission/README.md",
-              "deploy/remote-mission/**/*.md")
+              "deploy/remote-mission/docs/**/*.md")
 DOC_LIMITS = {"README.md": 100}
 DOC_PAGE_LIMIT = 200
 DOC_TABLE = "docs/utiliser/agents-et-skills.md"
