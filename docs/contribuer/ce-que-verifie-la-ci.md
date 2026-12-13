@@ -20,15 +20,18 @@ rapport à sa base, ce que `tests/run.py` ne peut pas voir.
 
 | Job | Ce qu'il fait |
 | --- | --- |
-| `scripts` (Linux, macOS, Windows) | `uv run tests/run.py` sur les trois systèmes ; les cas des missions à distance ne tournent que là où ils ont un sens (champ `platforms` de `tests/cases.json`) |
+| `scripts` | `uv run tests/run.py` ; les cas des missions à distance ne tournent que là où ils ont un sens (champ `platforms` de `tests/cases.json`) |
 | `rendus` | les cas lents qui rendent des images (draw.io, Playwright, LibreOffice) |
 | `deploiement` | le chart Helm et le module OpenTofu des missions à distance |
 | `conventional-commits` | le titre de la PR (`scripts/check_commit.py`) |
 | `controle-pr` | `scripts/check_pr.py` face à la base ; son bilan s'affiche dans le résumé du job |
 
-Les jobs d'une PR tournent sur les runners standard de GitHub, sans aucun
-secret. La première PR d'un contributeur externe attend l'accord d'un
-mainteneur avant de lancer la CI : c'est normal, rien n'est à corriger.
+La CI tourne sur les runners du mainteneur, sans aucun secret. Une PR
+venue d'un fork n'y lance rien d'elle-même : après relecture, le mainteneur
+la teste par « Run workflow » (workflow `tests`, numéro de la PR). Tant que
+ce n'est pas fait, aucun job n'apparaît : c'est normal, rien n'est à
+corriger. D'où l'intérêt de lancer `tests/run.py` et `check_pr.py` vous-même
+avant d'ouvrir la PR.
 
 Le miroir GitLab rejoue les mêmes contrôles (job `verifier:depot` de
 `deploy/remote-mission/.gitlab-ci.yml`) avant de construire la moindre image.

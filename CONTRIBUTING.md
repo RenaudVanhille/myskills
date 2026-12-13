@@ -49,9 +49,9 @@ Ce guide dit comment proposer un changement. Les règles qui font foi sont dans
    [Conventional Commits](https://www.conventionalcommits.org/fr/)
    (`feat(cloud-cost): grille GCP`, `fix: ...`) et le modèle de description
    rempli. Fusion en squash seulement. Ne jamais toucher à la main
-   `CHANGELOG.md` ni aux versions : release-please s'en charge. La première
-   PR d'un contributeur externe attend l'accord d'un mainteneur avant que la
-   CI ne tourne.
+   `CHANGELOG.md` ni aux versions : release-please s'en charge. Sur une PR
+   venue d'un fork, la CI ne part pas d'elle-même : le mainteneur la lance
+   après relecture. Lancez donc les étapes 6 et 8 vous-même avant.
 
 Où est quoi, fichiers générés et commandes de vérification :
 [Le dépôt](docs/contribuer/depot.md).
