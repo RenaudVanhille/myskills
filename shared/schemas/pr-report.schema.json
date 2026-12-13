@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pr-report.schema.json",
+  "title": "Rapport de check_pr.py",
+  "type": "object",
+  "required": ["base", "title", "perimetre", "ruptures", "dependances", "lint", "jetons", "errors", "warnings"],
+  "additionalProperties": false,
+  "properties": {
+    "base": {"type": "string", "description": "Référence de comparaison."},
+    "title": {"type": ["string", "null"], "description": "Titre de la PR vérifié pour les ruptures."},
+    "perimetre": {
+      "type": ["object", "null"],
+      "required": ["niveau", "skills", "agents", "workflows", "sensibles", "raisons"],
+      "properties": {
+        "niveau": {"enum": ["simple", "renforcée"], "description": "Revue demandée."},
+        "skills": {"type": "array", "items": {"type": "string"}},
+        "agents": {"type": "array", "items": {"type": "string"}},
+        "workflows": {"type": "array", "items": {"type": "string"}},
+        "sensibles": {"type": "array", "items": {"type": "string"}, "description": "Fichiers des zones sensibles de CODEOWNERS."},
+        "raisons": {"type": "array", "items": {"type": "string"}, "description": "Pourquoi la revue est renforcée."}
+      }
+    },
+    "ruptures": {"type": "array", "items": {"type": "string"}, "description": "Ruptures de contrat par rapport à la base."},
+    "dependances": {"type": "array", "items": {"type": "string"}, "description": "Paquets ajoutés à shared/dependencies.json."},
+    "lint": {
+      "type": ["object", "null"],
+      "required": ["fait", "fichiers", "nouvelles"],
+      "properties": {
+        "fait": {"type": "boolean"},
+        "fichiers": {"type": "integer", "minimum": 0},
+        "nouvelles": {"type": "array", "items": {"type": "string"}, "description": "Alertes de sécurité absentes de la base."}
+      }
+    },
+    "jetons": {
+      "type": ["object", "null"],
+      "required": ["descriptions", "notes", "mesure_attendue"],
+      "properties": {
+        "descriptions": {
+          "type": "object",
+          "required": ["avant", "apres", "delta_jetons"],
+          "properties": {
+            "avant": {"type": "integer", "description": "Caractères des descriptions de skills et d'agents dans la base."},
+            "apres": {"type": "integer"},
+            "delta_jetons": {"type": "integer", "description": "Estimation (caractères / 4) de ce que chaque session gagne ou perd."}
+          }
+        },
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "mesure_attendue": {"type": "boolean", "description": "Agent, workflow ou SKILL.md existant changé : mesure de coût à faire."}
+      }
+    },
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}

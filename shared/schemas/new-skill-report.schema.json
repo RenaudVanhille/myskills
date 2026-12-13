@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "new-skill-report.schema.json",
+  "title": "Rapport de new_skill.py",
+  "type": "object",
+  "required": ["skill", "script", "files", "dry_run", "next", "errors", "warnings"],
+  "additionalProperties": false,
+  "properties": {
+    "skill": {"type": "string"},
+    "script": {"type": "string", "description": "Script de départ du skill."},
+    "files": {"type": "array", "items": {"type": "string"}, "description": "Fichiers écrits (ou qui le seraient avec --dry-run)."},
+    "dry_run": {"type": "boolean"},
+    "next": {"type": "array", "items": {"type": "string"}, "description": "Étapes suivantes, dans l'ordre."},
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}
