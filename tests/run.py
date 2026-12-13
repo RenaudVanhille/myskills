@@ -712,10 +712,11 @@ def _version_rules(failures: list) -> None:
 
 
 PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+FORK_GUARD = "github.event.pull_request.head.repo.full_name == github.repository"
 
 
 def _ci_rules(failures: list) -> None:
-    """CI ouverte aux forks : rien de privilégié sur une PR, actions et images épinglées par empreinte."""
+    """CI ouverte aux forks : rien de privilégié ni de runner privé pour une PR de fork, actions et images épinglées."""
     for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
         where = path.relative_to(ROOT).as_posix()
@@ -733,9 +734,13 @@ def _ci_rules(failures: list) -> None:
                                 "(@<sha de 40 caractères> # vX.Y.Z)")
             if on_pr and "secrets." in code:
                 failures.append(f"{where}:{number} : secret dans un workflow lancé par une PR (fork compris)")
-            if on_pr and "vars.RUNNER" in code and "github.event_name == 'push'" not in code:
-                failures.append(f"{where}:{number} : runner auto-hébergé possible pour une PR ; réservez-le aux "
-                                "push (github.event_name == 'push')")
+        # Runners auto-hébergés : chaque job qui y tourne écarte les PR de forks (relues, puis lancées à la main).
+        jobs = re.split(r"^  ([\w-]+):[ \t]*$", text.split("\njobs:", 1)[-1], flags=re.M)
+        for name, block in zip(jobs[1::2], jobs[2::2]):
+            private = "vars.RUNNER" in block or "self-hosted" in block
+            if on_pr and private and FORK_GUARD not in block:
+                failures.append(f"{where} : job {name} sur runner auto-hébergé sans écarter les PR de forks "
+                                f"(if: ... {FORK_GUARD})")
     # Pipeline GitLab et images : outils et bases épinglés par empreinte, comme les actions.
     gitlab = ROOT / "deploy" / "remote-mission" / ".gitlab-ci.yml"
     if gitlab.is_file():
