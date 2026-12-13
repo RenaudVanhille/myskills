@@ -5,7 +5,7 @@
 # Cible : variable DEPLOY_TARGET du projet. azure : images dans l'ACR existant, cluster AKS (OpenTofu), chart ;
 # kubernetes : chart seul, sur un cluster existant ; vide : vérifications seulement. Pipelines planifiés (AKS_ACTION
 # stop ou start) : arrêt et démarrage du cluster hors des heures d'usage. Variables, rôles et menaces couvertes :
-# README, section « Déployer depuis GitLab CI ». Aucun secret dans ce fichier ni dans les journaux.
+# docs/missions-a-distance/exploitation/ci-gitlab.md. Aucun secret dans ce fichier ni dans les journaux.
 #
 # Chaîne d'approvisionnement : chaque image d'outil est épinglée par empreinte, chaque binaire téléchargé est
 # vérifié contre une empreinte écrite ici (pas contre un fichier servi avec lui), les fournisseurs OpenTofu contre
@@ -57,7 +57,7 @@ variables:
   - |
     debut() { printf '\e[0Ksection_start:%s:%s[collapsed=%s]\r\e[0K%s\n' "$(date +%s)" "$1" "${3:-false}" "$2"; }
     fin() { printf '\e[0Ksection_end:%s:%s\r\e[0K\n' "$(date +%s)" "$1"; }
-    requis() { for v in "$@"; do [ -n "$(eval echo "\${$v:-}")" ] || { echo "variable $v manquante (README, « Déployer depuis GitLab CI »)" >&2; return 1; }; done; }
+    requis() { for v in "$@"; do [ -n "$(eval echo "\${$v:-}")" ] || { echo "variable $v manquante (docs/missions-a-distance/exploitation/ci-gitlab.md)" >&2; return 1; }; done; }
     reessaie() {  # commande... : relancée (3 essais) si l'accès au cluster par l'agent GitLab tombe (KAS instable)
       n=1
       while :; do

@@ -454,17 +454,20 @@ def _stale_files(skills: dict, agents: dict) -> list[str]:
         if not copy.exists() or copy.read_text(encoding="utf-8") != text:
             stale.append(copy.relative_to(ROOT).as_posix())
     meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}
-    for file, expected in (("CATALOG.md", contracts_lib.build_catalog_md(meta)),
-                           ("catalog.json", contracts_lib.build_catalog_json(meta)),
+    for file, expected in (("catalog.json", contracts_lib.build_catalog_json(meta)),
                            ("skills/agent-handoff/scripts/lib/routes.json", contracts_lib.build_routes(meta))):
         target = ROOT / file
         if not target.exists() or target.read_text(encoding="utf-8") != expected:
             stale.append(file)
-    docs = workflow_docs()
+    from reference_docs import DOCS as REFERENCE, reference_docs
+    docs = {**workflow_docs(), **reference_docs(meta)}
     for path, expected in docs.items():
         if not path.exists() or path.read_text(encoding="utf-8") != expected:
             stale.append(path.relative_to(ROOT).as_posix())
-    return stale + [p.relative_to(ROOT).as_posix() for p in DOCS.glob("*.md") if p not in docs]
+    extra = [p for folder in (DOCS, REFERENCE) for p in folder.rglob("*.md") if p not in docs]
+    if (ROOT / "CATALOG.md").exists():
+        extra.append(ROOT / "CATALOG.md")
+    return stale + [p.relative_to(ROOT).as_posix() for p in extra]
 
 
 def _provider_failures(skills: dict) -> list[str]:

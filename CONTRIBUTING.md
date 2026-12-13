@@ -16,11 +16,11 @@ Ce guide dit comment proposer un changement. Les règles qui font foi sont dans
 ## Le cycle d'une contribution
 
 1. **Une branche, un sujet.** Une PR = un sujet = une ligne du `CHANGELOG.md`.
-2. **Réutiliser avant de créer.** Regarder [`CATALOG.md`](CATALOG.md) : étendre
+2. **Réutiliser avant de créer.** Regarder [la référence](docs/reference/README.md) : étendre
    un skill ou un agent existant vaut mieux qu'en ajouter un.
 3. **Écrire le contrat d'abord** (`contract.json` du skill,
    `src/agents/<nom>.contract.json` de l'agent) : niveau, scripts, options,
-   schémas d'entrée et de rapport. Les sections « Contrat », `CATALOG.md` et
+   schémas d'entrée et de rapport. Les sections « Contrat », les fiches de `docs/reference/` et
    `catalog.json` en sont générées.
 4. **Générer** : `uv run scripts/build.py`. On ne modifie jamais un fichier
    généré (agents Claude Code et Copilot, `layers/lecture.json`, pages de
@@ -52,7 +52,7 @@ Où est quoi, fichiers générés et commandes de vérification :
 | Un agent | `src/agents/<nom>.md` (avec le marqueur `{{niveaux}}`) et `<nom>.contract.json` ; les schémas des messages entre agents se mettent à jour seuls | AGENTS.md §4 |
 | Un workflow | `skills/decision-log/workflows/<nom>.json` (étapes avec niveau, skills, livrables, contrôles, consignes) ; le moteur la suit sans modification et `build.py` en tire sa page dans `docs/workflows/` | AGENTS.md §2, « Workflows » |
 | Un type de note du vault | une entrée dans `skills/markdown-to-obsidian/scripts/lib/vault-ontology.json` ; le skill qui l'écrit le déclare dans `vault.writes` de son contrat | AGENTS.md §2, « Vault Obsidian » |
-| Un type de session du hub (méthode, comme BMAD) | `deploy/remote-mission/layers/<id>/` | [Ajouter un type de session](deploy/remote-mission/docs/ajouter-une-couche.md) |
+| Un type de session du hub (méthode, comme BMAD) | `deploy/remote-mission/layers/<id>/` | [Ajouter un type de session](docs/contribuer/ajouter-une-couche.md) |
 
 ## Ce qui ne se négocie pas
 

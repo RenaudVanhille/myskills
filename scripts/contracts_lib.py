@@ -5,7 +5,7 @@ Les fichiers JSON font foi :
     src/agents/<nom>.contract.json        contrat d'un agent (shared/schemas/agent-contract.schema.json)
     shared/schemas/handoff.schema.json    message de passage entre agents
     shared/schemas/agent-report.schema.json  rapport final d'un agent
-La section « Contrat » des SKILL.md et des agents, CATALOG.md et catalog.json
+La section « Contrat » des SKILL.md et des agents, docs/reference/ et catalog.json
 en sont générés par scripts/build.py.
 """
 
@@ -262,11 +262,11 @@ def fields_line(obj: dict) -> str:
     return ", ".join(parts) + (f" ; facultatifs : {', '.join(optional)}" if optional else "")
 
 
-def render_skill(contract: dict, full: bool = False) -> str:
+def render_skill(contract: dict) -> str:
     """Section courte : les champs des rapports restent dans contract.json (le
     modèle les lit de toute façon dans la sortie des scripts). Dans SKILL.md,
     lu à chaque appel du skill, les codes de sortie sont résumés (0 succès,
-    1 erreur, rapport à lire) ; CATALOG.md (full) les garde en entier."""
+    1 erreur, rapport à lire) ; docs/reference/ les garde en entier."""
     lines = ["## Contrat", "",
              "Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports en JSON Schema).", "",
              f"- **Niveau** : {contract['level']} ({LEVEL_HINTS[contract['level']]}).",
@@ -277,17 +277,10 @@ def render_skill(contract: dict, full: bool = False) -> str:
         tag = " (maintenance du dépôt)" if script.get("maintenance") else ""
         kind = {"json": "rapport JSON", "text": "rapport texte", "none": "pas de rapport"}[report["format"]]
         codes = " ; ".join(f"{code} {meaning}" for code, meaning in script["exit_codes"].items())
-        if full:
-            lines.append(f"- **`{script['name']}`**{tag} : {script['role']} {kind[0].upper() + kind[1:]}, "
-                         f"codes de sortie : {codes}.")
-            if script.get("input"):
-                lines.append("  Description JSON validée avant tout traitement : clé inconnue, type ou valeur hors "
-                             "liste donnent une erreur avec son chemin ; `--schema` affiche le JSON Schema.")
-            continue
         checked = " ; description validée, `--schema` affiche son JSON Schema" if script.get("input") else ""
         lines.append(f"- **`{script['name']}`**{tag} : {script['role']} {kind[0].upper() + kind[1:]} "
                      f"(0 succès, 1 erreur{checked}).")
-    if contract["scripts"] and not full:
+    if contract["scripts"]:
         lines.append("- **Lancement** : `uv run \"<dossier du skill>/scripts/<script>\" ...`, chemin complet écrit "
                      "dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent "
                      "y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du "
@@ -428,27 +421,3 @@ def build_routes(agents_meta: dict[str, dict]) -> str:
                    for name, contract in skill_contracts().items()],
     }
     return json.dumps(data, ensure_ascii=False, indent=1) + "\n"
-
-
-def build_catalog_md(agents_meta: dict[str, dict]) -> str:
-    lines = ["# Catalogue des agents et des skills", "",
-             "Fichier généré par `scripts/build.py` : ne pas le modifier à la main. Les",
-             "contrats qui font foi sont en JSON : `skills/<nom>/contract.json`,",
-             "`src/agents/<nom>.contract.json` et les schémas de `shared/schemas/`. La",
-             "version machine de ce catalogue est [`catalog.json`](catalog.json).", "",
-             "## Messages entre agents", "",
-             "- Message de passage : [`shared/schemas/handoff.schema.json`](shared/schemas/handoff.schema.json).",
-             "  Champs : " + fields_line(schema("handoff")) + ".",
-             "- Rapport final : [`shared/schemas/agent-report.schema.json`](shared/schemas/agent-report.schema.json).",
-             "  Champs : " + fields_line(schema("agent-report")) + ".", "", "## Agents", ""]
-    for name, contract in agent_contracts().items():
-        meta = agents_meta[name]
-        body = render_agent(contract).split("\n", 2)[2]
-        body = body[:body.index("\nLes demandes que tu reçois")].strip()
-        skills = ", ".join(f"`{s.strip()}`" for s in meta.get("skills", "").split(",") if s.strip())
-        lines += [f"### `{name}`", "", meta["description"].strip('"'), "", f"**Skills** : {skills}", "", body, ""]
-    lines += ["## Skills", ""]
-    for name, contract in skill_contracts().items():
-        body = render_skill(contract, full=True).split("\n", 2)[2].replace("](contract.json)", f"](skills/{name}/contract.json)")
-        lines += [f"### `{name}`", "", skill_description(name), "", body.strip(), ""]
-    return "\n".join(lines).rstrip() + "\n"
