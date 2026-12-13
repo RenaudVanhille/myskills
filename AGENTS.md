@@ -237,6 +237,12 @@ Chaque étape d'un workflow valide ce qu'elle reçoit et ce qu'elle produit.
   `.drawio.png`. La charte graphique commune est `shared/references/style.md`.
 - Un skill repris d'un tiers cite sa source et respecte sa licence ; le
   dépôt est sous licence MIT.
+- Documentation : ce qui sert aux humains va dans `README.md` (accueil
+  court), `CONTRIBUTING.md` et `docs/` ; ce qui sert aux agents dans
+  `SKILL.md`, `references/` et ce fichier. Un fait à un seul endroit, les
+  autres pages y renvoient. Liens relatifs valides, `README.md` sous 100
+  lignes et chaque page écrite à la main de `docs/` sous 200 lignes
+  **(vérifiée)**.
 
 ## 8. Avant de livrer un skill ou un agent
 
@@ -253,7 +259,9 @@ Chaque étape d'un workflow valide ce qu'elle reçoit et ce qu'elle produit.
 4. Pour un agent, un cas dans `tests/agent-cases.json`, avec des contrôles
    sans modèle (`checks`) **(vérifiée)** ; mesure du coût avec
    `tests/cost.py` si le comportement change.
-5. README à jour (tableaux des skills et des agents).
+5. Doc à jour : une ligne dans `docs/utiliser/agents-et-skills.md` pour
+   un nouveau skill ou agent **(vérifiée)**, et la page de `docs/` qui
+   parle de ce qui change.
 
 ## 9. Commits, PR et versions
 

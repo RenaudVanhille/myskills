@@ -766,6 +766,64 @@ def _command_rules(failures: list) -> None:
                     failures.append(f"{doc.relative_to(ROOT).as_posix()} : {script} {option} inconnue du script")
 
 
+# Doc pour les humains (AGENTS.md, section 7) : liens relatifs valides, pages courtes, tableau des agents et skills complet.
+HUMAN_DOCS = ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/**/*.md", "deploy/remote-mission/README.md",
+              "deploy/remote-mission/docs/**/*.md")
+DOC_LIMITS = {"README.md": 100}
+DOC_PAGE_LIMIT = 200
+DOC_TABLE = "docs/utiliser/agents-et-skills.md"
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.M | re.S)
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+
+
+def doc_anchors(text: str) -> set[str]:
+    """Ancres des titres d'une page Markdown, calculées comme GitHub (minuscules, ponctuation retirée,
+    espaces en tirets, -1, -2... pour les doublons)."""
+    anchors, seen = set(), {}
+    for title in re.findall(r"^#{1,6}\s+(.+?)\s*#*$", FENCE.sub("", text), re.M):
+        title = re.sub(r"`([^`]*)`", r"\1", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title))
+        slug = re.sub(r"[^\w\- ]", "", title.strip().lower()).replace(" ", "-")
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        anchors.add(slug if not count else f"{slug}-{count}")
+    return anchors
+
+
+def _doc_rules(failures: list) -> None:
+    pages = sorted({p for pattern in HUMAN_DOCS for p in ROOT.glob(pattern) if p.is_file()})
+    anchors: dict[Path, set[str]] = {}
+    for page in pages:
+        rel = page.relative_to(ROOT).as_posix()
+        text = page.read_text(encoding="utf-8")
+        lines = text.count("\n")
+        generated = text.startswith("<!-- Fichier généré")
+        limit = DOC_LIMITS.get(rel, DOC_PAGE_LIMIT if rel.startswith("docs/") and not generated else None)
+        if limit and lines > limit:
+            failures.append(f"doc : {rel} fait {lines} lignes, {limit} au plus ; découpez-la en pages liées")
+        body = re.sub(r"`[^`\n]*`", "", FENCE.sub("", text))
+        for target in LINK.findall(body):
+            if re.match(r"[a-z][a-z0-9+.-]*:", target, re.I):
+                continue
+            path, _, anchor = target.partition("#")
+            dest = (page.parent / path).resolve() if path else page
+            if not dest.exists():
+                failures.append(f"doc : {rel} : lien vers {target}, fichier introuvable")
+                continue
+            if anchor and dest.suffix == ".md":
+                if dest not in anchors:
+                    anchors[dest] = doc_anchors(dest.read_text(encoding="utf-8"))
+                if anchor not in anchors[dest]:
+                    failures.append(f"doc : {rel} : lien vers {target}, ancre introuvable")
+    table = (ROOT / DOC_TABLE).read_text(encoding="utf-8").split("\n## Skills et agents externes")[0]
+    listed = set(re.findall(r"^\| `([a-z0-9-]+)` \|", table, re.M))
+    expected = {p.name for p in (ROOT / "skills").iterdir() if (p / "SKILL.md").is_file()}
+    expected |= set(contracts_lib.agent_contracts())
+    for name in sorted(expected - listed):
+        failures.append(f"doc : {name} absent de {DOC_TABLE} (une ligne par skill et par agent)")
+    for name in sorted(listed - expected):
+        failures.append(f"doc : {name} dans {DOC_TABLE} n'est ni un skill ni un agent")
+
+
 def check_rules() -> dict:
     """Règles mécaniques d'AGENTS.md, celles marquées « vérifiée »."""
     failures, notices = [], []
@@ -780,6 +838,7 @@ def check_rules() -> dict:
     _version_rules(failures)
     _network_rules(failures)
     _command_rules(failures)
+    _doc_rules(failures)
     return {"id": "regles", "skill": "tous", "ok": not failures, "failures": failures, "out": None,
             "notices": notices}
 
