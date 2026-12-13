@@ -172,6 +172,22 @@ def contract(name: str, level: str, script: str) -> dict:
     }
 
 
+LISTING = "docs/utiliser/agents-et-skills.md"
+
+
+def add_listing_row(text: str, name: str, description: str) -> str | None:
+    """Ajoute la ligne du skill à la fin du dernier tableau de la section « Skills » de la page des agents et skills
+    (règle `doc` de tests/run.py) ; None si la page n'a pas la forme attendue."""
+    end = text.find("\n## ", text.find("\n## Skills\n") + 1)
+    if "\n## Skills\n" not in text or end < 0:
+        return None
+    lines = text[:end].rstrip("\n").split("\n")
+    if not lines[-1].startswith("| "):
+        return None
+    role = description.split(". ")[0].rstrip(".").replace("|", "/")
+    return "\n".join([*lines, f"| `{name}` | {role} |"]) + "\n" + text[end:]
+
+
 def insert_case(text: str, line: str) -> str:
     """Ajoute une entrée à la fin de la liste « cases » d'un fichier JSON écrit à la main, sans le reformater."""
     end = text.rstrip().rfind("]")
@@ -231,6 +247,15 @@ def main() -> int:
         "tests/triggers.json": insert_case((ROOT / "tests/triggers.json").read_text(encoding="utf-8"),
                                            json.dumps({"prompt": args.demande, "skill": name}, ensure_ascii=False)),
     }
+    listing = ROOT / LISTING
+    if listing.is_file():
+        added = add_listing_row(listing.read_text(encoding="utf-8"), name, args.description)
+        if added:
+            edits[LISTING] = added
+            report["warnings"].append(f"{name} ajouté au dernier tableau de {LISTING} : déplacez la ligne "
+                                      "dans le tableau de sa famille et affinez son rôle")
+        else:
+            report["warnings"].append(f"ajoutez une ligne pour {name} dans {LISTING}")
     for path, text in {**files, **edits}.items():
         report["files"].append(path)
         if not args.dry_run:
@@ -239,9 +264,6 @@ def main() -> int:
     report["next"] = [f"écrire la logique de skills/{name}/scripts/{script} et son schéma dans contract.json",
                       "uv run scripts/build.py",
                       f"uv run tests/run.py --only {name},regles,contrats"]
-    listing = ROOT / "docs" / "utiliser" / "agents-et-skills.md"
-    if listing.is_file():
-        report["warnings"].append(f"ajoutez une ligne pour {name} dans docs/utiliser/agents-et-skills.md")
     print(json.dumps(report, ensure_ascii=False))
     return 0
 
