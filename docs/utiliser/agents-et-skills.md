@@ -2,8 +2,8 @@
 
 Pour qui veut savoir qui fait quoi. L'agent `orientation` choisit pour vous :
 vous n'avez pas besoin de connaître ces noms pour commencer. La fiche
-complète de chaque skill (scripts, options, entrées et sorties) est son
-`SKILL.md` et son `contract.json`, qui font foi.
+complète de chaque agent et de chaque skill (entrées, sorties, scripts,
+options, exemples) est dans [la référence](../reference/README.md).
 
 ## Comment ils travaillent ensemble
 

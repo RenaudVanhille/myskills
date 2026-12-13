@@ -16,11 +16,11 @@ Ce guide dit comment proposer un changement. Les règles qui font foi sont dans
 ## Le cycle d'une contribution
 
 1. **Une branche, un sujet.** Une PR = un sujet = une ligne du `CHANGELOG.md`.
-2. **Réutiliser avant de créer.** Regarder [`CATALOG.md`](CATALOG.md) : étendre
+2. **Réutiliser avant de créer.** Regarder [la référence](docs/reference/README.md) : étendre
    un skill ou un agent existant vaut mieux qu'en ajouter un.
 3. **Écrire le contrat d'abord** (`contract.json` du skill,
    `src/agents/<nom>.contract.json` de l'agent) : niveau, scripts, options,
-   schémas d'entrée et de rapport. Les sections « Contrat », `CATALOG.md` et
+   schémas d'entrée et de rapport. Les sections « Contrat », les fiches de `docs/reference/` et
    `catalog.json` en sont générées.
 4. **Générer** : `uv run scripts/build.py`. On ne modifie jamais un fichier
    généré (agents Claude Code et Copilot, `layers/lecture.json`, pages de
