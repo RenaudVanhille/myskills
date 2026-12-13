@@ -1,0 +1,75 @@
+# Mener une mission
+
+Pour qui mène une avant-vente, une revue ou tout autre workflow. Les étapes de
+chaque workflow sont décrites dans [les pages des workflows](../workflows/README.md),
+les mots maison dans le [glossaire](../glossaire.md). Pour un premier essai
+guidé, voir [Votre première mission](../demarrer/premiere-mission.md).
+
+## Une mission = un répertoire
+
+Une mission vit dans un répertoire à elle : les documents reçus, le vault
+Obsidian, le journal et les livrables. Les skills restent installés une fois
+pour toutes ; seules les données vivent dans la mission.
+
+L'agent `orientation` ouvre la mission au démarrage. À la main, c'est
+`mission.py init DOSSIER --nature NATURE --name NOM` (skill
+`mission-workspace`), qui crée :
+
+| Élément | Rôle |
+| --- | --- |
+| `mission.json` | nature, nom, client, échéance, workflows de la mission |
+| `documents/` | les documents reçus, à déposer ici |
+| `code/` ou `infra/` | le code à lire, pour une revue, une rétro-documentation ou un existant cloud |
+| `vault/` | le vault Obsidian de la mission, mémoire partagée |
+| `workflow.json`, `journal.md` | l'état du workflow de la nature, et sa version lisible |
+| `donnees/` | les fichiers machine des scripts (JSON, CSV, Mermaid...) |
+
+La nature choisit le workflow démarré : `avant-vente`, `revue` (workflow
+`revue-dossier`), `cadrage`, `architecture`, `migration-cloud`, `conformite`,
+`maquettes`, `documentation`, `retro-documentation`, `cloud-existant`.
+
+## Ce qui reste à la racine
+
+À la racine d'un workflow ne restent que les fichiers lisibles : Markdown,
+schémas, documents. Une seule version de chaque livrable :
+
+- `journal.py` garde chaque version validée dans `.historique/ETAPE/DATE/`
+  (dans une mission avec son dépôt git, un commit `valide(ETAPE)`) ;
+- `mission.py tidy DOSSIER` (à blanc, puis `--apply`) range dans
+  `.historique/` les copies de sauvegarde (`.avant-*`, `.v1-*`,
+  `.before-*`) et les dossiers de travail (`_tmp`) d'une mission existante.
+
+## Après une mise à jour de myskills
+
+L'agent `orientation` remet à niveau la mission où il entre, sans question :
+`mission.py upgrade DOSSIER --apply` (à blanc sans `--apply`). Les workflows
+suivent leur définition actuelle sans perdre l'avancement ; `journal.md`, les
+liens des livrables, l'archive et la mémoire du vault sont refaits. L'état
+d'avant reste dans le dépôt git de la mission : commit `before`, et
+`git revert` du commit `upgrade(mission)` pour revenir.
+
+## Reprendre dans une nouvelle session
+
+Tout l'état d'un workflow est sur disque (`workflow.json`, journal, vault,
+commit à chaque validation). Après la validation de n'importe quelle étape,
+une nouvelle conversation de l'outil reprend le workflow par
+`journal.py status` sans rien perdre.
+
+C'est conseillé :
+
+- après un retour ou une validation qui remet des étapes à reprendre (sinon
+  la reprise relit l'ancienne version dans la conversation) ;
+- quand une zone se termine (lecture, cadrage, solutioning, chiffrage) ;
+- après une étape complexe (architectures, domaines).
+
+L'agent le dit alors en une ligne, d'après le champ `session` du rapport de
+revue. À éviter tant qu'une étape lancée en parallèle est encore en cours.
+
+## Valider ou faire un retour
+
+Chaque étape s'arrête sur une porte de revue : vous relisez ses livrables,
+puis vous validez ou faites un retour, dans la conversation ou dans Obsidian
+(voir [Le vault Obsidian](vault-obsidian.md)). Un retour remet l'étape à
+reprendre ; à sa nouvelle validation, seules les étapes qui en dépendent et
+dont une entrée a changé sont reprises. Chaque choix, hypothèse, question et
+validation est noté au journal (`D-001`, `D-002`...).

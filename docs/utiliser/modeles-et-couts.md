@@ -1,0 +1,53 @@
+# Modèles, coûts et outils autorisés
+
+Pour qui veut savoir quel modèle travaille, combien cela coûte et ce que les
+agents ont le droit de faire. Mesurer le coût d'un changement relève de
+[la contribution](../contribuer/mesurer-les-couts.md).
+
+## Un niveau, un modèle
+
+Chaque skill, agent et étape de workflow déclare un niveau : **simple**
+(commandes, conversions et constructions par script), **moyen** (rédiger une
+description JSON, corriger une erreur, intégrer un retour) ou **complexe**
+(concevoir et noter des architectures, analyser des menaces, relire un
+rendu). [`shared/models.json`](../../shared/models.json) donne le modèle de
+chaque niveau par outil :
+
+| Niveau | Classe | Claude Code | Copilot (repli dans l'ordre) | OpenCode, Kiro | Hermes |
+| --- | --- | --- | --- | --- | --- |
+| simple | léger | `haiku` | Claude Haiku 5.5, GPT-6 Luna | `install.py --models` | session |
+| moyen | standard | `sonnet` | Claude Sonnet 5.5, GPT-6.1 Sol | `install.py --models` | session |
+| complexe | puissant | `opus` | Claude Opus 5.5, GPT-6.1 Sol | `install.py --models` | session |
+
+`scripts/build.py` en tire le `model` des agents Claude Code et Copilot et
+leur consigne : chaque agent travaille à son niveau, monte d'un niveau si une
+action échoue, et ne confie à un sous-agent qu'un lot ou une étape d'un
+autre niveau, avec le modèle de ce niveau. Changer de modèle : modifier
+`shared/models.json`, puis `uv run scripts/build.py`. Les identifiants
+d'OpenCode (`fournisseur/modèle`) et de Kiro dépendent de l'abonnement : ils
+se donnent à l'installation, `uv run scripts/install.py --models
+mes-modeles.json` (`{"opencode": {"simple": "anthropic/claude-haiku-4-5",
+...}}`) ; sans eux, l'outil garde le modèle de la session.
+
+Les étapes indépendantes d'un workflow (`after` dans sa définition : revue
+et chiffrage après les schémas, par exemple) et les analyses d'une même
+revue (menaces, Well-Architected, ATAM, AIPD) se mènent en parallèle, chacune
+dans un sous-agent du niveau de son travail, avec un contexte court.
+
+## Outils autorisés aux agents
+
+Chaque agent n'a que le strict nécessaire : lecture et écriture de fichiers,
+le shell pour les commandes de conversion et d'export, et le lancement d'un
+sous-agent (pour les niveaux, plus haut). Aucun accès web : la
+conversion reste locale.
+
+| Outil | Outils de l'agent | Commandes shell |
+| --- | --- | --- |
+| Claude Code | `Read, Write, Edit, Bash, Skill, Agent` | Toutes (Claude Code ne filtre pas les commandes au niveau de l'agent) |
+| GitHub Copilot | `read, edit, execute, agent` | Toutes |
+| OpenCode | `read, glob, edit, skill, subagent` + `shell` filtré | Seulement la liste `commands` de l'agent |
+| Kiro | `read, write, shell, subagent`, `web` exclu | Liste `commands` approuvée d'office, les autres sur confirmation |
+| Hermes | Outils de la session (pas d'agents) | Toutes |
+
+La liste des commandes autorisées se trouve dans le champ `commands` de
+chaque agent source (`src/agents/`).
