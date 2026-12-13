@@ -41,6 +41,11 @@ jobs:
           # des dépendances (onnxruntime pour MarkItDown).
           python-version: "3.13"
       - name: Tests des scripts
+        # Dossiers temporaires sur le disque du dépôt : sous Windows, le runner GitHub met le dépôt sur D: et
+        # TEMP sur C:, et un lien relatif entre deux lecteurs n'existe pas (les cas de liens échoueraient).
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         run: uv run tests/run.py
 
   # Cas lents de run.py (navigateur, Pandoc, Docling) et export réel par

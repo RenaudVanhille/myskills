@@ -155,7 +155,8 @@ def run_step(step: dict, out: Path, failures: list[str]) -> None:
     script = expand(step["script"], out)
     command = runner() + [script] + [expand(arg, out) for arg in step.get("args", [])]
     # "env" : variables propres à l'étape (cache isolé, mode hors ligne...).
-    env = {**os.environ, **{k: expand(v, out) for k, v in step.get("env", {}).items()}}
+    # PYTHONUTF8 : sorties des scripts en UTF-8, lues comme telles, même sous Windows (cp1252 par défaut).
+    env = {**os.environ, "PYTHONUTF8": "1", **{k: expand(v, out) for k, v in step.get("env", {}).items()}}
     # "cwd" : dossier de travail de l'étape (fichiers de .myskills-tmp/ hors du dépôt).
     cwd = expand(step["cwd"], out) if "cwd" in step else None
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env, cwd=cwd)
