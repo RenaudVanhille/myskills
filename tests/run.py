@@ -99,6 +99,8 @@ CONTRACTS = {script["name"]: script["report"].get("schema")
 CONTRACTS["install.py"] = contracts_lib.schema("install-report")
 CONTRACTS["check_commit.py"] = contracts_lib.schema("commit-report")
 CONTRACTS["pin_model.py"] = contracts_lib.schema("pin-report")
+CONTRACTS["check_pr.py"] = contracts_lib.schema("pr-report")
+CONTRACTS["new_skill.py"] = contracts_lib.schema("new-skill-report")
 # Service des missions à distance (deploy/remote-mission/service) : contrat au format des skills, hors de skills/.
 SERVICE_CONTRACT = json.loads((ROOT / "deploy" / "remote-mission" / "service" / "contract.json").read_text(encoding="utf-8"))
 CONTRACTS.update({script["name"]: script["report"].get("schema") for script in SERVICE_CONTRACT["scripts"]})
@@ -749,6 +751,37 @@ def _ci_rules(failures: list) -> None:
                                 f"{base.group(1)} non épinglée par empreinte")
 
 
+# Budget des descriptions de skills, chargées dans chaque session de chaque utilisateur (environ 6 000 jetons).
+MAX_DESCRIPTIONS = 24000
+
+
+def _dependency_rules(failures: list, notices: list) -> None:
+    """Dépendances PEP 723 sur la liste revue (shared/dependencies.json) ; descriptions des skills dans leur budget."""
+    allowed = json.loads((ROOT / "shared" / "dependencies.json").read_text(encoding="utf-8"))["packages"]
+    scripts = [*ROOT.glob("skills/*/scripts/*.py"), *ROOT.glob("skills/*/scripts/lib/*.py"), *ROOT.glob("scripts/*.py"),
+               *ROOT.glob("shared/scripts/*.py"), *ROOT.glob("tests/*.py"), *(ROOT / "deploy").rglob("*.py")]
+    for path in sorted(scripts):
+        if "fixtures" in path.parts:
+            continue
+        header = re.search(r"^# /// script$\n(.*?)^# ///$", path.read_text(encoding="utf-8"), re.M | re.S)
+        deps = re.search(r"dependencies\s*=\s*\[(.*?)\]", header.group(1), re.S) if header else None
+        for dep in re.findall(r'"([^"]+)"', deps.group(1) if deps else ""):
+            name = re.split(r"[\[<>=~!; ]", dep, maxsplit=1)[0].lower().replace("_", "-")
+            if name not in allowed:
+                failures.append(f"{path.relative_to(ROOT).as_posix()} : dépendance {name} absente de "
+                                "shared/dependencies.json (licence et raison, relues en revue)")
+    total = 0
+    for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
+        front = skill.read_text(encoding="utf-8").split("---", 2)[1]
+        match = re.search(r"^description:\s*(.*?)(?=^\w[\w-]*:|\Z)", front, re.M | re.S)
+        total += len(re.sub(r"\s+", " ", match.group(1)).strip()) if match else 0
+    if total > MAX_DESCRIPTIONS:
+        failures.append(f"descriptions des skills : {total} caractères sur {MAX_DESCRIPTIONS} (chargées dans chaque "
+                        "session) ; raccourcissez-en avant d'ajouter un skill")
+    elif total > MAX_DESCRIPTIONS * NEAR_BUDGET:
+        notices.append(f"descriptions des skills : {total} caractères sur {MAX_DESCRIPTIONS}")
+
+
 def _network_rules(failures: list) -> None:
     """Playwright seulement, aucun envoi ni téléchargement non maîtrisé, et guard_network() tient."""
     for path in sorted([*(ROOT / "skills").rglob("*"), *(ROOT / "src").rglob("*")]):
@@ -823,6 +856,7 @@ def check_rules() -> dict:
     _agent_rules(failures, notices)
     _version_rules(failures)
     _ci_rules(failures)
+    _dependency_rules(failures, notices)
     _network_rules(failures)
     _command_rules(failures)
     return {"id": "regles", "skill": "tous", "ok": not failures, "failures": failures, "out": None,
