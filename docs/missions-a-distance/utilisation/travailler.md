@@ -1,0 +1,132 @@
+# Travailler dans une mission
+
+Avec l'agent, les fichiers, les photos d'étape, les livrables et GitLab. [Retour au guide](README.md).
+
+## Travailler avec l'agent
+
+L'espace de travail s'ouvre sur la conversation, à gauche, et sur le panneau des fichiers de la mission, à
+droite. À la première entrée, l'agent fait de lui-même le point : sur une mission neuve, il démarre le
+parcours choisi ; sur une mission existante, il dit où en est chaque parcours, ce qui attend une décision
+et la prochaine action, sans rien lancer sans votre accord.
+
+![Conversation de démarrage et panneau des fichiers](captures/14-session-demarrage.png)
+
+Écrivez comme à un collègue. L'agent avance étape par étape et s'arrête à chaque fin d'étape pour vous
+faire relire ses livrables.
+
+- **Valider** : dites-le simplement (« je valide les exigences »). L'étape passe à « validée », une photo
+  de la mission est prise et l'agent propose la suite.
+- **Corriger** : décrivez ce qui ne va pas (« ajoute une exigence sur l'accessibilité RGAA niveau AA »,
+  « le chiffrage du lot 2 est trop optimiste ») ; l'agent reprend l'étape.
+- **Sauter une étape facultative** : dites pourquoi (« pas d'appel d'offres formel, saute le dépouillement »).
+- **Revenir sur une étape déjà validée** : l'agent ne reprend que les étapes touchées par le changement.
+
+![Un échange avec l'agent, un livrable ouvert à droite](captures/15-session-echange.png)
+
+Cliquez sur un fichier du panneau de droite pour le lire : Markdown, tableaux et schémas Mermaid sont mis
+en forme. Le panneau se met à jour quand l'agent ou un dépôt ajoute un fichier.
+
+Ce que l'espace ne permet pas, volontairement : modifier un fichier à la main, ouvrir un terminal, lancer
+des commandes, aller sur le web ou sortir de la mission. Ces protections gardent le contenu de la mission
+dans l'espace et dans GitLab. Pour une retouche manuelle, modifiez le fichier dans GitLab ou sur votre
+poste : votre session reprendra la modification au prochain envoi.
+
+Trois boutons sont ajoutés en haut à droite : **Photos**, **Déposer** et **Déconnecter**, décrits plus bas.
+
+## Lire les fichiers de la mission
+
+**Déposer** ouvre, dans un onglet à part, la page des fichiers de la mission, en lecture seule. Elle sert
+aussi à relire confortablement : le journal, les livrables et les notes du vault Obsidian y sont mis en
+forme (propriétés, encadrés, liens entre notes, images, schémas Mermaid, PDF).
+
+Le **journal** (`journal.md`) dit à tout moment ce qui est à faire, par vous ou par l'agent, et l'état de
+chaque étape avec ses fichiers.
+
+![Journal de la mission](captures/16-fichiers-journal.png)
+
+Le **vault** se parcourt comme dans Obsidian : notes liées entre elles, rétroliens sous chaque note,
+encadrés « À faire maintenant ».
+
+![Note du vault mise en forme](captures/17-fichiers-vault.png)
+
+Les **tableaux** (`Tableaux.base`) listent les notes d'un parcours (exigences, décisions, risques...) avec
+leurs propriétés, triées et filtrées.
+
+![Tableau des exigences](captures/18-fichiers-tableaux.png)
+
+## Déposer des documents
+
+**Déposer des documents** (page des fichiers) ou le bouton **Déposer** de la session : glissez vos
+fichiers ou choisissez-les. Ils vont dans le dossier des documents de la mission (souvent `documents/`).
+Formats acceptés : PDF, Office, images, texte, audio et vidéo, 50 Mo au plus par fichier. Un fichier du
+même nom n'est jamais remplacé : renommez la nouvelle version.
+
+![Dépôt de documents](captures/19-deposer.png)
+
+Après le dépôt, la page donne la phrase à écrire à l'agent (par exemple « J'ai déposé
+documents/reglement-sinistres.pdf ») : il convertit le document et vous dit s'il change quelque chose.
+
+## Photos d'étape
+
+Une photo garde l'état de toute la mission pour y revenir en cas de problème. L'agent en prend une à chaque
+étape validée ; vous pouvez en prendre une vous-même (bouton **Photos**, donnez-lui un nom), ou demander à
+l'agent d'en prendre une (« prends une photo avant les corrections du client »).
+
+![Photos d'étape](captures/20-photos.png)
+
+**Revenir à cette photo** remet les fichiers de la mission dans l'état de la photo, après confirmation.
+L'état courant est gardé d'abord et l'historique n'est jamais réécrit : un retour se défait. Ce n'est pas
+possible pendant que l'agent travaille ; la conversation, elle, n'est pas remise en arrière : la page
+donne la phrase à écrire à l'agent pour qu'il reparte du bon état.
+
+## Télécharger les livrables validés
+
+**Livrables validés** (page des fichiers) télécharge une archive zip des livrables des étapes validées de
+chaque parcours, **dans la version que vous avez validée**, même si un fichier a changé depuis. Un
+`LISEZMOI.md` range les fichiers par parcours et par étape, et nomme ceux qui ont été écartés. Le bouton
+sert aussi aux relecteurs, sans passer par GitLab.
+
+## Envoyer son travail dans GitLab
+
+Votre travail est enregistré dans votre espace au fil de l'eau (une réponse de l'agent donne un
+enregistrement), mais il ne part dans GitLab que quand vous l'envoyez :
+
+- par **Envoyer** sur la carte de la session, avec une note facultative pour l'équipe ;
+- à chaque entrée dans la session et à chaque **Déconnecter**.
+
+![Envoyer, avec une note pour l'équipe](captures/21-envoyer.png)
+
+L'envoi se fait à votre nom : les modifications portent votre nom dans GitLab, qui vérifie vos droits.
+Il ouvre (ou met à jour) une **demande de fusion** de votre branche vers la branche principale de la
+mission, titrée par votre note ; un mainteneur la relit puis l'accepte. En mode expert, le lien
+« Demande de fusion !N » s'affiche sur la carte.
+
+La carte dit où en est l'envoi : « Tout votre travail est enregistré dans GitLab (le…) », « N changements
+pas encore envoyés », un envoi en échec avec sa raison, ou un conflit. Le résultat arrive aussi en
+notification.
+
+![Travail envoyé](captures/22-envoye.png)
+
+**En cas de conflit** (la branche a été modifiée ailleurs de façon incompatible), rien n'est écrasé : votre
+travail part sur une branche de secours (`session/<identifiant>-secours-<date>`) et les envois suivants y
+vont. Prévenez un mainteneur pour réconcilier les deux.
+
+Une modification faite entre-temps sur votre branche, dans GitLab ou depuis un poste, est reprise dans
+votre espace au prochain envoi.
+
+## Quitter, mettre en pause, supprimer
+
+- **Déconnecter** (en haut à droite de la session) envoie votre travail, met la session en pause et vous
+  ramène à l'accueil. Vous pouvez quitter la page de suivi : l'action continue.
+
+  ![Déconnexion : envoi puis pause](captures/23-deconnecter.png)
+
+- **Mettre en pause** (menu **…** de la carte) fait la même chose depuis l'accueil. Une session inutilisée
+  se met aussi en pause toute seule. Fichiers, historique et conversation sont gardés : **Continuer** la
+  relance en une minute environ.
+- **Rétention** : un espace qui n'a pas servi depuis 21 jours est supprimé, envoyé ou non. Envoyez votre
+  travail avant.
+- **Supprimer** (menu **…**) supprime la session et son espace. Le hub envoie d'abord votre travail ; s'il
+  n'y parvient pas, il vous demande de confirmer avant de perdre ce qui n'est pas dans GitLab. La mission
+  et votre branche GitLab restent : une nouvelle session repart de la branche.
+- **Se déconnecter** (bandeau) ferme votre connexion au hub, pas vos sessions.
