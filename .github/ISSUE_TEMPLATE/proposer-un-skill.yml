@@ -1,0 +1,39 @@
+name: Proposer un skill, un agent ou un workflow
+description: À ouvrir avant d'écrire le code, pour vérifier qu'un skill existant ne couvre pas déjà le besoin.
+title: "Proposition : "
+labels: [proposition]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Besoin
+      description: Ce que l'utilisateur veut obtenir, avec un exemple d'entrée et de livrable.
+    validations:
+      required: true
+  - type: textarea
+    id: existant
+    attributes:
+      label: Skill ou agent existant le plus proche
+      description: Pourquoi l'étendre ne suffit pas (voir docs/ et catalog.json).
+    validations:
+      required: true
+  - type: dropdown
+    id: niveau
+    attributes:
+      label: Niveau
+      description: simple (mécanique), moyen (description ou correction), complexe (concevoir, analyser).
+      options: [simple, moyen, complexe]
+    validations:
+      required: true
+  - type: textarea
+    id: dependances
+    attributes:
+      label: Dépendances et outils externes
+      description: Paquets Python, outils à installer, modèles locaux. Aucun service en ligne ne reçoit de document.
+  - type: checkboxes
+    id: regles
+    attributes:
+      label: Règles
+      options:
+        - label: J'ai lu AGENTS.md et CONTRIBUTING.md
+          required: true

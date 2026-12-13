@@ -12,11 +12,13 @@ permissions:
 
 jobs:
   conventional-commits:
-    # Runner auto-hébergé : variable RUNNER_LINUX (JSON), voir tests.yml.
-    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
+    # Runner GitHub : une PR, fork compris, ne vise jamais un runner auto-hébergé (voir tests.yml).
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           python-version: "3.13"
       - name: Titre de la PR
