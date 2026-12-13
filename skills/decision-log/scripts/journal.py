@@ -635,7 +635,8 @@ def md_link(text: str, target: Path, folder: Path) -> str:
     """Lien Markdown standard vers un fichier, relatif au dossier du journal (lisible dans Obsidian ouvert à la
     racine du projet comme à l'export) ; le texte seul si le fichier n'est pas joignable par un chemin relatif."""
     try:
-        relative = Path(os.path.relpath(target, folder)).as_posix()
+        # Chemins résolus tous les deux : sous macOS, /var mène à /private/var et fausserait le chemin relatif.
+        relative = Path(os.path.relpath(Path(target).resolve(), Path(folder).resolve())).as_posix()
     except ValueError:  # autre lecteur sous Windows
         return text
     return f"[{text}]({urllib.parse.quote(relative)})"

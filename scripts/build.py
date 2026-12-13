@@ -18,7 +18,8 @@ le résultat : les outils installent le plugin depuis le dépôt.
     agents : champ model                  depuis le niveau du contrat et shared/models.json
     skills/drawio-diagram/scripts/lib/charter.json  couleurs de la charte (shared/references/style.md)
     sections « Contrat »                  SKILL.md et src/agents/*.md, depuis les contract.json
-    CATALOG.md, catalog.json              catalogue des agents et des skills
+    catalog.json                          catalogue des agents et des skills (machine)
+    docs/reference/                       une fiche par agent et par skill, depuis les contrats
     docs/workflows/*.md                   une page par workflow avec son schéma, depuis leurs définitions JSON
     skills/agent-handoff/scripts/lib/routes.json  catalogue réduit au routage (route.py, agent orientation)
     .claude-plugin/*.json                 manifestes Claude Code, depuis plugin.json (version comprise)
@@ -30,10 +31,11 @@ import re
 import shutil
 
 from agents_lib import REPO, parse_agent, reading_rules, render_agent, source_agents, write_text
-from contracts_lib import (agent_contracts, agent_enums, build_catalog_json, build_catalog_md, build_routes,
+from contracts_lib import (agent_contracts, agent_enums, build_catalog_json, build_routes,
                            generated_libs, gitattributes,
                            plugin_manifests, render_agent as render_agent_contract, render_skill, replace_section,
                            shared_inputs, skill_contracts)
+from reference_docs import DOCS as REFERENCE, reference_docs
 from workflow_docs import DOCS, workflow_docs
 
 
@@ -86,14 +88,16 @@ def main() -> None:
         write_text(path, text)
 
     agents_meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}
-    write_text(REPO / "CATALOG.md", build_catalog_md(agents_meta))
     write_text(REPO / "catalog.json", build_catalog_json(agents_meta))
     write_text(REPO / "skills" / "agent-handoff" / "scripts" / "lib" / "routes.json", build_routes(agents_meta))
     shutil.rmtree(DOCS, ignore_errors=True)
     for path, text in workflow_docs().items():
         write_text(path, text)
+    shutil.rmtree(REFERENCE, ignore_errors=True)
+    for path, text in reference_docs(agents_meta).items():
+        write_text(path, text)
 
-    print("Plugin régénéré. Pensez à committer agents/, com.github.copilot/, skills/, src/agents/, .claude-plugin/, docs/, CATALOG.md et catalog.json.")
+    print("Plugin régénéré. Pensez à committer agents/, com.github.copilot/, skills/, src/agents/, .claude-plugin/, docs/ et catalog.json.")
 
 
 if __name__ == "__main__":

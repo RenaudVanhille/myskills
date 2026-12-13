@@ -3,7 +3,7 @@
 Un script n'appelle un autre skill que par ces fonctions, et seulement si le
 champ `requires` de son contract.json le déclare (vérifié par le cas
 `regles` de tests/run.py) : les dépendances entre skills restent visibles
-dans les contrats, CATALOG.md et catalog.json, jamais cachées dans un chemin.
+dans les contrats, docs/reference/ et catalog.json, jamais cachées dans un chemin.
 
     find_script("drawio-diagram", "check_drawio.py")   -> Path ou None
     load_module("drawio-diagram", "check_drawio.py")   -> module ou None

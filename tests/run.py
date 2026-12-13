@@ -155,7 +155,8 @@ def run_step(step: dict, out: Path, failures: list[str]) -> None:
     script = expand(step["script"], out)
     command = runner() + [script] + [expand(arg, out) for arg in step.get("args", [])]
     # "env" : variables propres à l'étape (cache isolé, mode hors ligne...).
-    env = {**os.environ, **{k: expand(v, out) for k, v in step.get("env", {}).items()}}
+    # PYTHONUTF8 : sorties des scripts en UTF-8, lues comme telles, même sous Windows (cp1252 par défaut).
+    env = {**os.environ, "PYTHONUTF8": "1", **{k: expand(v, out) for k, v in step.get("env", {}).items()}}
     # "cwd" : dossier de travail de l'étape (fichiers de .myskills-tmp/ hors du dépôt).
     cwd = expand(step["cwd"], out) if "cwd" in step else None
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env, cwd=cwd)
@@ -451,17 +452,20 @@ def _stale_files(skills: dict, agents: dict) -> list[str]:
         if not copy.exists() or copy.read_text(encoding="utf-8") != text:
             stale.append(copy.relative_to(ROOT).as_posix())
     meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}
-    for file, expected in (("CATALOG.md", contracts_lib.build_catalog_md(meta)),
-                           ("catalog.json", contracts_lib.build_catalog_json(meta)),
+    for file, expected in (("catalog.json", contracts_lib.build_catalog_json(meta)),
                            ("skills/agent-handoff/scripts/lib/routes.json", contracts_lib.build_routes(meta))):
         target = ROOT / file
         if not target.exists() or target.read_text(encoding="utf-8") != expected:
             stale.append(file)
-    docs = workflow_docs()
+    from reference_docs import DOCS as REFERENCE, reference_docs
+    docs = {**workflow_docs(), **reference_docs(meta)}
     for path, expected in docs.items():
         if not path.exists() or path.read_text(encoding="utf-8") != expected:
             stale.append(path.relative_to(ROOT).as_posix())
-    return stale + [p.relative_to(ROOT).as_posix() for p in DOCS.glob("*.md") if p not in docs]
+    extra = [p for folder in (DOCS, REFERENCE) for p in folder.rglob("*.md") if p not in docs]
+    if (ROOT / "CATALOG.md").exists():
+        extra.append(ROOT / "CATALOG.md")
+    return stale + [p.relative_to(ROOT).as_posix() for p in extra]
 
 
 def _provider_failures(skills: dict) -> list[str]:
@@ -705,6 +709,50 @@ def _version_rules(failures: list) -> None:
                         "depuis les titres de PR (Conventional Commits)")
 
 
+PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+
+def _ci_rules(failures: list) -> None:
+    """CI ouverte aux forks : rien de privilégié sur une PR, actions et images épinglées par empreinte."""
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        where = path.relative_to(ROOT).as_posix()
+        on_pr = re.search(r"^\s*pull_request\b", text, re.M) is not None
+        if "pull_request_target" in text:
+            failures.append(f"{where} : pull_request_target interdit (le code d'une PR tournerait avec les "
+                            "droits et les secrets du dépôt)")
+        if not re.search(r"^permissions:", text, re.M):
+            failures.append(f"{where} : permissions du jeton non déclarées en tête (contents: read au minimum)")
+        for number, line in enumerate(text.splitlines(), 1):
+            code = line.split("#", 1)[0]
+            used = re.search(r"\buses:\s*(\S+)", code)
+            if used and not used.group(1).startswith(("./", "docker://")) and not PINNED_ACTION.match(used.group(1)):
+                failures.append(f"{where}:{number} : action {used.group(1)} non épinglée par empreinte "
+                                "(@<sha de 40 caractères> # vX.Y.Z)")
+            if on_pr and "secrets." in code:
+                failures.append(f"{where}:{number} : secret dans un workflow lancé par une PR (fork compris)")
+            if on_pr and "vars.RUNNER" in code and "github.event_name == 'push'" not in code:
+                failures.append(f"{where}:{number} : runner auto-hébergé possible pour une PR ; réservez-le aux "
+                                "push (github.event_name == 'push')")
+    # Pipeline GitLab et images : outils et bases épinglés par empreinte, comme les actions.
+    gitlab = ROOT / "deploy" / "remote-mission" / ".gitlab-ci.yml"
+    if gitlab.is_file():
+        for number, line in enumerate(gitlab.read_text(encoding="utf-8").splitlines(), 1):
+            value = re.match(r"\s*(?:[A-Z_]+_IMAGE|image):\s*([^\s#$][^\s#]*)", line)
+            if value and "@sha256:" not in value.group(1):
+                failures.append(f"{gitlab.relative_to(ROOT).as_posix()}:{number} : image {value.group(1)} "
+                                "non épinglée par empreinte (@sha256:...)")
+    for dockerfile in sorted((ROOT / "deploy").rglob("Dockerfile*")):
+        text = dockerfile.read_text(encoding="utf-8")
+        stages = set(re.findall(r"^FROM\s+\S+\s+AS\s+(\S+)", text, re.M | re.I))
+        for number, line in enumerate(text.splitlines(), 1):
+            base = re.match(r"FROM\s+(?:--\S+\s+)*(\S+)", line, re.I)
+            if base and base.group(1) not in stages and "@sha256:" not in base.group(1) \
+                    and not base.group(1).startswith("$"):
+                failures.append(f"{dockerfile.relative_to(ROOT).as_posix()}:{number} : image de base "
+                                f"{base.group(1)} non épinglée par empreinte")
+
+
 def _network_rules(failures: list) -> None:
     """Playwright seulement, aucun envoi ni téléchargement non maîtrisé, et guard_network() tient."""
     for path in sorted([*(ROOT / "skills").rglob("*"), *(ROOT / "src").rglob("*")]):
@@ -836,6 +884,7 @@ def check_rules() -> dict:
     _neighbour_rules(failures, contracts)
     _agent_rules(failures, notices)
     _version_rules(failures)
+    _ci_rules(failures)
     _network_rules(failures)
     _command_rules(failures)
     _doc_rules(failures)
@@ -954,6 +1003,9 @@ def main() -> int:
         absent = [m for m in case.get("models", []) if not os.environ.get("CI") and not model_ready(m)]
         # Outil externe absent du poste (draw.io Desktop) : même traitement.
         absent += [f"outil {t}" for t in case.get("tools", []) if not os.environ.get("CI") and not tool_ready(t)]
+        # Cas propre à un système (missions à distance : service Linux en conteneur, pwd, O_NOFOLLOW, bash).
+        if case.get("platforms") and not sys.platform.startswith(tuple(case["platforms"])):
+            absent.append(f"plateforme {sys.platform}")
         if absent:
             missing[case["id"]] = absent
             continue

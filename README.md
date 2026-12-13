@@ -49,7 +49,7 @@ selon l'usage : [Prérequis](docs/demarrer/prerequis.md).
 | --- | --- |
 | découvrez myskills | [Votre première mission](docs/demarrer/premiere-mission.md), une avant-vente pas à pas |
 | menez une mission | [Mener une mission](docs/utiliser/missions.md) et [les workflows](docs/workflows/README.md) |
-| travaillez depuis le hub, sans rien installer | [Guide de l'utilisateur du hub](deploy/remote-mission/docs/utilisation/README.md) |
+| travaillez depuis le hub, sans rien installer | [Guide de l'utilisateur du hub](docs/missions-a-distance/utilisation/README.md) |
 | contribuez | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 Toute la documentation, rangée par besoin : [docs/](docs/README.md).

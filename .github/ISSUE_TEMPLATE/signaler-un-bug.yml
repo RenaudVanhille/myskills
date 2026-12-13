@@ -1,0 +1,29 @@
+name: Signaler un bug
+description: Un script, un skill ou un agent qui ne fait pas ce que dit son contrat.
+labels: [bug]
+body:
+  - type: input
+    id: element
+    attributes:
+      label: Skill, agent ou script concerné
+    validations:
+      required: true
+  - type: textarea
+    id: commande
+    attributes:
+      label: Commande lancée et rapport JSON obtenu
+      description: Sans contenu confidentiel ; remplacez les documents par un exemple neutre.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Résultat attendu
+    validations:
+      required: true
+  - type: input
+    id: environnement
+    attributes:
+      label: Outil et système
+      description: ex. Claude Code sous Windows, Copilot sous macOS ; version de myskills.

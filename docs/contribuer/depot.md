@@ -19,7 +19,7 @@ les règles qui font foi dans [AGENTS.md](../../AGENTS.md).
 | `shared/scripts/workspace.py`, `model_store.py`, `shared/providers.json` | Sources uniques copiées par `build.py` dans un seul skill porteur (`mission-workspace`, `check-prerequisites`, `cloud-architecture`) ; les autres skills les chargent par `skill_paths` (`requires`) |
 | `shared/references/style.md` | Charte graphique, copiée dans les skills listés dans `shared/targets.txt` (règles communes et section du format) |
 | `shared/schemas/` | JSON Schema des contrats, du message de passage et du rapport final des agents |
-| `CATALOG.md`, `catalog.json` | Contrats de tous les agents et skills, générés ; `catalog.json` indexe les skills (rôle des scripts, dépendances) et renvoie à leur `contract.json` |
+| `docs/reference/`, `catalog.json` | Une fiche par agent et par skill, et le catalogue machine, générés depuis les contrats ; `catalog.json` indexe les skills (rôle des scripts, dépendances) et renvoie à leur `contract.json` |
 | `scripts/build.py` | Régénère les fichiers générés ; à lancer avant chaque commit (`uv run scripts/build.py`) |
 | `scripts/check_commit.py` | Vérifie un titre de PR ou un message de commit (Conventional Commits), lu par release-please |
 | `release-please-config.json`, `.release-please-manifest.json` | Release automatisée : sections du journal, fichiers dont la version monte, version publiée |
@@ -33,7 +33,7 @@ les règles qui font foi dans [AGENTS.md](../../AGENTS.md).
 
 `uv run scripts/build.py` régénère tout ce qui se tire d'une source : agents
 Claude Code et Copilot (depuis `src/agents/`), section « Contrat » des
-`SKILL.md` (depuis les `contract.json`), `CATALOG.md` et `catalog.json`,
+`SKILL.md`, fiches de [`docs/reference/`](../reference/README.md) et `catalog.json` (depuis les `contract.json`),
 pages de [`docs/workflows/`](../workflows/README.md) (depuis
 `skills/decision-log/workflows/`), copies des bibliothèques partagées et
 manifestes du plugin. On ne modifie jamais un fichier généré : on modifie sa

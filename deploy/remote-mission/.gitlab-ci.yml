@@ -5,7 +5,7 @@
 # Cible : variable DEPLOY_TARGET du projet. azure : images dans l'ACR existant, cluster AKS (OpenTofu), chart ;
 # kubernetes : chart seul, sur un cluster existant ; vide : vérifications seulement. Pipelines planifiés (AKS_ACTION
 # stop ou start) : arrêt et démarrage du cluster hors des heures d'usage. Variables, rôles et menaces couvertes :
-# README, section « Déployer depuis GitLab CI ». Aucun secret dans ce fichier ni dans les journaux.
+# docs/missions-a-distance/exploitation/ci-gitlab.md. Aucun secret dans ce fichier ni dans les journaux.
 #
 # Chaîne d'approvisionnement : chaque image d'outil est épinglée par empreinte, chaque binaire téléchargé est
 # vérifié contre une empreinte écrite ici (pas contre un fichier servi avec lui), les fournisseurs OpenTofu contre
@@ -38,6 +38,7 @@ variables:
   KUBE_CONTEXT: ""                       # cible kubernetes : agent GitLab (groupe/projet:agent) ; sinon KUBECONFIG
   # Outils, épinglés (version et empreinte).
   ALPINE_IMAGE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+  UV_IMAGE: ghcr.io/astral-sh/uv:0.13.13-python3.13-trixie-slim@sha256:9e39bc6371dd6bbbff46f98f7228ad4aa0ba50a4082055908b4344f205c49e00
   HELM_IMAGE: alpine/helm:3.19.0@sha256:aef9b56f64e866207d9591d0abd8f6d767b36aadd12edf68f8a719716d9d29c9
   KANIKO_IMAGE: ghcr.io/osscontainertools/kaniko:v1.29.3-debug@sha256:b9229ece04c20943b9e18b01d7d9872ad65dcc633681a5109022f65b545c02a9
   TOFU_VERSION: 1.13.2
@@ -56,7 +57,7 @@ variables:
   - |
     debut() { printf '\e[0Ksection_start:%s:%s[collapsed=%s]\r\e[0K%s\n' "$(date +%s)" "$1" "${3:-false}" "$2"; }
     fin() { printf '\e[0Ksection_end:%s:%s\r\e[0K\n' "$(date +%s)" "$1"; }
-    requis() { for v in "$@"; do [ -n "$(eval echo "\${$v:-}")" ] || { echo "variable $v manquante (README, « Déployer depuis GitLab CI »)" >&2; return 1; }; done; }
+    requis() { for v in "$@"; do [ -n "$(eval echo "\${$v:-}")" ] || { echo "variable $v manquante (docs/missions-a-distance/exploitation/ci-gitlab.md)" >&2; return 1; }; done; }
     reessaie() {  # commande... : relancée (3 essais) si l'accès au cluster par l'agent GitLab tombe (KAS instable)
       n=1
       while :; do
@@ -89,6 +90,27 @@ variables:
       fin outils
 
 # -- vérifications --------------------------------------------------------------------------------------
+# Mêmes contrôles que la CI GitHub (cas rapides de tests/run.py : règles d'AGENTS.md, contrats, scripts des skills) :
+# aucune image n'est construite ni déployée depuis un commit qui ne les passe pas (étape verifier avant images).
+verifier:depot:
+  stage: verifier
+  image: $UV_IMAGE
+  variables:
+    UV_CACHE_DIR: $CI_PROJECT_DIR/.uv-cache
+  cache:
+    key: uv-$CI_JOB_NAME
+    paths: [.uv-cache]
+  script:
+    - *fonctions
+    - |
+      debut tests "tests/run.py (cas rapides, sans modèle ni secret)"
+      uv run tests/run.py
+      fin tests
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: on_success
+
 verifier:chart:
   stage: verifier
   image: $HELM_IMAGE
