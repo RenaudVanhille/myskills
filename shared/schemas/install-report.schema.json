@@ -68,7 +68,9 @@
         "repo": {"type": ["string", "null"]},
         "ref": {"type": ["string", "null"]},
         "sha": {"type": "string"},
-        "path": {"type": ["string", "null"]}
+        "path": {"type": ["string", "null"]},
+        "pinned": {"type": "boolean", "description": "ref choisie avec --ref ; sinon la dernière release est suivie"},
+        "release": {"type": ["string", "null"], "description": "tag de la release installée quand ref vaut latest"}
       }
     }
   }
