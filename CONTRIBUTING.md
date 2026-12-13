@@ -30,21 +30,28 @@ Ce guide dit comment proposer un changement. Les règles qui font foi sont dans
    `tests/fixtures/`, puis `uv run tests/run.py` sans échec. Pour un agent, un
    cas dans `tests/agent-cases.json` et, si le comportement change, une mesure
    du coût avec `uv run tests/cost.py --repeat 3` avant et après.
-6. **Documenter** : tableaux du [README](README.md) à jour, textes en français.
+6. **Documenter** : la doc pour les humains va dans [`docs/`](docs/README.md),
+   la consigne pour les agents dans `SKILL.md` et `references/` ; un fait à
+   un seul endroit, les autres pages y renvoient. Un nouveau skill ou agent
+   prend sa ligne dans [Agents et skills](docs/utiliser/agents-et-skills.md)
+   (`tests/run.py` le vérifie). Textes en français.
 7. **Ouvrir la PR** avec un titre [Conventional Commits](https://www.conventionalcommits.org/fr/)
    vérifié par `uv run scripts/check_commit.py "TITRE"`
    (`feat(cloud-cost): grille GCP`, `fix: ...`). Fusion en squash seulement.
    Ne jamais toucher à la main `CHANGELOG.md` ni aux versions : release-please
    s'en charge.
 
+Où est quoi, fichiers générés et commandes de vérification :
+[Le dépôt](docs/contribuer/depot.md).
+
 ## Que voulez-vous ajouter ?
 
 | Ajout | Où | Guide |
 | --- | --- | --- |
-| Un skill | `skills/<nom>/` (`SKILL.md`, `contract.json`, `scripts/`) | README, « Ajouter un skill, un agent ou un workflow » ; AGENTS.md §1-3, §6, §8 |
-| Un agent | `src/agents/<nom>.md` et `.contract.json` | AGENTS.md §4 |
-| Un workflow | `skills/decision-log/workflows/<nom>.json` | AGENTS.md §2, « Workflows » |
-| Un type de note du vault | `skills/markdown-to-obsidian/scripts/lib/vault-ontology.json` | AGENTS.md §2, « Vault Obsidian » |
+| Un skill | `skills/<nom>/` : `SKILL.md`, `contract.json` (niveau, scripts et leurs schémas, `requires` pour appeler un autre skill), `scripts/` | AGENTS.md §1-3, §6, §8 |
+| Un agent | `src/agents/<nom>.md` (avec le marqueur `{{niveaux}}`) et `<nom>.contract.json` ; les schémas des messages entre agents se mettent à jour seuls | AGENTS.md §4 |
+| Un workflow | `skills/decision-log/workflows/<nom>.json` (étapes avec niveau, skills, livrables, contrôles, consignes) ; le moteur la suit sans modification et `build.py` en tire sa page dans `docs/workflows/` | AGENTS.md §2, « Workflows » |
+| Un type de note du vault | une entrée dans `skills/markdown-to-obsidian/scripts/lib/vault-ontology.json` ; le skill qui l'écrit le déclare dans `vault.writes` de son contrat | AGENTS.md §2, « Vault Obsidian » |
 | Un type de session du hub (méthode, comme BMAD) | `deploy/remote-mission/layers/<id>/` | [Ajouter un type de session](deploy/remote-mission/docs/ajouter-une-couche.md) |
 
 ## Ce qui ne se négocie pas
