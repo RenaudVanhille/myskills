@@ -975,6 +975,9 @@ def main() -> int:
         absent = [m for m in case.get("models", []) if not os.environ.get("CI") and not model_ready(m)]
         # Outil externe absent du poste (draw.io Desktop) : même traitement.
         absent += [f"outil {t}" for t in case.get("tools", []) if not os.environ.get("CI") and not tool_ready(t)]
+        # Cas propre à un système (missions à distance : service Linux en conteneur, pwd, O_NOFOLLOW, bash).
+        if case.get("platforms") and not sys.platform.startswith(tuple(case["platforms"])):
+            absent.append(f"plateforme {sys.platform}")
         if absent:
             missing[case["id"]] = absent
             continue
