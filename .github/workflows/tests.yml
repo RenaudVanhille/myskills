@@ -77,11 +77,7 @@ jobs:
           sudo apt-get install -y -q xvfb tesseract-ocr tesseract-ocr-fra libasound2t64 libatomic1 \
             "$RUNNER_TEMP"/drawio-amd64-*.deb
           # --disable-gpu et --disable-dev-shm-usage : pas de GPU et un /dev/shm réduit dans un conteneur.
-          printf '#!/bin/sh\nexec /opt/drawio/drawio "$@" --no-sandbox --disable-gpu --disable-dev-shm-usage\n' | sudo tee /usr/local/bin/drawio
-          # Un seul écran virtuel pour tout le job : des « xvfb-run -a » lancés en parallèle par les cas
-          # de run.py prennent parfois le même numéro d'écran, et l'un d'eux attend alors sans fin.
-          Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp > /dev/null 2>&1 &
-          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          printf '#!/bin/sh\nexec xvfb-run -a /opt/drawio/drawio "$@" --no-sandbox --disable-gpu --disable-dev-shm-usage\n' | sudo tee /usr/local/bin/drawio
           sudo chmod +x /usr/local/bin/drawio
       - name: Contrôle de draw.io
         # Un export à blanc, sortie complète : le rapport d'export.py n'en garde que la fin.
