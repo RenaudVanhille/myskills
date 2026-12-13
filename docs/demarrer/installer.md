@@ -25,8 +25,8 @@ lancer une fois (elle remplace les `external_dirs` déjà configurés).
 outils d'un coup. Installation **globale** par défaut, conseillée : les
 skills ne dépendent d'aucun projet. Le dépôt étant privé, il faut l'une des
 quatre voies ci-dessous pour la première fois ; ensuite,
-`uv run ~/.myskills/install.py sync` met à jour (rien n'est réécrit si la
-version n'a pas changé) et `uv run ~/.myskills/install.py status` dit ce
+`uv run ~/.myskills/install.py sync` met à jour vers la dernière release
+publiée, pas la tête de `main` (rien n'est réécrit si la version n'a pas changé) et `uv run ~/.myskills/install.py status` dit ce
 qui est installé et si GitHub a plus récent.
 
 **1. Archive ZIP, sans jeton ni outil.** Sur la page du dépôt, connecté à
@@ -89,7 +89,7 @@ En PowerShell, remplacez `> install.py` par `| Set-Content -Encoding utf8 instal
 | --- | --- |
 | `--global` (défaut) ou `--project DIR` | Dossier personnel, ou projet (version figée pour un client, prioritaire sur la globale) |
 | `--tools claude,copilot,opencode,kiro,hermes` | Outils ciblés ; par défaut ceux de la synchro précédente, sinon ceux détectés |
-| `--ref BRANCHE`, `--repo OWNER/NOM` | Version à installer (défaut : `main`) |
+| `--ref REF`, `--repo OWNER/NOM` | Version à installer (défaut : `latest`, la dernière release publiée ; `--ref main` pour la pointe, gardé ensuite) |
 | `--source DIR` ou `--source FICHIER.zip` | Copie locale du dépôt (dossier, clone, ZIP de GitHub), sans téléchargement |
 | `--models FICHIER` | Modèles de l'abonnement ([Modèles et coûts](../utiliser/modeles-et-couts.md)), gardés pour les synchros suivantes |
 | `--force`, `--dry-run` | Réinstaller même sans changement ; tout calculer sans rien écrire |
