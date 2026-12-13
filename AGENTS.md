@@ -19,7 +19,7 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   `shared/external/<nom>.contract.json` (`external-skill.schema.json`,
   `external-agent.schema.json`), cité par un passage de main de type
   `externe` **(vérifiée)**. Le script appelant le trouve, valide la demande
-  et le livrable contre le contrat, et donne la consigne d'installation s'il
+  (schéma `request`) et le livrable (`output_schema`) contre le contrat, et donne la consigne d'installation s'il
   manque.
 - Un skill n'appelle un script d'un autre skill de myskills que par
   `scripts/lib/skill_paths.py` (`find_script`, `load_module`, `schema_of`),
@@ -44,12 +44,14 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 - **Entrée** : un script qui lit une description JSON déclare son JSON Schema
   dans `input` et la valide avant tout travail avec `scripts/lib/spec_schema.py`
   (copie faite par `build.py`) **(vérifiée : `input` et `--schema`
-  déclarés)**. Toutes les erreurs d'un coup, chacune avec son chemin, la
-  valeur reçue et les valeurs possibles ou proches. `--schema` affiche le
+  déclarés)**. Toutes les erreurs d'un coup, chacune avec son chemin
+  (`items/2/type`), la valeur reçue et les valeurs possibles ou proches
+  (« lamda » : lambda ?). `--schema` affiche le
   schéma sur une ligne. Une entrée CSV se contrôle de même (colonnes, ligne
   fautive). Entrée invalide : code 1, rapport avec `errors`, aucun fichier
   produit à moitié.
-- **Sortie** : le livrable est vérifié par un script avant d'être rendu ; un
+- **Sortie** : le livrable est vérifié par un script avant d'être rendu
+  (`check_drawio.py`, `validate.py`, export et relecture de l'image...) ; un
   livrable non vérifié est signalé comme tel dans le rapport final.
 - **Rapport** : un script écrit un rapport JSON court sur la sortie standard,
   dont le JSON Schema est dans le contrat **(vérifiée : schéma présent et
@@ -73,7 +75,7 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   (`cloud-architecture`, par `require_file`). Le skill déclare `vault` dans
   son contrat (`writes`, `reads`) ; les types existent et le script vérifie
   ses notes avec `vault_ontology` avant d'écrire **(vérifiée)**. Dans une
-  mission, un script qui écrit dans le vault prend celui de la mission et
+  mission (un répertoire avec `mission.json`), un script qui écrit dans le vault prend celui de la mission et
   refuse tout autre, par `scripts/lib/workspace.py` (`vault_target`)
   **(vérifiée)**. Un nouveau type ou une nouvelle relation s'ajoute dans
   l'ontologie, sans code. Toute écriture passe par `Notes.write` (ou
@@ -133,10 +135,12 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   donne un modèle par niveau et par outil (`null` : modèle de la session) ;
   `build.py` en tire le `model` des agents et leur section sur les niveaux
   (marqueur `{{niveaux}}` dans chaque agent source, **vérifiée**). Le
-  mécanique au niveau simple, le jugement au complexe ; un sous-agent
-  seulement pour un lot ou une étape d'un autre niveau, avec son modèle.
+  mécanique au niveau simple, le jugement au complexe. Chaque agent classe
+  ses actions avec une grille et adapte son effort ; un sous-agent seulement
+  pour un lot ou une étape d'un autre niveau, avec son modèle.
 - Fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais
-  dans le dossier temporaire du système ; `journal.py submit` le vide. Un
+  dans le dossier temporaire du système (hors du dossier, chaque écriture
+  demande une approbation) ; `journal.py submit` le vide. Un
   script garde `tempfile` pour ce qu'il crée et supprime lui-même.
 - Import et export dans des agents séparés : `document-extractor` importe,
   `document-publisher` exporte **(vérifiée)**. Un moteur de workflow peut
@@ -156,7 +160,10 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   entrée ajoutée par `scripts/pin_model.py`), par `model_store.py`
   (`check-prerequisites`). Un script qui lit un document avec une
   bibliothèque de modèle ou de conversion (faster-whisper, MarkItDown,
-  Docling) appelle d'abord `model_store.guard_network()` **(vérifiée)**.
+  Docling) appelle d'abord `model_store.guard_network()` : seuls les hôtes
+  identifiés (`model-sources.json`, `MYSKILLS_ALLOWED_HOSTS`), le proxy et la
+  machine restent joignables, tout autre flux est refusé et signalé dans le
+  rapport **(vérifiée)**.
   Jamais de bibliothèque qui tire ses modèles d'ailleurs (ModelScope,
   RapidOCR, EasyOCR...) ni d'extra MarkItDown qui envoie le contenu à un
   service (`all`, `audio-transcription`, `az-doc-intel`) **(vérifiée)**.
@@ -174,7 +181,7 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 - Python 3.10+, lancé par `uv run` (ou `python`), sous Windows, macOS et
   Linux : `pathlib`, `encoding="utf-8"` partout, pas de commande shell propre
   à un système.
-- En-tête [PEP 723](https://peps.python.org/pep-0723/) avec
+- En-tête [PEP 723](https://peps.python.org/pep-0723/) (`# /// script`) avec
   `requires-python` et les dépendances **(vérifiée)**. Bibliothèque standard
   de préférence.
 - Un outil externe manquant est signalé avec sa commande d'installation ;
