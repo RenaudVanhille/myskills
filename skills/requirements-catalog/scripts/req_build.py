@@ -308,7 +308,7 @@ def source_links(sources: dict[str, list[str]], folder: Path, out_dir: Path):
             section = found.group(1) if found else section
         anchor = re.sub(r"\s+", " ", re.sub(r"[#|^:\[\]*_`]|%%", " ", section)).strip() if section else ""
         try:
-            relative = Path(os.path.relpath(folder / doc, out_dir)).as_posix()
+            relative = Path(os.path.relpath((folder / doc).resolve(), Path(out_dir).resolve())).as_posix()
         except ValueError:  # autre lecteur sous Windows
             return match.group(0)
         return (f"[{cell(doc + (':' + line if line else ''))}]({urllib.parse.quote(relative)}"

@@ -1,0 +1,27 @@
+# Relecteurs obligatoires (règle « protect main », revue d'un code owner).
+# Un code owner doit avoir l'accès en écriture au dépôt. La dernière ligne qui
+# correspond à un fichier l'emporte : les zones sensibles sont donc en bas.
+
+# Par défaut : tout le dépôt.
+*                                   @RenaudVanhille
+
+# Un skill peut avoir son mainteneur, en plus du propriétaire :
+# /skills/<nom>/                    @RenaudVanhille @mainteneur
+
+# Zones sensibles : règles, banc de test, CI, déploiement, sources des modèles,
+# dépendances et release. Une PR qui y touche passe en revue renforcée.
+/AGENTS.md                          @RenaudVanhille
+/CLAUDE.md                          @RenaudVanhille
+/.github/                           @RenaudVanhille
+/tests/run.py                       @RenaudVanhille
+/tests/cases.json                   @RenaudVanhille
+/tests/cost.py                      @RenaudVanhille
+/tests/judge.py                     @RenaudVanhille
+/scripts/                           @RenaudVanhille
+/shared/                            @RenaudVanhille
+/deploy/                            @RenaudVanhille
+/skills/check-prerequisites/        @RenaudVanhille
+/release-please-config.json         @RenaudVanhille
+/.release-please-manifest.json      @RenaudVanhille
+/plugin.json                        @RenaudVanhille
+/.claude-plugin/                    @RenaudVanhille

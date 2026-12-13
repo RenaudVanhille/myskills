@@ -1,0 +1,14 @@
+# Mises à jour des actions GitHub, épinglées par empreinte (règle `ci` de
+# tests/run.py) : Dependabot propose la nouvelle empreinte et sa version en
+# commentaire. Les dépendances Python (en-têtes PEP 723) ne sont pas suivies ici.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
