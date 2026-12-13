@@ -28,9 +28,9 @@ côté des skills et ne sont pas faites pour être lues d'abord.
 
 | Je veux… | Page |
 | --- | --- |
-| Utiliser le hub : créer une mission, travailler avec l'agent, inviter un relecteur | [Guide de l'utilisateur](../deploy/remote-mission/docs/utilisation/README.md) |
-| Comprendre l'architecture des missions à distance | [Architecture (C4)](../deploy/remote-mission/docs/README.md) |
-| Installer et exploiter le hub | [Déployer les missions à distance](../deploy/remote-mission/README.md) |
+| Utiliser le hub : créer une mission, travailler avec l'agent, inviter un relecteur | [Guide de l'utilisateur](missions-a-distance/utilisation/README.md) |
+| Comprendre l'architecture des missions à distance | [Architecture (C4)](missions-a-distance/architecture/README.md) |
+| Installer et exploiter le hub | [Exploitation](missions-a-distance/README.md#exploitation) |
 
 ## Je contribue
 
@@ -39,5 +39,5 @@ côté des skills et ne sont pas faites pour être lues d'abord.
 | Proposer un changement | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Savoir où est quoi dans le dépôt et comment vérifier | [Le dépôt](contribuer/depot.md) |
 | Mesurer le coût d'un changement | [Mesurer les coûts](contribuer/mesurer-les-couts.md) |
-| Ajouter un type de session au hub | [Ajouter une couche](../deploy/remote-mission/docs/ajouter-une-couche.md) |
+| Ajouter un type de session au hub | [Ajouter une couche](contribuer/ajouter-une-couche.md) |
 | Connaître les règles qui font foi, et leur raison | [AGENTS.md](../AGENTS.md), [Les règles expliquées](contribuer/regles.md) |

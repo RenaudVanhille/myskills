@@ -10,7 +10,7 @@ plus **une couche** : la méthode de travail de la mission. Il en existe deux au
 
 Ce guide décrit comment en ajouter une troisième (une autre méthode, un autre jeu de skills), avec la
 liste de tous les fichiers à toucher. Les principes généraux de contribution sont dans
-[`CONTRIBUTING.md`](../../../CONTRIBUTING.md).
+[`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
 ## 1. Avant de commencer : trois décisions
 

@@ -4,7 +4,7 @@
 #   tofu apply -var-file=missions.tfvars.json
 #
 # Puis le chart Helm (deploy/remote-mission/chart) par l'API d'Azure (runCommand) : l'API du cluster est privée,
-# la CI ne la joint jamais directement (README, « Déployer depuis GitLab CI »).
+# la CI ne la joint jamais directement (docs/missions-a-distance/exploitation/ci-gitlab.md).
 #
 # État géré par GitLab (backend http de l'API Terraform state de GitLab, verrou compris), chiffré par OpenTofu avant
 # l'envoi. Clé de chiffrement RSA dans un Key Vault (fournisseur azure_vault) : rien à garder sur le poste. Sans clé,
