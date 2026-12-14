@@ -143,7 +143,14 @@ def check_install(folder: Path) -> None:
     os.environ.update(SKILLS_SOURCE=str(SKILLS.parent), SKILLS_MODELS=str(models))
     env = {k: v for k, v in os.environ.items()}
     env["HOME"] = str(folder / "home-agent")
+    outside = folder / "interpreteur"  # cible d'un lien du dossier de configuration (environnement de uv)
+    outside.write_text("#!/bin/sh\n", encoding="utf-8")
+    outside.chmod(0o755)
+    (folder / "config").mkdir(mode=0o755)
+    (folder / "config" / "python").symlink_to(outside)
     entry.install_skills(env, folder)
+    expect("droits posés sans suivre un lien (interpréteur partagé de uv gardé exécutable)",
+           outside.stat().st_mode & 0o777 == 0o755)
     config = Path(env.get("OPENCODE_CONFIG_DIR", "/absent"))
     expect("OPENCODE_CONFIG_DIR : dossier de la porte, hors du HOME de l'agent",
            config.is_dir() and folder in config.parents and not (folder / "home-agent").exists())
