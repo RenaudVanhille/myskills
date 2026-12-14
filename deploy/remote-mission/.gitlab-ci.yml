@@ -105,6 +105,11 @@ verifier:depot:
   script:
     - *fonctions
     - |
+      # Outils absents de l'image slim et appelés par des cas (dépôts git des missions, preparer-azure.sh)
+      debut outils "git, jq et openssl" true
+      apt-get update -q > /dev/null && apt-get install -y -q --no-install-recommends git jq openssl > /dev/null
+      git config --global --add safe.directory "$CI_PROJECT_DIR"
+      fin outils
       debut tests "tests/run.py (cas rapides, sans modèle ni secret)"
       uv run tests/run.py
       fin tests
@@ -112,8 +117,6 @@ verifier:depot:
       titre=${CI_MERGE_REQUEST_TITLE:-$CI_COMMIT_TITLE}
       if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ]; then
         debut pr "scripts/check_pr.py (face à $base)"
-        command -v git > /dev/null || { apt-get update -q > /dev/null && apt-get install -y -q git > /dev/null; }
-        git config --global --add safe.directory "$CI_PROJECT_DIR"
         uv run scripts/check_pr.py --base "$base" --title "$titre"
         fin pr
       fi
