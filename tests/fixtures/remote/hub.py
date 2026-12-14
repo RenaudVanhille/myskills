@@ -217,6 +217,10 @@ CONFIG = {
 ENV = {**os.environ, "HUB_SECRET": "k" * 40, "HUB_GITLAB_SECRET": "secret-oauth", "GITLAB_ACCESS_TOKEN": "jeton-lecture",
        "GITLAB_CREATE_TOKEN": "jeton-creation",
        "OPENCODE_SERVER_PASSWORD": "mot-de-passe", "SESSION_KEY": SESSION_KEY.decode()}
+# GitLab et l'interface simulés sur 127.0.0.1 : jamais par un relais HTTP de la machine (runner GitLab derrière un
+# proxy d'entreprise sans NO_PROXY local : appels du hub sans réponse, TimeoutError)
+LOCAL = "127.0.0.1,localhost"
+ENV["NO_PROXY"] = ENV["no_proxy"] = ",".join(filter(None, [LOCAL, os.environ.get("NO_PROXY") or os.environ.get("no_proxy")]))
 
 
 def request(method: str, host: str, path: str, cookie: str = "", body: str = "", headers=None):
