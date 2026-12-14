@@ -1,15 +1,15 @@
-# Cas rapides de tests/run.py (contrats, règles d'AGENTS.md, scripts des skills)
-# sous Linux, macOS et Windows, à chaque PR et sur main. Aucun modèle, aucun secret.
+# Cas rapides de tests/run.py (contrats, règles d'AGENTS.md, scripts des skills) et
+# cas lents, à chaque PR et sur main. Aucun modèle, aucun secret.
 #
-# Runners : une PR (fork compris) tourne toujours sur les runners GitHub, gratuits
-# pour un dépôt public. Un fork exécute son propre workflow : seuls l'approbation
-# des contributeurs externes (Settings > Actions) et l'absence de runner privé
-# exposé protègent les machines, pas une condition écrite ici. Les runners
-# auto-hébergés ne servent qu'aux push sur main, par ces variables du dépôt
-# (Settings > Secrets and variables > Actions > Variables), en JSON :
-#   RUNNERS_SCRIPTS : liste des runners de la matrice,
-#     ex. [["self-hosted","linux"],["self-hosted","windows"]]
-#   RUNNER_LINUX : runner Linux des rendus (Ubuntu 24.04, sudo et apt), ex. ["self-hosted","linux"]
+# Runners : uniquement les runners auto-hébergés du mainteneur, par ces variables du
+# dépôt (Settings > Secrets and variables > Actions > Variables), en JSON :
+#   RUNNER_LINUX : runner Linux (Ubuntu 24.04, sudo et apt), ex. ["self-hosted","linux"]
+# Une PR venue d'un fork ne lance rien ici (condition `if` de chaque job) : son code
+# ne tourne sur ces machines qu'après relecture, par « Run workflow » avec le numéro
+# de la PR (workflow_dispatch). La condition ne suffit pas seule, car un fork peut
+# la retirer de sa copie du workflow : le réglage « Require approval for all
+# external contributors » (Settings > Actions) reste le verrou, et on n'approuve
+# jamais l'exécution d'une PR de fork, on la lance par « Run workflow ».
 # Aucune étape n'utilise la CLI gh (absente des runners privés). Actions épinglées
 # par empreinte (règle `ci` de tests/run.py), mises à jour par Dependabot.
 name: tests
@@ -18,21 +18,25 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Numéro d'une PR relue (fork compris) à tester sur les runners privés"
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   scripts:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && vars.RUNNERS_SCRIPTS || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # « Run workflow » : la PR relue, fusionnée à sa base ; sinon l'événement lui-même.
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
       - name: Skip Duplicate Actions
         uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -41,22 +45,20 @@ jobs:
           # des dépendances (onnxruntime pour MarkItDown).
           python-version: "3.13"
       - name: Tests des scripts
-        # Dossiers temporaires sur le disque du dépôt : sous Windows, le runner GitHub met le dépôt sur D: et
-        # TEMP sur C:, et un lien relatif entre deux lecteurs n'existe pas (les cas de liens échoueraient).
-        env:
-          TMP: ${{ runner.temp }}
-          TEMP: ${{ runner.temp }}
         run: uv run tests/run.py
 
   # Cas lents de run.py (navigateur, Pandoc, Docling) et export réel par
   # draw.io Desktop, sous Linux : ce que le conteneur de développement ne peut
   # pas télécharger.
   rendus:
-    runs-on: ${{ github.event_name == 'push' && fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # « Run workflow » : la PR relue, fusionnée à sa base ; sinon l'événement lui-même.
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
       - name: Skip Duplicate Actions
         uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -119,11 +121,14 @@ jobs:
   # Hub des missions à distance : module OpenTofu du cluster AKS privé, chart Helm (lint, rendu avec LiteLLM, autorité
   # interne, Foundry ; configuration du hub générée validée par hub_server.py check) et docker-compose du dev local.
   deploiement:
-    runs-on: ${{ github.event_name == 'push' && fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # « Run workflow » : la PR relue, fusionnée à sa base ; sinon l'événement lui-même.
+          ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"

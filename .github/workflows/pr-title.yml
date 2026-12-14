@@ -1,6 +1,8 @@
 # Titre de PR au format Conventional Commits (scripts/check_commit.py) : en
 # squash, il devient le commit de main que release-please lit pour la version
-# et CHANGELOG.md.
+# et CHANGELOG.md. Puis contrôle de la PR face à sa base (scripts/check_pr.py) :
+# périmètre et revue renforcée, ruptures de contrat sans « ! », dépendances,
+# alertes de sécurité nouvelles, jetons ; bilan dans le résumé du job.
 name: titre-pr
 
 on:
@@ -12,8 +14,9 @@ permissions:
 
 jobs:
   conventional-commits:
-    # Runner GitHub : une PR, fork compris, ne vise jamais un runner auto-hébergé (voir tests.yml).
-    runs-on: ubuntu-latest
+    # Runner auto-hébergé ; rien pour une PR de fork (voir tests.yml), dont le mainteneur relit le titre.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,3 +28,20 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: uv run scripts/check_commit.py "$TITLE"
+
+  controle-pr:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # la base de la PR, pour comparer
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - name: Contrôle de la PR
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: origin/${{ github.base_ref }}
+        run: uv run scripts/check_pr.py --base "$BASE" --title "$TITLE" --summary "$GITHUB_STEP_SUMMARY"

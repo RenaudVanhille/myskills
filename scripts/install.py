@@ -6,13 +6,14 @@ OpenCode, Kiro et Hermes, en global (dossier personnel) ou dans un projet.
 
 Usage :
     uv run scripts/install.py sync [--global | --project DIR] [--tools claude,copilot,opencode,kiro,hermes]
-                                   [--repo OWNER/NOM] [--ref BRANCHE] [--source DIR|ZIP] [--models FICHIER]
+                                   [--repo OWNER/NOM] [--ref REF] [--source DIR|ZIP] [--models FICHIER]
                                    [--force] [--dry-run]
     uv run scripts/install.py status [--global | --project DIR] [--offline]
     uv run scripts/install.py [--project DIR | --global] [--tools opencode,kiro,hermes] [--models FICHIER] [--dry-run]
     uv run scripts/install.py --schema
 
-sync : télécharge la dernière version du dépôt GitHub (archive de l'API,
+sync : télécharge la dernière release publiée du dépôt GitHub (--ref main
+pour la pointe de la branche, gardé pour les synchros suivantes ; archive de l'API,
 authentifiée par MYSKILLS_TOKEN, GH_TOKEN, GITHUB_TOKEN, `gh auth token` ou,
 à défaut, un jeton demandé dans le terminal) dans ~/.myskills/cache, ou
 prend une copie locale (--source : dossier, clone git ou « Download ZIP »),
@@ -36,7 +37,7 @@ Kiro n'a pas de modèle de repli : un identifiant absent de son service fait
 échouer l'agent (liste : /model dans Kiro). Les modèles sont gardés dans
 l'état et repris aux synchros suivantes.
 
-Rapport JSON sur la sortie standard (shared/schemas/install-report.schema.json) ;
+Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ;
 code 0 succès, 1 erreur.
 """
 
@@ -62,6 +63,9 @@ REPO = HERE.parent
 TOOLS = ("claude", "copilot", "opencode", "kiro", "hermes")
 LEGACY_TOOLS = "opencode,kiro,hermes"
 DEFAULT_REPO = "RenaudVanhille/myskills"
+# Référence par défaut de sync : la dernière release publiée, pas la tête de main (une fusion n'atteint les
+# postes qu'une fois publiée).
+LATEST = "latest"
 API = "https://api.github.com"
 # Indices qu'un outil est présent sur le poste : commandes, puis dossier de configuration.
 DETECT = {"claude": (("claude",), ".claude"), "copilot": (("copilot",), ".copilot"),
@@ -199,6 +203,23 @@ def remote_sha(repo: str, ref: str) -> str:
     if len(sha) != 40:
         raise Failure(f"référence « {ref} » introuvable dans {repo}")
     return sha
+
+
+def release_ref(repo: str, ref: str, warnings: list[str]) -> str:
+    """Référence à télécharger : « latest » est le tag de la dernière release publiée, main s'il n'y en a pas."""
+    if ref != LATEST:
+        return ref
+    try:
+        tag = json.loads(http_get(f"{API}/repos/{repo}/releases/latest", "application/vnd.github+json", token()))["tag_name"]
+    except (Failure, KeyError, ValueError):
+        warnings.append(f"aucune release publiée dans {repo} : branche main installée")
+        return "main"
+    return tag
+
+
+def wanted_ref(source: dict) -> str:
+    """Référence suivie par une installation : celle choisie avec --ref, sinon la dernière release."""
+    return source["ref"] if source.get("pinned") and source.get("ref") else LATEST
 
 
 def download(repo: str, sha: str) -> Path:
@@ -424,8 +445,8 @@ def apply(args, source: dict, report: dict) -> None:
 
 # ---------------------------------------------------------------- commandes
 
-def resolve_source(args, previous: dict) -> tuple[Path, dict]:
-    """Dossier source et sa version : --source, sinon GitHub (dépôt et branche de l'état par défaut)."""
+def resolve_source(args, previous: dict, warnings: list[str]) -> tuple[Path, dict]:
+    """Dossier source et sa version : --source, sinon GitHub (dépôt de l'état, dernière release ou --ref choisi)."""
     old = previous.get("source", {})
     if args.source is None and not args.repo and old.get("path") and not old.get("repo"):
         args.source = Path(old["path"])
@@ -437,11 +458,19 @@ def resolve_source(args, previous: dict) -> tuple[Path, dict]:
             raise Failure(f"--source : {source} n'est pas une copie du dépôt myskills (skills/, scripts/install.py)")
         return source, {"repo": None, "ref": None, "sha": args.sha or local_version(source), "path": str(source)}
     repo = args.repo or old.get("repo") or DEFAULT_REPO
-    ref = args.ref or old.get("ref") or "main"
-    sha = remote_sha(repo, ref)
+    if args.ref:
+        ref = args.ref
+    else:
+        ref = wanted_ref(old)
+        if old.get("repo") and old.get("ref") not in (None, LATEST) and not old.get("pinned"):
+            warnings.append(f"sync suit désormais la dernière release au lieu de {old['ref']} ; "
+                            f"--ref {old['ref']} pour revenir à la pointe")
+    release = release_ref(repo, ref, warnings)
+    sha = remote_sha(repo, release)
     path = old.get("path") if old.get("sha") == sha and old.get("path") and Path(old["path"]).is_dir() else None
     path = Path(path) if path else (None if args.dry_run else download(repo, sha))
-    return path, {"repo": repo, "ref": ref, "sha": sha, "path": str(path) if path else None}
+    return path, {"repo": repo, "ref": ref, "sha": sha, "path": str(path) if path else None,
+                  "pinned": ref != LATEST, "release": release if ref == LATEST else None}
 
 
 def cmd_sync(args, report: dict) -> int | None:
@@ -449,7 +478,7 @@ def cmd_sync(args, report: dict) -> int | None:
     args.global_ = global_
     root = home() if global_ else args.project.resolve()
     previous = read_state(state_path(global_, root), report["warnings"])
-    source, info = resolve_source(args, previous)
+    source, info = resolve_source(args, previous, report["warnings"])
     if source is None:  # --dry-run sans archive téléchargée
         report.update({"scope": "global" if global_ else "project", "root": str(root), "source": info,
                        "changed": previous.get("source", {}).get("sha") != info["sha"], "installed": {}})
@@ -460,7 +489,7 @@ def cmd_sync(args, report: dict) -> int | None:
             raise Failure(f"la version {info['sha'][:12]} ({info['ref'] or info['path']}) ne connaît pas sync : "
                           "choisissez une version plus récente (--ref)")
         command = [sys.executable, str(source / "scripts" / "install.py"), "sync", "--source", str(source),
-                   "--sha", info["sha"], "--origin", json.dumps({"repo": info["repo"], "ref": info["ref"]})]
+                   "--sha", info["sha"], "--origin", json.dumps({k: info[k] for k in ("repo", "ref", "pinned", "release")})]
         command += ["--global"] if global_ else ["--project", str(root)]
         command += [f"--{k}={v}" for k, v in (("tools", args.tools), ("models", args.models)) if v]
         command += [flag for flag, on in (("--force", args.force), ("--dry-run", args.dry_run)) if on]
@@ -495,9 +524,10 @@ def cmd_status(args, report: dict) -> None:
                     report["warnings"].append(f"{entry['scope']}/{tool} : {len(missing)} élément(s) manquant(s), "
                                               "relancez sync --force")
             if source.get("repo") and not args.offline:
-                key = (source["repo"], source.get("ref") or "main")
+                key = (source["repo"], wanted_ref(source))
                 try:
-                    remote[key] = remote.get(key) or remote_sha(*key)
+                    remote[key] = remote.get(key) or remote_sha(source["repo"],
+                                                                release_ref(*key, report["warnings"]))
                     entry["remote_sha"] = remote[key]
                     entry["up_to_date"] = remote[key] == source.get("sha")
                 except Failure as error:
@@ -526,7 +556,7 @@ def main() -> int:
         parser.add_argument("--dry-run", action="store_true", help="afficher sans rien écrire")
     if command == "sync":
         parser.add_argument("--repo", help=f"dépôt GitHub (défaut : {DEFAULT_REPO})")
-        parser.add_argument("--ref", help="branche, tag ou commit (défaut : main)")
+        parser.add_argument("--ref", help=f"branche, tag ou commit (défaut : {LATEST}, la dernière release publiée)")
         parser.add_argument("--source", type=Path, help="copie locale du dépôt (dossier ou .zip de GitHub), sans téléchargement")
         parser.add_argument("--force", action="store_true", help="réinstaller même si rien n'a changé")
         parser.add_argument("--sha", help=argparse.SUPPRESS)

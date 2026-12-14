@@ -17,7 +17,8 @@ script, agent, pipeline, missions à distance), comment reproduire et l'impact.
 
 ## Contributions et CI
 
-Les PR, forks compris, tournent sur les runners GitHub, sans secret ; le code
-d'un contributeur externe ne s'exécute qu'après approbation. Les mesures avec
+La CI tourne sur les runners du mainteneur, sans secret. Une PR venue d'un
+fork n'y lance rien d'elle-même : son code ne s'exécute qu'après relecture,
+quand le mainteneur lance les tests à la main. Les mesures avec
 un modèle (`tests/cost.py`, `tests/judge.py`) sont lancées par le mainteneur
 après relecture, jamais par une PR.

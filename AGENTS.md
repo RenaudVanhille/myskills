@@ -57,7 +57,10 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   dont le JSON Schema est dans le contrat **(vérifiée : schéma présent et
   valide)**, avec `errors` et `warnings` toujours présents **(vérifiée)** ;
   plusieurs fichiers : un objet par fichier dans `results`
-  (`shared/scripts/script_report.py`).
+  (`shared/scripts/script_report.py`). Ces schémas (entrée et rapport) ne
+  valent que pour les scripts au service des skills et des agents ;
+  l'outillage du dépôt (`install.py`, `check_commit.py`, `check_pr.py`...)
+  n'en a pas.
 - **Entre agents** : une demande suit `shared/schemas/handoff.schema.json`,
   un agent termine par le rapport de `agent-report.schema.json`, en JSON sur
   une ligne, validés par `check_message.py` (`agent-handoff`). Un passage de
@@ -118,6 +121,9 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   résultat ; sinon, choisir et dire pourquoi.
 - Un changement qui peut changer le coût se mesure avec `tests/cost.py`
   avant et après, en médiane (`--repeat 3`).
+- Les descriptions de tous les skills, chargées dans chaque session,
+  tiennent ensemble en 24 000 caractères **(vérifiée)** ; une description
+  sous 400 caractères, sans recouvrir celle d'un autre skill.
 - Moins de tours plutôt qu'une consigne plus courte : un script qui enchaîne
   construction, contrôle et export (`--export`). Un travail indépendant va à
   un sous-agent lancé en parallèle, avec un contexte court.
@@ -183,7 +189,8 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   à un système.
 - En-tête [PEP 723](https://peps.python.org/pep-0723/) (`# /// script`) avec
   `requires-python` et les dépendances **(vérifiée)**. Bibliothèque standard
-  de préférence.
+  de préférence ; toute dépendance figure dans `shared/dependencies.json`
+  avec sa licence et sa raison **(vérifiée)**.
 - Un outil externe manquant est signalé avec sa commande d'installation ;
   `check-prerequisites` en tient la liste.
 
@@ -204,8 +211,10 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 
 ## 8. Avant de livrer un skill ou un agent
 
-1. Contrat écrit ou mis à jour : `level` (le modèle n'écrit ni ne décide
-   rien : simple ; une description ou une correction : moyen ; concevoir,
+1. Un nouveau skill part de `uv run scripts/new_skill.py NOM --level ...
+   --description ... --demande ...` (contrat, script, cas, déclenchement et
+   ligne de doc déjà conformes). Contrat écrit ou mis à jour : `level`
+   (le modèle n'écrit ni ne décide rien : simple ; une description ou une correction : moyen ; concevoir,
    noter, analyser : complexe), `requires` pour chaque script d'un autre
    skill ; pour un agent, le marqueur `{{niveaux}}` ; pour un workflow, un
    `level` par étape. Puis `uv run scripts/build.py`.
@@ -233,6 +242,12 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   d'un contrat, d'un schéma ou d'une option : `!` après le type ou pied
   `BREAKING CHANGE: ...` (version majeure). Pour forcer une version :
   `release-as` dans `release-please-config.json`, retiré après la release.
+- Avant d'ouvrir une PR : `uv run scripts/check_pr.py --base origin/main
+  --title "TITRE"` (aussi lancé en CI) ; il refuse une rupture de contrat
+  sans `!` et signale zones sensibles, dépendances et coût en jetons.
+- Workflows de CI : actions et images épinglées par empreinte, pas de
+  `pull_request_target`, aucun secret ni runner privé sur une PR
+  **(vérifiée)**.
 - Une PR = un sujet = une ligne de `CHANGELOG.md` ; le détail va dans la
   description de la PR. Fusion en **squash** uniquement.
 - Ne jamais modifier à la main `CHANGELOG.md`, la version de `plugin.json`,
