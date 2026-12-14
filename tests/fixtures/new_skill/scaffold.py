@@ -18,12 +18,12 @@ def run(*args: str) -> subprocess.CompletedProcess:
 
 
 problems = []
-created = run("scripts/new_skill.py", "rapport-essai", "--level", "simple",
+created = run("scripts/new_skill.py", "rapport-essai", "--json", "--level", "simple",
               "--description", "Rapport d'essai du gabarit de skill : description JSON validée, livrable écrit.",
               "--demande", "Fais le rapport d'essai du gabarit.")
 if created.returncode or json.loads(created.stdout)["errors"]:
     problems.append(f"new_skill.py : {created.stdout or created.stderr}")
-taken = run("scripts/new_skill.py", "rapport-essai", "--level", "simple", "--description", "x", "--demande", "x")
+taken = run("scripts/new_skill.py", "rapport-essai", "--json", "--level", "simple", "--description", "x", "--demande", "x")
 if taken.returncode != 1 or "déjà présent" not in taken.stdout:
     problems.append(f"nom déjà pris non refusé : {taken.stdout}")
 built = run("scripts/build.py")

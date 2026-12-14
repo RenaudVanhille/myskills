@@ -9,9 +9,10 @@ invalide), le cas de test dans tests/cases.json et une demande de déclenchement
 Il reste à écrire la logique du script et son schéma, puis à lancer build.py et run.py.
 
 Usage :
-    uv run scripts/new_skill.py NOM --level simple|moyen|complexe --description TEXTE --demande TEXTE [--dry-run]
+    uv run scripts/new_skill.py NOM --level simple|moyen|complexe --description TEXTE --demande TEXTE [--dry-run] [--json]
 
-Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ; code 0 succès, 1 erreur
+Bilan en texte sur la sortie standard ; --json : rapport JSON (outillage du dépôt, sans schéma).
+Code 0 succès, 1 erreur
 (nom pris ou mal formé, texte trop long : rien n'est écrit).
 """
 
@@ -22,6 +23,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from tool_output import emit  # noqa: E402
 LEVELS = ("simple", "moyen", "complexe")
 MAX_DESCRIPTION = 1024
 
@@ -204,6 +207,7 @@ def main() -> int:
     parser.add_argument("--description", required=True, help="quand utiliser le skill (1024 caractères au plus)")
     parser.add_argument("--demande", required=True, help="une demande d'utilisateur qui doit déclencher le skill")
     parser.add_argument("--dry-run", action="store_true", help="afficher sans rien écrire")
+    parser.add_argument("--json", action="store_true", help="rapport JSON sur une ligne au lieu du bilan en texte")
     args = parser.parse_args()
     name = args.name
     script = name.replace("-", "_") + ".py"
@@ -222,7 +226,7 @@ def main() -> int:
         report["warnings"].append(f"description de {len(args.description)} caractères : chargée dans chaque "
                                   "session, visez moins de 400")
     if report["errors"]:
-        print(json.dumps(report, ensure_ascii=False))
+        emit(report, args.json, f"nouveau skill {name}")
         return 1
     files = {
         f"skills/{name}/SKILL.md": SKILL_MD.format(name=name, description=args.description, script=script),
@@ -264,7 +268,9 @@ def main() -> int:
     report["next"] = [f"écrire la logique de skills/{name}/scripts/{script} et son schéma dans contract.json",
                       "uv run scripts/build.py",
                       f"uv run tests/run.py --only {name},regles,contrats"]
-    print(json.dumps(report, ensure_ascii=False))
+    verb = "à écrire (--dry-run)" if args.dry_run else "écrits"
+    emit(report, args.json, f"nouveau skill {name}",
+         [f"fichiers {verb} : {', '.join(report['files'])}", "ensuite :", *(f"  {step}" for step in report["next"])])
     return 0
 
 

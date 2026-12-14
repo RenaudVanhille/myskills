@@ -20,7 +20,7 @@ def git(*args: str) -> None:
 
 
 def check(*args: str) -> dict:
-    result = subprocess.run(["uv", "run", "--quiet", "scripts/check_pr.py", "--base", "main", *args], cwd=work,
+    result = subprocess.run(["uv", "run", "--quiet", "scripts/check_pr.py", "--base", "main", "--json", *args], cwd=work,
                             capture_output=True, text=True, encoding="utf-8")
     report = json.loads(result.stdout)
     report["code"] = result.returncode

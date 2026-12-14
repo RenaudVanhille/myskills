@@ -54,3 +54,6 @@ source, puis on relance `build.py`. Le cas `contrats` de `tests/run.py`
 | `uv run scripts/check_commit.py "TITRE"` | le titre d'une PR (Conventional Commits) |
 | `uv run scripts/check_pr.py --base origin/main --title "TITRE"` | ce que la PR change face à main : [Ce que vérifie la CI](ce-que-verifie-la-ci.md) |
 | `claude plugin validate .` | le plugin Claude Code |
+
+Les scripts de `scripts/` (outillage du dépôt) écrivent un bilan en texte ;
+`--json` donne leur rapport complet sur une ligne, pour un agent ou un test.
