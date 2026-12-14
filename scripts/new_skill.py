@@ -11,7 +11,7 @@ Il reste à écrire la logique du script et son schéma, puis à lancer build.py
 Usage :
     uv run scripts/new_skill.py NOM --level simple|moyen|complexe --description TEXTE --demande TEXTE [--dry-run]
 
-Rapport JSON sur la sortie standard (shared/schemas/new-skill-report.schema.json) ; code 0 succès, 1 erreur
+Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ; code 0 succès, 1 erreur
 (nom pris ou mal formé, texte trop long : rien n'est écrit).
 """
 

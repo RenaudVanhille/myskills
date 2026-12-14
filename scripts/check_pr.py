@@ -20,7 +20,7 @@ Sans gh ni réseau (sauf ruff, lancé par uvx). Avec --summary, le bilan en Mark
 Usage :
     uv run scripts/check_pr.py [--base REF] [--title TITRE] [--summary FICHIER] [--no-lint]
 
-Rapport JSON sur la sortie standard (shared/schemas/pr-report.schema.json) ; code 0 succès, 1 erreur.
+Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ; code 0 succès, 1 erreur.
 """
 
 import argparse

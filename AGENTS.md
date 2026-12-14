@@ -57,7 +57,10 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   dont le JSON Schema est dans le contrat **(vérifiée : schéma présent et
   valide)**, avec `errors` et `warnings` toujours présents **(vérifiée)** ;
   plusieurs fichiers : un objet par fichier dans `results`
-  (`shared/scripts/script_report.py`).
+  (`shared/scripts/script_report.py`). Ces schémas (entrée et rapport) ne
+  valent que pour les scripts au service des skills et des agents ;
+  l'outillage du dépôt (`install.py`, `check_commit.py`, `check_pr.py`...)
+  n'en a pas.
 - **Entre agents** : une demande suit `shared/schemas/handoff.schema.json`,
   un agent termine par le rapport de `agent-report.schema.json`, en JSON sur
   une ligne, validés par `check_message.py` (`agent-handoff`). Un passage de

@@ -37,7 +37,7 @@ Kiro n'a pas de modèle de repli : un identifiant absent de son service fait
 échouer l'agent (liste : /model dans Kiro). Les modèles sont gardés dans
 l'état et repris aux synchros suivantes.
 
-Rapport JSON sur la sortie standard (shared/schemas/install-report.schema.json) ;
+Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ;
 code 0 succès, 1 erreur.
 """
 

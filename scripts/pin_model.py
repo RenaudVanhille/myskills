@@ -17,7 +17,7 @@ Sans --write, l'entrée est seulement affichée dans le rapport. --check
 compare chaque modèle épinglé à sa source (révision présente, mêmes
 empreintes) : à lancer en CI. Seuls les hôtes de `hosts` sont contactés.
 
-Rapport JSON sur la sortie standard (shared/schemas/pin-report.schema.json).
+Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma).
 Codes de sortie : 0 succès, 1 erreur (source injoignable, empreinte différente,
 entrée invalide).
 """

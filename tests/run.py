@@ -96,11 +96,6 @@ from referencing import Registry, Resource  # noqa: E402
 # Schéma du rapport de chaque script, d'après les contract.json (None : pas de JSON).
 CONTRACTS = {script["name"]: script["report"].get("schema")
              for contract in contracts_lib.skill_contracts().values() for script in contract["scripts"]}
-CONTRACTS["install.py"] = contracts_lib.schema("install-report")
-CONTRACTS["check_commit.py"] = contracts_lib.schema("commit-report")
-CONTRACTS["pin_model.py"] = contracts_lib.schema("pin-report")
-CONTRACTS["check_pr.py"] = contracts_lib.schema("pr-report")
-CONTRACTS["new_skill.py"] = contracts_lib.schema("new-skill-report")
 # Service des missions à distance (deploy/remote-mission/service) : contrat au format des skills, hors de skills/.
 SERVICE_CONTRACT = json.loads((ROOT / "deploy" / "remote-mission" / "service" / "contract.json").read_text(encoding="utf-8"))
 CONTRACTS.update({script["name"]: script["report"].get("schema") for script in SERVICE_CONTRACT["scripts"]})
