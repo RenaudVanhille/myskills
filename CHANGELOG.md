@@ -1,5 +1,39 @@
 # Journal des versions
 
+## [3.9.0](https://github.com/RenaudVanhille/myskills/compare/v3.8.0...v3.9.0) (2026-12-14)
+
+
+### Ajouts
+
+* contrôle des PR face à leur base, gabarit de skill et CI sur les seuls runners privés ([#246](https://github.com/RenaudVanhille/myskills/issues/246)) ([c5475fc](https://github.com/RenaudVanhille/myskills/commit/c5475fc04ceadde1ede28f550aac335df3d9ee38))
+* **install:** sync installe la dernière release publiée plutôt que la tête de main ([#241](https://github.com/RenaudVanhille/myskills/issues/241)) ([aed01b1](https://github.com/RenaudVanhille/myskills/commit/aed01b1b2ce928183511246e4337e325959bee2c))
+* **remote-mission:** accueil du hub pour tous les profils, mode simple et création en étapes ([#231](https://github.com/RenaudVanhille/myskills/issues/231)) ([a45d094](https://github.com/RenaudVanhille/myskills/commit/a45d094e30b9a98f1bfc5cfd7551af33626cf1fc))
+* **remote-mission:** catalogue de tous les parcours, ceux qui lisent du code menés en local ([#232](https://github.com/RenaudVanhille/myskills/issues/232)) ([9652274](https://github.com/RenaudVanhille/myskills/commit/9652274cb17823949f41495bd60ea4cf0d885e05))
+* **remote-mission:** chart déployé sur l'AKS privé par l'API d'Azure (runCommand), sans agent GitLab ([#227](https://github.com/RenaudVanhille/myskills/issues/227)) ([8f2707a](https://github.com/RenaudVanhille/myskills/commit/8f2707abf43157817ffa13a586cdd2eee3db4ffa))
+* **remote-mission:** hub fluide, actions suivies en direct et visite guidée ([#230](https://github.com/RenaudVanhille/myskills/issues/230)) ([2b04fe8](https://github.com/RenaudVanhille/myskills/commit/2b04fe8c0d6ea472ee912ab8f1a8de53b0d3a9f2))
+* **remote-mission:** partie manuelle du déploiement AKS scriptée (bash et PowerShell, az et glab) ([#233](https://github.com/RenaudVanhille/myskills/issues/233)) ([7661c4d](https://github.com/RenaudVanhille/myskills/commit/7661c4d497044dbffd31f74fc30e067fa5e5e662))
+* **remote-mission:** secrets des missions dans un Key Vault, lus par le cluster (Secrets Store CSI) ([#228](https://github.com/RenaudVanhille/myskills/issues/228)) ([aae894e](https://github.com/RenaudVanhille/myskills/commit/aae894ea8367aab02745ae4deda246bed52833e5))
+
+
+### Corrections
+
+* **remote-mission:** accès au cluster par l'agent GitLab vérifié et diagnostiqué dans les jobs ([#225](https://github.com/RenaudVanhille/myskills/issues/225)) ([97f1ffe](https://github.com/RenaudVanhille/myskills/commit/97f1ffeca82ca73d9876b6e9465d95871dd14f11))
+* **remote-mission:** API d'AKS privé autorisée par le sous-réseau des nœuds, stable aux redémarrages ([#248](https://github.com/RenaudVanhille/myskills/issues/248)) ([d975dbb](https://github.com/RenaudVanhille/myskills/commit/d975dbbd9c86f20cc4d58685229ce3221018484b))
+* **remote-mission:** appels au cluster réessayés quand l'agent GitLab décroche ([#226](https://github.com/RenaudVanhille/myskills/issues/226)) ([4102b93](https://github.com/RenaudVanhille/myskills/commit/4102b9305d2447447e5ccee020a307db41f48d02))
+* **remote-mission:** contextes Kubernetes disponibles affichés si KUBE_CONTEXT est inconnu ([#223](https://github.com/RenaudVanhille/myskills/issues/223)) ([b620134](https://github.com/RenaudVanhille/myskills/commit/b6201344d076d79139fa729d5a42bd2161fc80f3))
+* **remote-mission:** droits de la configuration posés sans suivre les liens ([#247](https://github.com/RenaudVanhille/myskills/issues/247)) ([5cd1a17](https://github.com/RenaudVanhille/myskills/commit/5cd1a1711a1cc8ecbd1376849de22e1b0bd48855))
+* **remote-mission:** invitations de relecteurs enregistrées dans un volume du hub ([#235](https://github.com/RenaudVanhille/myskills/issues/235)) ([f1b0f6c](https://github.com/RenaudVanhille/myskills/commit/f1b0f6c6b9993c13d8c3f2ba51a5e6b4d74bfb6c))
+* **remote-mission:** service worker d'OpenCode neutralisé sur l'adresse des sessions ([#229](https://github.com/RenaudVanhille/myskills/issues/229)) ([976110a](https://github.com/RenaudVanhille/myskills/commit/976110a6370018f357371ee654c112185c68cb5f))
+
+
+### Documentation
+
+* documentation rangée par lecteur et README d'accueil ([#237](https://github.com/RenaudVanhille/myskills/issues/237)) ([3b4dd24](https://github.com/RenaudVanhille/myskills/commit/3b4dd24d1a3fa97b0ea4033df05c1fffbfb03aee))
+* fiches de référence générées à la place de CATALOG.md et AGENTS.md allégé ([#238](https://github.com/RenaudVanhille/myskills/issues/238)) ([d7b6224](https://github.com/RenaudVanhille/myskills/commit/d7b622459e37b00539ad97b98fa38591341854e7))
+* guide de contribution et ajout d'un type de session du hub ([#236](https://github.com/RenaudVanhille/myskills/issues/236)) ([18c2595](https://github.com/RenaudVanhille/myskills/commit/18c2595ec764f37bc5538cc321b67b54ab0b06c0))
+* **remote-mission:** doc des missions à distance rangée dans docs/missions-a-distance ([#239](https://github.com/RenaudVanhille/myskills/issues/239)) ([8d85123](https://github.com/RenaudVanhille/myskills/commit/8d851239f7dc7d5a57543c83cfa7ffcdf3d09b72))
+* **remote-mission:** guide de l'utilisateur avec captures du hub ([#234](https://github.com/RenaudVanhille/myskills/issues/234)) ([a267847](https://github.com/RenaudVanhille/myskills/commit/a267847738f237b9f45801eb93c1bc1bf4f150a8))
+
 ## [3.8.0](https://github.com/RenaudVanhille/myskills/compare/v3.7.0...v3.8.0) (2026-12-10)
 
 
