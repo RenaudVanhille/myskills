@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 root, work = Path(sys.argv[1]), Path(sys.argv[2]) / "depot"
-shutil.copytree(root, work, ignore=shutil.ignore_patterns(".git", "__pycache__", ".myskills-tmp", ".venv"))
+shutil.copytree(root, work, ignore=shutil.ignore_patterns(".git", "__pycache__", ".myskills-tmp", ".venv", ".uv-cache"))
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
