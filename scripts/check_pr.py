@@ -18,9 +18,10 @@ Sans gh ni réseau (sauf ruff, lancé par uvx). Avec --summary, le bilan en Mark
 (résumé du job : $GITHUB_STEP_SUMMARY).
 
 Usage :
-    uv run scripts/check_pr.py [--base REF] [--title TITRE] [--summary FICHIER] [--no-lint]
+    uv run scripts/check_pr.py [--base REF] [--title TITRE] [--summary FICHIER] [--no-lint] [--json]
 
-Rapport JSON sur la sortie standard (outillage du dépôt, sans schéma) ; code 0 succès, 1 erreur.
+Bilan en texte sur la sortie standard ; --json : rapport JSON sur une ligne (outillage du dépôt, sans schéma).
+Code 0 succès, 1 erreur.
 """
 
 import argparse
@@ -36,6 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_commit  # noqa: E402
+from tool_output import emit  # noqa: E402
 
 # Règles de sécurité de ruff (sous-ensemble de Bandit) : celles qui visent un vrai danger dans un script de skill.
 LINT_RULES = "S102,S103,S104,S108,S113,S202,S301,S307,S324,S501,S506,S602,S604,S605,S606"
@@ -293,14 +295,25 @@ def summary(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def details(report: dict) -> list[str]:
+    scope, tok, lint_ = report["perimetre"], report["jetons"], report["lint"]
+    touched = scope["skills"] + scope["agents"] + scope["workflows"]
+    lines = [f"revue {scope['niveau']}",
+             f"touchés : {', '.join(touched) or 'aucun skill, agent ni workflow'}",
+             f"ruptures de contrat : {len(report['ruptures'])}, dépendances ajoutées : {len(report['dependances'])}",
+             "lint de sécurité : " + (f"{lint_['fichiers']} fichier(s), {len(lint_['nouvelles'])} alerte(s) nouvelle(s)"
+                                      if lint_["fait"] else "non fait"),
+             f"jetons fixes par session (descriptions) : {tok['descriptions']['delta_jetons']:+d}"]
+    return lines + (["mesure de coût attendue (tests/cost.py --repeat 3)"] if tok["mesure_attendue"] else [])
+
+
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default="origin/main", help="référence de comparaison (défaut : origin/main)")
     parser.add_argument("--title", help="titre de la PR (Conventional Commits) : une rupture y exige « ! »")
     parser.add_argument("--summary", type=Path, help="ajoute le bilan en Markdown à ce fichier")
     parser.add_argument("--no-lint", action="store_true", help="sans le lint de sécurité (ruff)")
+    parser.add_argument("--json", action="store_true", help="rapport JSON sur une ligne au lieu du bilan en texte")
     args = parser.parse_args()
     report = {"base": args.base, "title": args.title, "perimetre": None, "ruptures": [], "dependances": [],
               "lint": None, "jetons": None, "errors": [], "warnings": []}
@@ -309,7 +322,7 @@ def main() -> int:
     except RuntimeError as error:
         report["errors"].append(f"base {args.base} introuvable ({error}) ; récupérez-la (git fetch origin main, "
                                 "ou fetch-depth: 0 en CI)")
-        print(json.dumps(report, ensure_ascii=False))
+        emit(report, args.json, f"contrôle de la PR face à {args.base}")
         return 1
     changes = []  # (A, M, D ou R, chemin) ; un fichier renommé compte sous son nouveau nom, l'ancien comme retiré
     for line in git("diff", "--name-status", "-M", merge_base).splitlines():
@@ -334,7 +347,7 @@ def main() -> int:
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as out:
             out.write(summary(report))
-    print(json.dumps(report, ensure_ascii=False))
+    emit(report, args.json, f"contrôle de la PR face à {args.base}", details(report))
     return 1 if report["errors"] else 0
 
 

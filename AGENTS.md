@@ -60,7 +60,8 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   (`shared/scripts/script_report.py`). Ces schémas (entrée et rapport) ne
   valent que pour les scripts au service des skills et des agents ;
   l'outillage du dépôt (`install.py`, `check_commit.py`, `check_pr.py`...)
-  n'en a pas.
+  n'en a pas : il écrit un bilan en texte, lu par une personne, et son
+  rapport JSON avec `--json` (`scripts/tool_output.py`).
 - **Entre agents** : une demande suit `shared/schemas/handoff.schema.json`,
   un agent termine par le rapport de `agent-report.schema.json`, en JSON sur
   une ligne, validés par `check_message.py` (`agent-handoff`). Un passage de

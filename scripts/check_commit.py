@@ -13,21 +13,23 @@ Usage :
 
 Forme : `type(portée)!: description`. La portée (facultative) est un nom en
 minuscules avec tirets, en général le skill ou l'agent touché ; `!` ou un pied
-`BREAKING CHANGE:` marque une rupture. Rapport JSON sur la sortie standard
-(outillage du dépôt, sans schéma) : type, portée, rupture et
-montée de version induite (`bump`), avec `errors` et `warnings`.
+`BREAKING CHANGE:` marque une rupture. Bilan en texte sur la sortie
+standard ; --json : rapport JSON (outillage du dépôt, sans schéma) : type,
+portée, rupture et montée de version induite (`bump`), avec `errors` et
+`warnings`.
 
 Codes de sortie : 0 titre conforme, 1 titre non conforme ou fichier illisible.
 """
 
 import argparse
 import difflib
-import json
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from tool_output import emit  # noqa: E402
 # Type : montée de version induite (une rupture monte la version majeure).
 TYPES = {
     "feat": "minor", "fix": "patch", "perf": "patch", "revert": "patch",
@@ -81,27 +83,32 @@ def check(message: str) -> dict:
     return report
 
 
+def show(report: dict, as_json: bool) -> None:
+    details = [] if report["errors"] else [f"type {report['type']}, portée {report['scope'] or 'aucune'}, "
+                                           f"rupture {'oui' if report['breaking'] else 'non'}, version : {report['bump']}"]
+    emit(report, as_json, f"titre « {report['title']} »", details)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Vérifie un titre de PR ou un message de commit (Conventional Commits).")
     parser.add_argument("title", nargs="?", help="titre de PR ou première ligne du commit")
     parser.add_argument("--file", type=Path, help="fichier du message de commit (crochet commit-msg)")
+    parser.add_argument("--json", action="store_true", help="rapport JSON sur une ligne au lieu du bilan en texte")
     args = parser.parse_args()
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
     if args.file:
         try:
             text = args.file.read_text(encoding="utf-8")
         except OSError as error:
             report = {"title": "", "type": None, "scope": None, "breaking": False, "bump": "none",
                       "errors": [f"{args.file} illisible : {error.strerror}"], "warnings": []}
-            print(json.dumps(report, ensure_ascii=False))
+            show(report, args.json)
             return 1
         # Lignes de commentaire de git retirées.
         message = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
     else:
         message = args.title or ""
     report = check(message)
-    print(json.dumps(report, ensure_ascii=False))
+    show(report, args.json)
     return 1 if report["errors"] else 0
 
 
