@@ -374,11 +374,9 @@ etape_bilan() {
   note "Application OAuth GitLab du hub : URL de retour https://$hub/oauth/callback, portées read_api write_repository"
   echo "   À reporter dans $(basename "$HELM") (puis relancer l'étape gitlab pour envoyer HELM_VALUES) :"
   echo "     secretsStore: {enabled: true, keyVaultName: ${coffre:-?}, tenantId: $TENANT, clientId: ${client:-?}}"
-  if cluster_existe; then
-    local api
-    api=$(commande --command "kubectl get endpoints kubernetes -o jsonpath={.subsets[0].addresses[*].ip}" 2>/dev/null | tr -s ' \n' ' ' | sed 's/ *$//') || api=""
-    [ -z "$api" ] || echo "     kubernetes: {apiCidrs: [$(sed 's/ /\/32, /g; s/$/\/32/' <<<"$api")]}"
-  fi
+  # API privée : son adresse, prise dans le sous-réseau des nœuds, change à chaque arrêt et démarrage du cluster
+  local reseau; reseau=$(lire network vnet subnet show -g "$RG" --vnet-name "$PREFIX-vnet" -n "$PREFIX-noeuds" --query addressPrefix -o tsv)
+  [ -z "$reseau" ] || echo "     kubernetes: {apiCidrs: [$reseau]}"
   if [ -f "$HELM" ] && grep -q 'A-FOURNIR' "$HELM"; then
     note "encore à remplir dans $(basename "$HELM") :"; grep -n 'A-FOURNIR' "$HELM" | sed 's/^/     /'
   fi

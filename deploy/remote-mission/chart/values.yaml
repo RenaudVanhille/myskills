@@ -236,7 +236,8 @@ prepull:
   tolerations: []
 
 kubernetes:
-  # Adresse de l'API du cluster pour la NetworkPolicy du hub (kubectl get endpoints kubernetes).
+  # Adresse de l'API du cluster pour la NetworkPolicy du hub (kubectl get endpoints kubernetes). AKS privé : le
+  # sous-réseau des nœuds (nodes_subnet_cidr), car l'adresse privée de l'API change à chaque arrêt et démarrage.
   apiCidrs: [10.0.0.1/32]
   apiPorts: [443, 6443]
 
