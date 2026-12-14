@@ -10,12 +10,11 @@ hors convention est ignoré, et sa modification n'apparaît pas au journal.
 Usage :
     uv run scripts/check_commit.py "feat(cloud-architecture): vue des coûts"
     uv run scripts/check_commit.py --file .git/COMMIT_EDITMSG
-    uv run scripts/check_commit.py --schema
 
 Forme : `type(portée)!: description`. La portée (facultative) est un nom en
 minuscules avec tirets, en général le skill ou l'agent touché ; `!` ou un pied
 `BREAKING CHANGE:` marque une rupture. Rapport JSON sur la sortie standard
-(shared/schemas/commit-report.schema.json) : type, portée, rupture et
+(outillage du dépôt, sans schéma) : type, portée, rupture et
 montée de version induite (`bump`), avec `errors` et `warnings`.
 
 Codes de sortie : 0 titre conforme, 1 titre non conforme ou fichier illisible.
@@ -86,14 +85,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Vérifie un titre de PR ou un message de commit (Conventional Commits).")
     parser.add_argument("title", nargs="?", help="titre de PR ou première ligne du commit")
     parser.add_argument("--file", type=Path, help="fichier du message de commit (crochet commit-msg)")
-    parser.add_argument("--schema", action="store_true", help="affiche le schéma du rapport et s'arrête")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    if args.schema:
-        schema = json.loads((ROOT / "shared" / "schemas" / "commit-report.schema.json").read_text(encoding="utf-8"))
-        print(json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
-        return 0
     if args.file:
         try:
             text = args.file.read_text(encoding="utf-8")

@@ -38,6 +38,7 @@ côté des skills et ne sont pas faites pour être lues d'abord.
 | --- | --- |
 | Proposer un changement | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Savoir où est quoi dans le dépôt et comment vérifier | [Le dépôt](contribuer/depot.md) |
+| Savoir ce que la CI contrôle sur ma PR et le lancer avant | [Ce que vérifie la CI](contribuer/ce-que-verifie-la-ci.md) |
 | Mesurer le coût d'un changement | [Mesurer les coûts](contribuer/mesurer-les-couts.md) |
 | Ajouter un type de session au hub | [Ajouter une couche](contribuer/ajouter-une-couche.md) |
 | Connaître les règles qui font foi, et leur raison | [AGENTS.md](../AGENTS.md), [Les règles expliquées](contribuer/regles.md) |

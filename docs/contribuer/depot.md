@@ -21,6 +21,10 @@ les règles qui font foi dans [AGENTS.md](../../AGENTS.md).
 | `shared/schemas/` | JSON Schema des contrats, du message de passage et du rapport final des agents |
 | `docs/reference/`, `catalog.json` | Une fiche par agent et par skill, et le catalogue machine, générés depuis les contrats ; `catalog.json` indexe les skills (rôle des scripts, dépendances) et renvoie à leur `contract.json` |
 | `scripts/build.py` | Régénère les fichiers générés ; à lancer avant chaque commit (`uv run scripts/build.py`) |
+| `scripts/new_skill.py` | Gabarit d'un nouveau skill, conforme aux règles dès le départ |
+| `scripts/check_pr.py` | Contrôle d'une PR face à sa base : [Ce que vérifie la CI](ce-que-verifie-la-ci.md) |
+| `shared/dependencies.json` | Paquets Python permis dans les en-têtes PEP 723, avec licence et raison |
+| `.github/` | CI, `CODEOWNERS` (relecteurs et zones sensibles), modèles de PR et d'issues |
 | `scripts/check_commit.py` | Vérifie un titre de PR ou un message de commit (Conventional Commits), lu par release-please |
 | `release-please-config.json`, `.release-please-manifest.json` | Release automatisée : sections du journal, fichiers dont la version monte, version publiée |
 | `scripts/install.py` | Installation et synchronisation depuis GitHub (`sync`, `status`) pour les cinq outils, en global ou par projet |
@@ -48,4 +52,5 @@ source, puis on relance `build.py`. Le cas `contrats` de `tests/run.py`
 | `uv run tests/judge.py` | les agents et le déclenchement des skills, avec un modèle |
 | `uv run tests/cost.py` | le coût réel des agents : [Mesurer les coûts](mesurer-les-couts.md) |
 | `uv run scripts/check_commit.py "TITRE"` | le titre d'une PR (Conventional Commits) |
+| `uv run scripts/check_pr.py --base origin/main --title "TITRE"` | ce que la PR change face à main : [Ce que vérifie la CI](ce-que-verifie-la-ci.md) |
 | `claude plugin validate .` | le plugin Claude Code |

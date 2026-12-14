@@ -96,9 +96,6 @@ from referencing import Registry, Resource  # noqa: E402
 # Schéma du rapport de chaque script, d'après les contract.json (None : pas de JSON).
 CONTRACTS = {script["name"]: script["report"].get("schema")
              for contract in contracts_lib.skill_contracts().values() for script in contract["scripts"]}
-CONTRACTS["install.py"] = contracts_lib.schema("install-report")
-CONTRACTS["check_commit.py"] = contracts_lib.schema("commit-report")
-CONTRACTS["pin_model.py"] = contracts_lib.schema("pin-report")
 # Service des missions à distance (deploy/remote-mission/service) : contrat au format des skills, hors de skills/.
 SERVICE_CONTRACT = json.loads((ROOT / "deploy" / "remote-mission" / "service" / "contract.json").read_text(encoding="utf-8"))
 CONTRACTS.update({script["name"]: script["report"].get("schema") for script in SERVICE_CONTRACT["scripts"]})
@@ -710,10 +707,11 @@ def _version_rules(failures: list) -> None:
 
 
 PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+FORK_GUARD = "github.event.pull_request.head.repo.full_name == github.repository"
 
 
 def _ci_rules(failures: list) -> None:
-    """CI ouverte aux forks : rien de privilégié sur une PR, actions et images épinglées par empreinte."""
+    """CI ouverte aux forks : rien de privilégié ni de runner privé pour une PR de fork, actions et images épinglées."""
     for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
         text = path.read_text(encoding="utf-8")
         where = path.relative_to(ROOT).as_posix()
@@ -731,9 +729,13 @@ def _ci_rules(failures: list) -> None:
                                 "(@<sha de 40 caractères> # vX.Y.Z)")
             if on_pr and "secrets." in code:
                 failures.append(f"{where}:{number} : secret dans un workflow lancé par une PR (fork compris)")
-            if on_pr and "vars.RUNNER" in code and "github.event_name == 'push'" not in code:
-                failures.append(f"{where}:{number} : runner auto-hébergé possible pour une PR ; réservez-le aux "
-                                "push (github.event_name == 'push')")
+        # Runners auto-hébergés : chaque job qui y tourne écarte les PR de forks (relues, puis lancées à la main).
+        jobs = re.split(r"^  ([\w-]+):[ \t]*$", text.split("\njobs:", 1)[-1], flags=re.M)
+        for name, block in zip(jobs[1::2], jobs[2::2]):
+            private = "vars.RUNNER" in block or "self-hosted" in block
+            if on_pr and private and FORK_GUARD not in block:
+                failures.append(f"{where} : job {name} sur runner auto-hébergé sans écarter les PR de forks "
+                                f"(if: ... {FORK_GUARD})")
     # Pipeline GitLab et images : outils et bases épinglés par empreinte, comme les actions.
     gitlab = ROOT / "deploy" / "remote-mission" / ".gitlab-ci.yml"
     if gitlab.is_file():
@@ -751,6 +753,37 @@ def _ci_rules(failures: list) -> None:
                     and not base.group(1).startswith("$"):
                 failures.append(f"{dockerfile.relative_to(ROOT).as_posix()}:{number} : image de base "
                                 f"{base.group(1)} non épinglée par empreinte")
+
+
+# Budget des descriptions de skills, chargées dans chaque session de chaque utilisateur (environ 6 000 jetons).
+MAX_DESCRIPTIONS = 24000
+
+
+def _dependency_rules(failures: list, notices: list) -> None:
+    """Dépendances PEP 723 sur la liste revue (shared/dependencies.json) ; descriptions des skills dans leur budget."""
+    allowed = json.loads((ROOT / "shared" / "dependencies.json").read_text(encoding="utf-8"))["packages"]
+    scripts = [*ROOT.glob("skills/*/scripts/*.py"), *ROOT.glob("skills/*/scripts/lib/*.py"), *ROOT.glob("scripts/*.py"),
+               *ROOT.glob("shared/scripts/*.py"), *ROOT.glob("tests/*.py"), *(ROOT / "deploy").rglob("*.py")]
+    for path in sorted(scripts):
+        if "fixtures" in path.parts:
+            continue
+        header = re.search(r"^# /// script$\n(.*?)^# ///$", path.read_text(encoding="utf-8"), re.M | re.S)
+        deps = re.search(r"dependencies\s*=\s*\[(.*?)\]", header.group(1), re.S) if header else None
+        for dep in re.findall(r'"([^"]+)"', deps.group(1) if deps else ""):
+            name = re.split(r"[\[<>=~!; ]", dep, maxsplit=1)[0].lower().replace("_", "-")
+            if name not in allowed:
+                failures.append(f"{path.relative_to(ROOT).as_posix()} : dépendance {name} absente de "
+                                "shared/dependencies.json (licence et raison, relues en revue)")
+    total = 0
+    for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
+        front = skill.read_text(encoding="utf-8").split("---", 2)[1]
+        match = re.search(r"^description:\s*(.*?)(?=^\w[\w-]*:|\Z)", front, re.M | re.S)
+        total += len(re.sub(r"\s+", " ", match.group(1)).strip()) if match else 0
+    if total > MAX_DESCRIPTIONS:
+        failures.append(f"descriptions des skills : {total} caractères sur {MAX_DESCRIPTIONS} (chargées dans chaque "
+                        "session) ; raccourcissez-en avant d'ajouter un skill")
+    elif total > MAX_DESCRIPTIONS * NEAR_BUDGET:
+        notices.append(f"descriptions des skills : {total} caractères sur {MAX_DESCRIPTIONS}")
 
 
 def _network_rules(failures: list) -> None:
@@ -885,6 +918,7 @@ def check_rules() -> dict:
     _agent_rules(failures, notices)
     _version_rules(failures)
     _ci_rules(failures)
+    _dependency_rules(failures, notices)
     _network_rules(failures)
     _command_rules(failures)
     _doc_rules(failures)

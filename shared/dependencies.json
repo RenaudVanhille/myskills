@@ -1,0 +1,21 @@
+{
+  "_doc": "Paquets Python permis dans l'en-tête PEP 723 d'un script (règle vérifiée par le cas regles de tests/run.py). Ajouter un paquet passe par la revue du mainteneur (CODEOWNERS) : licence compatible MIT ou utilisée sans la redistribuer, raison, aucun modèle ni contenu envoyé ailleurs (AGENTS.md §5).",
+  "packages": {
+    "av": {"licence": "BSD-3-Clause", "raison": "images clés et audio des vidéos (doc-to-markdown)"},
+    "docling": {"licence": "MIT", "raison": "PDF scannés et mises en page complexes, version épinglée, modèles du cache vérifié"},
+    "faster-whisper": {"licence": "MIT", "raison": "transcription locale des vidéos, modèle épinglé"},
+    "jsonschema": {"licence": "MIT", "raison": "validation des rapports et des contrats (tests)"},
+    "lxml": {"licence": "BSD-3-Clause", "raison": "lecture et écriture XML des documents Office"},
+    "markitdown": {"licence": "MIT", "raison": "conversion de documents en Markdown, sans extra qui envoie le contenu"},
+    "numpy": {"licence": "BSD-3-Clause", "raison": "mesures d'images (maquettes, pages dessinées)"},
+    "pillow": {"licence": "MIT-CMU", "raison": "images"},
+    "playwright": {"licence": "Apache-2.0", "raison": "rendus de navigateur en local"},
+    "pypandoc-binary": {"licence": "MIT (Pandoc : GPL-2.0-or-later, lancé, non lié)", "raison": "export Word et HTML"},
+    "pypdf": {"licence": "BSD-3-Clause", "raison": "lecture des PDF"},
+    "pypdfium2": {"licence": "Apache-2.0 ou BSD-3-Clause", "raison": "inventaire et rendu des pages PDF"},
+    "python-docx": {"licence": "MIT", "raison": "documents Word"},
+    "python-pptx": {"licence": "MIT", "raison": "présentations PowerPoint (tests)"},
+    "pyyaml": {"licence": "MIT", "raison": "configurations YAML (charts, OpenAPI)"},
+    "reportlab": {"licence": "BSD-3-Clause", "raison": "documents PDF de test (tests)"}
+  }
+}
