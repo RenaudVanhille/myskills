@@ -674,8 +674,9 @@ def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
             shutil.copytree(skill, target, symlinks=False, ignore=shutil.ignore_patterns("__pycache__"))
     config.mkdir(parents=True, exist_ok=True)
     (config / "AGENTS.md").write_text(couches.rules(layer), encoding="utf-8")
-    for item in [home, *home.rglob("*")]:
-        item.chmod(0o755 if item.is_dir() else 0o644)
+    for item in [home, *home.rglob("*")]:  # sans suivre les liens : un environnement de uv (cache sous HOME
+        # quand UV_CACHE_DIR manque) pointe vers l'interpréteur partagé, qui perdrait son droit d'exécution
+        chmod_nofollow(item, 0o755 if item.is_dir() and not item.is_symlink() else 0o644)
     env["OPENCODE_CONFIG_DIR"] = str(config)
 
 
