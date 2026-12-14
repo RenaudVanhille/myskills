@@ -406,11 +406,9 @@ function Etape-bilan {
   Note "Application OAuth GitLab du hub : URL de retour https://$hub/oauth/callback, portées read_api write_repository"
   Write-Output "   À reporter dans $(Split-Path -Leaf $Helm) (puis relancer l'étape gitlab pour envoyer HELM_VALUES) :"
   Write-Output "     secretsStore: {enabled: true, keyVaultName: $(if ($coffre) { $coffre } else { '?' }), tenantId: $Tenant, clientId: $(if ($client) { $client } else { '?' })}"
-  if (ClusterExiste) {
-    $r = Commande --command "kubectl get endpoints kubernetes -o jsonpath={.subsets[0].addresses[*].ip}"
-    $ips = @("$($r.logs)" -split "\s+" | Where-Object { $_ })
-    if ($r.ok -and $ips) { Write-Output "     kubernetes: {apiCidrs: [$(($ips | ForEach-Object { "$_/32" }) -join ', ')]}" }
-  }
+  # API privée : son adresse, prise dans le sous-réseau des nœuds, change à chaque arrêt et démarrage du cluster
+  $reseau = Lire network vnet subnet show -g $Rg --vnet-name "$Prefix-vnet" -n "$Prefix-noeuds" --query addressPrefix -o tsv
+  if ($reseau) { Write-Output "     kubernetes: {apiCidrs: [$reseau]}" }
   if ((Test-Path $Helm) -and ([IO.File]::ReadAllText($Helm, $Utf8) -match 'A-FOURNIR')) {
     Note "encore à remplir dans $(Split-Path -Leaf $Helm) :"
     Select-String -Path $Helm -Pattern 'A-FOURNIR' | ForEach-Object { Write-Output "     $($_.LineNumber):$($_.Line)" }

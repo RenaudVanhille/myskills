@@ -59,6 +59,8 @@ for m in a:
         break
     mots.append(m)
 cmd = " ".join(mots)
+if cmd.startswith("network vnet subnet"):
+    cmd = "network vnet subnet"
 if cmd.startswith("network dns zone"):
     cmd = "network dns zone"
 q = opt("--query")
@@ -128,6 +130,8 @@ elif cmd == "network dns zone":
     if not etat.get("cluster"):
         sortie(None)
     sortie("ns1-02.azure-dns.com.\tns2-02.azure-dns.net." if q == "nameServers" else f"{rg_id(opt('-g'))}/dnszones/{opt('-n')}")
+elif cmd == "network vnet subnet":
+    sortie("10.40.0.0/24" if etat.get("cluster") else None)
 elif cmd == "network public-ip show":
     sortie({"myskills-entree": "20.0.0.1", "myskills-sortie": "20.0.0.2"}.get(opt("-n")) if etat.get("cluster") else None)
 else:
@@ -244,7 +248,7 @@ def ecritures(appels: list[dict]) -> list[dict]:
                 and c["args"][:3] not in (["keyvault", "key", "show"], ["keyvault", "secret", "show"],
                                           ["role", "assignment", "list"], ["identity", "federated-credential", "show"],
                                           ["ad", "signed-in-user", "show"]) \
-                and c["args"][:3] not in (["network", "dns", "zone"], ["network", "public-ip", "show"]):
+                and c["args"][:3] not in (["network", "dns", "zone"], ["network", "public-ip", "show"], ["network", "vnet", "subnet"]):
             out.append(c)
     return out
 
@@ -346,7 +350,7 @@ def scenario(nom: str, cmd: list[str]) -> None:
         expect(f"{nom} : HELM_VALUES non envoyée une fois complète",
                etat["gitlab"]["vars"].get("HELM_VALUES", {}).get("variable_type") == "file")
         expect(f"{nom} : bilan incomplet : {sortie[-700:]}", "missions  NS  ns1-02.azure-dns.com." in sortie
-               and "apiCidrs: [10.40.0.4/32]" in sortie and "keyVaultName: myskills-sec-abc123" in sortie
+               and "apiCidrs: [10.40.0.0/24]" in sortie and "keyVaultName: myskills-sec-abc123" in sortie
                and "clientId: cid-myskills-secrets" in sortie and "https://hub.missions.exemple.fr/oauth/callback" in sortie)
 
         code, sortie, appels = lancer(cmd + ["secrets"], dossier, stubs)
