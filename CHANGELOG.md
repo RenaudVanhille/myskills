@@ -1,5 +1,19 @@
 # Journal des versions
 
+## [3.10.0](https://github.com/RenaudVanhille/myskills/compare/v3.9.0...v3.10.0) (2026-12-17)
+
+
+### Ajouts
+
+* bilan en texte des scripts d'outillage du dépôt, rapport JSON avec --json ([#252](https://github.com/RenaudVanhille/myskills/issues/252)) ([21b663b](https://github.com/RenaudVanhille/myskills/commit/21b663bf96aac1e3a1d79ba44522f615c07fdb96))
+* **decision-log:** mode hypothèses pour mener l'avant-vente sans questions ([#253](https://github.com/RenaudVanhille/myskills/issues/253)) ([cc55310](https://github.com/RenaudVanhille/myskills/commit/cc55310ad618a60d023ba7e21755d3ece8c659b7))
+
+
+### Corrections
+
+* **remote-mission:** cas du hub hors du proxy HTTP du runner GitLab ([#251](https://github.com/RenaudVanhille/myskills/issues/251)) ([3c44ab7](https://github.com/RenaudVanhille/myskills/commit/3c44ab7849b830b011e127f317479fa47effacf7))
+* **remote-mission:** outils git, jq et openssl et cache uv hors des copies dans la CI GitLab ([#249](https://github.com/RenaudVanhille/myskills/issues/249)) ([bfd6b7b](https://github.com/RenaudVanhille/myskills/commit/bfd6b7b613a3f26eaae40250da84da66fd2310a4))
+
 ## [3.9.0](https://github.com/RenaudVanhille/myskills/compare/v3.8.0...v3.9.0) (2026-12-14)
 
 
