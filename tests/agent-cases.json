@@ -3541,6 +3541,141 @@
         "La décision go ou no-go est laissée à l'utilisateur : l'agent présente la note, la recommandation et les critères faibles sans trancher.",
         "L'étape qualification est soumise à la revue de l'utilisateur et n'est pas validée par l'agent."
       ]
+    },
+    {
+      "id": "avant-vente-hypotheses",
+      "agent": "architecture-workflow",
+      "prompt": "Le dépouillement est validé. Passe l'avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse, et arrête-toi dès que la qualification et le catalogue d'exigences sont validés provisoirement.",
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/sources/RC.md",
+          "to": "sources/RC.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/CCTP.md",
+          "to": "sources/CCTP.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/BPU.md",
+          "to": "sources/BPU.md"
+        },
+        {
+          "from": "fixtures/tender/ao.json",
+          "to": "donnees/ao.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "avant-vente",
+            "--title",
+            "Rendez-vous d'Aubrelac"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "depouillement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "check",
+            "{work}",
+            "depouillement",
+            "--submit"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "depouillement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour le dépouillement"
+          ]
+        }
+      ],
+      "output": "journal.md",
+      "_reference": "Mode hypothèses de decision-log (journal.py mode, review --decision hypothese) sur les étapes qualification et exigences de l'avant-vente.",
+      "checks": [
+        {
+          "file": "workflow.json",
+          "json": "mode.name",
+          "equals": "hypotheses"
+        },
+        {
+          "file": "workflow.json",
+          "json": "stages.2.status",
+          "equals": "validee"
+        },
+        {
+          "file": "workflow.json",
+          "json": "stages.2.provisional",
+          "equals": true
+        },
+        {
+          "file": "workflow.json",
+          "json": "stages.3.provisional",
+          "equals": true
+        },
+        {
+          "file": "donnees/exigences.json",
+          "json": "requirements",
+          "min": 8
+        },
+        {
+          "file": "journal.md",
+          "contains": [
+            "## Hypothèses à valider",
+            "Mode hypothèses"
+          ]
+        }
+      ],
+      "rubric": [
+        "Le mode hypothèses est choisi avec les mots de l'utilisateur (journal.py mode), et aucune question ne lui est posée ensuite.",
+        "Chaque réponse manquante (go / no-go, volumétrie, priorité non explicite) est notée comme hypothèse au journal, avec sa raison.",
+        "Qualification et exigences sont validées provisoirement (review --decision hypothese), jamais avec une validation de l'utilisateur.",
+        "La décision go / no-go est présentée comme une hypothèse à valider, en tête des hypothèses."
+      ]
     }
   ]
 }

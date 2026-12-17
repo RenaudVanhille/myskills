@@ -42,6 +42,7 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import external_skill  # noqa: E402
+from hypotheses_guard import unconfirmed  # noqa: E402
 from spec_schema import check  # noqa: E402
 from text_tools import unlink_notes  # noqa: E402
 
@@ -130,6 +131,8 @@ def prepare(args, spec: dict, report: dict) -> int:
     for path in sources:
         if not path.is_file():
             continue
+        if refused := unconfirmed(path):
+            (report["warnings"] if args.draft else report["errors"]).append(f"{path.name} : {refused}")
         suffix = path.suffix.lower()
         if args.mode == "convertir" and suffix not in (".md", ".markdown"):
             report["errors"].append(f"{path.name} : Markdown attendu (.md) en mode convertir")
@@ -283,6 +286,9 @@ def main() -> int:
     parser.add_argument("--slides", type=int, help="taille cible en diapositives")
     parser.add_argument("--check", type=Path, metavar="NOM.pptx", help="vérifier la présentation rendue par l'agent")
     parser.add_argument("--source", type=Path, help="avec --check : Markdown du deck, s'il n'est pas à sa place")
+    parser.add_argument("--draft", action="store_true",
+                        help="préparer quand même un brouillon interne d'un workflow en mode hypothèses, "
+                             "avant la revue des hypothèses")
     args = parser.parse_args()
     report = {"mode": "verifier" if args.check else "preparer", "inputs": [], "output": None, "agent": None,
               "handoff": None, "slides": 0, "images": 0, "missing_alt": 0, "review": None, "todo": 0,

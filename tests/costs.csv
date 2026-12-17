@@ -712,3 +712,4 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-01T18:59:05,rejeu-audit,47253ad,workflow-dimensionnement,architecture-workflow,agent,True,9,0.1293,13,30890,233874,2866,0,41,1.0,sonnet=0.129,
 2026-12-01T18:59:05,rejeu-audit,47253ad,orienter-mise-a-niveau,orientation,agent,True,21,0.0144,27,39073,573131,7620,0,46,1.0,haiku=0.014,
 2026-12-01T18:59:05,rejeu-audit,47253ad,specifications,architecture-workflow,agent,True,6,0.0891,10,25655,105971,1432,0,17,1.0,sonnet=0.089,
+2026-12-17T19:06:01,pr253-hypotheses,72c94a9,avant-vente-hypotheses,architecture-workflow,agent,True,29,0.4694,50,84236,1303182,12818,0,97,1.0,haiku=0.000 sonnet=0.469,

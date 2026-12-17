@@ -14,8 +14,8 @@
   "scripts": [
     {
       "name": "publish.py",
-      "role": "Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier.",
-      "usage": "uv run scripts/publish.py DOC.md [...] [--to docx,html,xwiki] [--out DOSSIER] [--reference-doc modele.docx] [--toc] [--pdf] [--preview | --preview-all] [--vault VAULT]",
+      "role": "Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier ; refuse d'exporter un livrable d'un workflow en mode hypothèses tant que l'utilisateur n'a pas fait la revue des hypothèses (sauf --draft).",
+      "usage": "uv run scripts/publish.py DOC.md [...] [--to docx,html,xwiki] [--out DOSSIER] [--reference-doc modele.docx] [--toc] [--pdf] [--preview | --preview-all] [--vault VAULT] [--draft]",
       "options": {
         "DOC.md": "documents à publier",
         "--to": "formats, séparés par des virgules (défaut docx)",
@@ -25,7 +25,8 @@
         "--pdf": "docx : PDF en plus (LibreOffice)",
         "--preview": "docx : planches PNG des seules pages à relire (images, tableaux, titre en bas de page)",
         "--preview-all": "docx : aperçu PNG de chaque page",
-        "--vault": "vault Obsidian, pour retrouver les pièces jointes"
+        "--vault": "vault Obsidian, pour retrouver les pièces jointes",
+        "--draft": "exporter quand même un brouillon interne : sans lui, un Markdown d'un workflow en mode hypothèses (workflow.json du dossier ou d'un parent, skill decision-log) dont la revue des hypothèses n'est pas faite est refusé"
       },
       "report": {
         "format": "json",
@@ -165,7 +166,7 @@
     {
       "name": "pptx_publish.py",
       "role": "Délègue la présentation PowerPoint à l'agent externe concepteur-deck, installé à part et appelé par son seul contrat d'interface. Sans --check, vérifie les sources (images en PNG, JPEG ou SVG, textes alternatifs, consignes de visuel connues), écrit en mode convertir la copie de travail dans .myskills-tmp/, trouve l'agent et donne dans le rapport la demande à lui passer (message de passage validé contre le contrat). Avec --check, après l'agent : rouvre le .pptx (diapositives, images, textes alternatifs), valide l'état de relecture contre le contrat, compare le Markdown relu, compte les points [à compléter] et retire les copies .before-*.",
-      "usage": "uv run scripts/pptx_publish.py SOURCE.md [SOURCE...] [--out NOM.pptx] [--mode convertir|concevoir] [--objective TEXTE] [--audience technique|\"non technique\"] [--trame NOM] [--template MARQUE.potx] [--lang fr|en] [--slides N] | uv run scripts/pptx_publish.py --check NOM.pptx [--source DECK.md]",
+      "usage": "uv run scripts/pptx_publish.py SOURCE.md [SOURCE...] [--out NOM.pptx] [--mode convertir|concevoir] [--objective TEXTE] [--audience technique|\"non technique\"] [--trame NOM] [--template MARQUE.potx] [--lang fr|en] [--slides N] [--draft] | uv run scripts/pptx_publish.py --check NOM.pptx [--source DECK.md]",
       "options": {
         "SOURCE": "mode convertir : un Markdown complet aux conventions du contrat (front matter, un titre #, une section ## par diapositive, consigne <!-- slide: KIND -->) ; mode concevoir : les sources du deck (Markdown, JSON, PDF...)",
         "--out": "présentation à produire (défaut : la première source en .pptx) ; en mode concevoir, l'agent écrit le Markdown du deck à côté, sous le même nom en .md",
@@ -177,7 +178,8 @@
         "--lang": "langue du deck (défaut : celle des sources)",
         "--slides": "taille cible en diapositives",
         "--check": "vérifier la présentation rendue par l'agent",
-        "--source": "avec --check : Markdown du deck, s'il n'est ni dans .myskills-tmp/ ni à côté du .pptx"
+        "--source": "avec --check : Markdown du deck, s'il n'est ni dans .myskills-tmp/ ni à côté du .pptx",
+        "--draft": "préparer quand même un brouillon interne (avertissement au lieu d'une erreur) pour une source d'un workflow en mode hypothèses pas encore confirmé"
       },
       "report": {
         "format": "json",

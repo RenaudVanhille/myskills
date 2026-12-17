@@ -89,8 +89,8 @@
         "Dans le vault Obsidian, mémoire partagée : les notes de chaque étape et une note d'index, reliées par des wikilinks"
       ],
       "never": [
-        "Démarrer une étape avant la validation explicite, par l'utilisateur, de celles dont elle dépend (ou son renoncement à une étape facultative)",
-        "Valider une étape à la place de l'utilisateur",
+        "Démarrer une étape avant la validation explicite, par l'utilisateur, de celles dont elle dépend (ou son renoncement à une étape facultative), sauf en mode hypothèses choisi par lui (validation provisoire)",
+        "Valider une étape à la place de l'utilisateur (une validation provisoire du mode hypothèses n'est pas une validation : elle attend sa revue des hypothèses)",
         "Modifier les documents d'origine de documents/",
         "Écrire workflow.json, journal.md, les catalogues Markdown ou le XML draw.io à la main"
       ],
@@ -1073,7 +1073,7 @@
       "contract": "skills/decision-log/contract.json",
       "inputs": [
         "Dossier du workflow",
-        "Commande (init, start, log, check, submit, review, status, upgrade, handoff, report), avec l'étape, le texte et les références (exigences, options, entrées)",
+        "Commande (init, start, log, check, submit, review, status, upgrade, mode, confirm, handoff, report), avec l'étape, le texte et les références (exigences, options, entrées)",
         "Facultatif : un vault Obsidian, mémoire partagée entre agents, sessions et utilisateur",
         "Pour capitaliser : une ou plusieurs missions (ou dossiers de workflow), dont les retours du journal sont lus ; puis les règles retenues par l'utilisateur (schéma shared/schemas/rules.schema.json)"
       ],
@@ -1087,7 +1087,7 @@
       "scripts": [
         {
           "name": "journal.py",
-          "role": "Fait respecter l'ordre des étapes et les portes de revue (démarrage seulement après validation des étapes dont l'étape dépend, la précédente ou celles de son champ after, validation seulement d'une étape en revue dont les fichiers n'ont pas changé, retour qui remet à reprendre l'étape, puis, à sa nouvelle validation, les seules étapes qui en dépendent dont une entrée a changé), donne les étapes prêtes à mener en parallèle (ready), sérialise les commandes d'un même dossier (verrou), note comme décisions (D-xxx) chaque choix, hypothèse, question, réponse, retour et saut, et comme événements d'étape (E-xxx, historique replié, sans note dans le vault) soumissions, validations, passages et rapports, et détecte un fichier validé modifié depuis ; chaque version validée est gardée dans .historique/ETAPE/DATE/ (dans une mission avec son dépôt git, un commit local valide(ETAPE) à la place ; une étape reprise se refait sur place, sans copie à côté) ; à sa validation, les entrées des versions remplacées passent à l'archive (section repliée de journal.md). Quand plus aucune étape n'est en cours, submit vide .myskills-tmp/ (fichiers de travail des agents) du dossier et de ses sous-dossiers directs. Avec un vault, réécrit après chaque commande la mémoire partagée dans Obsidian (vault_sync.py). upgrade remet un workflow ouvert avec une version antérieure au niveau des scripts actuels (définition livrée reprise sans perdre l'avancement, vault de la mission retrouvé, journal.md, liens des livrables, mémoire), à blanc sauf --apply."
+          "role": "Fait respecter l'ordre des étapes et les portes de revue (démarrage seulement après validation des étapes dont l'étape dépend, la précédente ou celles de son champ after, validation seulement d'une étape en revue dont les fichiers n'ont pas changé, retour qui remet à reprendre l'étape, puis, à sa nouvelle validation, les seules étapes qui en dépendent dont une entrée a changé), donne les étapes prêtes à mener en parallèle (ready), sérialise les commandes d'un même dossier (verrou), note comme décisions (D-xxx) chaque choix, hypothèse, question, réponse, retour et saut, et comme événements d'étape (E-xxx, historique replié, sans note dans le vault) soumissions, validations, passages et rapports, et détecte un fichier validé modifié depuis ; chaque version validée est gardée dans .historique/ETAPE/DATE/ (dans une mission avec son dépôt git, un commit local valide(ETAPE) à la place ; une étape reprise se refait sur place, sans copie à côté) ; à sa validation, les entrées des versions remplacées passent à l'archive (section repliée de journal.md). Quand plus aucune étape n'est en cours, submit vide .myskills-tmp/ (fichiers de travail des agents) du dossier et de ses sous-dossiers directs. Avec un vault, réécrit après chaque commande la mémoire partagée dans Obsidian (vault_sync.py). upgrade remet un workflow ouvert avec une version antérieure au niveau des scripts actuels (définition livrée reprise sans perdre l'avancement, vault de la mission retrouvé, journal.md, liens des livrables, mémoire), à blanc sauf --apply. En mode hypothèses, choisi par l'utilisateur (mode), l'agent avance sans attendre : étapes facultatives selon leur règle auto, questions refusées au profit d'hypothèses à valider, portes validées provisoirement (review --decision hypothese), puis revue des hypothèses par l'utilisateur, les plus lourdes d'abord (confirm)."
         },
         {
           "name": "vault_sync.py",
@@ -1373,7 +1373,7 @@
       "scripts": [
         {
           "name": "publish.py",
-          "role": "Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier."
+          "role": "Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier ; refuse d'exporter un livrable d'un workflow en mode hypothèses tant que l'utilisateur n'a pas fait la revue des hypothèses (sauf --draft)."
         },
         {
           "name": "pptx_publish.py",

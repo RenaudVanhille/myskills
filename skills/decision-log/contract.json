@@ -3,7 +3,7 @@
   "level": "simple",
   "inputs": [
     "Dossier du workflow",
-    "Commande (init, start, log, check, submit, review, status, upgrade, handoff, report), avec l'étape, le texte et les références (exigences, options, entrées)",
+    "Commande (init, start, log, check, submit, review, status, upgrade, mode, confirm, handoff, report), avec l'étape, le texte et les références (exigences, options, entrées)",
     "Facultatif : un vault Obsidian, mémoire partagée entre agents, sessions et utilisateur",
     "Pour capitaliser : une ou plusieurs missions (ou dossiers de workflow), dont les retours du journal sont lus ; puis les règles retenues par l'utilisateur (schéma shared/schemas/rules.schema.json)"
   ],
@@ -17,14 +17,14 @@
   "scripts": [
     {
       "name": "journal.py",
-      "role": "Fait respecter l'ordre des étapes et les portes de revue (démarrage seulement après validation des étapes dont l'étape dépend, la précédente ou celles de son champ after, validation seulement d'une étape en revue dont les fichiers n'ont pas changé, retour qui remet à reprendre l'étape, puis, à sa nouvelle validation, les seules étapes qui en dépendent dont une entrée a changé), donne les étapes prêtes à mener en parallèle (ready), sérialise les commandes d'un même dossier (verrou), note comme décisions (D-xxx) chaque choix, hypothèse, question, réponse, retour et saut, et comme événements d'étape (E-xxx, historique replié, sans note dans le vault) soumissions, validations, passages et rapports, et détecte un fichier validé modifié depuis ; chaque version validée est gardée dans .historique/ETAPE/DATE/ (dans une mission avec son dépôt git, un commit local valide(ETAPE) à la place ; une étape reprise se refait sur place, sans copie à côté) ; à sa validation, les entrées des versions remplacées passent à l'archive (section repliée de journal.md). Quand plus aucune étape n'est en cours, submit vide .myskills-tmp/ (fichiers de travail des agents) du dossier et de ses sous-dossiers directs. Avec un vault, réécrit après chaque commande la mémoire partagée dans Obsidian (vault_sync.py). upgrade remet un workflow ouvert avec une version antérieure au niveau des scripts actuels (définition livrée reprise sans perdre l'avancement, vault de la mission retrouvé, journal.md, liens des livrables, mémoire), à blanc sauf --apply.",
-      "usage": "uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour] [--from-vault] [--submit] [--apply] [--keep-definition] | --schema",
+      "role": "Fait respecter l'ordre des étapes et les portes de revue (démarrage seulement après validation des étapes dont l'étape dépend, la précédente ou celles de son champ after, validation seulement d'une étape en revue dont les fichiers n'ont pas changé, retour qui remet à reprendre l'étape, puis, à sa nouvelle validation, les seules étapes qui en dépendent dont une entrée a changé), donne les étapes prêtes à mener en parallèle (ready), sérialise les commandes d'un même dossier (verrou), note comme décisions (D-xxx) chaque choix, hypothèse, question, réponse, retour et saut, et comme événements d'étape (E-xxx, historique replié, sans note dans le vault) soumissions, validations, passages et rapports, et détecte un fichier validé modifié depuis ; chaque version validée est gardée dans .historique/ETAPE/DATE/ (dans une mission avec son dépôt git, un commit local valide(ETAPE) à la place ; une étape reprise se refait sur place, sans copie à côté) ; à sa validation, les entrées des versions remplacées passent à l'archive (section repliée de journal.md). Quand plus aucune étape n'est en cours, submit vide .myskills-tmp/ (fichiers de travail des agents) du dossier et de ses sous-dossiers directs. Avec un vault, réécrit après chaque commande la mémoire partagée dans Obsidian (vault_sync.py). upgrade remet un workflow ouvert avec une version antérieure au niveau des scripts actuels (définition livrée reprise sans perdre l'avancement, vault de la mission retrouvé, journal.md, liens des livrables, mémoire), à blanc sauf --apply. En mode hypothèses, choisi par l'utilisateur (mode), l'agent avance sans attendre : étapes facultatives selon leur règle auto, questions refusées au profit d'hypothèses à valider, portes validées provisoirement (review --decision hypothese), puis revue des hypothèses par l'utilisateur, les plus lourdes d'abord (confirm).",
+      "usage": "uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--apply] [--keep-definition] | --schema",
       "options": {
         "init DOSSIER": "crée workflow.json ; --definition (nom d'un workflow livré dans workflows/ : architecture, cloud-existant, revue-dossier, conformite, migration-cloud ; ou fichier JSON de définition : étapes, skills, livrables, contrôles) ou --stages (défaut : documents,exigences,architectures,schemas), --title, --vault (vault Obsidian de la mémoire partagée) et --folder (dossier des notes, défaut Workflows/<titre>)",
         "start DOSSIER ETAPE": "démarre l'étape si toutes les précédentes sont validées et que leurs livrables n'ont pas changé depuis",
         "log DOSSIER ETAPE": "note un choix, une hypothèse, une question ou la réponse de l'utilisateur à une question (--kind reponse --refs D-xxx : la question est close) : --kind, --text, --why (justification), --refs, --by",
         "submit DOSSIER ETAPE": "soumet les livrables à la revue : --files, chemins relatifs au dossier ; avec une définition, --files est facultatif (livrables pris dans la définition) et chaque livrable attendu doit être présent ; à une nouvelle soumission, liste dans changes les éléments ajoutés, retirés, modifiés et les fichiers changés",
-        "review DOSSIER ETAPE": "réponse de l'utilisateur : --decision valide|retour et --text (ses mots), ou --from-vault (propriété revue et section « Votre retour » de sa note de revue dans le vault) ; --refs ; un retour ne remet à reprendre que l'étape ; sa nouvelle validation remet à reprendre les étapes commencées qui en dépendent dont une entrée (fichier lu d'une étape amont) a changé, les autres restent validées (impacts)",
+        "review DOSSIER ETAPE": "réponse de l'utilisateur : --decision valide|retour et --text (ses mots), ou --from-vault (propriété revue et section « Votre retour » de sa note de revue dans le vault) ; --refs ; un retour ne remet à reprendre que l'étape ; sa nouvelle validation remet à reprendre les étapes commencées qui en dépendent dont une entrée (fichier lu d'une étape amont) a changé, les autres restent validées (impacts) ; --decision hypothese : validation provisoire en mode hypothèses (sans attendre l'utilisateur)",
         "status DOSSIER": "état, étape courante, prochaine action, fichiers validés modifiés",
         "--schema": "affiche le schéma de workflow.json sur une ligne",
         "skip DOSSIER ETAPE": "saute une étape facultative de la définition, à la demande de l'utilisateur (--text : ses mots) ; les étapes suivantes peuvent démarrer",
@@ -33,11 +33,13 @@
         "upgrade DOSSIER": "remet le workflow au niveau des scripts actuels : définition livrée du même nom reprise (étapes nouvelles à faire, étapes retirées gardées si déjà menées, statuts, fichiers et entrées intacts), entrées des versions remplacées des étapes franchies passées à l'archive (superseded), vault de la mission retrouvé si le dossier a bougé, exigences non fonctionnelles ENF- renumérotées par catégorie (SECU-01, PERF-01... ; fichiers, journal et vault suivent, correspondance gardée dans le catalogue), journal.md réécrit, liens des livrables posés, mémoire du vault refaite ; à blanc par défaut (rapport upgrade), rejouable",
         "--apply": "avec upgrade : écrire les changements (défaut : à blanc, rien n'est écrit)",
         "--keep-definition": "avec upgrade : garder les étapes et consignes d'origine du workflow (refusé si l'ancienne définition n'est plus valide)",
-        "--definition": "avec init : workflow livré ou fichier de définition ; avec upgrade : définition à suivre désormais (défaut : celle livrée du même nom)"
+        "--definition": "avec init : workflow livré ou fichier de définition ; avec upgrade : définition à suivre désormais (défaut : celle livrée du même nom)",
+        "mode DOSSIER hypotheses|revue": "mode choisi par l'utilisateur, avec ses mots (--text) : hypotheses, l'agent avance seul (étapes facultatives selon leur règle auto, questions remplacées par des hypothèses à valider, portes validées provisoirement par review --decision hypothese) ; revue, retour à une porte par étape",
+        "confirm DOSSIER": "revue des hypothèses, une fois toutes les étapes validées ou sautées : les mots de l'utilisateur (--text) confirment les hypothèses encore ouvertes et rendent définitives les validations provisoires ; refusé si un livrable a changé depuis"
       },
       "report": {
         "format": "json",
-        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, stage, ask, memory, checks, annotations, archived, impacts, session, rework, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
+        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, mode, provisional, hypotheses, confirmed, stage, ask, memory, checks, annotations, archived, impacts, session, rework, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -67,7 +69,9 @@
                 "review",
                 "status",
                 "check",
-                "upgrade"
+                "upgrade",
+                "mode",
+                "confirm"
               ]
             },
             "stages": {
@@ -514,6 +518,70 @@
                 }
               },
               "description": "Avec stage, pour une étape à reprendre ou reprise : le retour de l'utilisateur ou l'invalidation qui l'a remise à reprendre, pour qu'une session neuve en tienne compte sans relire le journal ; omis sinon."
+            },
+            "mode": {
+              "enum": [
+                "hypotheses"
+              ],
+              "description": "Mode hypothèses actif (omis sinon)."
+            },
+            "provisional": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Étapes validées provisoirement, en attente de la revue des hypothèses."
+            },
+            "hypotheses": {
+              "type": "array",
+              "description": "Hypothèses à valider, les plus lourdes d'abord (status, mode, et quand toutes les étapes sont menées).",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "stage",
+                  "text",
+                  "impact"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "stage": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "impact": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "étapes en aval de celle qui l'a posée"
+                  }
+                }
+              }
+            },
+            "confirmed": {
+              "type": "object",
+              "required": [
+                "hypotheses",
+                "stages"
+              ],
+              "additionalProperties": false,
+              "description": "confirm : hypothèses confirmées et étapes devenues définitives.",
+              "properties": {
+                "hypotheses": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "stages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         }
@@ -619,6 +687,10 @@
                       "pattern": "^[0-9a-f]{64}$"
                     },
                     "description": "Entrées prises hors du dossier du workflow (motifs ../ du champ inputs : livrables d'un workflow parent ou voisin) -> empreinte SHA-256, lues au démarrage ; une entrée modifiée depuis donne un avertissement (étape validée : à faire revoir)."
+                  },
+                  "provisional": {
+                    "type": "boolean",
+                    "description": "Étape validée provisoirement en mode hypothèses (review --decision hypothese), définitive à la revue des hypothèses (confirm)."
                   }
                 }
               }
@@ -638,6 +710,37 @@
             },
             "definition": {
               "$ref": "#/$defs/definition"
+            },
+            "mode": {
+              "type": "object",
+              "required": [
+                "name",
+                "text",
+                "date",
+                "entry"
+              ],
+              "additionalProperties": false,
+              "description": "Mode hypothèses choisi par l'utilisateur (journal.py mode) : l'agent avance sans poser de question, chaque question devient une hypothèse à valider et chaque porte une validation provisoire, jusqu'à la revue des hypothèses (confirm), qui retire le mode.",
+              "properties": {
+                "name": {
+                  "enum": [
+                    "hypotheses"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "les mots de l'utilisateur"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "entry": {
+                  "type": "string",
+                  "pattern": "^D-[0-9]{3,}$",
+                  "description": "choix de l'utilisateur noté au journal"
+                }
+              }
             }
           },
           "$defs": {
@@ -746,6 +849,10 @@
                       }
                     }
                   }
+                },
+                "confirm": {
+                  "type": "boolean",
+                  "description": "Hypothèse (ou saut, ou choix d'étape facultative) posée en mode hypothèses : à valider par l'utilisateur ; close par une réponse (log --kind reponse --refs, ou confirm)."
                 }
               }
             },
@@ -913,6 +1020,30 @@
                               "type": "boolean",
                               "description": "ajoute --vault et --folder du workflow s'il a un vault"
                             }
+                          }
+                        }
+                      },
+                      "auto": {
+                        "type": "object",
+                        "required": [
+                          "choice",
+                          "why"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Étape facultative : règle suivie en mode hypothèses, à la place de la question à l'utilisateur ; le choix devient une hypothèse à valider.",
+                        "properties": {
+                          "choice": {
+                            "enum": [
+                              "start",
+                              "skip",
+                              "agent"
+                            ],
+                            "description": "start : la faire ; skip : la sauter ; agent : l'agent décide selon why"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "raison, ou critère de décision pour agent"
                           }
                         }
                       }

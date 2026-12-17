@@ -90,3 +90,27 @@ qui décide du retour.
 - Un avertissement de `mission.py status` sur des copies de sauvegarde ou
   des dossiers de travail à ranger : montre `mission.py tidy DOSSIER` à
   blanc, puis `--apply` avec l'accord de l'utilisateur.
+
+## Mode hypothèses
+
+À la seule demande de l'utilisateur (« avance seul », « pose des
+hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
+(`mode DOSSIER revue` pour en sortir). Ensuite :
+
+- `log --kind question` est refusé : notez l'hypothèse retenue (`log
+  --kind hypothese --why`), marquée à valider.
+- `next` donne la règle `auto` de chaque étape facultative (faire, sauter,
+  ou à l'agent de juger) ; le choix devient une hypothèse à valider.
+- Une porte se franchit par `review --decision hypothese` : validation
+  provisoire (statut `validee`, `provisional` dans le rapport), qui libère
+  les étapes suivantes.
+- Une fois toutes les étapes menées, `next` demande la revue des
+  hypothèses : le champ `hypotheses` les classe par impact (étapes en
+  aval). L'utilisateur confirme ou corrige une hypothèse (`log --kind
+  reponse --refs D-xxx --by utilisateur`), fait un retour sur une étape
+  (`review --decision retour`, reprise sélective), puis valide le tout :
+  `confirm DOSSIER --text "<ses mots>"`, refusé si un livrable a changé
+  depuis sa validation provisoire.
+- Avant `confirm`, `publish.py` et `pptx_publish.py` (skill
+  `markdown-publish`) refusent d'exporter, sauf brouillon interne
+  demandé par l'utilisateur (`--draft`).

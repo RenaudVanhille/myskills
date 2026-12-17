@@ -43,6 +43,10 @@
         "documents"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "start",
+        "why": "le dossier de consultation donne dates limites, critères pondérés et clauses à risque, utiles à toute la suite"
+      },
       "skills": [
         "tender-response"
       ],
@@ -76,6 +80,10 @@
         "depouillement"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "start",
+        "why": "go provisoire : la note, la recommandation et les critères faibles ouvrent la revue des hypothèses, la décision reste à l'utilisateur"
+      },
       "skills": [
         "tender-response",
         "decision-log"
@@ -179,6 +187,10 @@
       "label": "Domaines et style d'architecture",
       "level": "complexe",
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si les exigences couvrent plusieurs domaines fonctionnels ou si le dossier de consultation impose un style (microservices, monolithe modulaire)"
+      },
       "skills": [
         "domain-design",
         "data-model"
@@ -236,6 +248,10 @@
         "exigences"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire seulement si le dossier de consultation demande une livraison en phases, lots ou tranches"
+      },
       "skills": [
         "requirements-catalog"
       ],
@@ -431,6 +447,10 @@
         "documents"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le dossier de consultation contient des maquettes d'écrans"
+      },
       "skills": [
         "mockup-to-html",
         "design-system"
@@ -506,6 +526,10 @@
         "schemas"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "start",
+        "why": "l'option retenue sans l'utilisateur gagne à être relue (risques, compromis) avant l'offre"
+      },
       "skills": [
         "architecture-review",
         "threat-model",
@@ -551,6 +575,10 @@
         "schemas"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si l'appel d'offres demande des engagements de service, une infogérance ou une maintenance"
+      },
       "skills": [
         "operations-dossier"
       ],
@@ -587,6 +615,10 @@
         "schemas"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire avec le chiffrage quand l'option retenue a un back-end ou des API à découper"
+      },
       "skills": [
         "api-contract"
       ],
@@ -623,6 +655,10 @@
         "phases"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "start",
+        "why": "une offre se chiffre ; taux, horizon, budget et grille non donnés deviennent des hypothèses"
+      },
       "skills": [
         "solution-estimate",
         "capacity-sizing",
@@ -692,6 +728,10 @@
         "schemas"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si l'acheteur demande une matrice de conformité ou un cadre de réponse"
+      },
       "skills": [
         "tender-response"
       ],
@@ -731,6 +771,10 @@
         "chiffrage"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le règlement demande un planning prévisionnel ou que des phases de livraison existent"
+      },
       "skills": [
         "transition-roadmap",
         "diagram-export"
@@ -816,6 +860,10 @@
         "planning"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si l'appel d'offres demande un mémoire technique"
+      },
       "skills": [
         "architecture-dossier",
         "tender-response"
@@ -871,6 +919,10 @@
         "memoire"
       ],
       "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le règlement prévoit une soutenance"
+      },
       "skills": [
         "architecture-deck"
       ],

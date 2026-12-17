@@ -1,0 +1,7 @@
+{
+  "name": "note-auto-invalide",
+  "stages": [
+    {"id": "note", "level": "moyen", "auto": {"choice": "skip", "why": "étape obligatoire : règle refusée"}, "deliverables": ["note.md"]},
+    {"id": "relecture", "level": "complexe", "facultative": true, "auto": {"choice": "sauter", "why": "valeur hors de la liste"}, "deliverables": ["relecture.md"]}
+  ]
+}

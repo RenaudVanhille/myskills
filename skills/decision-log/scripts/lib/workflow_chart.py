@@ -96,10 +96,13 @@ def flowchart(stages: list[dict], title: str, detail, classes: list[tuple[str, s
 
 def causes(state: dict) -> dict[str, str]:
     """Pourquoi chaque étape à reprendre l'est, d'après sa dernière entrée de retour ou d'invalidation du journal :
-    retour de l'utilisateur sur l'étape, ou entrée modifiée par la nouvelle validation d'une étape amont."""
+    retour de l'utilisateur sur l'étape, ou entrée modifiée par la nouvelle validation d'une étape amont ; et
+    « provisoire » pour une étape validée en mode hypothèses, pas encore confirmée."""
     entries = {e["id"]: e for e in state.get("entries", [])}
     found = {}
     for stage in state.get("stages", []):
+        if stage.get("status") == "validee" and stage.get("provisional"):
+            found[stage["id"]] = "provisoire"
         if stage.get("status") != "a-reprendre":
             continue
         last = next((e for e in reversed(state.get("entries", []))
@@ -146,6 +149,8 @@ def shown_status(state: dict, stage: dict) -> str:
     """Statut lisible : une étape facultative pas encore choisie est « à décider », pas « à faire »."""
     if stage["status"] == "a-faire" and optional(state, stage["id"]):
         return "à décider"
+    if stage["status"] == "validee" and stage.get("provisional"):
+        return "validée provisoirement (hypothèses à valider)"
     return PROGRESS_LABELS[stage["status"]].replace("réalisée, ", "")
 
 
@@ -162,18 +167,23 @@ def next_steps(state: dict) -> list[dict]:
                    for n in needs.get(stage_id, []))
 
     why = causes(state)
+    auto = (state.get("mode") or {}).get("name") == "hypotheses"
     steps = []
     for stage in state.get("stages", []):
         name, current = stage["id"], stage["status"]
         label = f"« {label_of(state, name)} »"
         if current == "en-revue":
-            steps.append({"who": "vous", "stage": name, "text": f"relire et valider {label}"})
+            steps.append({"who": "agent", "stage": name, "text": f"valider provisoirement {label} (mode hypothèses)"}
+                         if auto else {"who": "vous", "stage": name, "text": f"relire et valider {label}"})
         elif current == "en-cours":
             steps.append({"who": "agent", "stage": name, "text": f"produire {label}"})
         elif current in ("a-faire", "a-reprendre") and free(name):
             if current == "a-reprendre":
                 cause = f" ({why[name]})" if name in why else ""
                 steps.append({"who": "agent", "stage": name, "text": f"reprendre {label}{cause}"})
+            elif optional(state, name) and auto:
+                steps.append({"who": "agent", "stage": name,
+                              "text": f"décider de l'étape facultative {label} (mode hypothèses)"})
             elif optional(state, name):
                 steps.append({"who": "vous", "stage": name, "text": f"dire si vous voulez l'étape facultative {label}"})
             else:
@@ -184,6 +194,12 @@ def next_steps(state: dict) -> list[dict]:
     if waiting:
         steps.append({"who": "vous", "stage": None, "text": "répondre à " + (
             "la question ouverte" if waiting == 1 else f"{waiting} questions ouvertes")})
+    assumed = sum(1 for e in entries if e.get("confirm") and e["id"] not in answered)
+    provisional = any(s.get("provisional") for s in state.get("stages", []))
+    if (assumed or provisional) and all(s["status"] in ("validee", "sautee") for s in state.get("stages", [])):
+        steps.append({"who": "vous", "stage": None, "text": "faire la revue des hypothèses : " + (
+            "confirmer ou corriger " + ("l'hypothèse à valider" if assumed == 1 else f"les {assumed} hypothèses à valider")
+            if assumed else "confirmer les validations provisoires")})
     return steps
 
 

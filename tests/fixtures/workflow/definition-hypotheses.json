@@ -1,0 +1,9 @@
+{
+  "name": "note-hypotheses",
+  "title": "Note menée en mode hypothèses",
+  "stages": [
+    {"id": "note", "level": "moyen", "deliverables": ["note.md"]},
+    {"id": "relecture", "level": "complexe", "facultative": true, "auto": {"choice": "skip", "why": "une note courte se passe de relecture"}, "deliverables": ["relecture.md"]},
+    {"id": "publication", "level": "simple", "deliverables": ["note.md"]}
+  ]
+}

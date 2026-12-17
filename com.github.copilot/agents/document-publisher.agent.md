@@ -56,7 +56,11 @@ workflow, la commande les trace aussi au journal.
 2. Détermine l'outil cible (Word, SharePoint, Confluence, XWiki) et choisis
    les formats avec la section 2 du skill `markdown-publish`. Demande s'il
    existe un modèle Word d'entreprise ; sinon, utilise le modèle par défaut.
-3. Avant de convertir, relis la source : chaque image a un texte alternatif
+3. Un script qui refuse un « brouillon du mode hypothèses » : arrête-toi et
+   rends-le dans le rapport final (`status` à `echec`, revue des
+   hypothèses dans `todo`) ; `--draft` seulement si l'utilisateur demande
+   lui-même un brouillon interne.
+   Avant de convertir, relis la source : chaque image a un texte alternatif
    parlant (il devient la légende), les liens d'images pointent vers des
    fichiers qui existent. Ne modifie pas la source sans le dire.
    Pour une présentation PowerPoint (`destination` à `powerpoint`), tu ne

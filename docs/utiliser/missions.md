@@ -73,3 +73,20 @@ puis vous validez ou faites un retour, dans la conversation ou dans Obsidian
 reprendre ; à sa nouvelle validation, seules les étapes qui en dépendent et
 dont une entrée a changé sont reprises. Chaque choix, hypothèse, question et
 validation est noté au journal (`D-001`, `D-002`...).
+
+## Avancer seul : le mode hypothèses
+
+Pour obtenir vite une première version complète (une avant-vente par
+exemple), demandez à l'agent d'avancer seul : « mène l'avant-vente en mode
+hypothèses ». Il ne vous pose plus de question : chaque réponse manquante
+(choix d'option, go / no-go, taux, volumétrie, étape facultative...) devient
+une hypothèse notée au journal, et chaque étape est validée provisoirement.
+La règle de chaque étape facultative est sur la page de son workflow
+(« En mode hypothèses »).
+
+À la fin, l'agent s'arrête sur la **revue des hypothèses** : la liste, les
+plus lourdes d'abord (celles dont dépendent le plus d'étapes), en tête de
+`journal.md` et de la note d'index du vault. Vous confirmez, corrigez une
+hypothèse ou faites un retour sur une étape (seules les étapes touchées
+sont reprises), puis vous confirmez le tout. D'ici là, les livrables sont
+des brouillons : l'export Word, HTML ou PowerPoint est refusé.
