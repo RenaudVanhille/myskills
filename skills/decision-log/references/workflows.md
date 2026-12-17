@@ -41,6 +41,9 @@ commandes d'un même dossier attendent leur tour (verrou `workflow.lock`).
 `phase` (lecture, cadrage, solutioning, chiffrage, restitution) range l'étape
 dans sa zone du schéma d'avancement ; les étapes se listent zone par zone (leurs
 numéros se suivent) et `after` ne vise pas une zone placée après.
+`auto` (étape facultative seulement : `choice` start, skip ou agent, et
+`why`) est la règle suivie en mode hypothèses à la place de la question à
+l'utilisateur ; sans elle, l'agent décide (`agent`).
 La définition est
 copiée dans `workflow.json` : la modifier ensuite ne change pas un workflow
 commencé.

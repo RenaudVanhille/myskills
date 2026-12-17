@@ -22,8 +22,8 @@ Déroule un workflow prédictible décrit en JSON, par défaut des documents d'u
 
 ## Ne fait jamais
 
-- Démarrer une étape avant la validation explicite, par l'utilisateur, de celles dont elle dépend (ou son renoncement à une étape facultative)
-- Valider une étape à la place de l'utilisateur
+- Démarrer une étape avant la validation explicite, par l'utilisateur, de celles dont elle dépend (ou son renoncement à une étape facultative), sauf en mode hypothèses choisi par lui (validation provisoire)
+- Valider une étape à la place de l'utilisateur (une validation provisoire du mode hypothèses n'est pas une validation : elle attend sa revue des hypothèses)
 - Modifier les documents d'origine de documents/
 - Écrire workflow.json, journal.md, les catalogues Markdown ou le XML draw.io à la main
 

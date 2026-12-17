@@ -72,8 +72,8 @@ def decisions_of(state: dict) -> list[dict]:
 
 
 def answers(state: dict) -> dict[str, str]:
-    """Question -> première réponse (`reponse` dont les refs citent la question)."""
-    asked = {e["id"] for e in state["entries"] if e["kind"] == "question"}
+    """Question (ou hypothèse à valider) -> première réponse (`reponse` dont les refs la citent)."""
+    asked = {e["id"] for e in state["entries"] if e["kind"] == "question" or e.get("confirm")}
     found: dict[str, str] = {}
     for entry in state["entries"]:
         if entry["kind"] == "reponse":
@@ -87,6 +87,12 @@ def open_questions(state: dict) -> list[dict]:
     """Questions du journal sans réponse, dans l'ordre."""
     answered = answers(state)
     return [e for e in state["entries"] if e["kind"] == "question" and e["id"] not in answered]
+
+
+def open_hypotheses(state: dict) -> list[dict]:
+    """Hypothèses posées en mode hypothèses (`confirm`) que l'utilisateur n'a pas encore confirmées ni corrigées."""
+    answered = answers(state)
+    return [e for e in state["entries"] if e.get("confirm") and e["id"] not in answered]
 
 
 REVIEW_HELP = ["Pour valider, mettez la propriété **revue** à `validée`.",
@@ -506,6 +512,11 @@ class _Sync:
                 lines += ([f"**Réponse** : {self.link(answered[entry['id']])}", ""] if entry["id"] in answered
                           else vault_ontology.callout("question", "Question ouverte", [
                               "Répondez sous « Mes notes », ou à l'agent à la prochaine revue."]))
+            if entry.get("confirm"):
+                lines += ([f"**Validée par** : {self.link(answered[entry['id']])}", ""] if entry["id"] in answered
+                          else vault_ontology.callout("warning", "Hypothèse à valider", [
+                              "Posée en mode hypothèses, sans vous : confirmez-la ou corrigez-la à la revue des "
+                              "hypothèses, sous « Mes notes » ou auprès de l'agent."]))
             if entry.get("via") == "obsidian":
                 lines += ["Écrite par l'utilisateur sous « Mes notes » dans Obsidian." if entry["kind"] in
                           ("annotation", "question") else "Décision prise par l'utilisateur dans sa note de revue "
@@ -717,6 +728,12 @@ class _Sync:
                        {"id": s["id"]}) for s in state["stages"]]
         body += ["", "## Avancement", ""] + progress_chart(
             stages, {s["id"]: s["status"] for s in state["stages"]}, state["title"], causes(state))
+        assumed = open_hypotheses(state)
+        if assumed or any(s.get("provisional") for s in state["stages"]):
+            body += [""] + vault_ontology.callout("warning", "Hypothèses à valider", [
+                "Mode hypothèses : l'agent a avancé sans vous. Les livrables restent des brouillons jusqu'à votre "
+                "revue des hypothèses ; rien ne part au client avant.", ""] + [
+                f"- {link(e['id'])} ({labels.get(e['stage'], e['stage'])}) : {e['text']}" for e in assumed])[:-1]
         waiting = open_questions(state)
         if waiting:
             body += [""] + vault_ontology.callout("question", "Questions ouvertes", [

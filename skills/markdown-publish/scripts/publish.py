@@ -40,6 +40,7 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import local_tools  # noqa: E402
+from hypotheses_guard import unconfirmed  # noqa: E402
 from script_report import print_report  # noqa: E402
 from skill_paths import absent, load_module  # noqa: E402
 from text_tools import unlink_notes  # noqa: E402
@@ -396,6 +397,9 @@ def main() -> int:
     preview.add_argument("--preview-all", dest="preview", action="store_const", const="tout",
                          help="docx : aperçu PNG de chaque page dans .myskills-tmp/ (LibreOffice)")
     parser.add_argument("--vault", type=Path, help="vault Obsidian, pour retrouver les pièces jointes")
+    parser.add_argument("--draft", action="store_true",
+                        help="exporter quand même un brouillon interne d'un workflow en mode hypothèses, "
+                             "avant la revue des hypothèses")
     args = parser.parse_args()
     args.formats = [f.strip().lower() for f in args.to.split(",") if f.strip()]
     unknown = [f for f in args.formats if f not in FORMATS]
@@ -408,6 +412,9 @@ def main() -> int:
     for doc in args.docs:
         if not doc.is_file():
             reports.append({"input": str(doc), "error": "Fichier introuvable"})
+            continue
+        if not args.draft and (refused := unconfirmed(doc)):
+            reports.append({"input": str(doc), "error": refused})
             continue
         reports.append(publish(doc.resolve(), args, exporter))
     print_report(reports)

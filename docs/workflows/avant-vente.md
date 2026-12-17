@@ -139,6 +139,7 @@ Documents nommés par l'utilisateur, sinon ceux de documents/, convertis en une 
 - **Entrées** : `sources/*.md`
 - **Livrables** : `donnees/ao.json`, `ao.md`
 - **Contrôle** : tender-response : tender_build.py donnees/ao.json --draft, relu et noté, puis tender_build.py donnees/ao.json : zéro erreur et zéro élément du dossier non repris (uncovered)
+- **En mode hypothèses** : faite (le dossier de consultation donne dates limites, critères pondérés et clauses à risque, utiles à toute la suite)
 
 Étape facultative, à faire dès qu'un règlement de consultation est fourni (sinon skip, avec les mots de l'utilisateur). tender_build.py --draft écrit dates, critères pondérés, pièces, format et clauses à risque avec leurs citations ; corriger le thème de chaque critère (il range le mémoire), noter chaque clause (pourquoi, que faire) et ajuster son niveau. À la revue, donner d'abord les jours restants avant la date limite des questions et la remise (deadlines du rapport). Une clause acceptée en l'état se note au journal.
 
@@ -147,6 +148,7 @@ Documents nommés par l'utilisateur, sinon ceux de documents/, convertis en une 
 - **Entrées** : `donnees/ao.json`, `ao.md`
 - **Livrables** : `donnees/qualification.json`, `qualification.md`
 - **Contrôle** : tender-response : qualify.py donnees/qualification.json --draft, notes et raisons, puis qualify.py donnees/qualification.json --log qualification une fois la décision de l'utilisateur écrite (note et recommandation calculées, décision tracée au journal)
+- **En mode hypothèses** : faite (go provisoire : la note, la recommandation et les critères faibles ouvrent la revue des hypothèses, la décision reste à l'utilisateur)
 
 Étape facultative, juste après le dépouillement : décider s'il faut répondre avant d'engager le travail. Le brouillon reprend la grille et les indices du dépouillement (jours avant la remise, clauses à risque, pièces, critères) ; noter chaque critère de 0 à 5 avec sa raison. À la revue, présenter la note, la recommandation et les critères faibles ; la décision est celle de l'utilisateur (decision : choice, by, why avec ses mots, conditions). Un no-go arrête le workflow : sauter les étapes suivantes avec ses mots.
 
@@ -174,6 +176,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 - **Livrables possibles** : `donnees/domaines.carte.json`, `domaines.carte.drawio.png`, `donnees/modele.json`, `modele.md`, `donnees/modele.mmd`, `donnees/modele.sql`
 - **Contrôle** : data-model : model_build.py donnees/modele.json (seulement sur un existant : modèle de données actuel, preuve du couplage réel)
 - **Contrôle** : domain-design : domain_build.py donnees/domaines.json --export png, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; style recommandé, contextes à extraire et confiance)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si les exigences couvrent plusieurs domaines fonctionnels ou si le dossier de consultation impose un style (microservices, monolithe modulaire))
 
 Étape facultative, proposée après les exigences quand la solution couvre plusieurs domaines fonctionnels ou que le dossier de consultation demande un style (microservices, monolithe modulaire) : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Sous-domaines, contextes bornés, langage et carte des contextes tirés des exigences, du glossaire et des processus métier, pas des données : sur un projet neuf, le modèle de données de chaque contexte vient après (data-model, champ context) ; sur un existant, le modèle actuel (model) mesure le couplage réel ; un facteur de la grille inconnu (équipes, maturité DevOps, cohérence exigée) se demande une seule fois, sans réponse il reste absent et la confiance baisse. À la revue, présenter le style recommandé (monolithe modulaire, mixte ou microservices), les contextes à extraire et la carte ; le style retenu par l'utilisateur va dans decision de donnees/domaines.json et se note au journal.
 
@@ -182,6 +185,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 - **Entrées** : `donnees/exigences.json`
 - **Livrables** : `donnees/phases.json`, `phases.md`
 - **Contrôle** : requirements-catalog : phases_build.py donnees/phases.json --draft, puis phases_build.py donnees/phases.json : zéro erreur (exigence inconnue, en double ou du périmètre sans phase)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire seulement si le dossier de consultation demande une livraison en phases, lots ou tranches)
 
 Étape facultative, faite seulement si l'utilisateur demande de livrer en phases ou en lots (Phase 1, Phase 2, MVP puis compléments, tranches) ; sinon la sauter (skip, avec ses mots : la demande qui n'en parle pas) sans poser la question. Le brouillon fait une phase par priorité (indispensable, importante, souhaitable) ; le reprendre avec l'utilisateur : nom et objectif de chaque phase, date cible si elle est connue (dépouillement : dates de démarrage et de remise), exigences déplacées. Une exigence indispensable repoussée se note au journal avec sa raison. Les phases sont reprises par le chiffrage (réalisation par phase) et par la mémoire du vault (une note phase par phase).
 
@@ -215,6 +219,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables possibles** : `analyses/*.analysis.json`, `pages/*.html`, `pages/*.ux.md`, `donnees/decoupage.json`, `donnees/decoupage.csv`
 - **Contrôle** : design-system : ds_extract.py <maquettes> --draft design-system.json (ou ds_import.py des tokens du client), puis ds_build.py design-system.json
 - **Contrôle** : mockup-to-html : ui_analyze.py <maquettes> --tokens design-system.json --draft --out-dir analyses, page_build.py pages/<écran>.json pour chaque écran, ux_review.py donnees/revue-ux.json, puis ui_breakdown.py pages/*.json --out donnees/decoupage --ux donnees/revue-ux.json
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le dossier de consultation contient des maquettes d'écrans)
 
 Étape facultative, proposée quand le dossier de consultation contient des maquettes d'écrans (images de documents/ ou extraites dans sources/attachments/) : l'utilisateur dit s'il la veut. Mêmes règles que le workflow maquettes : descriptions dans pages/, jamais de HTML à la main ; constats UX retenus avec l'utilisateur ; donnees/decoupage.lots.json repris par le chiffrage (--lots).
 
@@ -225,6 +230,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables possibles** : `schemas/option-*.threats.md`
 - **Contrôle** : architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (avis calculé ; constat de gravité haute traité ou accepté avec la raison de l'utilisateur)
 - **Contrôle** : si l'option retenue est cloud et que l'utilisateur veut les menaces : threat-model : stride.py schemas/option-<id>.cloud.json, avec --vault <vault> --folder <dossier> --option <id> si le workflow a un vault
+- **En mode hypothèses** : faite (l'option retenue sans l'utilisateur gagne à être relue (risques, compromis) avant l'offre)
 
 Étape facultative, proposée après la décision : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json reprend l'option retenue (source vers donnees/options.json et son id), les exigences et l'ADR ; les scénarios de qualité, risques et compromis demandent du jugement et passent à architecture-reviewer, lancé au niveau de l'étape (moyen) sur le brouillon arch_review.py donnees/revue.json --draft (scénarios tirés des exigences de qualité), qui rend donnees/revue.json ; il ne remonte au niveau complexe que s'il bute. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. La revue Well-Architected de l'option est celle de l'étape architectures (schemas/option-<id>.wa.md, validé) : la lire telle quelle, sans relancer wa_check.py sur la description (il réécrirait ce livrable validé et bloquerait les étapes suivantes).
 
@@ -233,6 +239,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Entrées** : `donnees/options.json`, `donnees/decision.json`, `donnees/ao.json`, `donnees/exigences.json`
 - **Livrables** : `donnees/exploitation.json`, `exploitation.md`
 - **Contrôle** : operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si l'appel d'offres demande des engagements de service, une infogérance ou une maintenance)
 
 Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md.
 
@@ -242,6 +249,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables** : `donnees/decoupage-back.lots.json`, `decoupage-back.md`
 - **Livrables possibles** : `api/api.json`, `api/*`, `donnees/decoupage-back.json`, `donnees/decoupage-back.csv`
 - **Contrôle** : api-contract : api_build.py api/api.json (s'il manque : --draft --requirements donnees/exigences.json --options donnees/options.json --option <retenue>, puis complété), puis api_breakdown.py api/api.json --out donnees/decoupage-back (--abaques si fournis) ; ajustements dans donnees/decoupage-back.lots.json avec leur raison (note)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire avec le chiffrage quand l'option retenue a un back-end ou des API à découper)
 
 Étape facultative, proposée dans la même question que le chiffrage : faite si l'utilisateur veut le chiffrage, sautée avec lui. Elle passe à backend-estimator (niveau moyen), lancé en parallèle des autres étapes prêtes, avec le dossier, l'option retenue et les chemins de api_build.py et api_breakdown.py ; api/api.json de l'étape schémas est repris s'il existe, jamais réécrit. Le chiffrage reprend ses lots (--lots donnees/decoupage-back.lots.json) sans refaire le découpage. Avant le découpage, la grille de chiffrage est rappelée et confirmée comme à l'étape chiffrage (estimate_build.py donnees/chiffrage.json --grid, même question que les taux, l'horizon et le budget) : elle n'est pas redemandée au chiffrage.
 
@@ -252,6 +260,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `donnees/chiffrage.phases.json`
 - **Contrôle** : capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
+- **En mode hypothèses** : faite (une offre se chiffre ; taux, horizon, budget et grille non donnés deviennent des hypothèses)
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal.
 
@@ -261,6 +270,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables** : `donnees/conformite.json`, `conformite.md`, `conformite.xlsx`
 - **Livrables possibles** : `donnees/conformite.csv`
 - **Contrôle** : tender-response : compliance_build.py donnees/conformite.json --draft, puis compliance_build.py donnees/conformite.json : une réponse par exigence retenue, chaque réponse partielle ou non conforme justifiée
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si l'acheteur demande une matrice de conformité ou un cadre de réponse)
 
 Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal.
 
@@ -271,6 +281,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables possibles** : `donnees/planning.csv`, `planning.png`
 - **Contrôle** : transition-roadmap : roadmap_build.py donnees/planning.json --draft --estimate donnees/chiffrage.json --team <ETP> [--scenario <hypothèse retenue>] --start <date>, puis roadmap_build.py donnees/planning.json : zéro erreur ; chemin critique, échéances des phases (late_items) et échéance du programme (late_weeks) lus dans le rapport
 - **Contrôle** : si l'utilisateur veut une image du Gantt : diagram-export, export.py planning.md
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le règlement demande un planning prévisionnel ou que des phases de livraison existent)
 
 Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning).
 
@@ -290,6 +301,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 - **Livrables possibles** : `memoire/*.md`
 - **Contrôle** : architecture-dossier : dossier_build.py . --template memoire --tender donnees/ao.json --out memoire-technique.md --strict (chaque critère noté a sa section, budget de pages du règlement tenu)
 - **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer memoire-technique.md à document-publisher
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si l'appel d'offres demande un mémoire technique)
 
 Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages.
 
@@ -298,6 +310,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 - **Entrées** : `options.md`, `adr-architecture.md`, `schemas/*.png`
 - **Livrables** : `presentation.md`
 - **Contrôle** : architecture-deck : deck_build.py . (le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le règlement prévoit une soutenance)
 
 Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit).
 

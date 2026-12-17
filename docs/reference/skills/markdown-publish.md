@@ -24,10 +24,10 @@ Transforme un Markdown (ou une note Obsidian) en fichier Word, PDF, HTML ou XWik
 
 ### `publish.py`
 
-Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier.
+Produit Word, HTML ou XWiki à partir d'un Markdown, schémas compris, sans rien publier ; refuse d'exporter un livrable d'un workflow en mode hypothèses tant que l'utilisateur n'a pas fait la revue des hypothèses (sauf --draft).
 
 ```text
-uv run scripts/publish.py DOC.md [...] [--to docx,html,xwiki] [--out DOSSIER] [--reference-doc modele.docx] [--toc] [--pdf] [--preview | --preview-all] [--vault VAULT]
+uv run scripts/publish.py DOC.md [...] [--to docx,html,xwiki] [--out DOSSIER] [--reference-doc modele.docx] [--toc] [--pdf] [--preview | --preview-all] [--vault VAULT] [--draft]
 ```
 
 | Option | Effet |
@@ -41,6 +41,7 @@ uv run scripts/publish.py DOC.md [...] [--to docx,html,xwiki] [--out DOSSIER] [-
 | `--preview` | docx : planches PNG des seules pages à relire (images, tableaux, titre en bas de page) |
 | `--preview-all` | docx : aperçu PNG de chaque page |
 | `--vault` | vault Obsidian, pour retrouver les pièces jointes |
+| `--draft` | exporter quand même un brouillon interne : sans lui, un Markdown d'un workflow en mode hypothèses (workflow.json du dossier ou d'un parent, skill decision-log) dont la revue des hypothèses n'est pas faite est refusé |
 
 Codes de sortie : 0 tous les documents sont produits ; 1 au moins un document a échoué.
 
@@ -49,7 +50,7 @@ Codes de sortie : 0 tous les documents sont produits ; 1 au moins un document a 
 Délègue la présentation PowerPoint à l'agent externe concepteur-deck, installé à part et appelé par son seul contrat d'interface. Sans --check, vérifie les sources (images en PNG, JPEG ou SVG, textes alternatifs, consignes de visuel connues), écrit en mode convertir la copie de travail dans .myskills-tmp/, trouve l'agent et donne dans le rapport la demande à lui passer (message de passage validé contre le contrat). Avec --check, après l'agent : rouvre le .pptx (diapositives, images, textes alternatifs), valide l'état de relecture contre le contrat, compare le Markdown relu, compte les points [à compléter] et retire les copies .before-*.
 
 ```text
-uv run scripts/pptx_publish.py SOURCE.md [SOURCE...] [--out NOM.pptx] [--mode convertir|concevoir] [--objective TEXTE] [--audience technique|"non technique"] [--trame NOM] [--template MARQUE.potx] [--lang fr|en] [--slides N] | uv run scripts/pptx_publish.py --check NOM.pptx [--source DECK.md]
+uv run scripts/pptx_publish.py SOURCE.md [SOURCE...] [--out NOM.pptx] [--mode convertir|concevoir] [--objective TEXTE] [--audience technique|"non technique"] [--trame NOM] [--template MARQUE.potx] [--lang fr|en] [--slides N] [--draft] | uv run scripts/pptx_publish.py --check NOM.pptx [--source DECK.md]
 ```
 
 | Option | Effet |
@@ -65,6 +66,7 @@ uv run scripts/pptx_publish.py SOURCE.md [SOURCE...] [--out NOM.pptx] [--mode co
 | `--slides` | taille cible en diapositives |
 | `--check` | vérifier la présentation rendue par l'agent |
 | `--source` | avec --check : Markdown du deck, s'il n'est ni dans .myskills-tmp/ ni à côté du .pptx |
+| `--draft` | préparer quand même un brouillon interne (avertissement au lieu d'une erreur) pour une source d'un workflow en mode hypothèses pas encore confirmé |
 
 Codes de sortie : 0 demande prête (sans --check) ou présentation vérifiée (--check) ; 1 source, image, trame ou gabarit invalide, agent concepteur-deck introuvable (avec la consigne d'installation), relecture inachevée, état de relecture non conforme ou présentation incohérente.
 

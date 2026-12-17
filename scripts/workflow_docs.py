@@ -31,6 +31,10 @@ HEADER = ("<!-- Fichier généré par scripts/build.py depuis skills/decision-lo
           " ne pas le modifier à la main. -->")
 
 
+# Règle d'une étape facultative en mode hypothèses (champ auto), en clair.
+AUTO = {"start": "faite", "skip": "sautée", "agent": "faite ou sautée par l'agent"}
+
+
 def definitions() -> list[dict]:
     return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(WORKFLOWS.glob("*.json"))]
 
@@ -120,6 +124,8 @@ def page(definition: dict) -> str:
             lines += [f"- **Livrables possibles** : {cell(stage['optional'])}"]
         for check in stage.get("checks", []):
             lines.append(f"- **Contrôle** : {cell(check)}")
+        if stage.get("auto"):
+            lines.append(f"- **En mode hypothèses** : {AUTO[stage['auto']['choice']]} ({cell(stage['auto']['why'])})")
         if stage.get("instructions"):
             lines += ["", cell(stage["instructions"])]
         lines.append("")
