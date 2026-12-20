@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from spec_schema import print_schema, read_spec, schema_option, validate  # noqa: E402
+from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 from text_tools import beside, cell, from_data, near  # noqa: E402
 
 CATALOG = Path(__file__).resolve().parent / "req_build.py"

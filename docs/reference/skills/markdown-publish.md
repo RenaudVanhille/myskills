@@ -78,7 +78,7 @@ Régénère references/modele.docx aux couleurs de la charte.
 uv run scripts/make_reference.py [--out references/modele.docx]
 ```
 
-Codes de sortie : 0 modèle écrit.
+Codes de sortie : 0 modèle écrit ; 1 Pandoc ou LibreOffice en échec : aucun modèle écrit.
 
 ## Liens avec les autres skills et agents
 

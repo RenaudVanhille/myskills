@@ -417,7 +417,7 @@ def render_adr(spec: dict, ranking: list[dict], catalog: dict, idx: dict | None 
     key = [r for r in catalog.values() if r.get("status", "retenue") == "retenue" and r["priority"] == "indispensable"]
     lines = [f"# ADR : architecture retenue, option {dec['option']} ({chosen['name']})", "",
              "Fichier généré par `options_build.py` depuis `options.json`.", "",
-             f"- **Statut** : acceptée" + (f", le {dec['date']}" if dec.get("date") else ""),
+             "- **Statut** : acceptée" + (f", le {dec['date']}" if dec.get("date") else ""),
              f"- **Décidée par** : {dec['by']}", "", "## Contexte", "",
              spec.get("context") or "Choisir l'architecture qui répond au catalogue d'exigences.", "",
              "Exigences indispensables : " + ", ".join(f"{r['id']} {r['title']}" for r in key) + ".", "",

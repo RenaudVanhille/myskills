@@ -26,7 +26,6 @@ son dossier sont gardés dans `workflow.json` (`journal.py init --vault`) :
 
 import argparse
 import json
-import os
 import re
 import sys
 import unicodedata
@@ -668,7 +667,7 @@ class _Sync:
 
     def option_pictures(self) -> None:
         """Schéma de chaque option, s'il a été exporté (comme deck_build.py) : intégré à la note de l'option."""
-        names, notes, files_dir = self.names, self.notes, self.files_dir
+        names, notes = self.names, self.notes
         for index, opt in enumerate(self.options.get("options", [])):
             pictures = [f"schemas/option-{opt['id'].lower()}.drawio.png",
                         "schemas/architectures.drawio.png" if index == 0 else

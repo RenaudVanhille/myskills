@@ -275,6 +275,8 @@ def _script_failures(name: str, contract: dict) -> list[str]:
     failures = [f"{name} : script {s} absent du contrat" for s in sorted(present - declared)]
     failures += [f"{name} : script {s} du contrat introuvable" for s in sorted(declared - present)]
     for script in contract.get("scripts", []):
+        if set(script["exit_codes"]) != {"0", "1"}:
+            failures.append(f"{name}/{script['name']} : codes de sortie {sorted(script['exit_codes'])}, attendus 0 et 1")
         problem = _schema_problem(script["input"]["schema"]) if script.get("input") else None
         if problem:
             failures.append(f"{name}/{script['name']} : schéma d'entrée invalide ({problem})")

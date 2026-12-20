@@ -173,7 +173,7 @@ def check_hosting(spec: dict, option: dict, infra: list[dict], providers: dict, 
     """Hébergeur de chaque ligne (ligne, hosting, sinon provider de l'option), qualifications exigées."""
     hosting = spec.get("hosting", {})
     default = hosting.get("provider")
-    unknown = [(f"hosting/provider", default)] if default and default not in providers else []
+    unknown = [("hosting/provider", default)] if default and default not in providers else []
     unknown += [(f"infra/{index} ({item['id']})/provider", item["provider"]) for index, item in enumerate(infra)
                 if item.get("provider") and item["provider"] not in providers]
     if unknown:

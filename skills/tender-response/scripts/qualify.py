@@ -33,7 +33,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from skill_paths import absent, run_script  # noqa: E402
+from skill_paths import run_script  # noqa: E402
 from spec_schema import check, input_schema, print_schema, schema_option, validate  # noqa: E402
 from text_tools import beside, from_data  # noqa: E402
 

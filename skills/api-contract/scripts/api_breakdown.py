@@ -243,7 +243,9 @@ def main() -> int:
         errors.append(f"{args.api} illisible ({error})")
         return done(1)
     errors += check(spec, input_schema(__file__))
-    if not spec.get("operations") and not spec.get("events") and not errors:
+    if errors:
+        return done(1)
+    if not spec.get("operations") and not spec.get("events"):
         errors.append("ni opération ni événement : rien à découper")
     abaques, sources, invalid = workspace.abaques([args.api], args.abaques)
     errors += invalid

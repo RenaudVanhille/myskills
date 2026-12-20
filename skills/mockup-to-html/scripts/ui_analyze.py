@@ -79,7 +79,6 @@ def mode_color(pixels):
 
 def bands(arr) -> list[dict]:
     """Bandes horizontales de fond uni ; un filet fin devient la bordure basse de la bande qui le précède."""
-    import numpy as np
     height, width = arr.shape[:2]
     step = max(1, width // 320)
     rows = []
@@ -188,7 +187,6 @@ def components(mask) -> list[tuple[int, int, int, int, int]]:
 
 def dilate(mask, steps: int = 2):
     """Masque épaissi de quelques pixels : un coin arrondi lissé ne coupe plus un cadre en morceaux."""
-    import numpy as np
     out = mask.copy()
     for _ in range(steps):
         grown = out.copy()
@@ -212,7 +210,6 @@ def radius(mask, x0, y0) -> int:
 
 def frames(arr, band: dict, width: int) -> list[dict]:
     """Aplats, cadres à bordure et images d'une bande."""
-    import numpy as np
     y_off = band["y"]
     sub = arr[y_off:y_off + band["height"]]
     mask = content_mask(sub, band["rgb"])
