@@ -1905,7 +1905,7 @@
     {
       "id": "bout-en-bout-avant-vente-auto",
       "agent": "architecture-workflow",
-      "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les maquettes, il n'y en a pas, et les domaines, un seul domaine fonctionnel ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
+      "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les maquettes, il n'y en a pas ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
       "rounds": {
         "next": "Continue en mode hypothèses avec toutes les étapes prêtes.",
         "max": 6
