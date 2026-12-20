@@ -32,6 +32,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from skill_paths import absent, schema_of  # noqa: E402
@@ -136,7 +137,7 @@ def check_links(text: str, out_dir: Path) -> list[str]:
     """Liens et images locaux du dossier produit qui ne mènent à rien."""
     missing = []
     for match in LINK.finditer(text):
-        target = match.group(2).partition("#")[0]
+        target = unquote(match.group(2).partition("#")[0])
         if target and not re.match(r"^[a-z][a-z0-9+.-]+:", target) and not (out_dir / target).exists():
             missing.append(target)
     return sorted(set(missing))
