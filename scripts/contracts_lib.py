@@ -19,7 +19,7 @@ SECTION = re.compile(r"^## Contrat\n.*?(?=^## |\Z)", re.S | re.M)
 FRONTMATTER = re.compile(r"^---\n(.*?)\n---\n", re.S)
 
 # Modules partagés (shared/scripts/) copiés dans scripts/lib/ des skills qui s'en servent.
-LIB_USERS = {"local_tools.py": ["check-prerequisites", "diagram-export", "markdown-publish", "mockup-to-html"],
+LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "diagram-export", "markdown-publish", "mockup-to-html"],
              "script_report.py": ["architecture-dossier", "doc-to-markdown", "diagram-export", "markdown-publish", "markdown-to-obsidian",
                                   "drawio-diagram", "mockup-to-html"],
              "external_skill.py": ["check-prerequisites", "markdown-publish", "architecture-review"],

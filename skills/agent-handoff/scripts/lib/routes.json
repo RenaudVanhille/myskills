@@ -349,6 +349,16 @@
  ],
  "skills": [
   {
+   "name": "accessibility-audit",
+   "level": "moyen",
+   "description": "Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions.",
+   "inputs": [
+    "Pages HTML existantes (fichiers locaux, avec leurs CSS et images)",
+    "Grille d'audit audit.json : un statut par critère RGAA 4.1.2"
+   ],
+   "match": "Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions."
+  },
+  {
    "name": "agent-handoff",
    "level": "simple",
    "description": "Valide un message de passage entre agents ou le rapport final d'un agent (JSON Schema, fichiers cités présents) et le note au journal d'un workflow ; donne la liste compacte des agents et workflows classés pour une demande.",

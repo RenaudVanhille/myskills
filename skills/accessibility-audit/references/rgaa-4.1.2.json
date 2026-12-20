@@ -1,0 +1,1124 @@
+{
+ "_source": "RGAA 4.1.2, DINUM (DISIC/accessibilite.numerique.gouv.fr, RGAA/criteres.json, commit ca4019f95073b6cbd2482a16e9f12b52d8de678d du 2026-08-18) ; contenu sous Licence Ouverte 2.0 (Etalab), titres sans les liens du glossaire.",
+ "version": "4.1.2",
+ "criteria": [
+  {
+   "id": "1.1",
+   "theme": "Images",
+   "title": "Chaque image porteuse d'information a-t-elle une alternative textuelle ?",
+   "tests": 8,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.2",
+   "theme": "Images",
+   "title": "Chaque image de décoration est-elle correctement ignorée par les technologies d'assistance ?",
+   "tests": 6,
+   "wcag": [
+    "1.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.3",
+   "theme": "Images",
+   "title": "Pour chaque image porteuse d'information ayant une alternative textuelle, cette alternative est-elle pertinente (hors cas particuliers) ?",
+   "tests": 9,
+   "wcag": [
+    "1.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.4",
+   "theme": "Images",
+   "title": "Pour chaque image utilisée comme CAPTCHA ou comme image-test, ayant une alternative textuelle, cette alternative permet-elle d'identifier la nature et la fonction de l'image ?",
+   "tests": 7,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.5",
+   "theme": "Images",
+   "title": "Pour chaque image utilisée comme CAPTCHA, une solution d'accès alternatif au contenu ou à la fonction du CAPTCHA est-elle présente ?",
+   "tests": 2,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.6",
+   "theme": "Images",
+   "title": "Chaque image porteuse d'information a-t-elle, si nécessaire, une description détaillée ?",
+   "tests": 10,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.7",
+   "theme": "Images",
+   "title": "Pour chaque image porteuse d'information ayant une description détaillée, cette description est-elle pertinente ?",
+   "tests": 6,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "1.8",
+   "theme": "Images",
+   "title": "Chaque image texte porteuse d'information, en l'absence d'un mécanisme de remplacement, doit si possible être remplacée par du texte stylé. Cette règle est-elle respectée (hors cas particuliers) ?",
+   "tests": 6,
+   "wcag": [
+    "1.4.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "1.9",
+   "theme": "Images",
+   "title": "Chaque légende d'image est-elle, si nécessaire, correctement reliée à l'image correspondante ?",
+   "tests": 5,
+   "wcag": [
+    "1.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "2.1",
+   "theme": "Cadres",
+   "title": "Chaque cadre a-t-il un titre de cadre ?",
+   "tests": 1,
+   "wcag": [
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "2.2",
+   "theme": "Cadres",
+   "title": "Pour chaque cadre ayant un titre de cadre, ce titre de cadre est-il pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "3.1",
+   "theme": "Couleurs",
+   "title": "Dans chaque page web, l'information ne doit pas être donnée uniquement par la couleur. Cette règle est-elle respectée ?",
+   "tests": 6,
+   "wcag": [
+    "1.3.1",
+    "1.4.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "3.2",
+   "theme": "Couleurs",
+   "title": "Dans chaque page web, le contraste entre la couleur du texte et la couleur de son arrière-plan est-il suffisamment élevé (hors cas particuliers) ?",
+   "tests": 5,
+   "wcag": [
+    "1.4.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "3.3",
+   "theme": "Couleurs",
+   "title": "Dans chaque page web, les couleurs utilisées dans les composants d'interface ou les éléments graphiques porteurs d'informations sont-elles suffisamment contrastées (hors cas particuliers) ?",
+   "tests": 4,
+   "wcag": [
+    "1.4.11"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "4.1",
+   "theme": "Multimédia",
+   "title": "Chaque média temporel pré-enregistré a-t-il, si nécessaire, une transcription textuelle ou une audiodescription (hors cas particuliers) ?",
+   "tests": 3,
+   "wcag": [
+    "1.2.1",
+    "1.2.3"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.2",
+   "theme": "Multimédia",
+   "title": "Pour chaque média temporel pré-enregistré ayant une transcription textuelle ou une audiodescription synchronisée, celles-ci sont-elles pertinentes (hors cas particuliers) ?",
+   "tests": 3,
+   "wcag": [
+    "1.2.1",
+    "1.2.3"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.3",
+   "theme": "Multimédia",
+   "title": "Chaque média temporel synchronisé pré-enregistré a-t-il, si nécessaire, des sous-titres synchronisés (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.2.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.4",
+   "theme": "Multimédia",
+   "title": "Pour chaque média temporel synchronisé pré-enregistré ayant des sous-titres synchronisés, ces sous-titres sont-ils pertinents ?",
+   "tests": 1,
+   "wcag": [
+    "1.2.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.5",
+   "theme": "Multimédia",
+   "title": "Chaque média temporel pré-enregistré a-t-il, si nécessaire, une audiodescription synchronisée (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.2.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "4.6",
+   "theme": "Multimédia",
+   "title": "Pour chaque média temporel pré-enregistré ayant une audiodescription synchronisée, celle-ci est-elle pertinente ?",
+   "tests": 2,
+   "wcag": [
+    "1.2.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "4.7",
+   "theme": "Multimédia",
+   "title": "Chaque média temporel est-il clairement identifiable (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.8",
+   "theme": "Multimédia",
+   "title": "Chaque média non temporel a-t-il, si nécessaire, une alternative (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.9",
+   "theme": "Multimédia",
+   "title": "Pour chaque média non temporel ayant une alternative, cette alternative est-elle pertinente ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.10",
+   "theme": "Multimédia",
+   "title": "Chaque son déclenché automatiquement est-il contrôlable par l'utilisateur ?",
+   "tests": 1,
+   "wcag": [
+    "1.4.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.11",
+   "theme": "Multimédia",
+   "title": "La consultation de chaque média temporel est-elle, si nécessaire, contrôlable par le clavier et tout dispositif de pointage ?",
+   "tests": 3,
+   "wcag": [
+    "2.1.1",
+    "2.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.12",
+   "theme": "Multimédia",
+   "title": "La consultation de chaque média non temporel est-elle contrôlable par le clavier et tout dispositif de pointage ?",
+   "tests": 2,
+   "wcag": [
+    "2.1.1",
+    "2.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "4.13",
+   "theme": "Multimédia",
+   "title": "Chaque média temporel et non temporel est-il compatible avec les technologies d'assistance (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.1",
+   "theme": "Tableaux",
+   "title": "Chaque tableau de données complexe a-t-il un résumé ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.2",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de données complexe ayant un résumé, celui-ci est-il pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.3",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de mise en forme, le contenu linéarisé reste-t-il compréhensible ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.2",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.4",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de données ayant un titre, le titre est-il correctement associé au tableau de données ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.5",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de données ayant un titre, celui-ci est-il pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.6",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de données, chaque en-tête de colonne et chaque en-tête de ligne sont-ils correctement déclarés ?",
+   "tests": 4,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.7",
+   "theme": "Tableaux",
+   "title": "Pour chaque tableau de données, la technique appropriée permettant d'associer chaque cellule avec ses en-têtes est-elle utilisée (hors cas particuliers) ?",
+   "tests": 5,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "5.8",
+   "theme": "Tableaux",
+   "title": "Chaque tableau de mise en forme ne doit pas utiliser d'éléments propres aux tableaux de données. Cette règle est-elle respectée ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "6.1",
+   "theme": "Liens",
+   "title": "Chaque lien est-il explicite (hors cas particuliers) ?",
+   "tests": 5,
+   "wcag": [
+    "1.1.1",
+    "2.4.4",
+    "2.5.3"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "6.2",
+   "theme": "Liens",
+   "title": "Dans chaque page web, chaque lien a-t-il un intitulé ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1",
+    "2.4.4"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "7.1",
+   "theme": "Scripts",
+   "title": "Chaque script est-il, si nécessaire, compatible avec les technologies d'assistance ?",
+   "tests": 3,
+   "wcag": [
+    "2.5.3",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "7.2",
+   "theme": "Scripts",
+   "title": "Pour chaque script ayant une alternative, cette alternative est-elle pertinente ?",
+   "tests": 2,
+   "wcag": [
+    "1.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "7.3",
+   "theme": "Scripts",
+   "title": "Chaque script est-il contrôlable par le clavier et par tout dispositif de pointage (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.3.1",
+    "2.1.1",
+    "2.4.7"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "7.4",
+   "theme": "Scripts",
+   "title": "Pour chaque script qui initie un changement de contexte, l'utilisateur est-il averti ou en a-t-il le contrôle ?",
+   "tests": 1,
+   "wcag": [
+    "3.2.1",
+    "3.2.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "7.5",
+   "theme": "Scripts",
+   "title": "Dans chaque page web, les messages de statut sont-ils correctement restitués par les technologies d'assistance ?",
+   "tests": 3,
+   "wcag": [
+    "4.1.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "8.1",
+   "theme": "Éléments obligatoires",
+   "title": "Chaque page web est-elle définie par un type de document ?",
+   "tests": 3,
+   "wcag": [
+    "4.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.2",
+   "theme": "Éléments obligatoires",
+   "title": "Pour chaque page web, le code source généré est-il valide selon le type de document spécifié ?",
+   "tests": 1,
+   "wcag": [
+    "4.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.3",
+   "theme": "Éléments obligatoires",
+   "title": "Dans chaque page web, la langue par défaut est-elle présente ?",
+   "tests": 1,
+   "wcag": [
+    "3.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.4",
+   "theme": "Éléments obligatoires",
+   "title": "Pour chaque page web ayant une langue par défaut, le code de langue est-il pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "3.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.5",
+   "theme": "Éléments obligatoires",
+   "title": "Chaque page web a-t-elle un titre de page ?",
+   "tests": 1,
+   "wcag": [
+    "2.4.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.6",
+   "theme": "Éléments obligatoires",
+   "title": "Pour chaque page web ayant un titre de page, ce titre est-il pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "2.4.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.7",
+   "theme": "Éléments obligatoires",
+   "title": "Dans chaque page web, chaque changement de langue est-il indiqué dans le code source (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "3.1.2"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "8.8",
+   "theme": "Éléments obligatoires",
+   "title": "Dans chaque page web, le code de langue de chaque changement de langue est-il valide et pertinent ?",
+   "tests": 1,
+   "wcag": [
+    "3.1.2"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "8.9",
+   "theme": "Éléments obligatoires",
+   "title": "Dans chaque page web, les balises ne doivent pas être utilisées uniquement à des fins de présentation. Cette règle est-elle respectée ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "8.10",
+   "theme": "Éléments obligatoires",
+   "title": "Dans chaque page web, les changements du sens de lecture sont-ils signalés ?",
+   "tests": 2,
+   "wcag": [
+    "1.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "9.1",
+   "theme": "Structuration de l'information",
+   "title": "Dans chaque page web, l'information est-elle structurée par l'utilisation appropriée de titres ?",
+   "tests": 3,
+   "wcag": [
+    "1.3.1",
+    "2.4.1",
+    "2.4.6",
+    "4.1.2"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "9.2",
+   "theme": "Structuration de l'information",
+   "title": "Dans chaque page web, la structure du document est-elle cohérente (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "9.3",
+   "theme": "Structuration de l'information",
+   "title": "Dans chaque page web, chaque liste est-elle correctement structurée ?",
+   "tests": 3,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "9.4",
+   "theme": "Structuration de l'information",
+   "title": "Dans chaque page web, chaque citation est-elle correctement indiquée ?",
+   "tests": 2,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.1",
+   "theme": "Présentation de l'information",
+   "title": "Dans le site web, des feuilles de styles sont-elles utilisées pour contrôler la présentation de l'information ?",
+   "tests": 3,
+   "wcag": [
+    "1.3.1",
+    "1.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.2",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, le contenu visible porteur d'information reste-t-il présent lorsque les feuilles de styles sont désactivées ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1",
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.3",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, l'information reste-t-elle compréhensible lorsque les feuilles de styles sont désactivées ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.2",
+    "2.4.3"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.4",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, le texte reste-t-il lisible lorsque la taille des caractères est augmentée jusqu'à 200 %, au moins (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.4.4"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.5",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, les déclarations CSS de couleurs de fond d'élément et de police sont-elles correctement utilisées ?",
+   "tests": 3,
+   "wcag": [
+    "1.4.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.6",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, chaque lien dont la nature n'est pas évidente est-il visible par rapport au texte environnant ?",
+   "tests": 1,
+   "wcag": [
+    "1.4.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.7",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, pour chaque élément recevant le focus, la prise de focus est-elle visible ?",
+   "tests": 1,
+   "wcag": [
+    "1.4.1",
+    "2.4.7"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.8",
+   "theme": "Présentation de l'information",
+   "title": "Pour chaque page web, les contenus cachés ont-ils vocation à être ignorés par les technologies d'assistance ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.2",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.9",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, l'information ne doit pas être donnée uniquement par la forme, taille ou position. Cette règle est-elle respectée ?",
+   "tests": 4,
+   "wcag": [
+    "1.3.3",
+    "1.4.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.10",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, l'information ne doit pas être donnée par la forme, taille ou position uniquement. Cette règle est-elle implémentée de façon pertinente ?",
+   "tests": 4,
+   "wcag": [
+    "1.3.3",
+    "1.4.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "10.11",
+   "theme": "Présentation de l'information",
+   "title": "Pour chaque page web, les contenus peuvent-ils être présentés sans perte d'information ou de fonctionnalité et sans avoir recours soit à un défilement vertical pour une fenêtre ayant une hauteur de 256 px, soit à un défilement horizontal pour une fenêtre ayant une largeur de 320 px (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "1.4.10"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.12",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, les propriétés d'espacement du texte peuvent-elles être redéfinies par l'utilisateur sans perte de contenu ou de fonctionnalité (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "1.4.12"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.13",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, les contenus additionnels apparaissant à la prise de focus ou au survol d'un composant d'interface sont-ils contrôlables par l'utilisateur (hors cas particuliers) ?",
+   "tests": 3,
+   "wcag": [
+    "1.4.13"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "10.14",
+   "theme": "Présentation de l'information",
+   "title": "Dans chaque page web, les contenus additionnels apparaissant via les styles CSS uniquement peuvent-ils être rendus visibles au clavier et par tout dispositif de pointage ?",
+   "tests": 2,
+   "wcag": [
+    "2.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.1",
+   "theme": "Formulaires",
+   "title": "Chaque champ de formulaire a-t-il une étiquette ?",
+   "tests": 3,
+   "wcag": [
+    "1.3.1",
+    "2.4.6",
+    "3.3.2",
+    "4.1.2"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "11.2",
+   "theme": "Formulaires",
+   "title": "Chaque étiquette associée à un champ de formulaire est-elle pertinente (hors cas particuliers) ?",
+   "tests": 6,
+   "wcag": [
+    "2.4.6",
+    "2.5.3",
+    "3.3.2"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "11.3",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, chaque étiquette associée à un champ de formulaire ayant la même fonction et répétée plusieurs fois dans une même page ou dans un ensemble de pages est-elle cohérente ?",
+   "tests": 2,
+   "wcag": [
+    "3.2.4"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "11.4",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, chaque étiquette de champ et son champ associé sont-ils accolés (hors cas particuliers) ?",
+   "tests": 3,
+   "wcag": [
+    "3.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.5",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, les champs de même nature sont-ils regroupés, si nécessaire ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1",
+    "3.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.6",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, chaque regroupement de champs de même nature a-t-il une légende ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1",
+    "3.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.7",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, chaque légende associée à un regroupement de champs de même nature est-elle pertinente ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1",
+    "3.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.8",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, les items de même nature d'une liste de choix sont-ils regroupés de manière pertinente ?",
+   "tests": 3,
+   "wcag": [
+    "1.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.9",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, l'intitulé de chaque bouton est-il pertinent (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "2.5.3",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.10",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, le contrôle de saisie est-il utilisé de manière pertinente (hors cas particuliers) ?",
+   "tests": 7,
+   "wcag": [
+    "3.3.1",
+    "3.3.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "11.11",
+   "theme": "Formulaires",
+   "title": "Dans chaque formulaire, le contrôle de saisie est-il accompagné, si nécessaire, de suggestions facilitant la correction des erreurs de saisie ?",
+   "tests": 2,
+   "wcag": [
+    "3.3.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "11.12",
+   "theme": "Formulaires",
+   "title": "Pour chaque formulaire qui modifie ou supprime des données, ou qui transmet des réponses à un test ou à un examen, ou dont la validation a des conséquences financières ou juridiques, les données saisies peuvent-elles être modifiées, mises à jour ou récupérées par l'utilisateur ?",
+   "tests": 2,
+   "wcag": [
+    "3.3.4"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "11.13",
+   "theme": "Formulaires",
+   "title": "La finalité d'un champ de saisie peut-elle être déduite pour faciliter le remplissage automatique des champs avec les données de l'utilisateur ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.1",
+   "theme": "Navigation",
+   "title": "Chaque ensemble de pages dispose-t-il de deux systèmes de navigation différents, au moins (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "2.4.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.2",
+   "theme": "Navigation",
+   "title": "Dans chaque ensemble de pages, le menu et les barres de navigation sont-ils toujours à la même place (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "3.2.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.3",
+   "theme": "Navigation",
+   "title": "La page « plan du site » est-elle pertinente ?",
+   "tests": 3,
+   "wcag": [
+    "2.4.5"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.4",
+   "theme": "Navigation",
+   "title": "Dans chaque ensemble de pages, la page « plan du site » est-elle accessible à partir d'une fonctionnalité identique ?",
+   "tests": 3,
+   "wcag": [
+    "2.4.5",
+    "3.2.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.5",
+   "theme": "Navigation",
+   "title": "Dans chaque ensemble de pages, le moteur de recherche est-il atteignable de manière identique ?",
+   "tests": 3,
+   "wcag": [
+    "3.2.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.6",
+   "theme": "Navigation",
+   "title": "Les zones de regroupement de contenus présentes dans plusieurs pages web (zones d'en-tête, de navigation principale, de contenu principal, de pied de page et de moteur de recherche) peuvent-elles être atteintes ou évitées ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.1",
+    "2.4.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "12.7",
+   "theme": "Navigation",
+   "title": "Dans chaque page web, un lien d'évitement ou d'accès rapide à la zone de contenu principal est-il présent (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "2.4.1",
+    "2.4.3",
+    "3.2.3"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "12.8",
+   "theme": "Navigation",
+   "title": "Dans chaque page web, l'ordre de tabulation est-il cohérent ?",
+   "tests": 2,
+   "wcag": [
+    "2.4.3"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "12.9",
+   "theme": "Navigation",
+   "title": "Dans chaque page web, la navigation ne doit pas contenir de piège au clavier. Cette règle est-elle respectée ?",
+   "tests": 1,
+   "wcag": [
+    "2.1.1",
+    "2.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "12.10",
+   "theme": "Navigation",
+   "title": "Dans chaque page web, les raccourcis clavier n'utilisant qu'une seule touche (lettre minuscule ou majuscule, ponctuation, chiffre ou symbole) sont-ils contrôlables par l'utilisateur ?",
+   "tests": 1,
+   "wcag": [
+    "2.1.4"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "12.11",
+   "theme": "Navigation",
+   "title": "Dans chaque page web, les contenus additionnels apparaissant au survol, à la prise de focus ou à l'activation d'un composant d'interface sont-ils si nécessaire atteignables au clavier ?",
+   "tests": 1,
+   "wcag": [
+    "2.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.1",
+   "theme": "Consultation",
+   "title": "Pour chaque page web, l'utilisateur a-t-il le contrôle de chaque limite de temps modifiant le contenu (hors cas particuliers) ?",
+   "tests": 4,
+   "wcag": [
+    "2.2.1",
+    "2.2.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.2",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, l'ouverture d'une nouvelle fenêtre ne doit pas être déclenchée sans action de l'utilisateur. Cette règle est-elle respectée ?",
+   "tests": 1,
+   "wcag": [
+    "3.2.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.3",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, chaque document bureautique en téléchargement possède-t-il, si nécessaire, une version accessible (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1",
+    "1.3.1",
+    "1.3.2",
+    "2.4.1",
+    "2.4.3",
+    "3.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.4",
+   "theme": "Consultation",
+   "title": "Pour chaque document bureautique ayant une version accessible, cette version offre-t-elle la même information ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1",
+    "1.3.1",
+    "1.3.2",
+    "2.4.1",
+    "2.4.3",
+    "3.1.1",
+    "4.1.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.5",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, chaque contenu cryptique (art ASCII, émoticône, syntaxe cryptique) a-t-il une alternative ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.6",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, pour chaque contenu cryptique (art ASCII, émoticône, syntaxe cryptique) ayant une alternative, cette alternative est-elle pertinente ?",
+   "tests": 1,
+   "wcag": [
+    "1.1.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.7",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, les changements brusques de luminosité ou les effets de flash sont-ils correctement utilisés ?",
+   "tests": 3,
+   "wcag": [
+    "2.3.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.8",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, chaque contenu en mouvement ou clignotant est-il contrôlable par l'utilisateur ?",
+   "tests": 2,
+   "wcag": [
+    "2.2.1",
+    "2.2.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.9",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, le contenu proposé est-il consultable quelle que soit l'orientation de l'écran (portrait ou paysage) (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "1.3.4"
+   ],
+   "level": "AA"
+  },
+  {
+   "id": "13.10",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, les fonctionnalités utilisables ou disponibles au moyen d'un geste complexe peuvent-elles être également disponibles au moyen d'un geste simple (hors cas particuliers) ?",
+   "tests": 2,
+   "wcag": [
+    "2.5.1"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.11",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, les actions déclenchées au moyen d'un dispositif de pointage sur un point unique de l'écran peuvent-elles faire l'objet d'une annulation (hors cas particuliers) ?",
+   "tests": 1,
+   "wcag": [
+    "2.5.2"
+   ],
+   "level": "A"
+  },
+  {
+   "id": "13.12",
+   "theme": "Consultation",
+   "title": "Dans chaque page web, les fonctionnalités qui impliquent un mouvement de l'appareil ou vers l'appareil peuvent-elles être satisfaites de manière alternative (hors cas particuliers) ?",
+   "tests": 3,
+   "wcag": [
+    "2.5.4"
+   ],
+   "level": "A"
+  }
+ ]
+}

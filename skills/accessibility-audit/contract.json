@@ -1,0 +1,337 @@
+{
+  "skill": "accessibility-audit",
+  "level": "moyen",
+  "inputs": [
+    "Pages HTML existantes (fichiers locaux, avec leurs CSS et images)",
+    "Grille d'audit audit.json : un statut par critère RGAA 4.1.2"
+  ],
+  "outputs": [
+    "auto.json : écarts détectés automatiquement, par page et par critère",
+    "audit-rgaa.md et audit-rgaa.csv : grille, taux par thématique, plan d'actions",
+    "declaration-accessibilite.md : déclaration d'accessibilité (article 47 de la loi n° 2005-102)"
+  ],
+  "scripts": [
+    {
+      "name": "rgaa_audit.py",
+      "role": "Ouvre chaque page dans un navigateur local, réseau coupé, et rattache aux critères RGAA les écarts détectables sans jugement (alternatives, contrastes, titres, étiquettes, langue, zoom, 320 px...).",
+      "usage": "uv run scripts/rgaa_audit.py PAGE.html|DOSSIER [...] --out auto.json",
+      "options": {
+        "PAGE.html|DOSSIER": "pages à auditer, ou dossiers dont toutes les pages .html sont auditées",
+        "--out": "constats automatiques (auto.json) pour rgaa_review.py --draft"
+      },
+      "report": {
+        "format": "json",
+        "description": "Pages, écarts par critère, ressources externes non chargées.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "pages",
+            "findings",
+            "criteria",
+            "blocked",
+            "output",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pages": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "findings": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "criteria": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": "écarts par critère RGAA"
+            },
+            "blocked": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "constats écrits",
+        "1": "page introuvable ou navigateur absent ; rien n'est écrit"
+      }
+    },
+    {
+      "name": "rgaa_review.py",
+      "role": "Écrit la grille des 106 critères préremplie (--draft), puis contrôle la grille jugée, calcule le taux et l'état de conformité et écrit l'audit, le plan d'actions et la déclaration d'accessibilité.",
+      "usage": "uv run scripts/rgaa_review.py --draft --site NOM [--auto auto.json] [--today AAAA-MM-JJ] --out audit.json | audit.json [--auto auto.json] [--out-dir DOSSIER] | --schema",
+      "options": {
+        "audit.json": "grille jugée",
+        "--draft": "écrit la grille des 106 critères à compléter, jamais par-dessus un fichier existant",
+        "--site": "--draft : nom du site ou du service audité",
+        "--auto": "constats de rgaa_audit.py : préremplissent la grille, contredisent un conforme non expliqué",
+        "--today": "--draft : date de l'audit (AAAA-MM-JJ, défaut : aujourd'hui)",
+        "--out": "--draft : grille à écrire",
+        "--out-dir": "dossier des fichiers produits (défaut : celui de la grille)",
+        "--schema": "affiche le schéma JSON de la grille sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Grille d'audit : site, entité, contact, pages de l'échantillon, un statut par critère RGAA 4.1.2.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "site",
+            "entity",
+            "contact",
+            "date",
+            "pages",
+            "criteria"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "properties": {
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "description": "site ou service audité"
+            },
+            "entity": {
+              "type": "string",
+              "description": "entité responsable (nommée dans la déclaration)"
+            },
+            "contact": {
+              "type": "string",
+              "description": "moyen de contact pour l'accessibilité"
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "technologies": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "environment": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "navigateurs et technologies d'assistance du test"
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "pages": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "criteria": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "status"
+                ],
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^\\d{1,2}\\.\\d{1,2}$",
+                    "description": "critère RGAA (thématique.critère)"
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "rappel du critère (ignoré : le référentiel fait foi)"
+                  },
+                  "status": {
+                    "enum": [
+                      "conforme",
+                      "non-conforme",
+                      "non-applicable",
+                      "derogation",
+                      "a-evaluer"
+                    ]
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "constat (obligatoire si non-conforme ou derogation, ou si conforme contredit par auto.json)"
+                  },
+                  "action": {
+                    "type": "string",
+                    "description": "correction prévue (obligatoire si non-conforme)"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "due": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "pages": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "url des pages concernées, parmi pages"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Comptes par statut, taux, état de conformité et fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "input",
+            "criteria",
+            "compliant",
+            "non_compliant",
+            "not_applicable",
+            "derogations",
+            "to_evaluate",
+            "rate",
+            "state",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "input": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "criteria": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "compliant": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "non_compliant": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_applicable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "derogations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_evaluate": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rate": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "conformes / (conformes + non conformes), en %"
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "totalement conforme",
+                "partiellement conforme",
+                "non conforme",
+                null
+              ]
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "grille écrite (--draft) ou audit et déclaration écrits",
+        "1": "grille invalide ou incomplète, fichier déjà présent ; rien n'est écrit"
+      }
+    }
+  ],
+  "handoffs": []
+}

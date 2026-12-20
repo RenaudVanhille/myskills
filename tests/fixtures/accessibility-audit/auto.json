@@ -1,0 +1,165 @@
+{
+  "tool": "rgaa_audit.py",
+  "rgaa": "4.1.2",
+  "pages": [
+    {
+      "page": "accueil.html",
+      "title": "Accueil - Déclarer un sinistre",
+      "lang": "fr",
+      "findings": [],
+      "truncated": 0
+    },
+    {
+      "page": "contact.html",
+      "title": "",
+      "lang": "",
+      "findings": [
+        {
+          "criterion": "1.1",
+          "rule": "img-alt",
+          "selector": "img",
+          "text": "logo.svg",
+          "message": "image sans attribut alt"
+        },
+        {
+          "criterion": "2.1",
+          "rule": "frame-title",
+          "selector": "iframe",
+          "text": "carte.html",
+          "message": "cadre sans attribut title"
+        },
+        {
+          "criterion": "4.3",
+          "rule": "video-captions",
+          "selector": "video",
+          "text": "presentation.mp4",
+          "message": "vidéo sans piste de sous-titres (track)"
+        },
+        {
+          "criterion": "5.6",
+          "rule": "table-headers",
+          "selector": "table.large",
+          "text": "Lundi9 h - 18 h",
+          "message": "tableau sans en-tête (th) ni role=\"presentation\""
+        },
+        {
+          "criterion": "6.2",
+          "rule": "link-name",
+          "selector": "a",
+          "text": "",
+          "message": "lien sans intitulé"
+        },
+        {
+          "criterion": "8.1",
+          "rule": "doctype",
+          "selector": "document",
+          "text": "",
+          "message": "type de document (doctype) absent"
+        },
+        {
+          "criterion": "8.2",
+          "rule": "duplicate-id",
+          "selector": "document",
+          "text": "",
+          "message": "identifiant « mel » présent 2 fois"
+        },
+        {
+          "criterion": "8.3",
+          "rule": "html-lang",
+          "selector": "document",
+          "text": "",
+          "message": "langue par défaut absente (attribut lang de <html>)"
+        },
+        {
+          "criterion": "8.5",
+          "rule": "page-title",
+          "selector": "document",
+          "text": "",
+          "message": "page sans titre (<title>)"
+        },
+        {
+          "criterion": "9.1",
+          "rule": "h1",
+          "selector": "document",
+          "text": "",
+          "message": "aucun titre de niveau 1"
+        },
+        {
+          "criterion": "9.1",
+          "rule": "heading-skip",
+          "selector": "h4",
+          "text": "Par courrier",
+          "message": "niveau de titre sauté : h2 puis h4"
+        },
+        {
+          "criterion": "9.2",
+          "rule": "main",
+          "selector": "document",
+          "text": "",
+          "message": "aucune zone principale (<main>)"
+        },
+        {
+          "criterion": "10.4",
+          "rule": "viewport-zoom",
+          "selector": "head > meta",
+          "text": "",
+          "message": "zoom bloqué par la balise viewport"
+        },
+        {
+          "criterion": "11.1",
+          "rule": "field-label",
+          "selector": "input#mel",
+          "text": "",
+          "message": "champ sans étiquette"
+        },
+        {
+          "criterion": "11.1",
+          "rule": "field-label",
+          "selector": "input#mel",
+          "text": "",
+          "message": "champ sans étiquette"
+        },
+        {
+          "criterion": "11.9",
+          "rule": "button-name",
+          "selector": "button",
+          "text": "",
+          "message": "bouton sans intitulé"
+        },
+        {
+          "criterion": "3.2",
+          "rule": "contrast",
+          "selector": "p.pale",
+          "text": "RÃ©ponse sous 48 heures.",
+          "message": "contraste 2.17:1, 4.5:1 attendu (16 px)"
+        },
+        {
+          "criterion": "10.11",
+          "rule": "reflow",
+          "selector": "document",
+          "text": "",
+          "message": "défilement horizontal à 320 px de large"
+        }
+      ],
+      "truncated": 0
+    }
+  ],
+  "criteria": {
+    "1.1": 1,
+    "2.1": 1,
+    "3.2": 1,
+    "4.3": 1,
+    "5.6": 1,
+    "6.2": 1,
+    "8.1": 1,
+    "8.2": 1,
+    "8.3": 1,
+    "8.5": 1,
+    "9.1": 2,
+    "9.2": 1,
+    "10.4": 1,
+    "10.11": 1,
+    "11.1": 2,
+    "11.9": 1
+  }
+}
