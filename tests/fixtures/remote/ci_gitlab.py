@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6,<7"]
 # ///
 """Pipeline GitLab des missions à distance (deploy/remote-mission/.gitlab-ci.yml, ci/kaniko.sh, ci/aks.sh), sans
 GitLab ni Azure : kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destination par registre,

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow>=10", "numpy>=1.24"]
+# dependencies = ["pillow>=10,<14", "numpy>=1.24,<3"]
 # ///
 """Mesure la mise en page d'une maquette d'écran et en tire une ébauche de description de page.
 

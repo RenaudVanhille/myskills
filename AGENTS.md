@@ -191,7 +191,8 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 - En-tête [PEP 723](https://peps.python.org/pep-0723/) (`# /// script`) avec
   `requires-python` et les dépendances **(vérifiée)**. Bibliothèque standard
   de préférence ; toute dépendance figure dans `shared/dependencies.json`
-  avec sa licence et sa raison **(vérifiée)**.
+  avec sa licence et sa raison, et porte un plafond de version majeure
+  (`<2`) **(vérifiée)**.
 - Un outil externe manquant est signalé avec sa commande d'installation ;
   `check-prerequisites` en tient la liste.
 

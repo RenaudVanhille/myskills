@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pypdfium2>=4"]
+# dependencies = ["pypdfium2>=4,<6"]
 # ///
 """Vérifie un fichier Markdown issu d'une conversion.
 

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pypandoc_binary>=1.13", "python-docx>=1.1"]
+# dependencies = ["pypandoc_binary>=1.13,<2", "python-docx>=1.1,<2"]
 # ///
 """Génère le modèle Word par défaut (`references/modele.docx`) aux couleurs de la charte.
 

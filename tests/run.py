@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["jsonschema>=4.18"]
+# dependencies = ["jsonschema>=4.18,<5"]
 # ///
 """Lance les cas de test des scripts (tests/cases.json) et affiche un bilan.
 
@@ -777,6 +777,9 @@ def _dependency_rules(failures: list, notices: list) -> None:
             if name not in allowed:
                 failures.append(f"{path.relative_to(ROOT).as_posix()} : dépendance {name} absente de "
                                 "shared/dependencies.json (licence et raison, relues en revue)")
+            if "<" not in dep:
+                failures.append(f"{path.relative_to(ROOT).as_posix()} : dépendance {dep} sans plafond de version "
+                                "(« <MAJEURE suivante » : une version majeure se teste avant d'être prise)")
     total = 0
     for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
         front = skill.read_text(encoding="utf-8").split("---", 2)[1]
