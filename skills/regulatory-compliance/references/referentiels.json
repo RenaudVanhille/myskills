@@ -1,0 +1,242 @@
+{
+ "_source": "Libellés résumés, non officiels, des obligations du règlement (UE) 2022/2554 (DORA, applicable depuis le 17 janvier 2025) et de la directive (UE) 2022/2555 (NIS2), textes publiés au Journal officiel de l'Union européenne (EUR-Lex, réutilisation libre). Les actes délégués et normes techniques (RTS, ITS) et la transposition nationale de NIS2 précisent ces obligations : à vérifier pour chaque mission. Mots-clés : indices pour le brouillon, jamais une preuve.",
+ "date": "2026-12-20",
+ "frameworks": {
+  "dora": {
+   "name": "DORA, règlement (UE) 2022/2554",
+   "scope": "entités financières (banques, assurances, entreprises d'investissement, établissements de paiement...) et leurs prestataires tiers critiques de TIC",
+   "controls": [
+    {
+     "id": "DORA-05",
+     "article": "Art. 5",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Gouvernance : l'organe de direction définit, approuve et supervise le cadre de gestion du risque lié aux TIC et en porte la responsabilité",
+     "keywords": "gouvernance|direction|comite|responsab|pilotage"
+    },
+    {
+     "id": "DORA-06",
+     "article": "Art. 6",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Cadre de gestion du risque lié aux TIC documenté (stratégies, politiques, procédures, outils), revu au moins une fois par an et audité",
+     "keywords": "risque|politique|cadre|audit"
+    },
+    {
+     "id": "DORA-07",
+     "article": "Art. 7",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Systèmes, protocoles et outils de TIC fiables, à jour, dimensionnés pour les volumes et résilients en période de tension",
+     "keywords": "capacite|dimension|performance|charge|pic|disponib"
+    },
+    {
+     "id": "DORA-08",
+     "article": "Art. 8",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Identification et cartographie des fonctions, actifs informationnels et dépendances, y compris envers les prestataires tiers",
+     "keywords": "cartograph|inventaire|actif|dependance|urbanis"
+    },
+    {
+     "id": "DORA-09",
+     "article": "Art. 9",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Protection et prévention : sécurité des données en transit et au repos, contrôle des accès, authentification forte, gestion des correctifs",
+     "keywords": "chiffr|authentif|acces|habilitation|correctif|securi"
+    },
+    {
+     "id": "DORA-10",
+     "article": "Art. 10",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Détection rapide des activités anormales, des incidents et des défaillances (surveillance, seuils d'alerte)",
+     "keywords": "supervision|surveill|detect|alerte|journal|log"
+    },
+    {
+     "id": "DORA-11",
+     "article": "Art. 11",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Réponse et rétablissement : politique de continuité des activités TIC, plans de réponse et de rétablissement testés, objectifs de reprise",
+     "keywords": "continuite|reprise|pca|pra|rto|rpo|secours"
+    },
+    {
+     "id": "DORA-12",
+     "article": "Art. 12",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Sauvegarde, restauration et rétablissement : sauvegardes isolées, restauration testée, site secondaire si nécessaire",
+     "keywords": "sauvegard|restaur|backup|replica"
+    },
+    {
+     "id": "DORA-13",
+     "article": "Art. 13",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Apprentissage et évolution : analyse après incident, veille sur les menaces, formation à la sensibilisation des personnels et de la direction",
+     "keywords": "formation|sensibilis|retour d.experience|veille"
+    },
+    {
+     "id": "DORA-14",
+     "article": "Art. 14",
+     "chapter": "Gestion du risque lié aux TIC",
+     "obligation": "Communication de crise : plans de communication envers les clients, contreparties et le public",
+     "keywords": "communication|crise|information des clients"
+    },
+    {
+     "id": "DORA-17",
+     "article": "Art. 17",
+     "chapter": "Incidents liés aux TIC",
+     "obligation": "Processus de gestion des incidents liés aux TIC : détection, enregistrement, traitement, causes profondes, escalade",
+     "keywords": "incident|anomalie|ticket|support|escalade"
+    },
+    {
+     "id": "DORA-18",
+     "article": "Art. 18",
+     "chapter": "Incidents liés aux TIC",
+     "obligation": "Classification des incidents et des cybermenaces selon les critères du règlement (clients touchés, durée, données, criticité des services)",
+     "keywords": "classif|gravite|criticite|severite"
+    },
+    {
+     "id": "DORA-19",
+     "article": "Art. 19",
+     "chapter": "Incidents liés aux TIC",
+     "obligation": "Notification des incidents majeurs à l'autorité compétente : rapport initial, intermédiaire et final",
+     "keywords": "notification|declaration|autorite|signalement"
+    },
+    {
+     "id": "DORA-24",
+     "article": "Art. 24",
+     "chapter": "Tests de résilience opérationnelle numérique",
+     "obligation": "Programme de tests de résilience opérationnelle numérique, proportionné, mené par des parties indépendantes",
+     "keywords": "test|recette|resilience"
+    },
+    {
+     "id": "DORA-25",
+     "article": "Art. 25",
+     "chapter": "Tests de résilience opérationnelle numérique",
+     "obligation": "Tests des outils et systèmes de TIC : analyses de vulnérabilité, revue de code, tests de performance, de scénarios, de pénétration",
+     "keywords": "intrusion|pentest|vulnerab|test de charge|revue de code"
+    },
+    {
+     "id": "DORA-26",
+     "article": "Art. 26",
+     "chapter": "Tests de résilience opérationnelle numérique",
+     "obligation": "Tests de pénétration fondés sur la menace (TLPT) au moins tous les trois ans pour les entités désignées",
+     "keywords": "tlpt|red team|penetration fondee"
+    },
+    {
+     "id": "DORA-28",
+     "article": "Art. 28",
+     "chapter": "Risque lié aux prestataires tiers de TIC",
+     "obligation": "Stratégie sur le risque lié aux prestataires tiers et registre d'informations de tous les accords contractuels de services TIC",
+     "keywords": "prestataire|sous-trait|fournisseur|tiers|registre"
+    },
+    {
+     "id": "DORA-29",
+     "article": "Art. 29",
+     "chapter": "Risque lié aux prestataires tiers de TIC",
+     "obligation": "Évaluation préliminaire du risque de concentration et de la sous-traitance en chaîne avant tout accord",
+     "keywords": "concentration|dependance|verrouillage|lock-in|multi"
+    },
+    {
+     "id": "DORA-30",
+     "article": "Art. 30",
+     "chapter": "Risque lié aux prestataires tiers de TIC",
+     "obligation": "Dispositions contractuelles clés : niveaux de service, localisation des données, accès et audit, assistance en cas d'incident, stratégie de sortie et réversibilité",
+     "keywords": "reversib|sortie|contrat|niveau de service|sla|localisation"
+    },
+    {
+     "id": "DORA-45",
+     "article": "Art. 45",
+     "chapter": "Partage d'informations",
+     "obligation": "Partage d'informations et de renseignements sur les cybermenaces entre entités financières (facultatif, encadré)",
+     "keywords": "partage|renseignement|menace"
+    }
+   ]
+  },
+  "nis2": {
+   "name": "NIS2, directive (UE) 2022/2555",
+   "scope": "entités essentielles et importantes des secteurs listés en annexe de la directive, selon la transposition nationale",
+   "controls": [
+    {
+     "id": "NIS2-20",
+     "article": "Art. 20",
+     "chapter": "Gouvernance",
+     "obligation": "Les organes de direction approuvent les mesures de gestion des risques de cybersécurité, en supervisent la mise en œuvre et suivent une formation",
+     "keywords": "gouvernance|direction|comite|formation"
+    },
+    {
+     "id": "NIS2-21a",
+     "article": "Art. 21, 2 a",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Politiques relatives à l'analyse des risques et à la sécurité des systèmes d'information",
+     "keywords": "risque|politique|pssi|analyse de risque"
+    },
+    {
+     "id": "NIS2-21b",
+     "article": "Art. 21, 2 b",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Gestion des incidents",
+     "keywords": "incident|anomalie|support|escalade"
+    },
+    {
+     "id": "NIS2-21c",
+     "article": "Art. 21, 2 c",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Continuité des activités (gestion des sauvegardes, reprise des activités) et gestion des crises",
+     "keywords": "continuite|reprise|sauvegard|pca|pra|crise"
+    },
+    {
+     "id": "NIS2-21d",
+     "article": "Art. 21, 2 d",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Sécurité de la chaîne d'approvisionnement, y compris les relations avec les fournisseurs et prestataires directs",
+     "keywords": "fournisseur|prestataire|sous-trait|chaine d.approvisionnement|dependance"
+    },
+    {
+     "id": "NIS2-21e",
+     "article": "Art. 21, 2 e",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Sécurité de l'acquisition, du développement et de la maintenance des réseaux et systèmes d'information, dont le traitement et la divulgation des vulnérabilités",
+     "keywords": "vulnerab|correctif|developpement securise|maintenance|mise a jour"
+    },
+    {
+     "id": "NIS2-21f",
+     "article": "Art. 21, 2 f",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Politiques et procédures pour évaluer l'efficacité des mesures de gestion des risques de cybersécurité",
+     "keywords": "audit|controle|intrusion|evaluation|indicateur"
+    },
+    {
+     "id": "NIS2-21g",
+     "article": "Art. 21, 2 g",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Pratiques de base en matière de cyberhygiène et formation à la cybersécurité",
+     "keywords": "formation|sensibilis|hygiene"
+    },
+    {
+     "id": "NIS2-21h",
+     "article": "Art. 21, 2 h",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Politiques et procédures relatives à la cryptographie et, le cas échéant, au chiffrement",
+     "keywords": "chiffr|cryptograph|tls|certificat"
+    },
+    {
+     "id": "NIS2-21i",
+     "article": "Art. 21, 2 i",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Sécurité des ressources humaines, politiques de contrôle d'accès et gestion des actifs",
+     "keywords": "acces|habilitation|droits|actif|inventaire"
+    },
+    {
+     "id": "NIS2-21j",
+     "article": "Art. 21, 2 j",
+     "chapter": "Mesures de gestion des risques",
+     "obligation": "Authentification à plusieurs facteurs ou continue, communications sécurisées et systèmes de communication d'urgence sécurisés",
+     "keywords": "authentif|mfa|multifacteur|double facteur|sso"
+    },
+    {
+     "id": "NIS2-23",
+     "article": "Art. 23",
+     "chapter": "Obligations d'information",
+     "obligation": "Notification des incidents importants au CSIRT ou à l'autorité : alerte précoce sous 24 heures, notification sous 72 heures, rapport final sous un mois",
+     "keywords": "notification|signalement|declaration|alerte"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,202 @@
+{
+  "skill": "regulatory-compliance",
+  "level": "moyen",
+  "inputs": [
+    "Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft",
+    "Référentiels (references/referentiels.json) : obligations résumées de DORA (règlement (UE) 2022/2554) et de NIS2 (directive (UE) 2022/2555), article par article, avec des mots-clés pour les indices du brouillon",
+    "Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace"
+  ],
+  "outputs": [
+    "<nom>.md : couverture par référentiel, matrice obligation par obligation (statut, preuves, raison), plan d'actions des écarts, portée du référentiel ; <nom>.csv relu"
+  ],
+  "scripts": [
+    {
+      "name": "reg_check.py",
+      "role": "Contrôle la conformité d'une solution à DORA et NIS2 : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema).",
+      "usage": "uv run scripts/reg_check.py reglementaire.json [--out-dir DOSSIER] [--requirements exigences.json] [--threats T.json] | reglementaire.json --draft [--frameworks dora,nis2] [--title TITRE] [--requirements exigences.json] | --schema",
+      "options": {
+        "reglementaire.json": "grille de conformité ; fichiers de preuve relatifs à ce fichier",
+        "--draft": "écrit la grille des obligations à évaluer, jamais par-dessus un fichier existant",
+        "--frameworks": "avec --draft : référentiels (dora, nis2), séparés par des virgules (défaut : les deux)",
+        "--title": "avec --draft : titre de la solution",
+        "--requirements": "exigences.json : indices du brouillon, exigences citées en preuve vérifiées",
+        "--threats": "<sujet>.threats.json de threat-model : menaces citées en preuve vérifiées",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--schema": "affiche le schéma JSON de la grille sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Grille de conformité réglementaire, jugée par le modèle.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "frameworks",
+            "controls"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "frameworks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "enum": [
+                  "dora",
+                  "nis2"
+                ]
+              }
+            },
+            "controls": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "status"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^(DORA|NIS2)-[0-9]+[a-j]?$"
+                  },
+                  "status": {
+                    "enum": [
+                      "couvert",
+                      "partiel",
+                      "non-couvert",
+                      "non-applicable",
+                      "a-evaluer"
+                    ]
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "requirement": {
+                          "type": "string"
+                        },
+                        "threat": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "action": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "due": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Obligations évaluées, applicables, écarts, couverture par référentiel, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "controls",
+            "applicable",
+            "gaps",
+            "coverage",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "controls": {
+              "type": "integer"
+            },
+            "applicable": {
+              "type": "integer"
+            },
+            "gaps": {
+              "type": "integer"
+            },
+            "coverage": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "matrice écrite, ou grille écrite avec --draft",
+        "1": "grille invalide, obligation inconnue, hors référentiel, en double ou non évaluée, raison, preuve, action, propriétaire ou échéance manquante, preuve introuvable, référentiel inconnu ; aucun fichier produit"
+      }
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "threat-model",
+      "kind": "skill",
+      "when": "aucun modèle de menaces : le faire pour prouver les obligations de protection et de détection"
+    },
+    {
+      "to": "data-protection",
+      "kind": "skill",
+      "when": "la solution traite des données personnelles : registre et AIPD RGPD en plus de DORA et NIS2"
+    }
+  ]
+}
