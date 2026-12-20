@@ -26,9 +26,7 @@ page séparément.
 """
 
 import argparse
-import json
 import re
-import os
 import shutil
 import struct
 import subprocess

@@ -276,7 +276,6 @@ def render_skill(contract: dict) -> str:
         report = script["report"]
         tag = " (maintenance du dépôt)" if script.get("maintenance") else ""
         kind = {"json": "rapport JSON", "text": "rapport texte", "none": "pas de rapport"}[report["format"]]
-        codes = " ; ".join(f"{code} {meaning}" for code, meaning in script["exit_codes"].items())
         checked = " ; description validée, `--schema` affiche son JSON Schema" if script.get("input") else ""
         lines.append(f"- **`{script['name']}`**{tag} : {script['role']} {kind[0].upper() + kind[1:]} "
                      f"(0 succès, 1 erreur{checked}).")

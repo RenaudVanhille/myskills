@@ -51,10 +51,11 @@ def check(value, schema: dict, root: dict | None = None, path: str = "") -> list
         name = schema["$ref"].split("/")[-1]
         return check(value, root["$defs"][name], root, path)
     if "anyOf" in schema:
+        # Les autres mots-clés du schéma s'appliquent aussi (JSON Schema) : une variante valide ne les dispense pas.
         variants = [check(value, variant, root, path) for variant in schema["anyOf"]]
-        if any(not errors for errors in variants):
-            return []
-        return min(variants, key=len)
+        rest = {k: v for k, v in schema.items() if k != "anyOf"}
+        found = [] if any(not errors for errors in variants) else min(variants, key=len)
+        return found + [e for e in check(value, rest, root, path) if e not in found]
     types = schema.get("type")
     if types:
         types = types if isinstance(types, list) else [types]

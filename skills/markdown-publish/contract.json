@@ -312,7 +312,8 @@
         "format": "none"
       },
       "exit_codes": {
-        "0": "modèle écrit"
+        "0": "modèle écrit",
+        "1": "Pandoc ou LibreOffice en échec : aucun modèle écrit"
       }
     }
   ],

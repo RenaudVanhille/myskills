@@ -26,7 +26,6 @@ Usage : uv run scripts/validate.py FICHIER.md [...] [--obsidian] [--vault DOSSIE
 """
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path

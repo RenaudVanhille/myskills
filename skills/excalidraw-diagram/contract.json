@@ -155,7 +155,20 @@
                 }
               ]
             }
-          }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "elements"
+              ],
+              "properties": {
+                "elements": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            }
+          ]
         }
       },
       "report": {

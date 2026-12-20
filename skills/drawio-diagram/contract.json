@@ -177,7 +177,25 @@
                 }
               ]
             }
-          }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "elements"
+              ],
+              "properties": {
+                "elements": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            },
+            {
+              "required": [
+                "pages"
+              ]
+            }
+          ]
         }
       },
       "report": {
