@@ -17,17 +17,17 @@ Tient l'état d'un workflow à étapes avec portes de revue humaine et trace cha
 
 ## Sorties
 
-- workflow.json : étapes dans l'ordre (d'une définition JSON : un workflow livré de workflows/ ou fournie), statut, empreintes SHA-256 des fichiers soumis, entrées du journal
-- journal.md : version lisible (étapes, schéma Mermaid d'avancement avec chaque étape obligatoire ou facultative et son statut, décisions et revues, questions), réécrite à chaque commande ; fichiers soumis, entrées, exigences et options y sont des liens Markdown vers le fichier ou la note du vault
-- Livrables Markdown soumis (options.md, chiffrage.md, tracabilite.md...) : chaque identifiant d'exigence y devient un lien Markdown vers sa note du vault, sans changer le texte ni l'empreinte du fichier ; markdown-publish retire ces liens à l'export
-- Avec un vault Obsidian : VAULT/&lt;dossier&gt;/ avec une note d'index, Exigences/, Documents/, Glossaire/, Options/, l'ADR et Étapes/&lt;étape&gt;.md avec ses livrables et ses décisions (sections D-xxx) (vault dans le dossier du projet : liens vers les originaux, une seule version de chaque fichier ; sinon copies dans Fichiers/)
-- lecons.md et lecons.json : leçons par mission et par étape, retours récurrents entre missions, règles de complétude proposées (postes attendus du chiffrage, scénarios attendus de la revue) ; avec --apply, les règles retenues ajoutées au fichier de règles de la mission ou de l'utilisateur
+- workflow.json : étapes, statuts, empreintes SHA-256 des fichiers soumis, entrées du journal
+- journal.md : version lisible réécrite à chaque commande (étapes, schéma Mermaid d'avancement, décisions, revues, questions, liens vers les fichiers et notes)
+- Livrables soumis : identifiants d'exigence liés à leur note du vault, texte et empreinte inchangés (liens retirés à l'export)
+- Avec un vault Obsidian : index, Exigences/, Documents/, Glossaire/, Options/, ADR et Étapes/ (originaux liés si le vault est dans le dossier du projet)
+- lecons.md et lecons.json : leçons par mission et par étape, retours récurrents, règles de complétude proposées
 
 ## Scripts
 
 ### `journal.py`
 
-Fait respecter l'ordre des étapes et les portes de revue (démarrage seulement après validation des étapes dont l'étape dépend, la précédente ou celles de son champ after, validation seulement d'une étape en revue dont les fichiers n'ont pas changé, retour qui remet à reprendre l'étape, puis, à sa nouvelle validation, les seules étapes qui en dépendent dont une entrée a changé), donne les étapes prêtes à mener en parallèle (ready), sérialise les commandes d'un même dossier (verrou), note comme décisions (D-xxx) chaque choix, hypothèse, question, réponse, retour et saut, et comme événements d'étape (E-xxx, historique replié, sans note dans le vault) soumissions, validations, passages et rapports, et détecte un fichier validé modifié depuis ; chaque version validée est gardée dans .historique/ETAPE/DATE/ (dans une mission avec son dépôt git, un commit local valide(ETAPE) à la place ; une étape reprise se refait sur place, sans copie à côté) ; à sa validation, les entrées des versions remplacées passent à l'archive (section repliée de journal.md). Quand plus aucune étape n'est en cours, submit vide .myskills-tmp/ (fichiers de travail des agents) du dossier et de ses sous-dossiers directs. Avec un vault, réécrit après chaque commande la mémoire partagée dans Obsidian (vault_sync.py). upgrade remet un workflow ouvert avec une version antérieure au niveau des scripts actuels (définition livrée reprise sans perdre l'avancement, vault de la mission retrouvé, journal.md, liens des livrables, mémoire), à blanc sauf --apply. En mode hypothèses, choisi par l'utilisateur (mode), l'agent avance sans attendre : étapes facultatives selon leur règle auto, questions refusées au profit d'hypothèses à valider, portes validées provisoirement (review --decision hypothese), puis revue des hypothèses par l'utilisateur, les plus lourdes d'abord (confirm).
+Fait respecter l'ordre des étapes et les portes de revue : démarrage après validation des étapes dont l'étape dépend (précédente ou champ after), validation d'une étape en revue dont les fichiers n'ont pas changé, retour qui fait reprendre l'étape puis les seules étapes dépendantes dont une entrée a changé ; donne les étapes prêtes en parallèle (ready) sous verrou ; note décisions (D-xxx) et événements (E-xxx) ; garde chaque version validée (commit local dans une mission avec dépôt git, sinon .historique/) et archive les entrées remplacées ; submit vide .myskills-tmp/ ; réécrit le vault après chaque commande ; upgrade met un workflow ancien au niveau des scripts (à blanc sauf --apply) ; mode hypothèses : portes validées provisoirement puis revue des hypothèses (confirm). Détail : references/moteur.md.
 
 ```text
 uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--apply] [--keep-definition] | --schema
@@ -56,7 +56,7 @@ Codes de sortie : 0 commande appliquée ; 1 commande ou message refusé (étape 
 
 ### `vault_sync.py`
 
-Écrit la mémoire partagée du workflow dans un vault Obsidian : une note par exigence, option, entrée du journal et document source (relation extrait-de), une note par étape soumise avec ses livrables, une note d'index et l'ADR, typées selon l'ontologie du vault et vérifiées avant l'écriture, depuis workflow.json et les livrables nommés dans memory ; supprime les notes générées orphelines et vérifie chaque lien. Lancé par journal.py après chaque commande quand le vault est connu. Rapport JSON (0 succès, 1 erreur).
+Écrit la mémoire partagée du workflow dans le vault Obsidian (notes d'exigence, option, décision, document source, étape, index et ADR, typées selon l'ontologie et vérifiées avant écriture), supprime les notes générées orphelines et vérifie chaque lien ; lancé par journal.py quand le vault est connu.
 
 ```text
 uv run scripts/vault_sync.py DOSSIER [--vault VAULT] [--folder DOSSIER_DU_VAULT] [--data DOSSIER_DES_LIVRABLES]
@@ -73,7 +73,7 @@ Codes de sortie : 0 notes écrites, tous les liens résolus ; 1 workflow.json ou
 
 ### `lessons.py`
 
-Capitalise les retours de revue sans modèle : lit les retours du journal de chaque workflow des missions données, les regroupe par mission et par étape en rapprochant ceux qui disent la même chose (mots significatifs communs), repère ceux qui reviennent dans plusieurs missions et, pour une étape de chiffrage ou de revue, propose la règle de complétude qui les attraperait (poste attendu de solution-estimate, scénario attendu d'architecture-review) sauf si une règle en place les couvre déjà ; écrit lecons.md et lecons.json, relus. Avec --apply, ajoute les règles retenues par l'utilisateur au fichier de règles de la mission (references.regles de mission.json) ou de l'utilisateur (MYSKILLS_REGLES, sinon ~/.myskills/regles.json), validé avant l'écriture.
+Capitalise les retours de revue sans modèle : regroupe par mission et par étape ceux qui disent la même chose, repère ceux qui reviennent d'une mission à l'autre et propose la règle de complétude qui les attraperait (chiffrage, revue) ; écrit lecons.md et lecons.json ; --apply ajoute les règles retenues au fichier de règles de la mission ou de l'utilisateur, validé avant écriture.
 
 ```text
 uv run scripts/lessons.py DOSSIER [DOSSIER...] [--min-missions 2] [--out-dir DOSSIER] | --apply retenues.json --to mission|utilisateur [--mission DOSSIER] | --schema
