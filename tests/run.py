@@ -759,6 +759,7 @@ def _ci_rules(failures: list) -> None:
 
 # Budget des descriptions de skills, chargées dans chaque session de chaque utilisateur (environ 6 000 jetons).
 MAX_DESCRIPTIONS = 24000
+MAX_DESCRIPTION = 800  # une description, sous la limite de 1024 du format Agent Skills
 
 
 def _dependency_rules(failures: list, notices: list) -> None:
@@ -780,7 +781,11 @@ def _dependency_rules(failures: list, notices: list) -> None:
     for skill in sorted((ROOT / "skills").glob("*/SKILL.md")):
         front = skill.read_text(encoding="utf-8").split("---", 2)[1]
         match = re.search(r"^description:\s*(.*?)(?=^\w[\w-]*:|\Z)", front, re.M | re.S)
-        total += len(re.sub(r"\s+", " ", match.group(1)).strip()) if match else 0
+        size = len(re.sub(r"\s+", " ", match.group(1)).strip()) if match else 0
+        total += size
+        if size > MAX_DESCRIPTION:
+            failures.append(f"{skill.parent.name} : description de {size} caractères sur {MAX_DESCRIPTION} "
+                            "(chargée dans chaque session) ; le détail va dans le corps du SKILL.md")
     if total > MAX_DESCRIPTIONS:
         failures.append(f"descriptions des skills : {total} caractères sur {MAX_DESCRIPTIONS} (chargées dans chaque "
                         "session) ; raccourcissez-en avant d'ajouter un skill")
