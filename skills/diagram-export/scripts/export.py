@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["playwright>=1.48"]
+# dependencies = ["playwright>=1.48,<2"]
 # ///
 """Exporte des schémas en PNG, SVG ou PDF, ou vérifie seulement qu'ils se rendent.
 

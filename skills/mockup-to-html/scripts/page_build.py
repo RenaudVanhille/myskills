@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow>=10", "playwright>=1.48", "numpy>=1.24"]
+# dependencies = ["pillow>=10,<14", "playwright>=1.48,<2", "numpy>=1.24,<3"]
 # ///
 """Construit une page HTML/CSS depuis une description JSON courte, la rend et la compare à sa maquette.
 

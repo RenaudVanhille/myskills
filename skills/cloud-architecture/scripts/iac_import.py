@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pyyaml>=6"]
+# dependencies = ["pyyaml>=6,<7"]
 # ///
 """Écrit la description d'un schéma cloud (pour cloud_build.py) depuis le code d'infrastructure.
 

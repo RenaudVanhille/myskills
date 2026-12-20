@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10,<3.15"
-# dependencies = ["markitdown[docx,pptx,xlsx,pdf]>=0.1.7", "lxml<6.2", "pypdfium2>=4", "pillow"]
+# dependencies = ["markitdown[docx,pptx,xlsx,pdf]>=0.1.7,<0.2", "lxml<6.2", "pypdfium2>=4,<6", "pillow>=10,<14"]
 # ///
 """Convertit un document (PDF, DOCX, PPTX, XLSX, image) en Markdown, en local.
 

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow>=10", "playwright>=1.48", "numpy>=1.24"]
+# dependencies = ["pillow>=10,<14", "playwright>=1.48,<2", "numpy>=1.24,<3"]
 # ///
 """Revue UX et accessibilité des pages décrites : contrôles mécaniques sur le rendu, constats du modèle mis en forme.
 

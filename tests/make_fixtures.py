@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["python-docx", "python-pptx", "pillow", "reportlab"]
+# dependencies = ["python-docx>=1.1,<2", "python-pptx>=1,<2", "pillow>=10,<14", "reportlab>=4,<6"]
 # ///
 """Génère des documents d'exemple synthétiques dans tests/fixtures/samples/.
 

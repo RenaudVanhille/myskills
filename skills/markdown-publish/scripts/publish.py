@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pypandoc_binary>=1.13", "python-docx>=1.1", "pypdfium2>=4.30", "pillow>=10", "playwright>=1.48"]
+# dependencies = ["pypandoc_binary>=1.13,<2", "python-docx>=1.1,<2", "pypdfium2>=4.30,<6", "pillow>=10,<14", "playwright>=1.48,<2"]
 # ///
 """Publie un Markdown en Word, HTML ou XWiki, schémas compris, sans rien envoyer.
 

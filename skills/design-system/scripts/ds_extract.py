@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow>=10", "numpy>=1.24"]
+# dependencies = ["pillow>=10,<14", "numpy>=1.24,<3"]
 # ///
 """Tire la palette de couleurs de maquettes (PNG, JPEG, WebP) et propose un brouillon de tokens.
 
