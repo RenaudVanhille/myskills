@@ -1,0 +1,8 @@
+{
+ "currency": "€",
+ "horizon": 3,
+ "scenarios": [
+  {"id": "sans-ia", "name": "Sans IA", "build": 412500, "monthly": 6200, "tco": 635700},
+  {"id": "avec-ia", "name": "Avec IA", "build": 348750, "monthly": 6450, "tco": 580950}
+ ]
+}
