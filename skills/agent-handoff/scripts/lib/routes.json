@@ -139,13 +139,14 @@
     "conformite (facultative)",
     "planning (facultative)",
     "registre",
+    "note-offre (facultative)",
     "memoire (facultative)",
     "soutenance (facultative)"
    ],
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Hypothèses, exclusions et questions tender-response decision-log Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
   },
   {
    "name": "cadrage",
@@ -377,7 +378,8 @@
    "description": "Assemble la présentation d'un dossier d'architecture (besoin, exigences, options notées, schémas, décision, couverture) depuis les étapes déjà validées d'un workflow, sans rien rédiger, au format que l'agent externe concepteur-deck convertit en PowerPoint.",
    "inputs": [
     "Dossier d'un workflow d'architecture aux étapes validées : options.json, exigences.json (et son glossaire), decision.json, PNG des schémas déjà exportés",
-    "Pour une restitution : synthese.json (readout.py, skill architecture-dossier) et, s'ils existent, le chiffrage par parcours <nom>.parcours.json et les totaux <nom>.totaux.json ; les PNG des schémas de la restitution"
+    "Pour une restitution : synthese.json (readout.py, skill architecture-dossier) et, s'ils existent, le chiffrage par parcours <nom>.parcours.json et les totaux <nom>.totaux.json ; les PNG des schémas de la restitution",
+    "Pour une soutenance : le dépouillement ao.json (tender-response), les sections memoire/<thème>.md du mémoire technique et, s'il existe, synthese-offre.json (note de l'offre)"
    ],
    "match": "Assemble la présentation d'un dossier d'architecture (besoin, exigences, options notées, schémas, décision, couverture) depuis les étapes déjà validées d'un workflow, sans rien rédiger, au format que l'agent externe concepteur-deck convertit en PowerPoint. À utiliser pour présenter un choix d'architecture en PowerPoint à un comité."
   },

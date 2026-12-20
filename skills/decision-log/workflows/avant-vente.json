@@ -850,6 +850,68 @@
       "instructions": "Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre."
     },
     {
+      "id": "note-offre",
+      "phase": "restitution",
+      "label": "Note de synthèse de l'offre",
+      "level": "moyen",
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire quand l'offre s'accompagne d'une note de synthèse, d'une lettre de candidature ou d'une soutenance"
+      },
+      "skills": [
+        "architecture-dossier"
+      ],
+      "inputs": [
+        "donnees/ao.json",
+        "donnees/exigences.json",
+        "donnees/options.json",
+        "donnees/decision.json",
+        "chiffrage.md",
+        "donnees/*.totaux.json",
+        "donnees/*.parcours.json",
+        "planning.md",
+        "registre.md"
+      ],
+      "deliverables": [
+        "donnees/synthese-offre.json",
+        "note-offre.md"
+      ],
+      "checks": [
+        "architecture-dossier : readout.py donnees/synthese-offre.json --out note-offre.md --requirements donnees/exigences.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (une page pour l'acheteur : proposition de valeur, bénéfices reliés aux exigences, coût complet repris du chiffrage, retour sur investissement calculé si des gains sont sourcés)",
+        "architecture-dossier : readability.py note-offre.md --spec donnees/synthese-offre.json --terms donnees/exigences.json (phrases longues, sigles sans définition, jargon)"
+      ],
+      "run": [
+        {
+          "skill": "architecture-dossier",
+          "script": "readout.py",
+          "args": [
+            "donnees/synthese-offre.json",
+            "--out",
+            "note-offre.md",
+            "--requirements",
+            "donnees/exigence[s].json",
+            "--journeys",
+            "donnees/*.parcours.json",
+            "--totals",
+            "donnees/*.totaux.json"
+          ]
+        },
+        {
+          "skill": "architecture-dossier",
+          "script": "readability.py",
+          "args": [
+            "note-offre.md",
+            "--spec",
+            "donnees/synthese-offre.json",
+            "--terms",
+            "donnees/exigence[s].json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : la note d'une page qui ouvre l'offre et la soutenance. Écrire donnees/synthese-offre.json (--schema de readout.py) pour l'acheteur, audience commercial : summary (ce que vous proposez et pourquoi vous), value (la proposition de valeur dans ses mots, tirée du dépouillement et des exigences), differentiators (au plus quatre, chacun vérifiable dans un livrable validé), need, solution, benefits reliés aux exigences, delay (planning validé), les trois risques majeurs avec leur parade, decisions (ce que l'acheteur doit trancher, sinon la validation de l'offre) et next_steps. gains seulement si l'acheteur chiffre ses gains ou si une hypothèse est notée au journal, chacun avec sa source. Les montants viennent du chiffrage validé (donnees/*.totaux.json, repris par le script) : n'en écrivez aucun. readout.py met en page note-offre.md, ne l'écrivez pas."
+    },
+    {
       "id": "memoire",
       "phase": "restitution",
       "label": "Mémoire technique",
@@ -916,7 +978,8 @@
       "label": "Support de soutenance",
       "level": "simple",
       "after": [
-        "memoire"
+        "memoire",
+        "note-offre"
       ],
       "facultative": true,
       "auto": {
@@ -927,6 +990,11 @@
         "architecture-deck"
       ],
       "inputs": [
+        "donnees/ao.json",
+        "memoire/*.md",
+        "donnees/synthese-offre.json",
+        "donnees/*.totaux.json",
+        "donnees/*.parcours.json",
         "options.md",
         "adr-architecture.md",
         "schemas/*.png"
@@ -935,18 +1003,26 @@
         "presentation.md"
       ],
       "checks": [
-        "architecture-deck : deck_build.py . (le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)"
+        "architecture-deck : deck_build.py . --tender donnees/ao.json --readout donnees/synthese-offre*.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (note de l'offre en tête si elle existe, critères de notation et leur poids, une diapositive par critère noté tirée de memoire/, solution en annexe ; le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)"
       ],
       "run": [
         {
           "skill": "architecture-deck",
           "script": "deck_build.py",
           "args": [
-            "."
+            ".",
+            "--tender",
+            "donnees/ao.json",
+            "--readout",
+            "donnees/synthese-offre*.json",
+            "--journeys",
+            "donnees/*.parcours.json",
+            "--totals",
+            "donnees/*.totaux.json"
           ]
         }
       ],
-      "instructions": "Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit)."
+      "instructions": "Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit)."
     }
   ]
 }
