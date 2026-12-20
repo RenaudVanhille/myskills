@@ -104,9 +104,12 @@ hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
 - Une porte se franchit par `review --decision hypothese` : validation
   provisoire (statut `validee`, `provisional` dans le rapport), qui libère
   les étapes suivantes.
+- Où une consigne attend la réponse de l'utilisateur, prenez la
+  recommandation ou le repli « sans réponse », noté en hypothèse.
 - Une fois toutes les étapes menées, `next` demande la revue des
-  hypothèses : le champ `hypotheses` les classe par impact (étapes en
-  aval). L'utilisateur confirme ou corrige une hypothèse (`log --kind
+  hypothèses : arrêtez-vous et présentez le champ `hypotheses`, classé par
+  impact (étapes en aval), go / no-go en tête ; les livrables sont des
+  brouillons. L'utilisateur confirme ou corrige une hypothèse (`log --kind
   reponse --refs D-xxx --by utilisateur`), fait un retour sur une étape
   (`review --decision retour`, reprise sélective), puis valide le tout :
   `confirm DOSSIER --text "<ses mots>"`, refusé si un livrable a changé
@@ -114,3 +117,4 @@ hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
 - Avant `confirm`, `publish.py` et `pptx_publish.py` (skill
   `markdown-publish`) refusent d'exporter, sauf brouillon interne
   demandé par l'utilisateur (`--draft`).
+

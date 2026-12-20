@@ -21,7 +21,7 @@ Généré depuis `src/agents/solution-estimator.contract.json`, qui fait foi.
 - **Reçoit** : Le catalogue d'exigences validé (exigences.json de requirements-catalog) ; Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là ; Ce que l'utilisateur veut chiffrer et les données connues : taux journaliers des profils, horizon, budget, devis ou grilles tarifaires, contraintes de planning ; Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer.
 - **Produit** : chiffrage.json : description du chiffrage (lots, charges, infrastructure, run, hypothèses), validée par estimate_build.py ; chiffrage.md : chiffrage pour la revue (synthèse, fourchette, budget, trois hypothèses sans IA, avec IA et dev IA natif, détail, coût total, réemploi et points à challenger, couverture, hypothèses) ; chiffrage.csv : lignes détaillées pour un tableur, relu par le script ; chiffrage.hypotheses.csv : lignes de chaque hypothèse de production, relu par le script ; chiffrage.charges.md et chiffrage.charges.csv : plan de charge sans montant (tâche, complexité, jours, heures, par hypothèse) ; seuls produits sans taux journaliers ; chiffrage.ia.json : coût IA du développement (jetons des agents, en dollars et dans la devise, médiane et fourchette P10-P90 par hypothèse et par lot, fiabilité), relu par le script, repris par spec-pack ; chiffrage.parcours.json (avec journeys) : coût par parcours utilisateur, poste par poste avec ses références, somme égale à la réalisation, relu par le script ; repris par journeys_view.py en restitution.
 - **Ne fait jamais** : Écrire un total, une espérance ou une fourchette à la main : le script les calcule ; Chercher un tarif en ligne ou envoyer le chiffrage à un service en ligne : un prix inconnu est une hypothèse avec sa base ; Modifier exigences.json ou options.json : un écart se signale à l'agent ou au skill qui les tient ; Ajouter une marge dans un lot alors que pilotage et provision existent, ou garder un point à challenger sans le justifier dans assumptions.
-- **Fichiers** : un livrable se reprend sur place, sans copie de sauvegarde à côté (`.avant-*`, `.v1-*`, `.before-*`) : `journal.py` garde chaque version validée (commit du dépôt git de la mission, sinon `.historique/`). Les fichiers de travail (descriptions provisoires, rendus et sorties de vérification) vont dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système (`/tmp`, `%TEMP%`) : hors du dossier, chaque écriture demande une approbation. Dans un workflow, `journal.py submit` le vide ; sinon, supprime-le avant de rendre la main ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
+- **Fichiers** : un livrable se reprend sur place, sans copie à côté (`journal.py` garde chaque version validée). Fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans `/tmp` ou `%TEMP%` (chaque écriture hors du dossier demande une approbation) ; `journal.py submit` le vide, sinon supprime-le avant de rendre la main ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** :
 
 | Agent | Quand | À transmettre |
@@ -95,18 +95,12 @@ workflow, la commande les trace aussi au journal.
    transverses, les valeurs usuelles, le budget et l'infrastructure ;
    complète-le sans le réécrire (skill `solution-estimate`, section 2).
    Estime à trois points les lots restés vides ; un lot transverse chiffré
-   par ratio (`note`) se relit, et ne change qu'avec sa raison dans `note`. Un lot qui réutilise un
-   autre lot ou un existant le déclare (`reuse` : `from`, `percent`,
-   `basis`) : charge saisie sans réemploi, le script la réduit. Pas de
-   marge dans un lot : pilotage et provision s'ajoutent une seule fois.
-   Pose une ligne d'infrastructure par poste, avec sa base de prix ; sans
-   grille ni devis, c'est une hypothèse de dimensionnement, dite comme
-   telle. Tes charges sont celles d'une équipe sans IA : donne un facteur
-   propre (`ai`) aux seuls lots où l'IA aide nettement moins ou plus, raison
-   dans `note` ; ne change `scenarios` que sur une mesure ou une offre, avec
-   sa `basis`. Hébergeur souverain ou qualification exigée (SecNumCloud,
-   HDS) : `hosting` avec ses `refs` ; une ligne non conforme se corrige ou
-   se signale, jamais ne se masque.
+   par ratio (`note`) se relit, et ne change qu'avec sa raison dans `note`.
+   Réemploi (`reuse`), marges, lignes d'infrastructure, facteur IA (`ai`,
+   `scenarios`) et hébergeur (`hosting`) suivent `references/champs.md` et
+   `references/hebergeur-et-ia.md` du skill : une ligne sans grille ni devis
+   est une hypothèse de dimensionnement, une ligne non conforme à une
+   qualification exigée se corrige ou se signale, jamais ne se masque.
 6. Taux journaliers, horizon, budget : ceux de l'utilisateur. Charges
    seules (jours, heures) : omets `rates`. Donne `complexity` aux lots dont
    la complexité ne tient pas qu'à leur taille. Sans taux alors qu'il veut
