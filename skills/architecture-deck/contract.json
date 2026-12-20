@@ -2,19 +2,24 @@
   "skill": "architecture-deck",
   "level": "simple",
   "inputs": [
-    "Dossier d'un workflow d'architecture aux étapes validées : options.json, exigences.json (et son glossaire), decision.json, PNG des schémas déjà exportés"
+    "Dossier d'un workflow d'architecture aux étapes validées : options.json, exigences.json (et son glossaire), decision.json, PNG des schémas déjà exportés",
+    "Pour une restitution : synthese.json (readout.py, skill architecture-dossier) et, s'ils existent, le chiffrage par parcours <nom>.parcours.json et les totaux <nom>.totaux.json ; les PNG des schémas de la restitution"
   ],
   "outputs": [
-    "presentation.md : présentation du dossier (besoin, options, décision) au format Markdown que l'agent externe concepteur-deck convertit tel quel, schémas exportés compris ; chaque donnée n'y figure qu'une fois"
+    "presentation.md : présentation du dossier (besoin, options, décision) au format Markdown que l'agent externe concepteur-deck convertit tel quel, schémas exportés compris ; chaque donnée n'y figure qu'une fois ; avec --readout, le support de restitution du public de la synthèse (fonctionnel, commercial ou technique), le deck d'options en annexe"
   ],
   "scripts": [
     {
       "name": "deck_build.py",
-      "role": "Assemble la présentation du dossier à partir des étapes validées, sans rien demander au modèle : options.json (validé contre le schéma d'options_build.py), le catalogue d'exigences et son glossaire, decision.json, les PNG des schémas déjà exportés. Mêmes scores et contrôles qu'options_build.py ; une diapositive par information (chiffres clés, exigences indispensables, glossaire, notes par critère en graphique, scores, écarts, comparaison, un schéma par option, décision, couverture par l'option retenue, questions ouvertes), le détail dans les notes de l'orateur.",
-      "usage": "uv run scripts/deck_build.py DOSSIER [--out presentation.md]",
+      "role": "Assemble la présentation du dossier à partir des étapes validées, sans rien demander au modèle : options.json (validé contre le schéma d'options_build.py), le catalogue d'exigences et son glossaire, decision.json, les PNG des schémas déjà exportés. Mêmes scores et contrôles qu'options_build.py ; une diapositive par information (chiffres clés, exigences indispensables, glossaire, notes par critère en graphique, scores, écarts, comparaison, un schéma par option, décision, couverture par l'option retenue, questions ouvertes), le détail dans les notes de l'orateur. Avec --readout synthese.json, le support d'une restitution suit le public de la synthèse : en bref, proposition de valeur, décisions attendues, besoin, solution, bénéfices, schémas du public, coût par parcours, coût complet et retour sur investissement, risques et parades, suite ; le deck d'options passe en annexe (entier pour un public technique, options et décision sinon).",
+      "usage": "uv run scripts/deck_build.py DOSSIER [--out presentation.md] [--readout synthese.json [--journeys chiffrage.parcours.json] [--totals chiffrage.totaux.json] [--scenario ID]]",
       "options": {
         "DOSSIER": "dossier du workflow : options.json, son catalogue d'exigences, decision.json s'il existe, schemas/*.png",
-        "--out": "Markdown à écrire (défaut : DOSSIER/presentation.md)"
+        "--out": "Markdown à écrire (défaut : DOSSIER/presentation.md)",
+        "--readout": "synthese.json de readout.py : support de restitution pour son public (angle fonctionnel, commercial ou technique), deck d'options en annexe",
+        "--journeys": "avec --readout : <nom>.parcours.json du chiffrage, coût par parcours ; un motif sans fichier est ignoré",
+        "--totals": "avec --readout : <nom>.totaux.json du chiffrage, coût complet et retour sur investissement ; un motif sans fichier est ignoré",
+        "--scenario": "avec --readout : hypothèse de production montrée (défaut : la première, sans IA)"
       },
       "report": {
         "format": "json",
@@ -29,7 +34,8 @@
             "images",
             "decided",
             "errors",
-            "warnings"
+            "warnings",
+            "angle"
           ],
           "additionalProperties": false,
           "properties": {
@@ -67,13 +73,26 @@
               "items": {
                 "type": "string"
               }
+            },
+            "angle": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "fonctionnel",
+                "commercial",
+                "technique",
+                null
+              ],
+              "description": "angle du support de restitution (--readout), sinon null"
             }
           }
         }
       },
       "exit_codes": {
         "0": "presentation.md écrit",
-        "1": "options.json, decision.json ou catalogue illisible ou invalide (erreurs avec leur chemin) ; aucun fichier écrit"
+        "1": "options.json, decision.json, catalogue, synthèse, chiffrage par parcours ou totaux illisible ou invalide (erreurs avec leur chemin), gains sans totaux ; aucun fichier écrit"
       }
     }
   ],
@@ -82,6 +101,18 @@
       "skill": "architecture-options",
       "script": "options_build.py",
       "why": "mêmes scores, contrôles et schéma d'options.json que la comparaison validée"
+    },
+    {
+      "skill": "architecture-dossier",
+      "script": "readout.py",
+      "optional": true,
+      "why": "avec --readout : schéma de synthese.json, angle du public, coût complet et retour sur investissement calculés comme dans la synthèse"
+    },
+    {
+      "skill": "solution-estimate",
+      "script": "journeys_view.py",
+      "optional": true,
+      "why": "avec --readout et --journeys : valider le chiffrage par parcours repris dans le support"
     }
   ],
   "handoffs": [

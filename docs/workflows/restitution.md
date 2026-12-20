@@ -6,12 +6,12 @@ Workflow `restitution` : 5 étapes, dont 1 facultatives. Point de départ : doss
 
 ## À quoi il sert
 
-Workflow de restitution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier d'architecture aux étapes validées (architecture, cadrage, avant-vente, migration), lisible par un client, un PO ou un BA : synthèse d'une page mise en page par script (décisions attendues, besoin, solution, bénéfices reliés aux exigences, coût par parcours, trois risques, suite), schémas métier (vue d'ensemble, processus) avec les vues techniques en annexe, coût par parcours et découpage en lots en option, glossaire automatique et contrôle de lisibilité (phrases longues, sigles sans définition, jargon), support de présentation et document assemblé ; une porte de revue par étape.
+Workflow de restitution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier d'architecture aux étapes validées (architecture, cadrage, avant-vente, migration), sous l'angle du public (fonctionnel pour un client, un PO ou un BA ; technique pour un comité d'architecture ; décideur ou acheteur, avec proposition de valeur, coût complet et retour sur investissement) : synthèse d'une page mise en page par script (décisions attendues, besoin, solution, bénéfices reliés aux exigences, coût par parcours, trois risques, suite), schémas métier (vue d'ensemble, processus) avec les vues techniques en annexe, coût par parcours et découpage en lots en option, glossaire automatique et contrôle de lisibilité (phrases longues, sigles sans définition, jargon), support de présentation et document assemblé ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
 - Le dossier d'architecture à restituer (défaut : le dossier parent, dont les étapes architectures et schémas sont validées) ; restitution menée dans son sous-dossier restitution/
-- Le public (comité d'architecture, direction, métiers) et la décision attendue ; sans réponse : comité d'architecture et validation de l'option retenue, hypothèse notée au journal
+- Le public et la décision attendue : il fixe l'angle de la restitution, fonctionnel (métiers, PO, BA : audience metier), technique (comité d'architecture : comite ou technique) ou commercial (direction, acheteur : direction ou commercial) ; sans réponse : comité d'architecture et validation de l'option retenue, hypothèse notée au journal
 - Le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)
 
 ## Déroulé
@@ -37,7 +37,8 @@ flowchart LR
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_messages --> s_parcours
   s_messages --> s_schemas
-  s_messages --> s_presentation
+  s_schemas --> s_presentation
+  s_parcours --> s_presentation
   s_schemas --> s_document
   s_presentation --> s_document
   s_parcours --> s_document
@@ -54,7 +55,7 @@ flowchart LR
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 2. Vue par parcours utilisateur, 3. Schémas pour le public visé, 4. Support de présentation
+- 2. Vue par parcours utilisateur, 3. Schémas pour le public visé
 
 ## Étapes
 
@@ -63,19 +64,19 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 1. Décision attendue et messages | Cadrage | moyen | `architecture-workflow` | `architecture-dossier`, `diagram-brief` | `donnees/synthese.json`, `synthese.md`, `schemas/briefs/*.json` | début |
 | 2. Vue par parcours utilisateur (facultative) | Chiffrage | simple | `architecture-workflow` | `solution-estimate` | `parcours.md` | 1 |
 | 3. Schémas pour le public visé | Restitution | moyen | `schema-designer` | `diagram-brief`, `excalidraw-diagram`, `process-diagram`, `c4-architecture`, `mermaid-diagram`, `drawio-diagram`, `diagram-export` | `schemas/briefs/*.json`, `schemas/**/*.png` | 1 |
-| 4. Support de présentation | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 1 |
+| 4. Support de présentation | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 3, 2 |
 | 5. Document de restitution | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `glossaire.md`, `restitution.md` | 3, 4, 2 |
 
 ### 1. Décision attendue et messages
 
-- **Entrées** : `../donnees/options.json`, `../donnees/decision.json`, `../donnees/exigences.json`, `../adr-architecture.md`, `../chiffrage.md`, `../revue.md`, `../donnees/*.parcours.json`
+- **Entrées** : `../donnees/options.json`, `../donnees/decision.json`, `../donnees/exigences.json`, `../adr-architecture.md`, `../chiffrage.md`, `../revue.md`, `../donnees/*.parcours.json`, `../donnees/*.totaux.json`
 - **Livrables** : `donnees/synthese.json`, `synthese.md`, `schemas/briefs/*.json`
 - **Livrables possibles** : `schemas/decisions/*.json`, `donnees/termes.json`
-- **Contrôle** : architecture-dossier : readout.py donnees/synthese.json --journeys ../donnees/*.parcours.json (synthèse d'une page, exigences des bénéfices vérifiées, coût par parcours repris du chiffrage)
-- **Contrôle** : architecture-dossier : readability.py synthese.md --terms ../donnees/exigences.json --terms donnees/termes.json (phrases longues, sigles sans définition, jargon)
+- **Contrôle** : architecture-dossier : readout.py donnees/synthese.json --journeys ../donnees/*.parcours.json --totals ../donnees/*.totaux.json (synthèse d'une page selon l'angle, exigences des bénéfices vérifiées, coût par parcours et coût complet repris du chiffrage)
+- **Contrôle** : architecture-dossier : readability.py synthese.md --spec donnees/synthese.json --terms ../donnees/exigences.json --terms donnees/termes.json (phrases longues, sigles sans définition, jargon pour un public non technique)
 - **Contrôle** : diagram-brief : brief.py schemas/briefs/<nom>.json --out schemas/decisions/<nom>.json pour chaque schéma prévu
 
-Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du public donné à l'ouverture, sans jargon ni nom de produit : summary (la recommandation en une ou deux phrases), decisions (ce que le client doit trancher, avec ses choix et l'échéance), need, solution (et pourquoi : les critères dits dans les mots du métier, pas en scores), benefits (chaque exigence clé reformulée en bénéfice concret, « l'assuré déclare un sinistre en 5 minutes », avec les identifiants qu'elle sert), cost et delay avec leur source, les trois risques majeurs au plus avec leur parade, next_steps. Chaque chiffre et chaque choix vient d'un livrable validé du dossier (donnees/options.json, donnees/decision.json, chiffrage.md, revue.md), cité ; rien n'est recalculé. Avec un chiffrage par parcours, readout.py reprend lui-même le coût total et par parcours : cost ne porte alors que les autres coûts (exploitation). readout.py met en page synthese.md, ne l'écrivez pas. Lisez les avertissements de readability.py : coupez une phrase longue, remplacez un mot de jargon par l'équivalent proposé ; un sigle propre au projet se définit dans donnees/termes.json ({"terms": {"SIGLE": "définition d'une ligne"}}). Un brief par schéma : une vue d'ensemble (audience non technique, kind vue-ensemble), un processus métier (kind processus) pour le parcours principal et, pour un public mixte ou technique seulement, une vue C4 de contexte (vue-c4). À la revue, présenter les décisions attendues et les messages.
+Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du public donné à l'ouverture, son champ audience fixant l'angle (metier ou mixte : fonctionnel ; comite ou technique : technique ; direction ou commercial : commercial), sans jargon ni nom de produit : summary (la recommandation en une ou deux phrases), decisions (ce que le client doit trancher, avec ses choix et l'échéance), need, solution (et pourquoi : les critères dits dans les mots du métier, pas en scores), benefits (chaque exigence clé reformulée en bénéfice concret, « l'assuré déclare un sinistre en 5 minutes », avec les identifiants qu'elle sert), cost et delay avec leur source, les trois risques majeurs au plus avec leur parade, next_steps. Chaque chiffre et chaque choix vient d'un livrable validé du dossier (donnees/options.json, donnees/decision.json, chiffrage.md, revue.md), cité ; rien n'est recalculé. Angle commercial : value (la proposition de valeur dans les mots du client), differentiators (au plus quatre, chacun vérifiable dans un livrable) et gains (montants annuels avec leur source : document du client, exigence ou hypothèse notée au journal) ; readout.py reprend le coût complet de ../donnees/*.totaux.json et calcule gain net, retour sur investissement et délai de retour, sans montant écrit par vous. Avec un chiffrage par parcours, readout.py reprend lui-même le coût total et par parcours : cost ne porte alors que les autres coûts (exploitation). readout.py met en page synthese.md, ne l'écrivez pas. Lisez les avertissements de readability.py : coupez une phrase longue, remplacez un mot de jargon par l'équivalent proposé ; un sigle propre au projet se définit dans donnees/termes.json ({"terms": {"SIGLE": "définition d'une ligne"}}). Un brief par schéma : une vue d'ensemble (audience non technique, kind vue-ensemble), un processus métier (kind processus) pour le parcours principal et, pour un public mixte ou technique seulement, une vue C4 de contexte (vue-c4). À la revue, présenter les décisions attendues et les messages.
 
 ### 2. Vue par parcours utilisateur
 
@@ -96,23 +97,23 @@ Vous écrivez donnees/synthese.json (--schema de readout.py), dans les mots du p
 - **Contrôle** : vue C4 de l'option retenue, pour un public mixte ou technique : c4-architecture : c4_build.py --from-options ../donnees/options.json --option <retenue> --out-dir schemas/c4/option --export png (annexe technique du document)
 - **Contrôle** : relire chaque PNG une fois
 
-Un à trois schémas métier, chacun avec un seul message. Le brief de chaque schéma (diagram-brief) fixe le format et le skill selon le public et la destination. Pour un client, un PO ou un BA : une vue d'ensemble Excalidraw et le processus métier du parcours principal (process-diagram, couloirs par acteur) ; jamais de schéma d'infrastructure cloud. Une vue C4 de contexte simplifiée seulement pour un public mixte ou technique : elle va en annexe technique du document (schemas/c4/). La description ne reprend que les éléments du brief ; un élément laissé de côté se dit dans left_out. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma détaillé demandé par l'utilisateur passe à schema-designer. La vue d'ensemble reprend les composants de l'option retenue (../donnees/options.json) regroupés en trois à sept blocs parlants pour le public, sans nom de produit ; la vue C4 se tire de l'option par --from-options.
+Un à trois schémas métier, chacun avec un seul message. Le brief de chaque schéma (diagram-brief) fixe le format et le skill selon le public et la destination. Pour un client, un PO ou un BA : une vue d'ensemble Excalidraw et le processus métier du parcours principal (process-diagram, couloirs par acteur) ; jamais de schéma d'infrastructure cloud. Une vue C4 de contexte simplifiée seulement pour un public mixte ou technique : en annexe technique du document pour un public mixte, au cœur du document pour l'angle technique (schemas/c4/, avec la vue des conteneurs de l'option retenue). Angle commercial : une seule vue d'ensemble, deux au plus. La description ne reprend que les éléments du brief ; un élément laissé de côté se dit dans left_out. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma détaillé demandé par l'utilisateur passe à schema-designer. La vue d'ensemble reprend les composants de l'option retenue (../donnees/options.json) regroupés en trois à sept blocs parlants pour le public, sans nom de produit ; la vue C4 se tire de l'option par --from-options.
 
 ### 4. Support de présentation
 
-- **Entrées** : `../donnees/options.json`, `../donnees/decision.json`, `../schemas/*.png`
+- **Entrées** : `donnees/synthese.json`, `schemas/**/*.png`, `../donnees/options.json`, `../donnees/decision.json`, `../donnees/*.parcours.json`, `../donnees/*.totaux.json`, `../schemas/*.png`
 - **Livrables** : `presentation.md`
-- **Contrôle** : architecture-deck : deck_build.py .. --out presentation.md (besoin, options, décision, schémas du dossier)
+- **Contrôle** : architecture-deck : deck_build.py .. --out presentation.md --readout donnees/synthese.json --journeys ../donnees/*.parcours.json --totals ../donnees/*.totaux.json (support dans l'ordre de la synthèse, pour son public : décisions, besoin, solution, bénéfices, schémas, coût, risques, suite ; deck d'options en annexe)
 - **Contrôle** : si l'utilisateur veut le .pptx : passer presentation.md à document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu
 
-Construit par le script à partir des seuls livrables validés du dossier parent ; ne se réécrit pas. Les messages de synthese.md vont dans l'ordre du discours à la revue, pas dans le fichier. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER presentation --submit).
+Construit par le script à partir de donnees/synthese.json, des schémas de la restitution et des livrables validés du dossier parent ; ne se réécrit pas. L'angle de la synthèse fixe le support : fonctionnel et commercial gardent en annexe les options et la décision, technique le deck d'options entier. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER presentation --submit).
 
 ### 5. Document de restitution
 
-- **Entrées** : `synthese.md`, `schemas/**/*.png`, `parcours.md`, `presentation.md`, `../donnees/exigences.json`, `donnees/termes.json`, `../options.md`, `../adr-*.md`
+- **Entrées** : `synthese.md`, `schemas/**/*.png`, `parcours.md`, `presentation.md`, `../donnees/exigences.json`, `donnees/termes.json`, `../options.md`, `../adr-*.md`, `donnees/synthese.json`, `../revue.md`, `../plan-actions.md`, `../planning.md`
 - **Livrables** : `glossaire.md`, `restitution.md`
-- **Contrôle** : architecture-dossier : readability.py synthese.md parcours*.md --terms ../donnees/exigences.json --terms donnees/termes.json --glossary glossaire.md (glossaire des sigles et termes rencontrés, lisibilité contrôlée)
-- **Contrôle** : architecture-dossier : dossier_build.py . --template restitution --out restitution.md --strict
+- **Contrôle** : architecture-dossier : readability.py synthese.md parcours*.md --spec donnees/synthese.json --terms ../donnees/exigences.json --terms donnees/termes.json --glossary glossaire.md (glossaire des sigles et termes rencontrés, lisibilité contrôlée)
+- **Contrôle** : architecture-dossier : dossier_build.py . --template restitution --out restitution.md --strict (gabarit de l'angle de la synthèse : restitution, restitution-technique ou restitution-commercial)
 - **Contrôle** : si l'utilisateur veut un Word, un PDF ou une page Confluence : passer restitution.md à document-publisher
 
-Assemblage mécanique, en deux niveaux de lecture : pour le métier, la synthèse, le coût par parcours et les lots, les schémas métier et le glossaire ; en annexe technique, les vues C4, les options étudiées et la décision du dossier parent, puis le support et le journal. Le glossaire est tiré par readability.py des sigles et termes rencontrés (dictionnaire livré, glossaire d'donnees/exigences.json, donnees/termes.json) ; un sigle sans définition se définit dans donnees/termes.json avant de soumettre. La publication passe à document-publisher, qui produit les fichiers sans rien mettre en ligne. Rien d'autre à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER document --submit).
+Assemblage mécanique, selon l'angle de la synthèse. Fonctionnel, en deux niveaux de lecture : pour le métier, la synthèse, le coût par parcours et les lots, les schémas métier et le glossaire ; en annexe technique, les vues C4, les options étudiées et la décision du dossier parent, puis le support et le journal. Technique : décision et options, vues C4, exigences et couverture, revues, plan d'actions (actions.py .. dans le dossier parent s'il manque) et chiffrage. Commercial : synthèse avec proposition et retour sur investissement, vue d'ensemble, coût par parcours, planning, options en annexe. Le glossaire est tiré par readability.py des sigles et termes rencontrés (dictionnaire livré, glossaire d'donnees/exigences.json, donnees/termes.json) ; un sigle sans définition se définit dans donnees/termes.json avant de soumettre. La publication passe à document-publisher, qui produit les fichiers sans rien mettre en ligne. Rien d'autre à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER document --submit).

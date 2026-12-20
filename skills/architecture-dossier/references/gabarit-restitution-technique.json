@@ -1,0 +1,24 @@
+{
+  "title": "Restitution technique",
+  "sections": [
+    {"id": "synthese", "title": "En une page : décision, solution, coût et risques", "sources": ["synthese.md"], "required": true,
+     "help": "readout.py synthese.json (audience technique ou comite) --journeys ../donnees/*.parcours.json --totals ../donnees/*.totaux.json"},
+    {"id": "decision", "title": "Décision et options étudiées", "sources": ["../adr-*.md", "../options.md"], "required": true,
+     "help": "architecture-options : options_build.py options.json --decision decision.json (dossier parent)"},
+    {"id": "vues", "title": "Vues d'architecture", "kind": "images", "required": true,
+     "sources": ["schemas/c4/**/*.png", "../schemas/*.png", "schemas/drawio/**/*.png", "schemas/mermaid/**/*.png"],
+     "help": "c4-architecture : c4_build.py --from-options ../donnees/options.json --option <retenue> --export png ; schémas du dossier parent exportés en PNG"},
+    {"id": "exigences", "title": "Exigences et couverture", "sources": ["../tracabilite.md", "../exigences.md"],
+     "help": "requirements-catalog : req_build.py ; tracabilite.md de la revue d'architecture"},
+    {"id": "revues", "title": "Revues : architecture, menaces, Well-Architected", "sources": ["../revue.md", "../*.revue.md", "../*.threats.md", "../schemas/*.threats.md", "../*.wa.md", "../schemas/*.wa.md"],
+     "help": "architecture-review, threat-model, well-architected-review (dossier parent)"},
+    {"id": "plan", "title": "Plan d'actions", "sources": ["../plan-actions.md", "plan-actions.md"],
+     "help": "architecture-dossier : actions.py .. (points ouverts des revues, dédoublonnés et priorisés)"},
+    {"id": "chiffrage", "title": "Chiffrage", "sources": ["parcours.md", "../chiffrage.md"],
+     "help": "solution-estimate : estimate_build.py ; journeys_view.py pour le coût par parcours"},
+    {"id": "glossaire", "title": "Glossaire", "sources": ["glossaire.md"], "required": true,
+     "help": "readability.py synthese.md --spec donnees/synthese.json --terms ../donnees/exigences.json --glossary glossaire.md"},
+    {"id": "presentation", "title": "Annexe : support de présentation", "kind": "files", "sources": ["presentation.md"]},
+    {"id": "journal", "title": "Annexe : journal des choix", "sources": ["journal.md"]}
+  ]
+}
