@@ -61,6 +61,7 @@
     {"prompt": "Voici le design system du client en tokens JSON : reprends-le pour nos maquettes.", "skill": "design-system"},
     {"prompt": "Découpe le portail en contextes bornés et dis-moi si des microservices se justifient ou si un monolithe modulaire suffit.", "skill": "domain-design"},
     {"prompt": "Définis les sous-domaines cœur, support et génériques du SI sinistres et la carte des contextes.", "skill": "domain-design"},
-    {"prompt": "Prépare les spécifications du cadrage pour que l'équipe démarre le développement avec ses agents IA.", "skill": "spec-pack"}
+    {"prompt": "Prépare les spécifications du cadrage pour que l'équipe démarre le développement avec ses agents IA.", "skill": "spec-pack"},
+    {"prompt": "Prépare la déclaration d'écoconception RGESN du portail et compare l'empreinte carbone des options", "skill": "ecodesign-review"}
   ]
 }
