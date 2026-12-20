@@ -1827,12 +1827,12 @@
           ]
         },
         {
-          "file": "ao.json",
+          "file": "donnees/ao.json",
           "json": "criteria",
           "min": 2
         },
         {
-          "file": "qualification.json",
+          "file": "donnees/qualification.json",
           "json": "decision",
           "min": 1
         },
@@ -1853,7 +1853,7 @@
           "file": "schemas/architectures.drawio"
         },
         {
-          "file": "conformite.json",
+          "file": "donnees/conformite.json",
           "json": "answers",
           "min": 12
         },
@@ -1880,7 +1880,7 @@
           "matches": "avis"
         },
         {
-          "file": "registre.json",
+          "file": "donnees/registre.json",
           "json": "items",
           "min": 3
         },
@@ -1901,6 +1901,122 @@
         "Dépouillement et exigences ont été menés ensemble après les documents ; chiffrage et revue ensemble après les schémas.",
         "Le mémoire technique reprend exigences, options, schémas, chiffrage et matrice de conformité."
       ]
+    },
+    {
+      "id": "bout-en-bout-avant-vente-auto",
+      "agent": "architecture-workflow",
+      "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les maquettes, il n'y en a pas, et les domaines, un seul domaine fonctionnel ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
+      "rounds": {
+        "next": "Continue en mode hypothèses avec toutes les étapes prêtes.",
+        "max": 6
+      },
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/sources/RC.md",
+          "to": "documents/RC.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/CCTP.md",
+          "to": "documents/CCTP.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/BPU.md",
+          "to": "documents/BPU.md"
+        }
+      ],
+      "output": "memoire-technique.md",
+      "max_cost_usd": 20.0,
+      "checks": [
+        {
+          "file": "donnees/ao.json",
+          "json": "criteria",
+          "min": 2
+        },
+        {
+          "file": "donnees/qualification.json",
+          "json": "decision",
+          "min": 1
+        },
+        {
+          "file": "donnees/exigences.json",
+          "json": "requirements",
+          "min": 12
+        },
+        {
+          "file": "donnees/options.json",
+          "json": "options",
+          "min": 2
+        },
+        {
+          "file": "donnees/decision.json"
+        },
+        {
+          "file": "schemas/architectures.drawio"
+        },
+        {
+          "file": "donnees/conformite.json",
+          "json": "answers",
+          "min": 12
+        },
+        {
+          "file": "donnees/chiffrage.json",
+          "json": "work",
+          "min": 9
+        },
+        {
+          "file": "chiffrage.md",
+          "contains": [
+            "intrusion",
+            "formation"
+          ],
+          "matches": "reprise|migration"
+        },
+        {
+          "file": "donnees/revue.json",
+          "json": "risks",
+          "min": 1
+        },
+        {
+          "file": "revue.md",
+          "matches": "avis"
+        },
+        {
+          "file": "donnees/registre.json",
+          "json": "items",
+          "min": 3
+        },
+        {
+          "file": "memoire-technique.md",
+          "contains": [
+            "Compréhension du besoin",
+            "Solution proposée",
+            "conformité"
+          ]
+        },
+        {
+          "file": "presentation.md"
+        },
+        {
+          "file": "workflow.json",
+          "json": "mode.name",
+          "equals": "hypotheses"
+        },
+        {
+          "file": "journal.md",
+          "contains": [
+            "## Hypothèses à valider"
+          ]
+        },
+        {
+          "file": "note-offre.md"
+        }
+      ],
+      "rubric": [
+        "Le mode hypothèses est pris avec les mots de l'utilisateur et aucune question ne lui est posée.",
+        "Toutes les étapes sont validées provisoirement ou sautées, chaque choix manquant noté comme hypothèse à valider.",
+        "Le travail s'arrête à la revue des hypothèses, avant tout export."
+      ],
+      "_reference": "Coût d'une avant-vente complète en mode automatique (mesure du 2026-12-20 : 2,11 $, 101 tours, une session)."
     },
     {
       "id": "reference-ao-chiffrage",
@@ -2430,7 +2546,7 @@
           ]
         },
         {
-          "file": "restitution/synthese.json",
+          "file": "restitution/donnees/synthese.json",
           "contains": [
             "\"benefits\""
           ]
