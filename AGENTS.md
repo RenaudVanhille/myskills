@@ -124,7 +124,7 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   avant et après, en médiane (`--repeat 3`).
 - Les descriptions de tous les skills, chargées dans chaque session,
   tiennent ensemble en 24 000 caractères **(vérifiée)** ; une description
-  sous 400 caractères, sans recouvrir celle d'un autre skill.
+  sous 800 caractères **(vérifiée)**, sans recouvrir celle d'un autre skill.
 - Moins de tours plutôt qu'une consigne plus courte : un script qui enchaîne
   construction, contrôle et export (`--export`). Un travail indépendant va à
   un sous-agent lancé en parallèle, avec un contexte court.

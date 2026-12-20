@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from tool_output import emit  # noqa: E402
 LEVELS = ("simple", "moyen", "complexe")
-MAX_DESCRIPTION = 1024
+MAX_DESCRIPTION = 800  # règle de AGENTS.md (format Agent Skills : 1024)
 
 SCRIPT = '''# /// script
 # requires-python = ">=3.10"
@@ -222,9 +222,9 @@ def main() -> int:
         report["errors"].append(f"script {script} déjà utilisé par un autre skill : les rapports se rangent par nom")
     if len(args.description) > MAX_DESCRIPTION or '"' in args.description:
         report["errors"].append(f"description : {MAX_DESCRIPTION} caractères au plus, sans guillemet droit")
-    if len(args.description) > 600:
+    if len(args.description) > 500:
         report["warnings"].append(f"description de {len(args.description)} caractères : chargée dans chaque "
-                                  "session, visez moins de 400")
+                                  "session, visez moins de 500")
     if report["errors"]:
         emit(report, args.json, f"nouveau skill {name}")
         return 1
