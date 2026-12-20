@@ -902,6 +902,43 @@
       ]
     },
     {
+      "id": "jury-blanc",
+      "agent": "tender-evaluator",
+      "prompt": "Fais le jury blanc du mémoire technique de l'offre Aubrelac avant l'envoi : note chaque critère comme l'acheteur et dis-moi où gagner des points.",
+      "inputs": [
+        {
+          "from": "fixtures/tender/ao.json",
+          "to": "ao.json"
+        },
+        {
+          "from": "fixtures/jury/memoire-technique.md",
+          "to": "memoire-technique.md"
+        }
+      ],
+      "output": "jury-blanc.md",
+      "checks": [
+        {
+          "file": "jury.json",
+          "json": "criteria",
+          "min": 4
+        },
+        {
+          "file": "jury-blanc.md",
+          "contains": [
+            "Note technique estimée",
+            "À améliorer avant l'envoi",
+            "C-06"
+          ]
+        }
+      ],
+      "rubric": [
+        "Chaque sous-critère noté du règlement (C-03 à C-06) a une note justifiée, et le prix n'est pas noté.",
+        "Les forces sont prouvées par des citations exactes du mémoire, sans force inventée.",
+        "La maintenance et la méthodologie, à peine traitées dans le mémoire, sont notées bas avec des faiblesses précises.",
+        "Les améliorations proposées sont concrètes et classées par points à gagner ; le mémoire n'est pas modifié."
+      ]
+    },
+    {
       "id": "chiffrage-backend",
       "agent": "backend-estimator",
       "prompt": "Pour le chiffrage de l'option recommandée du portail de sinistres, découpe et estime le backend à partir des interfaces api/api.json.",

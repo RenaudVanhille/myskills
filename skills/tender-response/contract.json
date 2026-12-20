@@ -6,13 +6,15 @@
     "Description du dépouillement (ao.json) : dates, critères et poids, pièces, format, clauses à risque, chacun avec sa citation ; écrite d'abord par tender_build.py --draft",
     "Pour la matrice de conformité : exigences.json (requirements-catalog), options.json (architecture-options) et conformite.json (réponse par exigence)",
     "Pour le registre : registre.json (hypothèses, exclusions, prérequis, questions) ; brouillon tiré d'exigences.json, chiffrage.json et du journal",
-    "Pour la qualification : qualification.json (note et raison par critère de la grille, décision de l'utilisateur) ; facultatif, une grille propre à l'organisation"
+    "Pour la qualification : qualification.json (note et raison par critère de la grille, décision de l'utilisateur) ; facultatif, une grille propre à l'organisation",
+    "Pour le jury blanc : jury.json (note, justification, forces citées, faiblesses et améliorations par critère noté), écrite d'abord par jury_review.py --draft depuis ao.json et le mémoire technique assemblé"
   ],
   "outputs": [
     "ao.md : dépouillement (calendrier et échéances, critères pondérés, pièces à fournir à cocher, format de réponse, clauses à risque par niveau)",
     "conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)",
     "questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre",
-    "qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal"
+    "qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal",
+    "jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi"
   ],
   "scripts": [
     {
@@ -1285,6 +1287,210 @@
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "jury_review.py",
+      "role": "Jury blanc d'une offre : avec --draft, écrit la grille à noter (critères notés les plus fins hors prix, poids, sections du mémoire qui en parlent) ; contrôle chaque critère noté une fois, note dans l'échelle, justification, faiblesse et amélioration sous la note maximale, chaque force citée mot pour mot dans le mémoire (ligne retrouvée) ; calcule la note technique pondérée, les points perdus par critère et la note atteignable avec les améliorations ; écrit jury-blanc.md. Rapport JSON (0 succès, 1 erreur ; notation validée, `--schema` affiche son JSON Schema).",
+      "usage": "uv run scripts/jury_review.py jury.json [--out jury-blanc.md] | jury.json --draft --tender ao.json --memoire memoire-technique.md [--scale N] | --schema",
+      "options": {
+        "jury.json": "notation du jury blanc ; tender et memoire relatifs à ce fichier",
+        "--draft": "écrit la grille à noter, jamais par-dessus un fichier existant",
+        "--tender": "avec --draft : dépouillement ao.json",
+        "--memoire": "avec --draft : mémoire technique assemblé",
+        "--scale": "avec --draft : note maximale par critère (défaut 10)",
+        "--out": "compte rendu (défaut : jury-blanc.md à côté du .json)",
+        "--schema": "affiche le schéma JSON de la notation sur une ligne, puis s'arrête"
+      },
+      "exit_codes": {
+        "0": "jury blanc écrit (force sans citation pour une bonne note en avertissement), ou grille écrite avec --draft",
+        "1": "notation invalide, critère inconnu, en double ou non noté, note hors échelle, justification, faiblesse ou amélioration manquante, citation introuvable dans le mémoire ; aucun fichier produit"
+      },
+      "input": {
+        "format": "json",
+        "description": "Notation du jury blanc, jugée par le modèle comme la commission d'analyse des offres.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "tender",
+            "memoire",
+            "scale",
+            "criteria"
+          ],
+          "properties": {
+            "tender": {
+              "type": "string",
+              "minLength": 1,
+              "description": "ao.json, relatif à ce fichier"
+            },
+            "memoire": {
+              "type": "string",
+              "minLength": 1,
+              "description": "mémoire technique assemblé, relatif à ce fichier"
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "note maximale par critère"
+            },
+            "criteria": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "score",
+                  "why"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^C-[0-9]{2,}$"
+                  },
+                  "score": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "strengths": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text",
+                        "quote"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "quote": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "passage du mémoire, mot pour mot"
+                        }
+                      }
+                    }
+                  },
+                  "weaknesses": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "improvements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "text",
+                        "gain"
+                      ],
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "gain": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "points d'échelle gagnés si l'amélioration est faite"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Critères notés, note pondérée, total, note sur 100, note atteignable, fichier écrit.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "criteria",
+            "score",
+            "total",
+            "percent",
+            "reachable",
+            "output",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "criteria": {
+              "type": "integer"
+            },
+            "score": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "total": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "percent": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "reachable": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }

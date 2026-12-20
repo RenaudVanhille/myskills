@@ -1,0 +1,12 @@
+{"tender": "ao.json", "memoire": "memoire-technique.md", "scale": 10, "criteria": [
+ {"id": "C-03", "score": 8, "why": "Architecture claire et matrice de conformité complète ; peu d'éléments sur la réversibilité.",
+  "strengths": [{"text": "Conformité exigence par exigence", "quote": "Chaque exigence du CCTP est reprise dans la matrice de conformité jointe"}],
+  "weaknesses": ["Réversibilité des données non traitée"], "improvements": [{"text": "Ajouter un plan de réversibilité", "gain": 1}]},
+ {"id": "C-04", "score": 9, "why": "Hébergement qualifié et chiffrement décrits.",
+  "strengths": [{"text": "Hébergement souverain", "quote": "Hébergement qualifié SecNumCloud"}],
+  "weaknesses": ["Pas de plan d'assurance sécurité"], "improvements": [{"text": "Joindre le plan d'assurance sécurité", "gain": 1}]},
+ {"id": "C-05", "score": 5, "why": "Planning sommaire, sans jalons ni comitologie.",
+  "weaknesses": ["Aucun jalon de recette", "Gouvernance absente"], "improvements": [{"text": "Planning détaillé avec jalons et comités", "gain": 3}]},
+ {"id": "C-06", "score": 4, "why": "Niveaux de service non chiffrés.", "strengths": [],
+  "weaknesses": ["Pas de délai d'intervention ni de pénalité acceptée"], "improvements": [{"text": "Engagements de délai par gravité d'incident", "gain": 4}]}
+]}
