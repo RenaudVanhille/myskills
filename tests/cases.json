@@ -2117,6 +2117,20 @@
       ],
       "files": ["ia.json", "ok/ia.md", "ok/ia.couts.csv", "t/ia-trous.md"], "absent": ["c/incoherent.md", "i/invalide.md"],
       "contains": {"ia.json": ["LLM03", "ASI01"], "ok/ia.md": ["| réponse juste et clause citée | Trouver une clause | 120 | relecture humaine | au moins 90 % | 93 : tenu |", "Soit 768 € par an"], "t/ia-trous.md": ["seuil non tenu", "agent sans plafond de dépense", "LLM03 Pouvoir d'agir excessif : aucun garde-fou", "hors de l'Union"]}
+    },
+    {"id": "component-lifecycle", "skill": "component-lifecycle", "_note": "Obsolescence : bases copiées sans réseau (avis retiré ignoré), inventaire d'un dépôt (Python, npm, Maven, Dockerfile), DOCTYPE refusé, fin de support et vulnérabilités classées, préversion comparée, non vérifiés comptés, --strict ; base absente, références inconnues et description invalide refusées sans fichier.",
+      "steps": [
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_data.py", "args": ["--data", "{out}/bases", "--ecosystems", "PyPI,npm", "--from-dir", "{fixtures}/component-lifecycle/bases"], "exit": 0, "report": {"entries.products": 2, "entries.PyPI": 2, "entries.npm": 1, "errors": []}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_data.py", "args": ["--data", "{out}/bases", "--ecosystems", "Mavn"], "exit": 1, "report_contains": {"errors": "vouliez-vous « Maven »"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{out}/inventaire.json", "--draft", "--from", "{fixtures}/component-lifecycle/depot", "--title", "Portail", "--data", "{out}/bases"], "exit": 0, "report": {"components": 5, "errors": []}, "report_contains": {"warnings": "version non fixée : autre"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{out}/p.json", "--draft", "--from", "{fixtures}/component-lifecycle/piege/pom.xml"], "exit": 1, "report_contains": {"errors": "ENTITY refusée"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{fixtures}/component-lifecycle/composants.json", "--data", "{out}/bases", "--today", "2026-12-21", "--out-dir", "{out}", "--strict"], "exit": 1, "report": {"components": 5, "counts.P1": 2, "counts.P2": 1, "counts.P3": 1, "counts.no_support": 3, "counts.no_vulns": 3}, "report_contains": {"urgent": "CVE-2099-0001", "warnings": "--ecosystems Maven", "errors": "1 composant(s) P1 sans décision"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{fixtures}/component-lifecycle/composants.json", "--data", "{out}/vide", "--out-dir", "{out}/v"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "base de fin de support absente"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{fixtures}/component-lifecycle/incoherents.json", "--data", "{out}/bases", "--out-dir", "{out}/c"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « postgresql »"}},
+        {"script": "{skills}/component-lifecycle/scripts/lifecycle_build.py", "args": ["{fixtures}/component-lifecycle/invalide.json", "--data", "{out}/bases", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "version"}}
+      ],
+      "files": ["inventaire.json", "composants.md", "composants.csv", "composants.cdx.json"], "absent": ["p.json", "v/composants.md", "c/incoherents.md", "i/invalide.md"],
+      "contains": {"inventaire.json": ["pkg:maven/fr.exemple/socle@5.1", "\"product\": \"python\"", "pkg:npm/%40exemple/outil@1.4.0-rc.1"], "composants.md": ["| P1 | exemple-web | 2.10.0 | haute : CVE-2099-0001 | 2.10.1 au moins | à décider |", "| P1 | python | 3.9 | support terminé le 31/10/2025 | changer de cycle | mettre à niveau avant le 31/03/2027, équipe portail |"], "composants.cdx.json": ["\"specVersion\": \"1.6\""]}
     }
   ]
 }

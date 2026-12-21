@@ -1169,6 +1169,40 @@
       ]
     },
     {
+      "skill": "component-lifecycle",
+      "level": "moyen",
+      "description": "Obsolescence et vulnérabilités des composants d'une solution : inventaire tiré des manifestes (npm, Python, Maven, NuGet, Go, PHP, Dockerfile) ou d'un SBOM CycloneDX, fin de support et vulnérabilités connues lues dans des bases publiques téléchargées avant, sans jamais envoyer la liste des composants dehors, priorités de mise à niveau et SBOM. À utiliser pour l'obsolescence, un SBOM, des CVE ou les versions d'une architecture.",
+      "path": "skills/component-lifecycle",
+      "contract": "skills/component-lifecycle/contract.json",
+      "inputs": [
+        "Dépôt, manifestes (package-lock.json, requirements.txt, uv.lock, poetry.lock, pom.xml, csproj, go.mod, composer.lock, Dockerfile) ou SBOM CycloneDX JSON",
+        "Description JSON des composants (composants.json), écrite d'abord par lifecycle_build.py --draft : versions, produits, horizon, décisions",
+        "Bases publiques locales, téléchargées avant par lifecycle_data.py : endoflife.date et OSV"
+      ],
+      "outputs": [
+        "<nom>.md : composants à mettre à niveau par priorité, calendrier de fin de support, décisions, non vérifiés, dates des bases",
+        "<nom>.csv : tous les composants, relu par le script",
+        "<nom>.cdx.json : SBOM CycloneDX 1.6"
+      ],
+      "scripts": [
+        {
+          "name": "lifecycle_data.py",
+          "role": "Télécharge avant l'analyse les bases publiques entières : tous les produits d'endoflife.date et tous les avis OSV des écosystèmes demandés, indexés en local ; la liste des composants ne sort jamais ; redirection vers un autre hôte refusée ; une base en échec garde la précédente. --from-dir copie depuis un dossier."
+        },
+        {
+          "name": "lifecycle_build.py",
+          "role": "Avec --draft, inventorie les composants des manifestes ou d'un SBOM ; sinon, sans réseau, compare chaque version aux bases locales (fin de support, vulnérabilités), classe en P1, P2, P3, compte ce qui n'a pas pu être vérifié, reprend les décisions et écrit le plan, le CSV et le SBOM."
+        }
+      ],
+      "requires": [],
+      "handoffs": [
+        "migration-assessment",
+        "regulatory-compliance",
+        "solution-estimate",
+        "utilisateur"
+      ]
+    },
+    {
       "skill": "data-migration",
       "level": "complexe",
       "description": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière. Le script propose la correspondance et refuse un champ oublié. À utiliser pour un plan de reprise de données ou de bascule, pas pour décider du sort des applications (migration-assessment).",

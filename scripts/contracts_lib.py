@@ -24,7 +24,7 @@ LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "d
                                   "drawio-diagram", "mockup-to-html"],
              "external_skill.py": ["check-prerequisites", "markdown-publish", "architecture-review"],
              "text_tools.py": ["access-matrix", "ai-solution", "api-contract", "architecture-deck", "architecture-dossier", "architecture-options", "architecture-review",
-                               "c4-architecture", "capacity-sizing", "cloud-cost", "data-migration", "data-model", "data-protection", "decision-log",
+                               "c4-architecture", "capacity-sizing", "cloud-cost", "component-lifecycle", "data-migration", "data-model", "data-protection", "decision-log",
                                "design-system", "domain-design", "ecodesign-review", "markdown-publish", "meeting-notes", "migration-assessment",
                                "mission-workspace", "mockup-to-html", "operations-dossier", "process-diagram", "regulatory-compliance",
                                "requirements-catalog", "risk-register", "software-selection",

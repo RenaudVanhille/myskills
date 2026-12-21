@@ -1,0 +1,41 @@
+{
+ "title": "Portail",
+ "horizon": "2029-12-31",
+ "components": [
+  {
+   "name": "exemple-web",
+   "version": "2.10.0",
+   "purl": "pkg:pypi/exemple-web@2.10.0"
+  },
+  {
+   "name": "PostgreSQL",
+   "version": "16.3",
+   "product": "postgresql"
+  },
+  {
+   "name": "python",
+   "version": "3.9",
+   "product": "python"
+  },
+  {
+   "name": "@exemple/outil",
+   "version": "1.4.0-rc.1",
+   "purl": "pkg:npm/%40exemple/outil@1.4.0-rc.1",
+   "scope": "developpement"
+  },
+  {
+   "name": "fr.exemple:socle",
+   "version": "5.1",
+   "purl": "pkg:maven/fr.exemple/socle@5.1"
+  }
+ ],
+ "decisions": [
+  {
+   "component": "python",
+   "action": "mettre-a-niveau",
+   "why": "Image refaite avec la prochaine livraison.",
+   "until": "2027-03-31",
+   "owner": "équipe portail"
+  }
+ ]
+}

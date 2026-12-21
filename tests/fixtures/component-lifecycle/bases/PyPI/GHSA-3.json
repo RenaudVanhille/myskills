@@ -1,0 +1,30 @@
+{
+ "id": "GHSA-3",
+ "aliases": [],
+ "summary": "Avis fictif GHSA-3",
+ "database_specific": {
+  "severity": "CRITICAL"
+ },
+ "affected": [
+  {
+   "package": {
+    "ecosystem": "PyPI",
+    "name": "exemple-web"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      }
+     ]
+    }
+   ],
+   "versions": [
+    "2.10.0"
+   ]
+  }
+ ],
+ "withdrawn": "2099-01-01T00:00:00Z"
+}

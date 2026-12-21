@@ -1,0 +1,35 @@
+{
+ "id": "GHSA-1",
+ "aliases": [
+  "CVE-2099-0001"
+ ],
+ "summary": "Avis fictif GHSA-1",
+ "database_specific": {
+  "severity": "HIGH"
+ },
+ "affected": [
+  {
+   "package": {
+    "ecosystem": "PyPI",
+    "name": "Exemple_Web"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "2.10.1"
+      }
+     ]
+    }
+   ],
+   "versions": [
+    "2.9",
+    "2.10.0"
+   ]
+  }
+ ]
+}
