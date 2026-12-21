@@ -1,0 +1,5 @@
+{"title": "Registre incohérent", "risks": [
+ {"id": "RSK-01", "title": "Mesure absente", "category": "technique", "probability": 30, "impact": {"days": 10}, "response": "reduire"},
+ {"id": "RSK-01", "title": "Résiduel pire", "category": "planning", "probability": 20, "impact": {"cost": 1000}, "response": "eviter",
+  "mitigation": "x", "owner": "CP", "residual": {"probability": 40}, "refs": ["EXF-99"]}
+]}
