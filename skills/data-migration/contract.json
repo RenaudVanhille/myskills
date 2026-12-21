@@ -1,0 +1,592 @@
+{
+  "skill": "data-migration",
+  "level": "complexe",
+  "inputs": [
+    "Modèles de données source et cible (modele.json de data-model ; pour une base existante, tiré de son SQL par model_import.py)",
+    "Description JSON du plan (reprise.json), écrite d'abord par migration_build.py --draft : correspondance, règles, données écartées, volumes, répétitions, bascule"
+  ],
+  "outputs": [
+    "<nom>.md : correspondance champ à champ, données non reprises, ordre de chargement, contrôles de rapprochement, répétitions, bascule heure par heure et retour arrière",
+    "<nom>.csv : correspondance, séparateur point-virgule, relue par le script"
+  ],
+  "scripts": [
+    {
+      "name": "migration_build.py",
+      "role": "Avec --draft, rapproche par les noms les entités et champs des modèles source et cible et liste les restes à traiter ; sinon contrôle le plan : chaque entité et champ source repris ou écarté avec sa raison, champs cible obligatoires alimentés, types compatibles avec la règle, tables de transcodage, dédoublonnage, données personnelles protégées en répétition ; calcule l'ordre et la durée de chargement, la bascule et le dernier moment du retour arrière ; déduit les contrôles de rapprochement ; écrit <nom>.md et <nom>.csv.",
+      "usage": "uv run scripts/migration_build.py reprise.json --draft --source ID=modele.json [--source ID2=modele2.json] --target modele.json [--title TITRE] | reprise.json [--out-dir DOSSIER] | --schema",
+      "options": {
+        "reprise.json": "plan de reprise ; ses chemins sont relatifs à ce fichier",
+        "--draft": "écrit le brouillon, jamais par-dessus un fichier existant",
+        "--source": "avec --draft : identifiant et modele.json d'un système source, répétable",
+        "--target": "avec --draft : modele.json de la cible",
+        "--title": "avec --draft : titre du plan",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON du plan sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Plan de reprise des données.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "sources",
+            "target_model",
+            "strategy",
+            "mappings"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "model"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z][A-Za-z0-9-]*$"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "modele.json de data-model, relatif à ce fichier"
+                  }
+                }
+              }
+            },
+            "target_model": {
+              "type": "string",
+              "minLength": 1,
+              "description": "modele.json de la cible, relatif à ce fichier"
+            },
+            "strategy": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "required": [
+                "mode",
+                "why"
+              ],
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "big-bang",
+                    "lots",
+                    "parallele",
+                    "fil-de-l-eau"
+                  ]
+                },
+                "why": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "throughput": {
+              "type": "number",
+              "minimum": 0,
+              "description": "lignes chargées par heure, mesurées en répétition ; 0 ou absent : durée non estimée"
+            },
+            "mappings": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "target",
+                  "source",
+                  "volume",
+                  "fields"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "entité cible"
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "ID.Entite"
+                  },
+                  "volume": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "lignes à reprendre ; 0 : inconnu"
+                  },
+                  "filter": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "lignes retenues"
+                  },
+                  "dedupe": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "règle de dédoublonnage"
+                  },
+                  "rejects": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "que deviennent les rejets"
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^_": {}
+                      },
+                      "required": [
+                        "to",
+                        "rule"
+                      ],
+                      "properties": {
+                        "to": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "champ cible"
+                        },
+                        "from": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "description": "champs source"
+                        },
+                        "rule": {
+                          "enum": [
+                            "copie",
+                            "conversion",
+                            "transcodage",
+                            "calcul",
+                            "defaut",
+                            "genere",
+                            "vide"
+                          ]
+                        },
+                        "detail": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "formule, format, valeur par défaut ou table de transcodage externe"
+                        },
+                        "values": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "transcodage : valeur source -> valeur cible"
+                        },
+                        "if_empty": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "que faire quand la source est vide"
+                        }
+                      }
+                    }
+                  },
+                  "ignored": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^_": {}
+                      },
+                      "required": [
+                        "field",
+                        "why"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "why": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "description": "champs source écartés"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "contrôles propres au métier"
+                  }
+                }
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "relation",
+                  "rule"
+                ],
+                "properties": {
+                  "relation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "relation n-n de la cible, Entite-Entite"
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "ID.Entite-Entite de la source"
+                  },
+                  "rule": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "reprise des relations n-n"
+            },
+            "not_migrated": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "entity",
+                  "why"
+                ],
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "entités ou relations n-n source non reprises"
+            },
+            "new_only": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "entity",
+                  "why"
+                ],
+                "properties": {
+                  "entity": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "entités cible sans donnée reprise"
+            },
+            "rehearsals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "name",
+                  "data",
+                  "goal"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "data": {
+                    "enum": [
+                      "reelles",
+                      "anonymisees",
+                      "fictives"
+                    ]
+                  },
+                  "full_volume": {
+                    "type": "boolean"
+                  },
+                  "goal": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "protection": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "mesures pour des données personnelles réelles"
+                  }
+                }
+              }
+            },
+            "cutover": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "required": [
+                "window_hours",
+                "steps",
+                "rollback"
+              ],
+              "properties": {
+                "window_hours": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "fenêtre d'arrêt accordée"
+                },
+                "steps": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^_": {}
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "kind",
+                      "hours",
+                      "owner"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[A-Z]+[0-9]+$"
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "enum": [
+                          "arret",
+                          "extraction",
+                          "chargement",
+                          "controle",
+                          "go-no-go",
+                          "ouverture",
+                          "autre"
+                        ]
+                      },
+                      "hours": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "after": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "owner": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "rollback": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^_": {}
+                  },
+                  "required": [
+                    "until",
+                    "hours",
+                    "how"
+                  ],
+                  "properties": {
+                    "until": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "dernière étape après laquelle on peut encore revenir"
+                    },
+                    "hours": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "how": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Entités et champs repris, volume, durées, vagues de chargement, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "mappings",
+            "fields",
+            "volume",
+            "load_hours",
+            "personal",
+            "cutover_hours",
+            "load_waves",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "mappings": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fields": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "volume": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "load_hours": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "personal": {
+              "type": "integer",
+              "description": "champs de données personnelles repris"
+            },
+            "cutover_hours": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "load_waves": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "brouillon ou plan écrit ; volumes, débit ou fenêtre à revoir en avertissement",
+        "1": "plan invalide, champ ou entité oublié, inconnu ou incompatible, bascule incohérente ; aucun fichier produit"
+      }
+    }
+  ],
+  "requires": [
+    {
+      "skill": "data-model",
+      "script": "model_build.py",
+      "why": "valider les modèles source et cible contre leur schéma",
+      "optional": true
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "data-model",
+      "kind": "skill",
+      "when": "le modèle source ou cible manque : model_import.py depuis le SQL de l'existant, model_build.py pour la cible"
+    },
+    {
+      "to": "data-protection",
+      "kind": "skill",
+      "when": "des données personnelles sont reprises : durées de conservation et base légale à vérifier avant de les charger"
+    },
+    {
+      "to": "solution-estimate",
+      "kind": "skill",
+      "when": "la reprise se chiffre : un lot par système source, les répétitions et la bascule"
+    },
+    {
+      "to": "utilisateur",
+      "kind": "utilisateur",
+      "when": "le sort d'une donnée source ou la fenêtre d'arrêt n'est pas tranché par les documents"
+    }
+  ]
+}

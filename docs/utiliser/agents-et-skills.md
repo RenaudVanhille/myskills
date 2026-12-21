@@ -144,6 +144,7 @@ flowchart TD
 | `domain-design` | Domaines et contextes bornés (DDD), monolithe modulaire ou microservices |
 | `architecture-options` | 2 ou 3 options notées et comparées, ADR de la décision |
 | `data-model` | Modèle de données, dictionnaire et DDL PostgreSQL |
+| `data-migration` | Reprise des données : correspondance champ à champ, contrôles, répétitions, bascule et retour arrière |
 | `api-contract` | Contrats d'interface OpenAPI et AsyncAPI |
 | `migration-assessment` | Évaluation 6R d'un portefeuille d'applications pour une migration |
 | `transition-roadmap` | Feuille de route de transition, chemin critique, Gantt |
@@ -189,11 +190,4 @@ flowchart TD
 
 ## Skills et agents externes
 
-Installés à part et appelés par leur seul contrat d'interface
-(`shared/external/<nom>.contract.json`) ; myskills n'en copie pas le code.
-
-| Skill ou agent | Utilisé par | Installation |
-| --- | --- | --- |
-| agent `concepteur-deck` (powerpoint-skill, Reno), qui rend avec le skill `markdown-to-pptx` | `document-publisher` : `pptx_publish.py` (`markdown-publish`) prépare la demande (mode `convertir` ou `concevoir`), le lui passe, puis `--check` vérifie le `.pptx` et l'état de relecture | `install.sh` / `install.ps1` du projet powerpoint-skill (sans `--no-agents`), ou fichier de l'agent dans `CONCEPTEUR_DECK_AGENT` ; `check-prerequisites` (groupe `publication`) le cherche |
-| `graphify` (Graphify Labs, Apache-2.0) | `architecture-review` (`arch_review.py`) : graphe du code, `--code-only` par défaut (analyse locale) ; documents lus, sur demande, par le modèle du harness ou Ollama | `uv tool install graphifyy`, ou chemin de la commande dans `GRAPHIFY_BIN` ; `check-prerequisites` (groupe `revue`) le cherche |
-
+Voir [les skills et agents installés à part](skills-externes.md).
