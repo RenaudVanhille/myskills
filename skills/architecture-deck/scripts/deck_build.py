@@ -18,7 +18,14 @@ délègue ensuite à concepteur-deck avec pptx_publish.py (skill markdown-publis
 sont ceux d'options_build.py (skill architecture-options), appelé par son
 contrat (`requires`).
 
+Avec --readout synthese.json (readout.py, skill architecture-dossier), le support d'une restitution suit
+le public de la synthèse : en bref, proposition de valeur (commercial), décisions attendues, besoin,
+solution, bénéfices, coût (par parcours, coût complet et retour sur investissement repris de readout.py),
+risques, schémas du public visé, suite ; le deck d'options passe en annexe (entier pour un public
+technique, options et décision seulement sinon).
+
     uv run scripts/deck_build.py DOSSIER [--out presentation.md]
+                                 [--readout synthese.json [--journeys P.json] [--totals T.json] [--scenario ID]]
 """
 
 import argparse
@@ -29,7 +36,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
-from skill_paths import absent, find_script, load_module  # noqa: E402
+from skill_paths import absent, find_script, load_module, schema_of  # noqa: E402
 from spec_schema import check, input_schema, validate  # noqa: E402
 from text_tools import data_file, from_data  # noqa: E402
 
@@ -182,6 +189,81 @@ def build(folder: Path, spec: dict, criteria: list[dict], ranking: list[dict], c
     return "\n".join(lines).rstrip() + "\n", sections, images
 
 
+# Images d'une restitution par angle : schémas métier, et vues C4 pour un public technique.
+PICTURES = {"fonctionnel": ["schemas/*.png", "schemas/excalidraw/**/*.png", "schemas/process/**/*.png",
+                            "schemas/mermaid/**/*.png", "schemas/drawio/**/*.png"],
+            "commercial": ["schemas/*.png", "schemas/excalidraw/**/*.png", "schemas/process/**/*.png"],
+            "technique": ["schemas/c4/**/*.png", "schemas/*.png", "schemas/drawio/**/*.png", "schemas/mermaid/**/*.png"]}
+ANNEX = {"technique": None, "fonctionnel": ("Options étudiées", "Décision", "Recommandation"),
+         "commercial": ("Options étudiées", "Décision", "Recommandation")}
+
+
+def readout_deck(readout, spec: dict, journeys: dict | None, totals: dict | None, scenario: str | None,
+                 home: Path, out: Path, technical: str) -> tuple[str, int, int, str]:
+    """Support d'une restitution, dans l'ordre du discours de la synthèse ; le deck d'options en annexe."""
+    view = readout.angle(spec)
+    front = ["---", f"title: {json.dumps(short(spec['title'], 60), ensure_ascii=False)}",
+             f"subtitle: {json.dumps(short(spec['summary'], 140), ensure_ascii=False)}",
+             f"purpose: {'proposal' if view == 'commercial' else 'technical'}"]
+    front += {"commercial": ["trame: propale"], "technique": ["trame: comite-archi"]}.get(view, [])
+    lines, count, images = front + ["lang: fr", "---", "", f"# {spec['title']}", ""], 0, 0
+
+    def add(*args, **kwargs):
+        nonlocal count
+        lines.extend(section(*args, **kwargs))
+        count += 1
+
+    add("En bref", "statement", [spec["summary"]], part="La recommandation")
+    if spec.get("value"):
+        add("Notre proposition", "cards" if spec.get("differentiators") else "text",
+            [spec["value"], ""] + [f"- {short(d, 80)}" for d in spec.get("differentiators", [])])
+    add("Décisions attendues", "checklist",
+        [f"- **{short(d['question'], 90)}**" + (f" Pour le {d['due']}." if d.get("due") else "") for d in spec["decisions"]],
+        [f"{d['question']} Choix : {' ; '.join(d['options'])}." for d in spec["decisions"] if d.get("options")])
+    add("Le besoin", "text", [spec["need"]], part="La solution")
+    add("La solution proposée", "text", [spec["solution"]])
+    add("Ce que cela change", "table", table(["Bénéfice", "Exigences"],
+                                              [[short(b["text"], 90), ", ".join(b["refs"])] for b in spec["benefits"]]))
+    pictures = sorted({p for pattern in PICTURES[view] for p in home.glob(pattern) if p.is_file()})
+    for picture in pictures[:4 if view == "technique" else 2]:
+        rel = Path(os.path.relpath(picture, out.parent)).as_posix()
+        add(f"Schéma : {picture.stem.removesuffix('.drawio').replace('-', ' ')}", "image",
+            [f"![{picture.stem}]({rel})"])
+        images += 1
+    cost = []
+    if journeys:
+        ids = [s["id"] for s in journeys["scenarios"]]
+        index = ids.index(scenario) if scenario in ids else 0
+        cur = journeys["currency"]
+        value = (lambda x: readout.money(x["cost"], cur)) if cur else (lambda x: readout.days(x["days"]))
+        rows = sorted(journeys["journeys"], key=lambda j: -j["scenarios"][index]["share"])
+        cost += [f"- **{value(journeys['scenarios'][index])}** de réalisation"] + \
+            [f"- {short(j['title'], 50)} : {value(j['scenarios'][index])}" for j in rows[:PER_LIST]]
+    if spec.get("cost"):
+        cost.append(f"- {short(spec['cost']['text'], 90)} ({spec['cost']['source']})")
+    if spec.get("delay"):
+        cost.append(f"- Délai : {short(spec['delay']['text'], 80)} ({spec['delay']['source']})")
+    case = readout.business_case(totals, spec.get("gains", []), scenario) if totals else None
+    if case:
+        add("Coût complet et retour sur investissement", "stats", readout.case_lines(case),
+            [f"Gain : {g['text']}, {g['source']}." for g in spec.get("gains", [])], part="Le coût")
+    if cost:
+        add("Coût et délai", "stats", cost, part=None if case else "Le coût")
+    add("Risques et parades", "table", table(["Risque", "Parade"], [[short(r["text"], 70), short(r.get("mitigation", "–"), 70)]
+                                                                   for r in spec["risks"]]), part="La suite")
+    if spec.get("next_steps"):
+        add("Prochaines étapes", "timeline", [f"{n}. {short(s, 90)}" for n, s in enumerate(spec["next_steps"], 1)])
+    # Annexe : le deck d'options, entier pour un public technique, sinon options et décision seulement.
+    body = technical.split("\n---\n", 2)[-1].split("\n## ")[1:]
+    keep = [s for s in body if ANNEX[view] is None or s.startswith(ANNEX[view])]
+    for index, block in enumerate(keep):
+        head, _, rest = block.partition("\n")
+        rest = "\n".join(x for x in rest.split("\n") if not x.startswith("<!-- part:"))
+        lines += [f"## {head}"] + (["<!-- part: Annexe : les options étudiées -->"] if index == 0 else []) + [rest.rstrip(), ""]
+        count += 1
+    return "\n".join(lines).rstrip() + "\n", count, images, view
+
+
 def catalog_glossary(folder: Path, spec: dict) -> list[dict]:
     try:
         return json.loads(from_data(data_file(folder, "options.json").parent, spec.get("requirements", "exigences.json")).read_text(encoding="utf-8")) \
@@ -190,15 +272,49 @@ def catalog_glossary(folder: Path, spec: dict) -> list[dict]:
         return []
 
 
+def load_readout(args, errors: list[str], warnings: list[str]):
+    """Synthèse, chiffrage par parcours et totaux validés par readout.py (skill architecture-dossier, requires)."""
+    readout = load_module("architecture-dossier", "readout.py")
+    schema = schema_of("architecture-dossier", "readout.py")
+    if readout is None or schema is None:
+        errors.append(absent("architecture-dossier", "readout.py"))
+        return None
+    try:
+        synthese = json.loads(args.readout.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        errors.append(f"{args.readout} illisible : {error}")
+        return None
+    errors += [f"{args.readout.name} : {e}" for e in check(synthese, schema)]
+    journeys_path, totals_path = readout.pick(args.journeys), readout.pick(args.totals)
+    journeys = readout.load_json(journeys_path, "solution-estimate", "journeys_view.py", errors, warnings) \
+        if journeys_path else None
+    totals = None
+    if totals_path:
+        try:
+            totals = json.loads(totals_path.read_text(encoding="utf-8"))
+            errors += [f"{totals_path.name} : {e}" for e in check(totals, readout.TOTALS_SCHEMA)]
+        except (OSError, ValueError) as error:
+            errors.append(f"{totals_path} illisible : {error}")
+    if synthese.get("gains") and not totals_path and not errors:
+        errors.append("gains : le retour sur investissement demande le coût complet du chiffrage (--totals)")
+    return None if errors else (readout, synthese, journeys, totals)
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", type=Path, help="dossier du workflow (options.json, exigences, schemas/)")
     parser.add_argument("--out", type=Path, help="Markdown à écrire (défaut : DOSSIER/presentation.md)")
+    parser.add_argument("--readout", type=Path, help="synthese.json de readout.py : support de restitution pour son "
+                                                     "public, deck d'options en annexe")
+    parser.add_argument("--journeys", help="avec --readout : <nom>.parcours.json du chiffrage (motif sans fichier ignoré)")
+    parser.add_argument("--totals", help="avec --readout : <nom>.totaux.json du chiffrage, coût complet et retour sur "
+                                         "investissement (motif sans fichier ignoré)")
+    parser.add_argument("--scenario", help="avec --readout : hypothèse de production montrée (défaut : la première)")
     args = parser.parse_args()
     report = {"input": str(args.folder), "output": None, "sections": 0, "images": 0, "decided": None,
-              "errors": [], "warnings": []}
+              "angle": None, "errors": [], "warnings": []}
 
     def done(code: int) -> int:
         print(json.dumps(report, ensure_ascii=False))
@@ -234,8 +350,24 @@ def main() -> int:
     if errors:
         return done(1)
     out = args.out or args.folder / "presentation.md"
+    deck_warnings: list[str] = []
     text, report["sections"], report["images"] = build(args.folder.resolve(), spec, criteria, ranking, catalog,
-                                                       out.resolve(), report["warnings"])
+                                                       out.resolve(), deck_warnings)
+    if not args.readout:
+        report["warnings"] += deck_warnings
+    else:
+        found = load_readout(args, report["errors"], report["warnings"])
+        if found is None:
+            return done(1)
+        readout, synthese, journeys, totals = found
+        home = args.readout.resolve().parent
+        home = home.parent if home.name == "donnees" else home
+        text, report["sections"], report["images"], report["angle"] = readout_deck(
+            readout, synthese, journeys, totals, args.scenario, home, out.resolve(), text)
+        # Les schémas d'options ne sont dans le support qu'en annexe technique entière.
+        report["warnings"] += deck_warnings if report["angle"] == "technique" else []
+        if not report["images"]:
+            report["warnings"].append("aucun schéma de la restitution dans le support (schemas/**/*.png)")
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)

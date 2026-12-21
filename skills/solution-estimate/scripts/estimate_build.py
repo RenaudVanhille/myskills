@@ -1008,6 +1008,18 @@ def main() -> int:
         phase_file = out_dir / f"{stem}.phases.json"
         errors += estimate_phases.write(phase_file, phases)
         report["outputs"].append(str(phase_file))
+    if priced:
+        # Totaux par hypothèse, repris tels quels par la restitution (readout.py --totals) : coût complet sans recalcul.
+        sums = out_dir / f"{stem}.totaux.json"
+        totals = {"currency": spec.get("currency", "€"), "horizon": found["totals"]["tco"]["years"],
+                  "scenarios": [{"id": s["id"], "name": s["name"], "build": s["build"]["cost"],
+                                 "monthly": s["operate"]["monthly"], "tco": s["tco"]["total"]}
+                                for s in found["scenarios"]]}
+        with open(sums, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(totals, handle, ensure_ascii=False, indent=1)
+        if json.loads(sums.read_text(encoding="utf-8")) != totals:
+            errors.append(f"{sums.name} : relecture différente des totaux calculés")
+        report["outputs"].append(str(sums))
     if view:
         trip = out_dir / f"{stem}.parcours.json"
         with open(trip, "w", encoding="utf-8", newline="\n") as handle:
