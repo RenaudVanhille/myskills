@@ -22,7 +22,7 @@ Un argument à motif (`parcours*.md`) sans fichier est ignoré : les pièces
 facultatives d'un workflow se passent sans condition.
 
     uv run scripts/readability.py FICHIER.md... [--terms termes.json]... [--glossary glossaire.md]
-                                  [--audience metier|technique] [--max-words 25] [--strict] | --schema
+                                  [--audience PUBLIC | --spec synthese.json] [--max-words 25] [--strict] | --schema
 """
 
 import argparse
@@ -44,6 +44,10 @@ WORD = re.compile(r"[\wÀ-ÿœæ'’-]+")
 # Sigle : au moins deux majuscules, sans tiret ni chiffre qui en ferait un identifiant (EF-001, UJ1).
 ACRONYM = re.compile(r"(?<![\w/-])([A-Z][A-Za-z]*[A-Z][A-Za-z]*)(?![\w/-]*\d)(?![-\w])")
 IDENTIFIER = re.compile(r"^[A-Z]+\d+$")
+
+# Public de synthese.json (readout.py) -> contrôle : metier signale le jargon, technique les seuls sigles et phrases.
+PUBLICS = {"metier": "metier", "mixte": "metier", "direction": "metier", "commercial": "metier",
+           "technique": "technique", "comite": "technique"}
 
 
 def expand(patterns: list[str]) -> list[Path]:
@@ -183,14 +187,26 @@ def main() -> int:
                         help="termes et définitions : termes.json, ou exigences.json (son glossaire) ; répétable, "
                              "motif sans fichier ignoré")
     parser.add_argument("--glossary", type=Path, help="glossaire Markdown des termes rencontrés")
-    parser.add_argument("--audience", choices=["metier", "technique"], default="metier",
-                        help="metier (défaut) : jargon signalé ; technique : sigles et phrases seulement")
+    parser.add_argument("--audience", choices=sorted(PUBLICS), default=None,
+                        help="public : metier (défaut), mixte, direction, commercial : jargon signalé ; technique, "
+                             "comite : sigles et phrases seulement")
+    parser.add_argument("--spec", help="synthese.json de readout.py : public lu dans son champ audience (motif sans "
+                                       "fichier ignoré) ; --audience l'emporte")
     parser.add_argument("--max-words", type=int, default=25, help="mots au plus par phrase (défaut 25)")
     parser.add_argument("--strict", action="store_true",
                         help="sigle sans définition : erreur, et aucun glossaire produit")
     parser.add_argument("--schema", action="store_true",
                         help="affiche le schéma JSON du fichier de termes sur une ligne, puis s'arrête")
     args = parser.parse_args()
+    spec_file = next(iter(sorted(Path().glob(args.spec))), None) if args.spec and any(c in args.spec for c in "*?[") \
+        else (Path(args.spec) if args.spec else None)
+    public = args.audience
+    if public is None and spec_file and spec_file.is_file():
+        try:
+            public = json.loads(spec_file.read_text(encoding="utf-8")).get("audience")
+        except ValueError:
+            public = None
+    args.audience = PUBLICS.get(public or "metier", "metier")
     if args.schema:
         print_schema(__file__)
         return 0
