@@ -1,0 +1,25 @@
+{
+  "title": "Plateforme de rendez-vous d'Aubrelac",
+  "currency": "€",
+  "rate": 650,
+  "risks": [
+    {"id": "RSK-01", "title": "API de l'agenda métier instable", "category": "technique",
+     "cause": "API du progiciel d'agenda non documentée", "consequence": "intégration à reprendre",
+     "probability": 40, "impact": {"days": 30}, "response": "reduire",
+     "mitigation": "Prototype d'intégration au premier sprint", "mitigation_cost": {"days": 5}, "owner": "Architecte",
+     "residual": {"probability": 15, "impact": {"days": 20}}, "refs": ["EF-001"]},
+    {"id": "RSK-02", "title": "Retard de mise à disposition des environnements", "category": "fournisseur",
+     "probability": "moyenne", "impact": {"days": 15}, "response": "transferer",
+     "mitigation": "Pénalité de retard dans le contrat d'hébergement", "owner": "Chef de projet",
+     "residual": {"probability": "moyenne", "impact": {"days": 5}}},
+    {"id": "RSK-03", "title": "Pénalités pour indisponibilité", "category": "exploitation",
+     "probability": "faible", "impact": {"cost": 40000}, "response": "accepter",
+     "why": "Plafonnées à 5 % du montant annuel"},
+    {"id": "RSK-04", "title": "Reprise des données historiques", "category": "perimetre",
+     "probability": 50, "impact": {"days": 10, "cost": 2000}, "response": "eviter",
+     "mitigation": "Reprise exclue de l'offre (hypothèse H-03)", "owner": "Directeur de projet",
+     "residual": {"probability": 5, "impact": {"days": 10}}},
+    {"id": "RSK-05", "title": "Faille dans la bibliothèque d'authentification", "category": "securite",
+     "probability": 10, "impact": {"days": 4}, "response": "accepter", "status": "clos"}
+  ]
+}
