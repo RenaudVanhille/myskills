@@ -1,0 +1,76 @@
+{
+ "name": "scenarios-test",
+ "title": "Options puis scénarios chiffrés",
+ "description": "Définition de test : étape sur demande.",
+ "stages": [
+  {
+   "id": "options",
+   "label": "Options",
+   "level": "simple",
+   "skills": [
+    "architecture-options"
+   ],
+   "deliverables": [
+    "donnees/options.json"
+   ]
+  },
+  {
+   "id": "scenarios",
+   "label": "Scénarios chiffrés",
+   "level": "moyen",
+   "on_request": true,
+   "skills": [
+    "solution-estimate"
+   ],
+   "inputs": [
+    "donnees/options.json"
+   ],
+   "deliverables": [
+    "donnees/scenario-*.json",
+    "scenarios.md"
+   ],
+   "optional": [
+    "scenarios/*.md"
+   ],
+   "checks": [
+    "solutions_compare.py donnees"
+   ],
+   "run": [
+    {
+     "skill": "solution-estimate",
+     "script": "solutions_compare.py",
+     "args": [
+      "donnees"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "chiffrage",
+   "label": "Chiffrage",
+   "level": "moyen",
+   "skills": [
+    "solution-estimate"
+   ],
+   "deliverables": [
+    "donnees/chiffrage.json",
+    "variantes.md"
+   ],
+   "checks": [
+    "solutions_compare.py donnees --final donnees/chiffrage.json"
+   ],
+   "run": [
+    {
+     "skill": "solution-estimate",
+     "script": "solutions_compare.py",
+     "args": [
+      "donnees",
+      "--final",
+      "donnees/chiffrage.json"
+     ],
+     "if": "donnees/scenario-*.json"
+    }
+   ]
+  }
+ ]
+}
