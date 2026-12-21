@@ -1,0 +1,53 @@
+{
+ "title": "X",
+ "requirements": "exigences.json",
+ "years": 0,
+ "products": [
+  {
+   "id": "alpha",
+   "name": "Alpha",
+   "kind": "saas",
+   "costs": {
+    "license_year": 40000,
+    "setup_days": 60,
+    "indexation": 3
+   },
+   "lockin": {
+    "donnees": {
+     "score": 3,
+     "why": "noté en atelier"
+    },
+    "interfaces": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "contrat": {
+     "score": 4,
+     "why": "noté en atelier"
+    },
+    "editeur": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "competences": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "souverainete": {
+     "score": 4,
+     "why": "noté en atelier"
+    }
+   }
+  }
+ ],
+ "answers": [
+  {
+   "ref": "EF-001",
+   "fits": {
+    "alpha": {
+     "fit": "standart"
+    }
+   }
+  }
+ ]
+}

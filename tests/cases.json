@@ -2049,6 +2049,16 @@
         {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{fixtures}/data-migration/invalide.json"], "exit": 1, "report_contains": {"errors": "big-bang"}}
       ],
       "files": ["reprise.md", "reprise.csv", "b/reprise.json"],
-      "contains": {"reprise.md": ["| statut | etat | transcodage (A → actif, S → suspendu) |", "Somme de montant dans la source = somme de montant dans la cible", "Retour arrière possible jusqu'à la fin de B5 (H+12,5), en 2 h", "- fax : plus utilisé"], "b/reprise.json": ["Preference", "(obligatoire)"]}}
+      "contains": {"reprise.md": ["| statut | etat | transcodage (A → actif, S → suspendu) |", "Somme de montant dans la source = somme de montant dans la cible", "Retour arrière possible jusqu'à la fin de B5 (H+12,5), en 2 h", "- fax : plus utilisé"], "b/reprise.json": ["Preference", "(obligatoire)"]}},
+    {"id": "software-selection", "skill": "software-selection", "_note": "Choix de progiciel : grille tirée du catalogue, une couverture affirmée sans preuve, un couple exigence-produit oublié, un spécifique sans charge ou une exigence inconnue refusés ; produit écarté pour une indispensable absente, coût complet indexé, dépendance, classement et questions aux éditeurs calculés.",
+      "steps": [
+        {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{out}/b/progiciels.json", "--draft", "--requirements", "{fixtures}/software-selection/exigences.json", "--products", "Alpha,Bêta"], "exit": 0, "report": {"errors": [], "requirements": 4, "products": 2}},
+        {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{out}/b/progiciels.json"], "exit": 1, "report_contains": {"errors": "dépendance laissée au brouillon"}},
+        {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{fixtures}/software-selection/progiciels.json", "--out-dir", "{out}"], "exit": 0, "report": {"errors": [], "rejected": {"beta": ["EF-002"]}, "ranking.0.id": "alpha"}, "report_contains": {"warnings": "statut inconnu"}},
+        {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{fixtures}/software-selection/incoherent.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "couverture affirmée sans preuve"}},
+        {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{fixtures}/software-selection/invalide.json"], "exit": 1, "report_contains": {"errors": "vouliez-vous « standard »"}}
+      ],
+      "files": ["progiciels.md", "progiciels.csv"],
+      "contains": {"progiciels.md": ["Bêta est écarté : EF-002, indispensable et non couverte", "| Alpha | EF-003 Exporter en tableur | la fonction existe-t-elle", "à montrer en démonstration"]}}
   ]
 }

@@ -67,6 +67,7 @@
     {"prompt": "Vérifie que l'architecture du portail de l'assureur est conforme à DORA et NIS2 et donne le plan d'actions", "skill": "regulatory-compliance"},
     {"prompt": "Fais l'audit RGAA de ces pages et la déclaration d'accessibilité.", "skill": "accessibility-audit"},
     {"prompt": "Vérifie l'accessibilité de notre site avant la mise en ligne.", "skill": "accessibility-audit"},
-    {"prompt": "Prépare la reprise des données de l'ancienne application vers la nouvelle, avec la correspondance des champs et le plan de bascule.", "skill": "data-migration"}
+    {"prompt": "Prépare la reprise des données de l'ancienne application vers la nouvelle, avec la correspondance des champs et le plan de bascule.", "skill": "data-migration"},
+    {"prompt": "Compare ces trois progiciels du marché à nos exigences, avec le coût sur 5 ans, et dis s'il vaut mieux acheter ou développer.", "skill": "software-selection"}
   ]
 }

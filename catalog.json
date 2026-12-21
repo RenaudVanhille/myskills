@@ -1922,6 +1922,37 @@
       ]
     },
     {
+      "skill": "software-selection",
+      "level": "complexe",
+      "description": "Compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, aux exigences : adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).",
+      "path": "skills/software-selection",
+      "contract": "skills/software-selection/contract.json",
+      "inputs": [
+        "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
+        "Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance"
+      ],
+      "outputs": [
+        "<nom>.md : comparaison, adéquation par exigence, dépendance à l'éditeur, questions aux éditeurs",
+        "<nom>.csv : une ligne par exigence et par produit, séparateur point-virgule, relue par le script"
+      ],
+      "scripts": [
+        {
+          "name": "selection_build.py",
+          "role": "Avec --draft, écrit la grille à évaluer depuis le catalogue d'exigences ; sinon contrôle que chaque exigence est évaluée pour chaque produit, avec preuve ou charge ; calcule l'adéquation pondérée par priorité, écarte un produit à qui manque une exigence indispensable, le coût complet sur l'horizon, le risque de dépendance, le classement et les critères qui le renversent ; écrit <nom>.md et <nom>.csv."
+        }
+      ],
+      "requires": [
+        "requirements-catalog"
+      ],
+      "handoffs": [
+        "requirements-catalog",
+        "architecture-options",
+        "solution-estimate",
+        "risk-register",
+        "utilisateur"
+      ]
+    },
+    {
       "skill": "solution-estimate",
       "level": "complexe",
       "description": "Chiffre une solution à partir du catalogue d'exigences et de l'option d'architecture retenue : charge de réalisation par lot, phase et profil (estimation à trois points, fourchette calculée), pilotage et provision, coût d'infrastructure, maintenance et exploitation, coût total sur plusieurs années, budget tenu ou dépassé, le tout en trois hypothèses de production comparées (sans IA, avec IA, dev IA natif), et un plan de charge par tâche (complexité, jours, heures), seul produit sans taux journaliers. Les calculs et les contrôles de couverture sont faits par script. À utiliser pour chiffrer un projet, estimer une charge, un budget, un coût d'infrastructure, un coût total de possession ou le gain d'un développement assisté par l'IA.",
