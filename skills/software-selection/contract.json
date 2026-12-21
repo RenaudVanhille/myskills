@@ -651,7 +651,7 @@
             },
             "brief": {
               "type": "object",
-              "description": "seul contenu qui peut sortir : catégorie, date, recherches, critères"
+              "description": "seul contenu à donner à product-scout : catégorie, date, recherches, critères"
             },
             "retained": {
               "type": "array",
@@ -711,6 +711,11 @@
     }
   ],
   "handoffs": [
+    {
+      "to": "product-scout",
+      "kind": "agent",
+      "when": "la présélection a besoin de candidats du marché : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre"
+    },
     {
       "to": "requirements-catalog",
       "kind": "skill",

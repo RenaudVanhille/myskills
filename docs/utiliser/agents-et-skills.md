@@ -33,6 +33,7 @@ flowchart TD
     publisher["document-publisher (export)"]
     ui["ui-designer"]
     jury["tender-evaluator (jury blanc)"]
+    scout["product-scout (web seulement)"]
   end
   subgraph g3["Skills"]
     s_import["Import : doc-to-markdown, markdown-to-obsidian"]
@@ -70,6 +71,7 @@ flowchart TD
   publisher -->|"appelle"| s_publi
   orientation -->|"passe la main"| jury
   jury -->|"appelle"| s_archi
+  s_archi -->|"fiche générique"| scout
   s_import -->|"lit"| docs
   s_archi -->|"écrit"| vault
   s_revue -->|"écrit"| vault
@@ -101,6 +103,7 @@ flowchart TD
 | `backend-estimator` | Expert du chiffrage backend : lots par ressource, opération, événement, intégration |
 | `ui-designer` | UX/UI : maquettes en image reproduites en HTML/CSS, design system, revue UX, lots frontend |
 | `tender-evaluator` | Jury blanc d'une offre : note pondérée des critères du règlement, forces prouvées, points à gagner |
+| `product-scout` | Recherche web de logiciels du marché, sans accès aux documents ; lancé par `software-selection` |
 
 ## Skills
 

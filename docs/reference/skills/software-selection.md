@@ -65,6 +65,7 @@ Codes de sortie : 0 brouillon, fiche ou présélection écrite ; 1 description i
 ## Liens avec les autres skills et agents
 
 - Utilise [`requirements-catalog`](requirements-catalog.md) (`req_build.py`, facultatif) : valider le catalogue d'exigences contre son schéma.
+- Passe la main à [`product-scout`](../agents/product-scout.md) : la présélection a besoin de candidats du marché : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre.
 - Passe la main à [`requirements-catalog`](requirements-catalog.md) : aucun catalogue d'exigences : l'établir avant de comparer.
 - Passe la main à [`architecture-options`](architecture-options.md) : le produit retenu entre dans une option d'architecture à comparer aux autres.
 - Passe la main à [`solution-estimate`](solution-estimate.md) : l'intégration du produit retenu se chiffre en détail.

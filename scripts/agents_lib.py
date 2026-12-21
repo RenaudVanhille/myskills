@@ -43,6 +43,12 @@ def agent_level(name: str) -> str:
     return contract["level"]
 
 
+def web_only(name: str) -> bool:
+    """Agent de recherche web (access: web dans son contrat) : le web pour seul outil, ni fichiers ni commandes."""
+    contract = json.loads((AGENTS_SRC / f"{name}.contract.json").read_text(encoding="utf-8"))
+    return contract.get("access") == "web"
+
+
 def model_for(level: str, flavor: str) -> str | list[str] | None:
     """Modèle du niveau pour l'outil : un nom, une liste de replis dans l'ordre, ou None (modèle de la session)."""
     if level in OVERRIDES.get(flavor, {}):
@@ -87,6 +93,27 @@ def levels_text(level: str, flavor: str) -> str:
         "d'un shell neuf, une variable ou une fonction d'un appel précédent y est",
         "vide. Lis le rapport JSON tel quel, sans tube vers un autre programme : le",
         "tube masque le code de sortie et l'erreur du script."])
+
+
+# Outils d'un agent de recherche web, par outil : rien d'autre que le web. Hermes n'a pas d'agents (l'agent y
+# deviendrait un skill de la session, qui lit les documents) : l'agent n'y est pas installé.
+# Sources : docs Claude Code (sub-agents : tools est une liste fermée), GitHub Copilot (custom-agents-configuration,
+# alias web), OpenCode (permissions, la dernière règle gagne), Kiro (configuration-reference), lues le 2026-12-21.
+WEB_TOOLS = {"claude": ["tools: WebSearch, WebFetch", "omitClaudeMd: true"],
+             "copilot": ["tools: ['web']"],
+             "opencode": ["mode: subagent", "permission:", '  "*": deny', "  webfetch: allow", "  websearch: allow"],
+             "kiro": ['tools: ["web"]', 'excludedTools: ["read", "write", "shell", "subagent"]']}
+
+
+def render_web_agent(name: str, desc: str, body: str, flavor: str) -> str:
+    if flavor not in WEB_TOOLS:
+        raise ValueError(f"agent {name} : pas de version {flavor}, l'accès au web n'y serait pas isolé")
+    level = agent_level(name)
+    model = model_for(level, flavor)
+    lines = ["---"] + ([] if flavor == "opencode" else [f"name: {name}"]) + [f"description: {desc}", *WEB_TOOLS[flavor]]
+    if model:
+        lines.append(f"model: {model_yaml(model) if flavor == 'copilot' else model_name(model)}")
+    return "\n".join(lines) + "\n---\n" + body.replace(MARKER, f"Ton niveau est **{level}**. Ne lance aucun sous-agent.")
 
 
 def delegation_text(flavor: str) -> str:
@@ -145,6 +172,8 @@ def render_agent(path: Path, flavor: str, skills_dir: str = ".kiro/skills") -> s
     ~/.kiro/skills en global)."""
     meta, body = parse_agent(path)
     name, desc = meta["name"], meta["description"]
+    if web_only(name):
+        return render_web_agent(name, desc, body, flavor)
     level = agent_level(name)
     body = body.replace(MARKER, levels_text(level, flavor)).replace(DELEGATION, delegation_text(flavor))
     model = model_for(level, flavor)

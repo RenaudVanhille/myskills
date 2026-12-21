@@ -7,9 +7,11 @@
   "required": ["agent", "level", "receives", "produces", "handoffs"],
   "additionalProperties": false,
   "properties": {
-    "agent": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "tender-evaluator"]},
+    "agent": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "tender-evaluator", "product-scout"]},
     "level": {"enum": ["simple", "moyen", "complexe"],
               "description": "Niveau par défaut de l'agent : shared/models.json en tire son modèle dans chaque outil."},
+    "access": {"enum": ["web"],
+               "description": "Agent de recherche web : le web pour seul outil, ni fichiers ni commandes ni skills (AGENTS.md, section 4)."},
     "receives": {"type": "array", "items": {"type": "string"}, "minItems": 1},
     "produces": {"type": "array", "items": {"type": "string"}, "minItems": 1},
     "never": {"type": "array", "items": {"type": "string"}, "description": "Ce que l'agent ne fait jamais."},
