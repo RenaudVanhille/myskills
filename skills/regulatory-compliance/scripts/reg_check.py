@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from spec_schema import print_schema, validate  # noqa: E402
+from text_tools import beside, from_data  # noqa: E402
 
 REFERENCE = Path(__file__).resolve().parent.parent / "references" / "referentiels.json"
 STATUS = {"couvert": "couvert", "partiel": "partiel", "non-couvert": "non couvert", "non-applicable": "non applicable",
@@ -103,7 +104,7 @@ def check(spec: dict, ref: dict, base: Path, known_req: set | None, known_threat
                 errors.append(f"{cid} : exigence {proof['requirement']} absente d'exigences.json")
             if "threat" in proof and known_threats is not None and proof["threat"] not in known_threats:
                 errors.append(f"{cid} : menace {proof['threat']} absente du modèle de menaces")
-            if "file" in proof and not (base / proof["file"]).is_file():
+            if "file" in proof and not from_data(base, proof["file"]).is_file():
                 errors.append(f"{cid} : preuve {proof['file']} introuvable dans le dossier")
         if status in ("non-couvert", "partiel") and not (item.get("action") and item.get("owner") and item.get("due")):
             errors.append(f"{cid} : écart sans action, propriétaire ou échéance (action, owner, due)")
@@ -233,7 +234,7 @@ def main() -> int:
         return done()
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    md, table = out_dir / f"{args.spec.stem}.md", out_dir / f"{args.spec.stem}.csv"
+    md, table = beside(out_dir / f"{args.spec.stem}.md"), out_dir / f"{args.spec.stem}.csv"
     md.write_text(render(spec, ref, rows), encoding="utf-8", newline="\n")
     write_csv(table, rows, errors)
     for fw in spec["frameworks"]:

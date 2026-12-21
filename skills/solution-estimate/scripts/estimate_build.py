@@ -1013,6 +1013,7 @@ def main() -> int:
         sums = out_dir / f"{stem}.totaux.json"
         totals = {"currency": spec.get("currency", "€"), "horizon": found["totals"]["tco"]["years"],
                   "scenarios": [{"id": s["id"], "name": s["name"], "build": s["build"]["cost"],
+                                 "contingency": s["build"]["contingency"],
                                  "monthly": s["operate"]["monthly"], "tco": s["tco"]["total"]}
                                 for s in found["scenarios"]]}
         with open(sums, "w", encoding="utf-8", newline="\n") as handle:

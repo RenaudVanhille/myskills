@@ -4,16 +4,16 @@
   {
    "name": "architecture-reviewer",
    "level": "complexe",
-   "description": "Revoit une architecture logicielle ou solution (revue ATAM : scénarios de qualité, risques, compromis, décisions, traçabilité des exigences, code comparé à l'architecture avec graphify en local) et la sécurité et la qualité d'une architecture cloud décrite en JSON : modèle de menaces STRIDE et revue Well-Architected d'AWS, Azure et Google Cloud (piliers et conventions de schéma), et la protection des données d'une solution : registre des traitements et analyse d'impact RGPD (AIPD).",
+   "description": "Revoit une architecture logicielle ou solution (revue ATAM : scénarios de qualité, risques, compromis, décisions, traçabilité des exigences, code comparé à l'architecture avec graphify en local) et la sécurité et la qualité d'une architecture cloud décrite en JSON : modèle de menaces STRIDE et revue Well-Architected d'AWS, Azure et Google Cloud (piliers et conventions de schéma), et la protection des données d'une solution : registre des traitements et analyse d'impact RGPD (AIPD), obligations DORA et NIS2, écoconception RGESN.",
    "receives": [
     "Pour une revue d'architecture logicielle ou solution : l'option d'architecture-options (options.json et son id) ou les composants et flux, le catalogue d'exigences, les décisions (ADR) et, s'il existe, le dossier du code",
     "La description JSON d'une architecture cloud (celle de cloud_build.py) : schéma existant, option d'architecture-options (schemas/option-<id>.cloud.json) ou description tirée du code (iac_import.py)",
-    "Ce que l'utilisateur veut : revue d'architecture, modèle de menaces STRIDE, revue Well-Architected des piliers, conventions du schéma, registre et AIPD RGPD, ou tout",
+    "Ce que l'utilisateur veut : revue d'architecture, modèle de menaces STRIDE, revue Well-Architected des piliers, conventions du schéma, registre et AIPD RGPD, obligations DORA et NIS2, écoconception RGESN, ou tout",
     "Pour le RGPD : les traitements (finalités, personnes, données, destinataires, durées) connus ou à déduire des exigences et des flux",
     "Les contraintes connues (sécurité, conformité, écarts déjà acceptés et leur raison)",
     "Pour plusieurs dépôts (microservices) : les dépôts de la mission (mission.json, un par service, commit figé) ou code.repos"
    ],
-   "match": "Revoit une architecture logicielle ou solution (revue ATAM : scénarios de qualité, risques, compromis, décisions, traçabilité des exigences, code comparé à l'architecture avec graphify en local) et la sécurité et la qualité d'une architecture cloud décrite en JSON : modèle de menaces STRIDE et revue Well-Architected d'AWS, Azure et Google Cloud (piliers et conventions de schéma), et la protection des données d'une solution : registre des traitements et analyse d'impact RGPD (AIPD). Trie les constats, propose les corrections, rend un avis et fait accepter les écarts par l'utilisateur. Adapte l'effort de chaque action pour limiter les coûts."
+   "match": "Revoit une architecture logicielle ou solution (revue ATAM : scénarios de qualité, risques, compromis, décisions, traçabilité des exigences, code comparé à l'architecture avec graphify en local) et la sécurité et la qualité d'une architecture cloud décrite en JSON : modèle de menaces STRIDE et revue Well-Architected d'AWS, Azure et Google Cloud (piliers et conventions de schéma), et la protection des données d'une solution : registre des traitements et analyse d'impact RGPD (AIPD), obligations DORA et NIS2, écoconception RGESN. Trie les constats, propose les corrections, rend un avis et fait accepter les écarts par l'utilisateur. Adapte l'effort de chaque action pour limiter les coûts."
   },
   {
    "name": "architecture-workflow",
@@ -76,7 +76,8 @@
     "Le catalogue d'exigences validé (exigences.json de requirements-catalog)",
     "Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là",
     "Ce que l'utilisateur veut chiffrer et les données connues : taux journaliers des profils, horizon, budget, devis ou grilles tarifaires, contraintes de planning",
-    "Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer"
+    "Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer",
+    "Pour le registre des risques : le dépouillement (ao.json), la revue d'architecture et le chiffrage validé"
    ],
    "match": "Chiffre une solution à partir du catalogue d'exigences et de l'option d'architecture retenue : confie le découpage du frontend et du backend à des agents experts en parallèle, fusionne leurs lots, estime le reste à trois points, pose les hypothèses d'infrastructure et de run, fait calculer par script la charge, la fourchette, le réemploi, le coût total et le respect du budget, puis fait challenger le chiffrage (marges cumulées, lots gonflés ou semblables) avant de le rendre. Adapte l'effort de chaque action pour limiter les coûts."
   },
@@ -130,7 +131,7 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
+   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
    "stages": [
     "documents",
     "depouillement (facultative)",
@@ -146,17 +147,21 @@
     "exploitation (facultative)",
     "backend (facultative)",
     "chiffrage (facultative)",
+    "risques (facultative)",
     "conformite (facultative)",
     "planning (facultative)",
+    "ecoconception (facultative)",
     "registre",
     "note-offre (facultative)",
     "memoire (facultative)",
-    "soutenance (facultative)"
+    "jury (facultative)",
+    "soutenance (facultative)",
+    "controle-offre"
    ],
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Support de soutenance architecture-deck"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
   },
   {
    "name": "cadrage",
@@ -203,19 +208,20 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Conformité d'une architecture : sécurité, RGPD et hébergement",
-   "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, puis le plan d'actions qui en découle.",
+   "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obligations DORA et NIS2 facultatives, puis le plan d'actions qui en découle.",
    "stages": [
     "exigences",
     "description",
     "menaces",
     "rgpd",
+    "reglementaire (facultative)",
     "plan"
    ],
    "inputs": [
     "documents/*",
     "sources/*.md"
    ],
-   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Description cloud cloud-architecture diagram-export Menaces STRIDE et qualification de l'hébergement Registre des traitements et AIPD Plan d'actions et dossier de conformité architecture-dossier"
+   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Description cloud cloud-architecture diagram-export Menaces STRIDE et qualification de l'hébergement Registre des traitements et AIPD Obligations DORA et NIS2 Plan d'actions et dossier de conformité architecture-dossier"
   },
   {
    "name": "documentation",
@@ -411,7 +417,7 @@
     "Dossier d'un workflow d'architecture (livrables validés : exigences.md, options.md, ADR, schémas PNG, revue, menaces, Well-Architected, chiffrage, journal)",
     "synthese.md : la synthèse pour le comité, seule pièce écrite pour le dossier",
     "Facultatif : un gabarit de sections (JSON) propre à l'organisation",
-    "Pour actions.py : les revues déjà produites du dossier (*.wa.md, *.threats.md, *.aipd.md, revue.md) ; facultatif, l'affectation (responsable, échéance) en JSON",
+    "Pour actions.py : les revues déjà produites du dossier (*.wa.md, *.threats.md, *.aipd.md, reglementaire.md, revue.md) ; facultatif, l'affectation (responsable, échéance) en JSON",
     "Pour un mémoire technique : le dépouillement ao.json (tender-response) et les sections écrites dans memoire/ (gabarit memoire)",
     "Pour une restitution : synthese.json (besoin, solution, bénéfices reliés aux exigences, coût et délai sourcés, trois risques au plus, décisions attendues), le catalogue exigences.json et, s'il existe, le chiffrage par parcours <nom>.parcours.json ; facultatif, termes.json (sigles et jargon propres au projet)"
    ],

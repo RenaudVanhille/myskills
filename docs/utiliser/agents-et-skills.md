@@ -96,8 +96,8 @@ flowchart TD
 | `document-extractor` | Import : PDF, Office, images, vidéos et audio vers Markdown ou Obsidian |
 | `document-publisher` | Export : Markdown vers Word, PowerPoint, HTML ou XWiki, rendu relu |
 | `schema-designer` | Choisit le bon format de schéma selon le public et la destination, puis valide le rendu |
-| `architecture-reviewer` | Revues : ATAM, menaces STRIDE, Well-Architected, RGPD ; constats triés et avis |
-| `solution-estimator` | Chiffrage de la solution retenue, en confiant frontend et backend à deux experts |
+| `architecture-reviewer` | Revues : ATAM, menaces STRIDE, Well-Architected, RGPD, DORA et NIS2, RGESN ; constats triés et avis |
+| `solution-estimator` | Chiffrage de la solution retenue, en confiant frontend et backend à deux experts, et registre des risques |
 | `backend-estimator` | Expert du chiffrage backend : lots par ressource, opération, événement, intégration |
 | `ui-designer` | UX/UI : maquettes en image reproduites en HTML/CSS, design system, revue UX, lots frontend |
 | `tender-evaluator` | Jury blanc d'une offre : note pondérée des critères du règlement, forces prouvées, points à gagner |

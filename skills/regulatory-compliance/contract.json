@@ -21,7 +21,7 @@
         "--title": "avec --draft : titre de la solution",
         "--requirements": "exigences.json : indices du brouillon, exigences citées en preuve vérifiées",
         "--threats": "<sujet>.threats.json de threat-model : menaces citées en preuve vérifiées",
-        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
         "--schema": "affiche le schéma JSON de la grille sur une ligne, puis s'arrête"
       },
       "input": {
@@ -197,6 +197,11 @@
       "to": "data-protection",
       "kind": "skill",
       "when": "la solution traite des données personnelles : registre et AIPD RGPD en plus de DORA et NIS2"
+    },
+    {
+      "to": "risk-register",
+      "kind": "skill",
+      "when": "un écart à une obligation pèse sur l'offre ou le projet : le chiffrer comme risque réglementaire"
     }
   ]
 }

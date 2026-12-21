@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from spec_schema import print_schema, validate  # noqa: E402
+from text_tools import beside  # noqa: E402
 
 FACTORS = Path(__file__).resolve().parent.parent / "references" / "empreinte.json"
 HOURS = 8760
@@ -149,7 +150,7 @@ def main() -> int:
             rows.append(row)
     if errors:
         return done()
-    out = args.out or args.spec.with_suffix(".md")
+    out = args.out or beside(args.spec.with_suffix(".md"))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(spec["title"], rows, factors), encoding="utf-8", newline="\n")
     best = min(rows, key=lambda r: r["co2_kg"])

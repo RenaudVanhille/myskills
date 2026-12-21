@@ -36,7 +36,7 @@ uv run scripts/rgesn_review.py evaluation.json [--out-dir DOSSIER] [--requiremen
 | `--draft` | écrit la grille des 78 critères à évaluer, jamais par-dessus un fichier existant |
 | `--service` | nom du service évalué (avec --draft) |
 | `--no-ml` | avec --draft : critères d'entraînement et d'inférence (thématique Apprentissage) non applicables |
-| `--out-dir` | dossier des fichiers produits (défaut : celui du .json) |
+| `--out-dir` | dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow) |
 | `--requirements` | exigences.json : références des critères vérifiées |
 | `--schema` | affiche le schéma JSON de la grille sur une ligne, puis s'arrête |
 
@@ -53,7 +53,7 @@ uv run scripts/footprint.py empreinte.json [--out empreinte.md] | --schema
 | Option | Effet |
 | --- | --- |
 | `empreinte.json` | options à comparer, chemins des dimensionnements relatifs à ce fichier |
-| `--out` | livrable (défaut : &lt;nom&gt;.md à côté du .json) |
+| `--out` | livrable (défaut : &lt;nom&gt;.md à côté du .json ; depuis donnees/, le .md va à la racine du workflow) |
 | `--schema` | affiche le schéma JSON de la description sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 empreinte écrite (PUE par défaut d'un hébergeur hors liste en avertissement) ; 1 description invalide, option en double, dimensionnement illisible, pays sans intensité connue, valeur propre sans source ; aucun fichier produit.

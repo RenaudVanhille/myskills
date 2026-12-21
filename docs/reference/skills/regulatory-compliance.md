@@ -36,7 +36,7 @@ uv run scripts/reg_check.py reglementaire.json [--out-dir DOSSIER] [--requiremen
 | `--title` | avec --draft : titre de la solution |
 | `--requirements` | exigences.json : indices du brouillon, exigences citées en preuve vérifiées |
 | `--threats` | &lt;sujet&gt;.threats.json de threat-model : menaces citées en preuve vérifiées |
-| `--out-dir` | dossier des fichiers produits (défaut : celui du .json) |
+| `--out-dir` | dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow) |
 | `--schema` | affiche le schéma JSON de la grille sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 matrice écrite, ou grille écrite avec --draft ; 1 grille invalide, obligation inconnue, hors référentiel, en double ou non évaluée, raison, preuve, action, propriétaire ou échéance manquante, preuve introuvable, référentiel inconnu ; aucun fichier produit.
@@ -45,6 +45,7 @@ Codes de sortie : 0 matrice écrite, ou grille écrite avec --draft ; 1 grille i
 
 - Passe la main à [`threat-model`](threat-model.md) : aucun modèle de menaces : le faire pour prouver les obligations de protection et de détection.
 - Passe la main à [`data-protection`](data-protection.md) : la solution traite des données personnelles : registre et AIPD RGPD en plus de DORA et NIS2.
+- Passe la main à [`risk-register`](risk-register.md) : un écart à une obligation pèse sur l'offre ou le projet : le chiffrer comme risque réglementaire.
 
 ## Exemples tirés des tests
 

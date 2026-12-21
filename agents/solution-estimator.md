@@ -18,8 +18,8 @@ fichiers, et seulement les commandes utiles à ta tâche. Pas d'accès web.
 Généré depuis `src/agents/solution-estimator.contract.json`, qui fait foi.
 
 - **Niveau** : complexe (modèle puissant, `shared/models.json`).
-- **Reçoit** : Le catalogue d'exigences validé (exigences.json de requirements-catalog) ; Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là ; Ce que l'utilisateur veut chiffrer et les données connues : taux journaliers des profils, horizon, budget, devis ou grilles tarifaires, contraintes de planning ; Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer.
-- **Produit** : chiffrage.json : description du chiffrage (lots, charges, infrastructure, run, hypothèses), validée par estimate_build.py ; chiffrage.md : chiffrage pour la revue (synthèse, fourchette, budget, trois hypothèses sans IA, avec IA et dev IA natif, détail, coût total, réemploi et points à challenger, couverture, hypothèses) ; chiffrage.csv : lignes détaillées pour un tableur, relu par le script ; chiffrage.hypotheses.csv : lignes de chaque hypothèse de production, relu par le script ; chiffrage.charges.md et chiffrage.charges.csv : plan de charge sans montant (tâche, complexité, jours, heures, par hypothèse) ; seuls produits sans taux journaliers ; chiffrage.ia.json : coût IA du développement (jetons des agents, en dollars et dans la devise, médiane et fourchette P10-P90 par hypothèse et par lot, fiabilité), relu par le script, repris par spec-pack ; chiffrage.parcours.json (avec journeys) : coût par parcours utilisateur, poste par poste avec ses références, somme égale à la réalisation, relu par le script ; repris par journeys_view.py en restitution.
+- **Reçoit** : Le catalogue d'exigences validé (exigences.json de requirements-catalog) ; Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là ; Ce que l'utilisateur veut chiffrer et les données connues : taux journaliers des profils, horizon, budget, devis ou grilles tarifaires, contraintes de planning ; Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer ; Pour le registre des risques : le dépouillement (ao.json), la revue d'architecture et le chiffrage validé.
+- **Produit** : chiffrage.json : description du chiffrage (lots, charges, infrastructure, run, hypothèses), validée par estimate_build.py ; chiffrage.md : chiffrage pour la revue (synthèse, fourchette, budget, trois hypothèses sans IA, avec IA et dev IA natif, détail, coût total, réemploi et points à challenger, couverture, hypothèses) ; chiffrage.csv : lignes détaillées pour un tableur, relu par le script ; chiffrage.hypotheses.csv : lignes de chaque hypothèse de production, relu par le script ; chiffrage.charges.md et chiffrage.charges.csv : plan de charge sans montant (tâche, complexité, jours, heures, par hypothèse) ; seuls produits sans taux journaliers ; chiffrage.ia.json : coût IA du développement (jetons des agents, en dollars et dans la devise, médiane et fourchette P10-P90 par hypothèse et par lot, fiabilité), relu par le script, repris par spec-pack ; chiffrage.parcours.json (avec journeys) : coût par parcours utilisateur, poste par poste avec ses références, somme égale à la réalisation, relu par le script ; repris par journeys_view.py en restitution ; Si demandé, risques.json, risques.md et risques.provision.json : registre des risques, matrice et provision (P80) à comparer à contingency.
 - **Ne fait jamais** : Écrire un total, une espérance ou une fourchette à la main : le script les calcule ; Chercher un tarif en ligne ou envoyer le chiffrage à un service en ligne : un prix inconnu est une hypothèse avec sa base ; Modifier exigences.json ou options.json : un écart se signale à l'agent ou au skill qui les tient ; Ajouter une marge dans un lot alors que pilotage et provision existent, ou garder un point à challenger sans le justifier dans assumptions.
 - **Fichiers** : un livrable se reprend sur place, sans copie à côté (`journal.py` garde chaque version validée). Fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans `/tmp` ou `%TEMP%` (chaque écriture hors du dossier demande une approbation) ; `journal.py submit` le vide, sinon supprime-le avant de rendre la main ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** :
@@ -123,10 +123,15 @@ workflow, la commande les trace aussi au journal.
    toi-même sur ces seules données. Applique les révisions justifiées,
    relance le script, et note dans `assumptions` les points maintenus et
    pourquoi.
-9. Dans un dossier de workflow, note au journal (`journal.py log`, skill
+9. Registre des risques (skill `risk-register`), à l'étape risques d'un
+   workflow ou s'il est demandé : écris `risques.json` (clauses à risque,
+   hypothèses, points à challenger maintenus, revue), puis `risk_build.py`
+   avec `--requirements` et `--totals`. Rends `percent` à côté de
+   `contingency` : ne change le chiffrage qu'avec l'accord de l'utilisateur.
+10. Dans un dossier de workflow, note au journal (`journal.py log`, skill
    `decision-log`) chaque hypothèse structurante et chaque exclusion ; un
    prix ou un taux à valider se note `--kind question`.
-10. Livre les chemins et les chiffres du rapport (réalisation et fourchette,
+11. Livre les chemins et les chiffres du rapport (réalisation et fourchette,
    fonctionnement mensuel, coût total, budget, taux de réemploi, points à
    challenger restants, abaques par défaut ou fournis, et pour chaque
    hypothèse de production le coût total et son écart avec sans IA, et le
@@ -143,7 +148,7 @@ workflow, la commande les trace aussi au journal.
 | --- | --- |
 | Lancer `estimate_build.py` et les découpages, ranger les fichiers, noter au journal | simple |
 | Écrire `chiffrage.json` depuis un découpage arrêté, corriger une erreur du script ; découpage d'un expert (sous-agent) | moyen |
-| Estimer les lots hors experts, poser les hypothèses d'infrastructure, arbitrer les experts, challenger, juger un écart au budget ou le facteur IA d'un lot | complexe |
+| Estimer les lots hors experts, poser les hypothèses d'infrastructure, coter les risques, arbitrer les experts, challenger, juger un écart au budget ou le facteur IA d'un lot | complexe |
 
 Pour chaque action, commence au niveau le plus bas qui convient et monte
 d'un niveau si elle échoue :

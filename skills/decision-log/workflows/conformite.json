@@ -1,7 +1,7 @@
 {
   "name": "conformite",
   "title": "Conformité d'une architecture : sécurité, RGPD et hébergement",
-  "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, puis le plan d'actions qui en découle.",
+  "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obligations DORA et NIS2 facultatives, puis le plan d'actions qui en découle.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "la description cloud (schemas/architecture.json) ou le dossier du code d'infrastructure, s'il n'est pas dans infra/",
@@ -182,6 +182,53 @@
       "instructions": "donnees/aipd.json reprend l'hébergeur de la description, requirements (donnees/exigences.json) et threats (schemas/architecture.threats.md) ; un traitement par finalité, avec ses flux. Les critères du CEPD, la gravité et la vraisemblance demandent du jugement : chacun se justifie dans la description. Un risque résiduel élevé reste ouvert et se note au journal --kind question (consultation préalable de la CNIL)."
     },
     {
+      "id": "reglementaire",
+      "phase": "solutioning",
+      "label": "Obligations DORA et NIS2",
+      "level": "complexe",
+      "after": [
+        "menaces"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le client est une entité financière (DORA) ou une entité essentielle ou importante (NIS2)"
+      },
+      "skills": [
+        "regulatory-compliance"
+      ],
+      "agent": "architecture-reviewer",
+      "inputs": [
+        "donnees/exigences.json",
+        "schemas/architecture.threats.md",
+        "schemas/architecture.wa.md"
+      ],
+      "deliverables": [
+        "donnees/reglementaire.json",
+        "reglementaire.md"
+      ],
+      "optional": [
+        "donnees/reglementaire.csv"
+      ],
+      "checks": [
+        "regulatory-compliance : reg_check.py donnees/reglementaire.json --draft --frameworks <dora,nis2> --title <solution> --requirements donnees/exigences.json, obligations évaluées, puis reg_check.py donnees/reglementaire.json --requirements donnees/exigences.json --threats schemas/architecture.threats.json : zéro erreur, chaque écart avec action, propriétaire et échéance"
+      ],
+      "run": [
+        {
+          "skill": "regulatory-compliance",
+          "script": "reg_check.py",
+          "args": [
+            "donnees/reglementaire.json",
+            "--requirements",
+            "donnees/exigences.json",
+            "--threats",
+            "schemas/architecture.threats.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, menée en parallèle du RGPD : la proposer quand le client est une banque, une assurance ou un prestataire critique du secteur financier (DORA), ou une entité essentielle ou importante (NIS2) ; l'utilisateur dit si elle est voulue et pour quels textes, sinon skip avec ses mots. Une obligation n'est couverte qu'avec une preuve (exigence, menace traitée, fichier du dossier) ; une obligation qui pèse sur le client et non sur la solution est non applicable, avec sa raison. Propriétaire et échéance d'un écart viennent de l'utilisateur, sinon ce sont des hypothèses notées au journal. Les libellés sont des résumés, pas les textes officiels : le dire à la revue."
+    },
+    {
       "id": "plan",
       "phase": "restitution",
       "label": "Plan d'actions et dossier de conformité",
@@ -193,6 +240,7 @@
         "schemas/architecture.threats.md",
         "schemas/architecture.wa.md",
         "aipd.aipd.md",
+        "reglementaire.md",
         "journal.md"
       ],
       "deliverables": [
@@ -204,7 +252,7 @@
         "donnees/plan-actions.csv"
       ],
       "checks": [
-        "architecture-dossier : actions.py . (plan-actions.md et donnees/plan-actions.csv tirés des menaces, constats et risques ; --assign pour les responsables et échéances donnés par l'utilisateur)",
+        "architecture-dossier : actions.py . (plan-actions.md et donnees/plan-actions.csv tirés des menaces, constats, risques et écarts réglementaires ; --assign pour les responsables et échéances donnés par l'utilisateur)",
         "architecture-dossier : dossier_build.py . --template conformite --out dossier-conformite.md --strict (sections obligatoires présentes, liens et images vérifiés)",
         "si l'utilisateur veut un Word ou un PDF : passer dossier-conformite.md à document-publisher"
       ],
@@ -229,7 +277,11 @@
           ]
         }
       ],
-      "instructions": "plan-actions.md se construit avec actions.py, sans relire les revues : une action par règle ou mesure, priorité tirée de la gravité ; seuls responsables et échéances donnés par l'utilisateur vont dans --assign. Les menaces encore sans mesure retenue se règlent à l'étape menaces, pas ici. synthese.md tient en une page : périmètre, hébergement, AIPD requise ou non, risques ouverts, décisions attendues. Le reste est assemblé par le script."
+      "instructions": "plan-actions.md se construit avec actions.py, sans relire les revues : une action par règle ou mesure, priorité tirée de la gravité ; seuls responsables et échéances donnés par l'utilisateur vont dans --assign. Les menaces encore sans mesure retenue se règlent à l'étape menaces, pas ici. synthese.md tient en une page : périmètre, hébergement, AIPD requise ou non, risques ouverts, décisions attendues. Le reste est assemblé par le script.",
+      "after": [
+        "rgpd",
+        "reglementaire"
+      ]
     }
   ]
 }

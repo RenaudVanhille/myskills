@@ -13,14 +13,14 @@
   "scripts": [
     {
       "name": "risk_build.py",
-      "role": "Construit le registre des risques : identifiants uniques, mesure et propriétaire pour toute réponse autre qu'accepter, risque résiduel jamais plus grave que l'initial, références vérifiées dans exigences.json ; impact en euros (jours × taux), exposition initiale et résiduelle, matrice 5 × 5 probabilité-impact, provision pour risques des risques ouverts (espérance, P50, P80, P90 par simulation à graine fixe, coût des mesures), en pourcentage du coût de réalisation (--totals ou build_cost) pour contingency de solution-estimate ; écrit <nom>.md, <nom>.csv relu et <nom>.provision.json. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).",
+      "role": "Construit le registre des risques : identifiants uniques, mesure et propriétaire pour toute réponse autre qu'accepter, risque résiduel jamais plus grave que l'initial, références vérifiées dans exigences.json (clauses et hypothèses de l'offre admises) ; impact en euros (jours × taux), exposition initiale et résiduelle, matrice 5 × 5 probabilité-impact, provision pour risques des risques ouverts (espérance, P50, P80, P90 par simulation à graine fixe, coût des mesures), en pourcentage du coût de réalisation hors provision déjà comptée (--totals ou build_cost) pour contingency de solution-estimate ; écrit <nom>.md, <nom>.csv relu et <nom>.provision.json. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).",
       "usage": "uv run scripts/risk_build.py risques.json [--out-dir DOSSIER] [--requirements exigences.json] [--totals FICHIER.totaux.json] [--scenario ID] | --schema",
       "options": {
         "risques.json": "registre des risques décrit par le modèle",
-        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
-        "--requirements": "exigences.json : chaque référence d'un risque doit y exister",
-        "--totals": "<nom>.totaux.json de solution-estimate : coût de réalisation pour le pourcentage de provision",
-        "--scenario": "hypothèse des totaux (sans-ia, avec-ia, ia-natif ; défaut : la première)",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--requirements": "exigences.json : chaque exigence citée par un risque doit y exister (R-01, H-01, D-001, M001 : autres registres, non vérifiés)",
+        "--totals": "<nom>.totaux.json de solution-estimate : coût de réalisation, sa provision (contingency) retirée, pour le pourcentage",
+        "--scenario": "hypothèse des totaux (sans-ia, avec-ia, ia-natif ; défaut : scenario de la description, sinon la première)",
         "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
       },
       "input": {
@@ -55,7 +55,12 @@
             "build_cost": {
               "type": "number",
               "minimum": 0.01,
-              "description": "coût de réalisation, si pas de --totals"
+              "description": "coût de réalisation hors provision, si pas de --totals"
+            },
+            "scenario": {
+              "type": "string",
+              "minLength": 1,
+              "description": "hypothèse de production retenue (sans-ia, avec-ia, ia-natif), à lire dans --totals"
             },
             "risks": {
               "type": "array",
