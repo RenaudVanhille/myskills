@@ -1,0 +1,295 @@
+{
+"title": "Portail de l'assureur",
+"frameworks": [
+"dora",
+"nis2"
+],
+"controls": [
+{
+"id": "DORA-05",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-06",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-07",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-001"
+}
+]
+},
+{
+"id": "DORA-08",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-09",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-009"
+}
+]
+},
+{
+"id": "DORA-10",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-11",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-12",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-13",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-14",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-17",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-007"
+}
+]
+},
+{
+"id": "DORA-18",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-19",
+"status": "non-couvert",
+"why": "Aucun circuit de notification à l'ACPR",
+"action": "Procédure de notification des incidents majeurs",
+"owner": "RSSI",
+"due": "2027-03-31"
+},
+{
+"id": "DORA-24",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-010"
+}
+]
+},
+{
+"id": "DORA-25",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-010"
+}
+]
+},
+{
+"id": "DORA-26",
+"status": "non-applicable",
+"why": "Entité non désignée par l'autorité pour des tests TLPT"
+},
+{
+"id": "DORA-28",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-29",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "DORA-30",
+"status": "partiel",
+"why": "Réversibilité prévue, localisation des données non contractualisée",
+"evidence": [
+{
+"requirement": "ENF-008"
+}
+],
+"action": "Clause de localisation dans le contrat d'hébergement",
+"owner": "Acheteur",
+"due": "2027-02-28"
+},
+{
+"id": "DORA-45",
+"status": "non-applicable",
+"why": "Partage d'informations facultatif, non retenu"
+},
+{
+"id": "NIS2-20",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21a",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21b",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-007"
+}
+]
+},
+{
+"id": "NIS2-21c",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21d",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21e",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21f",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-010"
+}
+]
+},
+{
+"id": "NIS2-21g",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21h",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21i",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+},
+{
+"id": "NIS2-21j",
+"status": "couvert",
+"evidence": [
+{
+"requirement": "ENF-009"
+},
+{
+"threat": "M001"
+}
+]
+},
+{
+"id": "NIS2-23",
+"status": "couvert",
+"evidence": [
+{
+"file": "politique-securite.md"
+}
+]
+}
+]
+}

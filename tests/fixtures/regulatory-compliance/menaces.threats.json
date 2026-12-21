@@ -1,0 +1,10 @@
+{
+ "title": "Menaces du portail",
+ "threats": [
+  {
+   "id": "M001",
+   "threat": "Usurpation du compte d'un agent",
+   "measure": "Authentification à deux facteurs"
+  }
+ ]
+}
