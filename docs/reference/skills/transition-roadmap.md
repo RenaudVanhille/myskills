@@ -53,7 +53,7 @@ Codes de sortie : 0 feuille de route écrite (avertissements possibles : échéa
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **planning-chiffrage** : Planning de réalisation tiré d'un chiffrage : avec des phases de livraison, un chantier par phase à la suite et son jalon de mise en service avec la date cible en échéance (dépassée avec une équipe d'un ETP : late_items) ; sans phases, un chantier par activité du plan de charge (réalisation et intégration en parallèle) dans l'hypothèse choisie ; Gantt Mermaid ; brouillon qui écraserait un fichier, sans --estimate, hypothèse inconnue (valeurs permises), date mal formée refusés.
+- **planning-chiffrage** : Planning de réalisation tiré d'un chiffrage : avec des phases de livraison, un chantier par phase à la suite et son jalon de mise en service avec la date cible en échéance (dépassée avec une équipe d'un ETP : late_items) ; sans phases, un chantier par activité du plan de charge (réalisation et intégration en parallèle) dans l'hypothèse choisie ; Gantt Mermaid ; échéance au plus tard le jour du début signalée ; brouillon qui écraserait un fichier, sans --estimate, hypothèse inconnue (valeurs permises), date mal formée refusés.
 
 ## Fichiers
 
