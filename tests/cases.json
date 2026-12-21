@@ -2088,6 +2088,16 @@
       ],
       "files": ["reversibilite.md", "reversibilite.csv", "t/reversibilite-trous.md"], "absent": ["c/reversibilite-cycle.md", "i/reversibilite-invalide.md"],
       "contains": {"reversibilite.md": ["| Exploitation en binôme | repreneur | S+1 | S+4 | oui |"], "t/reversibilite-trous.md": ["Data Act", "Aucun transfert de connaissances", "La sortie demande 5,5 semaines, le contrat en donne 5"]}
+    },
+    {"id": "change-plan", "skill": "transition-roadmap", "_note": "Conduite du changement : sessions, jours de formateur et calendrier calculés ; trous relevés (formation après la mise en service, public sans message), --strict ; public inconnu, date fausse et description invalide refusés sans fichier.",
+      "steps": [
+        {"script": "{skills}/transition-roadmap/scripts/change_build.py", "args": ["{fixtures}/transition-roadmap/changement.json", "--out-dir", "{out}"], "exit": 0, "report": {"people": 65, "sessions": 6, "trainer_days": 9.3, "learner_days": 47.3, "findings": [], "errors": [], "warnings": []}},
+        {"script": "{skills}/transition-roadmap/scripts/change_build.py", "args": ["{fixtures}/transition-roadmap/changement-trous.json", "--out-dir", "{out}/t", "--strict"], "exit": 1, "report_contains": {"findings": "après la mise en service", "errors": "gravité haute"}},
+        {"script": "{skills}/transition-roadmap/scripts/change_build.py", "args": ["{fixtures}/transition-roadmap/changement-incoherent.json", "--out-dir", "{out}/c"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « gestionnaires »"}},
+        {"script": "{skills}/transition-roadmap/scripts/change_build.py", "args": ["{fixtures}/transition-roadmap/changement-invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « fort »"}}
+      ],
+      "files": ["changement.md", "changement.csv", "t/changement-trous.md"], "absent": ["c/changement-incoherent.md", "i/changement-invalide.md"],
+      "contains": {"changement.md": ["| Instruire un dossier | en salle | 7 h | 45 | 5 | 09/08/2027 | 29/08/2027 | 5 | 45 |"], "t/changement-trous.md": ["Gestionnaires : aucun relais désigné", "Aucun accompagnement après la mise en service"]}
     }
   ]
 }

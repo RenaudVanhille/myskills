@@ -70,6 +70,7 @@
     {"prompt": "Prépare la reprise des données de l'ancienne application vers la nouvelle, avec la correspondance des champs et le plan de bascule.", "skill": "data-migration"},
     {"prompt": "Compare ces trois progiciels du marché à nos exigences, avec le coût sur 5 ans, et dis s'il vaut mieux acheter ou développer.", "skill": "software-selection"},
     {"prompt": "Fais la matrice des droits du portail : qui peut lire, modifier et valider quoi, et les cumuls interdits.", "skill": "access-matrix"},
-    {"prompt": "Écris le plan de réversibilité : ce que le prestataire nous rend, dans quel format et en combien de temps.", "skill": "operations-dossier"}
+    {"prompt": "Écris le plan de réversibilité : ce que le prestataire nous rend, dans quel format et en combien de temps.", "skill": "operations-dossier"},
+    {"prompt": "Prépare la conduite du changement du nouvel outil : publics, formations, communications et jours de formateur.", "skill": "transition-roadmap"}
   ]
 }

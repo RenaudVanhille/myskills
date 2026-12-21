@@ -1,0 +1,49 @@
+{
+ "title": "Portail sinistres",
+ "go_live": "2027-09-06",
+ "populations": [
+  {
+   "id": "gestionnaires",
+   "name": "Gestionnaires",
+   "size": 45,
+   "impact": "fort",
+   "changes": "dossier numérique, plus de saisie double"
+  },
+  {
+   "id": "responsables",
+   "name": "Responsables",
+   "size": 8,
+   "impact": "moyen",
+   "changes": "validation des paiements en ligne"
+  },
+  {
+   "id": "accueil",
+   "name": "Accueil",
+   "size": 12,
+   "impact": "faible",
+   "changes": "consultation d'un dossier"
+  }
+ ],
+ "trainings": [
+  {
+   "id": "dossier",
+   "name": "Instruire un dossier",
+   "populations": [
+    "gestionnaires"
+   ],
+   "format": "presentiel",
+   "hours": 7,
+   "group_size": 10,
+   "sessions_per_week": 2,
+   "preparation_days": 4,
+   "start": "2027-08-23"
+  }
+ ],
+ "communications": [],
+ "resistances": [
+  {
+   "what": "Perte de temps au début",
+   "answer": "objectifs allégés deux semaines"
+  }
+ ]
+}
