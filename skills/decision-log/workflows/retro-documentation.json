@@ -1,7 +1,7 @@
 {
   "name": "retro-documentation",
   "title": "Rétro-documentation et modernisation d'une application existante",
-  "description": "Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.",
+  "description": "Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement, l'obsolescence de ses composants et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le ou les dépôts de code (dossier code/, ou dépôts de la mission), le dossier du code d'infrastructure s'il n'est pas dans infra/, et le schéma SQL de la base s'il n'est pas dans base/ ; sans réponse : code/ seul, étapes infrastructure et donnees sautées"
@@ -112,6 +112,48 @@
         }
       ],
       "instructions": "Étape facultative, proposée s'il y a du code d'infrastructure (Terraform, CloudFormation, Bicep, docker-compose, Kubernetes) : l'utilisateur dit s'il la veut (start) ou non (skip). Compléter la description importée : acteurs externes, protocoles et ports, flux que le code ne montre pas ; chacun se note au journal comme hypothèse."
+    },
+    {
+      "id": "composants",
+      "phase": "lecture",
+      "label": "Obsolescence et vulnérabilités",
+      "level": "moyen",
+      "after": [
+        "code"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le code, un manifeste ou les versions des composants sont connus"
+      },
+      "skills": [
+        "component-lifecycle"
+      ],
+      "inputs": [
+        "code/**/*",
+        "infra/**/*"
+      ],
+      "deliverables": [
+        "donnees/composants.json",
+        "composants.md",
+        "donnees/composants.cdx.json"
+      ],
+      "optional": [
+        "donnees/composants.csv"
+      ],
+      "checks": [
+        "component-lifecycle : lifecycle_data.py --status, puis lifecycle_build.py donnees/composants.json --draft --from <dépôt, manifeste ou SBOM>, puis lifecycle_build.py donnees/composants.json : zéro erreur ; non vérifiés dits à la revue"
+      ],
+      "run": [
+        {
+          "skill": "component-lifecycle",
+          "script": "lifecycle_build.py",
+          "args": [
+            "donnees/composants.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin."
     },
     {
       "id": "donnees",
@@ -259,7 +301,8 @@
       "after": [
         "constat",
         "infrastructure",
-        "domaines"
+        "domaines",
+        "composants"
       ],
       "skills": [
         "architecture-review",
@@ -272,7 +315,8 @@
         "graphify-out/graph.json",
         "schemas/infrastructure.json",
         "donnees/modele.json",
-        "donnees/domaines.json"
+        "donnees/domaines.json",
+        "donnees/composants.csv"
       ],
       "deliverables": [
         "donnees/revue.json",
@@ -296,7 +340,7 @@
           "vault": true
         }
       ],
-      "instructions": "donnees/revue.json reprend les conteneurs et relations de donnees/c4.json en components et flows, avec le motif code de chaque composant (dossier du brouillon) et code.graph vers graphify-out/graph.json : le script compare le code à l'architecture (dépendance non déclarée, cycle, fichier sans composant). Les scénarios de qualité, risques et dette demandent du jugement et passent à architecture-reviewer. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal."
+      "instructions": "donnees/revue.json reprend les conteneurs et relations de donnees/c4.json en components et flows, avec le motif code de chaque composant (dossier du brouillon) et code.graph vers graphify-out/graph.json : le script compare le code à l'architecture (dépendance non déclarée, cycle, fichier sans composant). Les scénarios de qualité, risques et dette demandent du jugement et passent à architecture-reviewer. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. Les composants P1 de l'étape composants entrent dans la dette ou les risques."
     },
     {
       "id": "trajectoire",

@@ -2,7 +2,7 @@
 
 # Cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette
 
-Workflow `cadrage` : 11 étapes, dont 4 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `cadrage` : 13 étapes, dont 6 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
@@ -29,17 +29,19 @@ flowchart TD
     s_exigences["4. Catalogue des exigences<br/><small>architecture-workflow</small>"]
     s_dimensionnement["5. Dimensionnement<br/><small>architecture-workflow</small>"]
     s_domaines["6. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_secteur["7. Référentiel du secteur<br/><small>architecture-workflow</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_modele_donnees["7. Modèle de données<br/><small>architecture-workflow</small>"]
-    s_architectures["8. Options d'architecture<br/><small>architecture-workflow</small>"]
-    s_interfaces["9. Interfaces et séquences<br/><small>architecture-workflow</small>"]
-    s_recette["10. Plan de recette<br/><small>architecture-workflow</small>"]
+    s_modele_donnees["8. Modèle de données<br/><small>architecture-workflow</small>"]
+    s_architectures["9. Options d'architecture<br/><small>architecture-workflow</small>"]
+    s_interfaces["10. Interfaces et séquences<br/><small>architecture-workflow</small>"]
+    s_droits["11. Matrice des droits<br/><small>architecture-workflow</small>"]
+    s_recette["12. Plan de recette<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_developpement["11. Passage au développement (spécifications)<br/><small>architecture-workflow</small>"]
+    s_developpement["13. Passage au développement (spécifications)<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_processus
@@ -48,26 +50,30 @@ flowchart TD
   s_comptes_rendus --> s_exigences
   s_exigences --> s_dimensionnement
   s_exigences --> s_domaines
+  s_exigences --> s_secteur
   s_exigences --> s_modele_donnees
   s_domaines --> s_modele_donnees
   s_exigences --> s_architectures
   s_domaines --> s_architectures
   s_dimensionnement --> s_architectures
+  s_secteur --> s_architectures
   s_architectures --> s_interfaces
   s_modele_donnees --> s_interfaces
+  s_interfaces --> s_droits
   s_exigences --> s_recette
   s_modele_donnees --> s_developpement
   s_interfaces --> s_developpement
   s_recette --> s_developpement
+  s_droits --> s_developpement
   s_comptes_rendus ~~~ s_processus
-  s_domaines ~~~ s_modele_donnees
+  s_secteur ~~~ s_modele_donnees
   s_recette ~~~ s_developpement
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_comptes_rendus,s_exigences,s_dimensionnement,s_domaines,s_modele_donnees,s_architectures,s_interfaces,s_recette,s_developpement moteur
+  class s_comptes_rendus,s_exigences,s_dimensionnement,s_domaines,s_secteur,s_modele_donnees,s_architectures,s_interfaces,s_droits,s_recette,s_developpement moteur
   class s_documents,s_processus agent
-  class s_comptes_rendus,s_processus,s_domaines,s_developpement facultative
+  class s_comptes_rendus,s_processus,s_domaines,s_secteur,s_droits,s_developpement facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
@@ -75,8 +81,8 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 Étapes prêtes en même temps, menées en parallèle :
 - 1. Documents en Markdown, 2. Comptes rendus des ateliers
 - 3. Processus métier, 4. Catalogue des exigences
-- 5. Dimensionnement, 6. Domaines et style d'architecture, 10. Plan de recette
-- 7. Modèle de données, 8. Options d'architecture
+- 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Référentiel du secteur, 12. Plan de recette
+- 8. Modèle de données, 9. Options d'architecture
 
 ## Étapes
 
@@ -88,11 +94,13 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 4. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1, 2 |
 | 5. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 4 |
 | 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
-| 7. Modèle de données | Solutioning | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `donnees/modele.mmd`, `modele.md`, `donnees/modele.sql` | 4, 6 |
-| 8. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 6, 5 |
-| 9. Interfaces et séquences | Solutioning | moyen | `architecture-workflow` | `api-contract`, `mermaid-diagram` | `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md` | 8, 7 |
-| 10. Plan de recette | Solutioning | moyen | `architecture-workflow` | `test-plan` | `donnees/recette.json`, `recette.md`, `donnees/recette.csv` | 4 |
-| 11. Passage au développement (spécifications) (facultative) | Restitution | simple | `architecture-workflow` | `spec-pack` | `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md` | 7, 9, 10 |
+| 7. Référentiel du secteur (facultative) | Cadrage | moyen | `architecture-workflow` | `sector-reference` | `secteur.md`, `donnees/secteur.termes.json` | 4 |
+| 8. Modèle de données | Solutioning | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `donnees/modele.mmd`, `modele.md`, `donnees/modele.sql` | 4, 6 |
+| 9. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 6, 5, 7 |
+| 10. Interfaces et séquences | Solutioning | moyen | `architecture-workflow` | `api-contract`, `mermaid-diagram` | `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md` | 9, 8 |
+| 11. Matrice des droits (facultative) | Solutioning | moyen | `architecture-workflow` | `access-matrix` | `donnees/droits.json`, `droits.md`, `donnees/droits.recette.json` | 10 |
+| 12. Plan de recette | Solutioning | moyen | `architecture-workflow` | `test-plan` | `donnees/recette.json`, `recette.md`, `donnees/recette.csv` | 4 |
+| 13. Passage au développement (spécifications) (facultative) | Restitution | simple | `architecture-workflow` | `spec-pack` | `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md` | 8, 10, 12, 11 |
 
 ### 1. Documents en Markdown
 
@@ -146,7 +154,17 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 Étape facultative, proposée après les exigences quand la solution couvre plusieurs domaines fonctionnels : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Sous-domaines, contextes bornés, langage et carte des contextes tirés des exigences, du glossaire et des processus métier, pas des données : le modèle de données de chaque contexte vient après, à l'étape modele-donnees ; un facteur de la grille inconnu (équipes, maturité DevOps, cohérence exigée) se demande une seule fois, sans réponse il reste absent et la confiance baisse. À la revue, présenter le style recommandé (monolithe modulaire, mixte ou microservices), les contextes à extraire et la carte ; le style retenu par l'utilisateur va dans decision de donnees/domaines.json et se note au journal.
 
-### 7. Modèle de données
+### 7. Référentiel du secteur
+
+- **Entrées** : `donnees/exigences.json`
+- **Livrables** : `secteur.md`, `donnees/secteur.termes.json`
+- **Livrables possibles** : `donnees/secteur.pos.json`
+- **Contrôle** : sector-reference : sector_build.py <secteur> --requirements donnees/exigences.json --out-dir donnees --name secteur : zéro erreur ; to_ask et covered lus dans le rapport
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si un secteur fourni (sector_build.py --list) correspond au client)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). À proposer seulement si sector_build.py --list donne le secteur du client, sinon skip. Écarter les questions sans objet pour la mission, présenter les autres en une fois à la revue. Une question du référentiel n'est pas une exigence : elle n'entre au catalogue (requirements-catalog) qu'avec la réponse du client et sa source ; sans réponse, elle va aux questions au client ou aux hypothèses. Les pointes de charge se comparent à donnees/dimensionnement.json.
+
+### 8. Modèle de données
 
 - **Entrées** : `donnees/exigences.json`, `donnees/domaines.json`
 - **Livrables** : `donnees/modele.json`, `donnees/modele.mmd`, `modele.md`, `donnees/modele.sql`
@@ -154,7 +172,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 Après le découpage : avec donnees/domaines.json (étape domaines menée), domains dans donnees/modele.json et le context de chaque entité, un schéma par contexte et aucune clé étrangère entre contextes ; un lien entre contextes sans relation de la carte se corrige dans le découpage (retour à domaines) ou se justifie au journal. Sans découpage, un seul modèle. Entités tirées du glossaire et des exigences fonctionnelles, refs vers les exigences ; champs personnels marqués. Une donnée de santé ou une entité sans exigence se note au journal.
 
-### 8. Options d'architecture
+### 9. Options d'architecture
 
 - **Entrées** : `donnees/exigences.json`, `documents/pos*`, `donnees/domaines.json`, `donnees/domaines.styles.json`, `donnees/dimensionnement.result.json`
 - **Livrables** : `donnees/options.json`, `options.md`
@@ -163,7 +181,7 @@ Après le découpage : avec donnees/domaines.json (étape domaines menée), doma
 
 2 ou 3 options notées et justifiées, refs des composants ; provider et type pour une option cloud ; avec le POS du SI (pos, ou vault:<chemin>), le placement de chaque option et la note du critère urbanisation. Une redondance signalée se corrige (remplacer l'existant) ou se justifie (coexists), et ce choix se note au journal. Un constat Well-Architected d'une option cloud nourrit ses notes : composant ajouté, ou écart accepté avec sa raison dans wa_accept ; une gravité haute ne reste jamais sans réponse. Après l'étape domaines, une option reprend les components et flows du style retenu ou recommandé (donnees/domaines.styles.json), une autre l'alternative la plus proche ; leurs composants gardent contexts. À la revue, présenter l'option recommandée et le choix à faire. Les options tiennent le dimensionnement (donnees/dimensionnement.result.json : pointe, stockage, disponibilité) : les notes de performance et de coût le citent, une option qui ne le tient pas le dit.
 
-### 9. Interfaces et séquences
+### 10. Interfaces et séquences
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/modele.json`
 - **Livrables** : `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md`
@@ -172,7 +190,17 @@ Après le découpage : avec donnees/domaines.json (étape domaines menée), doma
 
 Ébauche tirée du glossaire et des exigences, ressources alignées sur les entités du modèle de données, puis relue : opérations fusionnées ou ajoutées, événements, sécurité. Une exigence fonctionnelle indispensable sans interface se justifie au journal. À la revue, montrer les séquences des exigences indispensables.
 
-### 10. Plan de recette
+### 11. Matrice des droits
+
+- **Entrées** : `donnees/exigences.json`, `donnees/api.json`, `donnees/modele.json`
+- **Livrables** : `donnees/droits.json`, `droits.md`, `donnees/droits.recette.json`
+- **Livrables possibles** : `donnees/droits.csv`
+- **Contrôle** : access-matrix : access_build.py donnees/droits.json --draft --api donnees/api.json --model donnees/modele.json, puis access_build.py donnees/droits.json --requirements donnees/exigences.json : zéro erreur
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si plusieurs profils d'utilisateurs accèdent à des données ou des actions différentes)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Rôles tirés des exigences, périmètre le plus étroit ; un droit non tranché reste étroit et se note au journal. Présenter à la revue les accès larges à des données sensibles et les cumuls interdits. Les cas d'accès de donnees/droits.recette.json s'ajoutent au plan de recette, renumérotés à la suite ; recette déjà validée : proposer de la reprendre.
+
+### 12. Plan de recette
 
 - **Entrées** : `donnees/exigences.json`
 - **Livrables** : `donnees/recette.json`, `recette.md`, `donnees/recette.csv`
@@ -181,7 +209,7 @@ Après le découpage : avec donnees/domaines.json (étape domaines menée), doma
 
 Un cas par exigence au départ, étapes et données décrites ensuite ; une exigence importante non couverte se note au journal avec sa raison. donnees/recette.lots.json passe au chiffrage (estimate_build.py --draft --lots donnees/recette.lots.json).
 
-### 11. Passage au développement (spécifications)
+### 13. Passage au développement (spécifications)
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/modele.json`, `donnees/api.json`, `donnees/recette.json`
 - **Livrables** : `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md`

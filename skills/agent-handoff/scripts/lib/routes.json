@@ -131,7 +131,7 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
+   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
    "stages": [
     "documents",
     "depouillement (facultative)",
@@ -139,9 +139,13 @@
     "exigences",
     "dimensionnement",
     "domaines (facultative)",
+    "secteur (facultative)",
     "phases (facultative)",
+    "progiciel (facultative)",
     "architectures",
     "schemas",
+    "reprise (facultative)",
+    "solution-ia (facultative)",
     "maquettes (facultative)",
     "revue (facultative)",
     "exploitation (facultative)",
@@ -161,7 +165,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Référentiel du secteur sector-reference Phases de livraison requirements-catalog Choix de progiciel software-selection Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Reprise des données data-migration Partie IA de la solution ai-solution Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Exploitation et réversibilité operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning et conduite du changement transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
   },
   {
    "name": "cadrage",
@@ -176,16 +180,18 @@
     "exigences",
     "dimensionnement",
     "domaines (facultative)",
+    "secteur (facultative)",
     "modele-donnees",
     "architectures",
     "interfaces",
+    "droits (facultative)",
     "recette",
     "developpement (facultative)"
    ],
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Modèle de données data-model Options d'architecture architecture-options urbanization-map well-architected-review Interfaces et séquences api-contract mermaid-diagram Plan de recette test-plan Passage au développement (spécifications) spec-pack"
+   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Référentiel du secteur sector-reference Modèle de données data-model Options d'architecture architecture-options urbanization-map well-architected-review Interfaces et séquences api-contract mermaid-diagram Matrice des droits access-matrix Plan de recette test-plan Passage au développement (spécifications) spec-pack"
   },
   {
    "name": "cloud-existant",
@@ -208,10 +214,11 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Conformité d'une architecture : sécurité, RGPD et hébergement",
-   "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obligations DORA et NIS2 facultatives, puis le plan d'actions qui en découle.",
+   "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obsolescence des composants et obligations européennes facultatives (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS), puis le plan d'actions qui en découle.",
    "stages": [
     "exigences",
     "description",
+    "composants (facultative)",
     "menaces",
     "rgpd",
     "reglementaire (facultative)",
@@ -221,7 +228,7 @@
     "documents/*",
     "sources/*.md"
    ],
-   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Description cloud cloud-architecture diagram-export Menaces STRIDE et qualification de l'hébergement Registre des traitements et AIPD Obligations DORA et NIS2 Plan d'actions et dossier de conformité architecture-dossier"
+   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Description cloud cloud-architecture diagram-export Obsolescence et vulnérabilités component-lifecycle Menaces STRIDE et qualification de l'hébergement Registre des traitements et AIPD Obligations réglementaires Plan d'actions et dossier de conformité architecture-dossier"
   },
   {
    "name": "documentation",
@@ -284,11 +291,12 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Migration d'un portefeuille d'applications vers le cloud",
-   "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix le chiffrage et le dossier d'exploitation, puis la feuille de route avec chemin critique et, au choix, le dossier de migration.",
+   "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix la reprise des données, le chiffrage et le dossier d'exploitation, puis la feuille de route avec chemin critique et, au choix, le dossier de migration.",
    "stages": [
     "exigences",
     "evaluation",
     "cible",
+    "reprise (facultative)",
     "exploitation (facultative)",
     "feuille-de-route",
     "chiffrage (facultative)",
@@ -298,7 +306,7 @@
     "documents/*",
     "sources/*.md"
    ],
-   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Évaluation 6R et vagues migration-assessment urbanization-map Architecture cible Dossier d'exploitation operations-dossier Feuille de route de transition transition-roadmap diagram-export Chiffrage de la migration Dossier de migration architecture-dossier"
+   "match": "Catalogue des exigences doc-to-markdown requirements-catalog Évaluation 6R et vagues migration-assessment urbanization-map Architecture cible Reprise des données data-migration Dossier d'exploitation operations-dossier Feuille de route de transition transition-roadmap diagram-export Chiffrage de la migration Dossier de migration architecture-dossier"
   },
   {
    "name": "restitution",
@@ -330,11 +338,12 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Rétro-documentation et modernisation d'une application existante",
-   "description": "Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.",
+   "description": "Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement, l'obsolescence de ses composants et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.",
    "stages": [
     "code",
     "constat",
     "infrastructure (facultative)",
+    "composants (facultative)",
     "donnees (facultative)",
     "processus (facultative)",
     "domaines (facultative)",
@@ -345,7 +354,7 @@
    "inputs": [
     "code/**/*"
    ],
-   "match": "Graphe du code  Architecture constatée Hébergement tiré de son code cloud-architecture Modèle de données actuel data-model Processus métier Domaines et style d'architecture domain-design data-model Revue de l'existant Trajectoire de modernisation transition-roadmap Dossier de l'existant architecture-dossier legacy vieux monolithe application ancienne code source documenter le code moderniser microservices reprise de l'existant"
+   "match": "Graphe du code  Architecture constatée Hébergement tiré de son code cloud-architecture Obsolescence et vulnérabilités component-lifecycle Modèle de données actuel data-model Processus métier Domaines et style d'architecture domain-design data-model Revue de l'existant Trajectoire de modernisation transition-roadmap Dossier de l'existant architecture-dossier legacy vieux monolithe application ancienne code source documenter le code moderniser microservices reprise de l'existant"
   },
   {
    "name": "revue-dossier",

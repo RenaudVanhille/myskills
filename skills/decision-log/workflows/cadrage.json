@@ -223,6 +223,38 @@
       ]
     },
     {
+      "id": "secteur",
+      "phase": "cadrage",
+      "label": "Référentiel du secteur",
+      "level": "moyen",
+      "after": [
+        "exigences"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si un secteur fourni (sector_build.py --list) correspond au client"
+      },
+      "skills": [
+        "sector-reference"
+      ],
+      "inputs": [
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "secteur.md",
+        "donnees/secteur.termes.json"
+      ],
+      "optional": [
+        "donnees/secteur.pos.json"
+      ],
+      "checks": [
+        "sector-reference : sector_build.py <secteur> --requirements donnees/exigences.json --out-dir donnees --name secteur : zéro erreur ; to_ask et covered lus dans le rapport"
+      ],
+      "run": [],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). À proposer seulement si sector_build.py --list donne le secteur du client, sinon skip. Écarter les questions sans objet pour la mission, présenter les autres en une fois à la revue. Une question du référentiel n'est pas une exigence : elle n'entre au catalogue (requirements-catalog) qu'avec la réponse du client et sa source ; sans réponse, elle va aux questions au client ou aux hypothèses. Les pointes de charge se comparent à donnees/dimensionnement.json."
+    },
+    {
       "id": "modele-donnees",
       "phase": "solutioning",
       "label": "Modèle de données",
@@ -266,7 +298,8 @@
       "after": [
         "exigences",
         "domaines",
-        "dimensionnement"
+        "dimensionnement",
+        "secteur"
       ],
       "skills": [
         "architecture-options",
@@ -355,6 +388,51 @@
       "instructions": "Ébauche tirée du glossaire et des exigences, ressources alignées sur les entités du modèle de données, puis relue : opérations fusionnées ou ajoutées, événements, sécurité. Une exigence fonctionnelle indispensable sans interface se justifie au journal. À la revue, montrer les séquences des exigences indispensables."
     },
     {
+      "id": "droits",
+      "phase": "solutioning",
+      "label": "Matrice des droits",
+      "level": "moyen",
+      "after": [
+        "interfaces"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si plusieurs profils d'utilisateurs accèdent à des données ou des actions différentes"
+      },
+      "skills": [
+        "access-matrix"
+      ],
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/api.json",
+        "donnees/modele.json"
+      ],
+      "deliverables": [
+        "donnees/droits.json",
+        "droits.md",
+        "donnees/droits.recette.json"
+      ],
+      "optional": [
+        "donnees/droits.csv"
+      ],
+      "checks": [
+        "access-matrix : access_build.py donnees/droits.json --draft --api donnees/api.json --model donnees/modele.json, puis access_build.py donnees/droits.json --requirements donnees/exigences.json : zéro erreur"
+      ],
+      "run": [
+        {
+          "skill": "access-matrix",
+          "script": "access_build.py",
+          "args": [
+            "donnees/droits.json",
+            "--requirements",
+            "donnees/exigences.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Rôles tirés des exigences, périmètre le plus étroit ; un droit non tranché reste étroit et se note au journal. Présenter à la revue les accès larges à des données sensibles et les cumuls interdits. Les cas d'accès de donnees/droits.recette.json s'ajoutent au plan de recette, renumérotés à la suite ; recette déjà validée : proposer de la reprendre."
+    },
+    {
       "id": "recette",
       "phase": "solutioning",
       "label": "Plan de recette",
@@ -399,7 +477,8 @@
       "after": [
         "modele-donnees",
         "interfaces",
-        "recette"
+        "recette",
+        "droits"
       ],
       "skills": [
         "spec-pack"

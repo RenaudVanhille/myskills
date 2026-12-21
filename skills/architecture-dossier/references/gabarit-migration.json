@@ -9,6 +9,8 @@
      "help": "transition-roadmap : roadmap_build.py feuille-de-route.json"},
     {"id": "schemas", "title": "Architecture cible", "kind": "images", "sources": ["schemas/*.png"]},
     {"id": "well-architected", "title": "Revue Well-Architected de la cible", "sources": ["schemas/*.wa.md", "*.wa.md"]},
+    {"id": "reprise", "title": "Reprise des données", "sources": ["reprise.md"],
+     "help": "data-migration : migration_build.py reprise.json"},
     {"id": "exigences", "title": "Exigences", "sources": ["exigences.md"]},
     {"id": "chiffrage", "title": "Chiffrage", "sources": ["chiffrage.md"]},
     {"id": "exploitation", "title": "Exploitation de la cible", "sources": ["exploitation.md"],

@@ -11,6 +11,8 @@
      "help": "architecture-review : arch_review.py revue.json (code comparé à l'architecture)"},
     {"id": "menaces", "title": "Modèle de menaces", "sources": ["*.threats.md", "schemas/*.threats.md"]},
     {"id": "well-architected", "title": "Revue Well-Architected", "sources": ["*.wa.md", "schemas/*.wa.md"]},
+    {"id": "composants", "title": "Obsolescence et vulnérabilités des composants", "sources": ["composants.md"],
+     "help": "component-lifecycle : lifecycle_build.py composants.json"},
     {"id": "processus", "title": "Processus métier", "sources": ["processus/*.processus.md"],
      "help": "process-diagram : process_build.py processus/<processus>.json --export png"},
     {"id": "processus-schemas", "title": "Schémas des processus", "kind": "images", "sources": ["processus/*.png"]},

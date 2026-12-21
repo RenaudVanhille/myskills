@@ -196,7 +196,13 @@
         "spec-pack",
         "risk-register",
         "ecodesign-review",
-        "regulatory-compliance"
+        "regulatory-compliance",
+        "sector-reference",
+        "software-selection",
+        "data-migration",
+        "ai-solution",
+        "access-matrix",
+        "component-lifecycle"
       ]
     },
     {

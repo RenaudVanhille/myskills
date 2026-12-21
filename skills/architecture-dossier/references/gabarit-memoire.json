@@ -25,6 +25,12 @@
      "help": "ecodesign-review : rgesn_review.py ecoconception.json"},
     {"id": "empreinte", "title": "Annexe : empreinte carbone estimée", "annex": true, "sources": ["empreinte.md"],
      "help": "ecodesign-review : footprint.py empreinte.json"},
+    {"id": "reprise", "title": "Annexe : reprise des données", "annex": true, "sources": ["reprise.md"],
+     "help": "data-migration : migration_build.py reprise.json"},
+    {"id": "reversibilite", "title": "Annexe : plan de réversibilité", "annex": true, "sources": ["reversibilite.md"],
+     "help": "operations-dossier : exit_build.py reversibilite.json"},
+    {"id": "changement", "title": "Annexe : formation et conduite du changement", "annex": true, "sources": ["changement.md"],
+     "help": "transition-roadmap : change_build.py changement.json"},
     {"id": "annexes", "title": "Annexe : pièces jointes", "kind": "files", "annex": true,
      "sources": ["conformite.xlsx", "schemas/*.drawio"]}
   ]

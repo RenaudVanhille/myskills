@@ -126,7 +126,8 @@ def build(args, report: dict) -> None:
         warnings.append(f"référentiel vieux de {days} jours : textes et dates à revérifier avant de les citer")
     rows = compare(spec, known)
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    md, terms, map_ = beside(args.out_dir / f"{spec['id']}.md"), args.out_dir / f"{spec['id']}.termes.json", args.out_dir / f"{spec['id']}.pos.json"
+    stem = args.name or spec["id"]
+    md, terms, map_ = beside(args.out_dir / f"{stem}.md"), args.out_dir / f"{stem}.termes.json", args.out_dir / f"{stem}.pos.json"
     md.write_text(render(spec, rows, bool(args.requirements)), encoding="utf-8", newline="\n")
     for path, data in ((terms, {"terms": spec["terms"]}), (map_, pos(spec))):
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -144,6 +145,7 @@ def main() -> int:
     parser.add_argument("--requirements", type=Path, help="exigences.json : thèmes du métier comparés au catalogue")
     parser.add_argument("--today", help="date du jour, pour l'âge du référentiel (défaut : aujourd'hui)")
     parser.add_argument("--out-dir", type=Path, default=Path("."), help="dossier des fichiers produits (défaut : dossier courant)")
+    parser.add_argument("--name", help="nom des fichiers produits (défaut : identifiant du secteur)")
     schema_option(parser)
     args = parser.parse_args()
     if args.schema:
