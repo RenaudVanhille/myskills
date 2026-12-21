@@ -21,7 +21,7 @@
         "--draft": "écrit la grille des 78 critères à évaluer, jamais par-dessus un fichier existant",
         "--service": "nom du service évalué (avec --draft)",
         "--no-ml": "avec --draft : critères d'entraînement et d'inférence (thématique Apprentissage) non applicables",
-        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
         "--requirements": "exigences.json : références des critères vérifiées",
         "--schema": "affiche le schéma JSON de la grille sur une ligne, puis s'arrête"
       },
@@ -177,7 +177,7 @@
       "usage": "uv run scripts/footprint.py empreinte.json [--out empreinte.md] | --schema",
       "options": {
         "empreinte.json": "options à comparer, chemins des dimensionnements relatifs à ce fichier",
-        "--out": "livrable (défaut : <nom>.md à côté du .json)",
+        "--out": "livrable (défaut : <nom>.md à côté du .json ; depuis donnees/, le .md va à la racine du workflow)",
         "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
       },
       "exit_codes": {

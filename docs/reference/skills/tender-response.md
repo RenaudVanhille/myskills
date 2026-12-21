@@ -114,14 +114,14 @@ uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] 
 | Option | Effet |
 | --- | --- |
 | `DOSSIER` | dossier de la mission ou du workflow (livrables de l'offre à sa racine) |
-| `--tender` | dépouillement de tender_build.py (défaut : donnees/ao.json, sinon ao.json) |
+| `--tender` | dépouillement de tender_build.py (défaut : donnees/ao.json, sinon ao.json) ; sans lui, critères, pièces et dates non contrôlés en avertissement |
 | `--totals` | totaux du chiffrage, motifs admis (défaut : donnees/*.totaux.json, *.totaux.json) ; sans eux, montants non contrôlés en avertissement |
-| `--pieces` | remise.json : fichiers de chaque pièce à fournir et hypothèse offerte (scenario) ; sans lui, seul le mémoire technique est cherché |
+| `--pieces` | remise.json : fichiers de chaque pièce à fournir et hypothèse offerte (scenario) (défaut : donnees/remise.json, sinon remise.json) ; sans lui, seul le mémoire technique est cherché |
 | `--out` | compte rendu (défaut : DOSSIER/controle-offre.md) |
 | `--today` | date du jour pour la date limite de remise (défaut : aujourd'hui) |
 | `--schema` | affiche le schéma JSON de remise.json sur une ligne, puis s'arrête |
 
-Codes de sortie : 0 offre cohérente (avertissements possibles), controle-offre.md écrit ; 1 entrée invalide (dépouillement, totaux ou remise.json), aucun livrable, ou constat bloquant (critère non traité, montant absent du chiffrage, date avant la remise, lien cassé, reste de brouillon, pièce manquante).
+Codes de sortie : 0 offre cohérente (avertissements possibles, dont dépouillement ou livrable absent), controle-offre.md écrit ; 1 entrée invalide (dépouillement, totaux ou remise.json) ou constat bloquant (critère non traité, montant absent du chiffrage, date avant la remise, lien cassé, reste de brouillon, pièce manquante).
 
 ### `jury_review.py`
 
@@ -133,12 +133,12 @@ uv run scripts/jury_review.py jury.json [--out jury-blanc.md] | jury.json --draf
 
 | Option | Effet |
 | --- | --- |
-| `jury.json` | notation du jury blanc ; tender et memoire relatifs à ce fichier |
+| `jury.json` | notation du jury blanc ; tender et memoire relatifs à ce fichier (à la racine du workflow s'il est dans donnees/) |
 | `--draft` | écrit la grille à noter, jamais par-dessus un fichier existant |
 | `--tender` | avec --draft : dépouillement ao.json |
 | `--memoire` | avec --draft : mémoire technique assemblé |
 | `--scale` | avec --draft : note maximale par critère (défaut 10) |
-| `--out` | compte rendu (défaut : jury-blanc.md à côté du .json) |
+| `--out` | compte rendu (défaut : jury-blanc.md à côté du .json, à la racine du workflow s'il est dans donnees/) |
 | `--schema` | affiche le schéma JSON de la notation sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 jury blanc écrit (force sans citation pour une bonne note en avertissement), ou grille écrite avec --draft ; 1 notation invalide, critère inconnu, en double ou non noté, note hors échelle, justification, faiblesse ou amélioration manquante, citation introuvable dans le mémoire ; aucun fichier produit.

@@ -23,7 +23,7 @@ Registre des risques d'un projet ou d'une offre : probabilité, impact en jours 
 
 ### `risk_build.py`
 
-Construit le registre des risques : identifiants uniques, mesure et propriétaire pour toute réponse autre qu'accepter, risque résiduel jamais plus grave que l'initial, références vérifiées dans exigences.json ; impact en euros (jours × taux), exposition initiale et résiduelle, matrice 5 × 5 probabilité-impact, provision pour risques des risques ouverts (espérance, P50, P80, P90 par simulation à graine fixe, coût des mesures), en pourcentage du coût de réalisation (--totals ou build_cost) pour contingency de solution-estimate ; écrit &lt;nom&gt;.md, &lt;nom&gt;.csv relu et &lt;nom&gt;.provision.json. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+Construit le registre des risques : identifiants uniques, mesure et propriétaire pour toute réponse autre qu'accepter, risque résiduel jamais plus grave que l'initial, références vérifiées dans exigences.json (clauses et hypothèses de l'offre admises) ; impact en euros (jours × taux), exposition initiale et résiduelle, matrice 5 × 5 probabilité-impact, provision pour risques des risques ouverts (espérance, P50, P80, P90 par simulation à graine fixe, coût des mesures), en pourcentage du coût de réalisation hors provision déjà comptée (--totals ou build_cost) pour contingency de solution-estimate ; écrit &lt;nom&gt;.md, &lt;nom&gt;.csv relu et &lt;nom&gt;.provision.json. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 
 ```text
 uv run scripts/risk_build.py risques.json [--out-dir DOSSIER] [--requirements exigences.json] [--totals FICHIER.totaux.json] [--scenario ID] | --schema
@@ -32,10 +32,10 @@ uv run scripts/risk_build.py risques.json [--out-dir DOSSIER] [--requirements ex
 | Option | Effet |
 | --- | --- |
 | `risques.json` | registre des risques décrit par le modèle |
-| `--out-dir` | dossier des fichiers produits (défaut : celui du .json) |
-| `--requirements` | exigences.json : chaque référence d'un risque doit y exister |
-| `--totals` | &lt;nom&gt;.totaux.json de solution-estimate : coût de réalisation pour le pourcentage de provision |
-| `--scenario` | hypothèse des totaux (sans-ia, avec-ia, ia-natif ; défaut : la première) |
+| `--out-dir` | dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow) |
+| `--requirements` | exigences.json : chaque exigence citée par un risque doit y exister (R-01, H-01, D-001, M001 : autres registres, non vérifiés) |
+| `--totals` | &lt;nom&gt;.totaux.json de solution-estimate : coût de réalisation, sa provision (contingency) retirée, pour le pourcentage |
+| `--scenario` | hypothèse des totaux (sans-ia, avec-ia, ia-natif ; défaut : scenario de la description, sinon la première) |
 | `--schema` | affiche le schéma JSON de la description sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 registre écrit (provision en euros seulement, sans coût de réalisation, en avertissement) ; 1 description invalide, identifiant en double, réponse sans mesure ou sans propriétaire, résiduel plus grave que l'initial, référence inconnue, impact en jours sans taux ; aucun fichier produit.
@@ -49,7 +49,7 @@ Codes de sortie : 0 registre écrit (provision en euros seulement, sans coût de
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **risk-register** : Registre des risques : impact en jours converti au taux, exposition et résiduel, matrice, provision P80 par simulation à graine fixe en % du coût de réalisation de l'hypothèse choisie, risque clos hors provision ; description invalide (identifiant, catégorie, probabilité, clé d'impact) refusée d'un coup ; registre incohérent (mesure et propriétaire absents, doublon, résiduel pire, référence inconnue, jours sans taux) refusé sans fichier.
+- **risk-register** : Registre des risques : impact en jours converti au taux, exposition et résiduel, matrice, provision P80 par simulation à graine fixe en % du coût de réalisation de l'hypothèse choisie, sans la provision déjà comptée dans les totaux, risque clos hors provision ; description invalide (identifiant, catégorie, probabilité, clé d'impact) refusée d'un coup ; registre incohérent (mesure et propriétaire absents, doublon, résiduel pire, référence inconnue, jours sans taux) refusé sans fichier.
 
 ## Fichiers
 

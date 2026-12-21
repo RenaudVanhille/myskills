@@ -13,7 +13,7 @@ Assemble le dossier d'architecture technique (DAT) d'un projet à partir des liv
 - Dossier d'un workflow d'architecture (livrables validés : exigences.md, options.md, ADR, schémas PNG, revue, menaces, Well-Architected, chiffrage, journal)
 - synthese.md : la synthèse pour le comité, seule pièce écrite pour le dossier
 - Facultatif : un gabarit de sections (JSON) propre à l'organisation
-- Pour actions.py : les revues déjà produites du dossier (*.wa.md, *.threats.md, *.aipd.md, revue.md) ; facultatif, l'affectation (responsable, échéance) en JSON
+- Pour actions.py : les revues déjà produites du dossier (*.wa.md, *.threats.md, *.aipd.md, reglementaire.md, revue.md) ; facultatif, l'affectation (responsable, échéance) en JSON
 - Pour un mémoire technique : le dépouillement ao.json (tender-response) et les sections écrites dans memoire/ (gabarit memoire)
 - Pour une restitution : synthese.json (besoin, solution, bénéfices reliés aux exigences, coût et délai sourcés, trois risques au plus, décisions attendues), le catalogue exigences.json et, s'il existe, le chiffrage par parcours &lt;nom&gt;.parcours.json ; facultatif, termes.json (sigles et jargon propres au projet)
 

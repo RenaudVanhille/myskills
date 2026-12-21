@@ -32,7 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from spec_schema import print_schema, validate  # noqa: E402
-from text_tools import cell  # noqa: E402
+from text_tools import DATA_DIR, beside, cell, from_data  # noqa: E402
 from tender_build import normalize  # noqa: E402
 
 MAX_LISTED = 15
@@ -160,6 +160,13 @@ def render(title: str, rows: list[dict], total: float, scale: int) -> str:
     return "\n".join(out) + "\n"
 
 
+def cited(base: Path, path: Path) -> str:
+    """Chemin écrit dans la notation : relatif à son dossier, ou à la racine du workflow depuis donnees/."""
+    full = Path(path).resolve()
+    roots = [base.resolve()] + ([base.resolve().parent] if base.resolve().name == DATA_DIR else [])
+    return next((full.relative_to(r).as_posix() for r in roots if full.is_relative_to(r)), str(full))
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -202,9 +209,7 @@ def main() -> int:
         errors += [e.replace("description :", "ao.json :") for e in validate(tender, Path(__file__).with_name("tender_build.py"))]
         if errors:
             return done()
-        rel = lambda p: Path(p).resolve().relative_to(base.resolve()).as_posix() \
-            if Path(p).resolve().is_relative_to(base.resolve()) else str(Path(p).resolve())  # noqa: E731
-        spec = draft(args.spec, rel(args.tender), rel(args.memoire), tender, text.splitlines(), args.scale)
+        spec = draft(args.spec, cited(base, args.tender), cited(base, args.memoire), tender, text.splitlines(), args.scale)
         report.update(criteria=len(spec["criteria"]), output=str(args.spec))
         return done()
     raw = read(args.spec, errors, "notation")
@@ -218,8 +223,8 @@ def main() -> int:
     errors += validate(spec, __file__)
     if errors:
         return done()
-    tender_raw = read(base / spec["tender"], errors, "dépouillement")
-    text = read(base / spec["memoire"], errors, "mémoire")
+    tender_raw = read(from_data(base, spec["tender"]), errors, "dépouillement")
+    text = read(from_data(base, spec["memoire"]), errors, "mémoire")
     if errors:
         return done()
     tender = json.loads(tender_raw)
@@ -228,7 +233,7 @@ def main() -> int:
         return done()
     total = sum(r["weight"] for r in rows)
     got, reach = sum(r["points"] for r in rows), sum(r["reachable"] for r in rows)
-    out = args.out or base / "jury-blanc.md"
+    out = args.out or beside(base / "jury-blanc.md")
     title = re.sub(r"^D[ée]pouillement\s*:\s*", "", tender.get("title") or "offre")
     out.write_text(render(title, rows, total, spec["scale"]), encoding="utf-8", newline="\n")
     report.update(criteria=len(rows), score=round(got, 2), total=total, percent=round(got / total * 100, 1),

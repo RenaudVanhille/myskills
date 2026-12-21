@@ -2,11 +2,11 @@
 
 # Conformité d'une architecture : sécurité, RGPD et hébergement
 
-Workflow `conformite` : 5 étapes, dont 0 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `conformite` : 6 étapes, dont 1 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, puis le plan d'actions qui en découle.
+Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obligations DORA et NIS2 facultatives, puis le plan d'actions qui en découle.
 
 ## Ce que le moteur demande au départ
 
@@ -29,29 +29,34 @@ flowchart LR
   subgraph z_solutioning["Solutioning"]
     s_menaces["3. Menaces STRIDE et qualification de l'hébergement<br/><small>architecture-reviewer</small>"]
     s_rgpd["4. Registre des traitements et AIPD<br/><small>architecture-reviewer</small>"]
+    s_reglementaire["5. Obligations DORA et NIS2<br/><small>architecture-reviewer</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_plan["5. Plan d'actions et dossier de conformité<br/><small>architecture-workflow</small>"]
+    s_plan["6. Plan d'actions et dossier de conformité<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_exigences --> s_menaces
   s_description --> s_menaces
   s_menaces --> s_rgpd
+  s_menaces --> s_reglementaire
   s_rgpd --> s_plan
+  s_reglementaire --> s_plan
   s_description ~~~ s_menaces
-  s_rgpd ~~~ s_plan
+  s_reglementaire ~~~ s_plan
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
   class s_exigences,s_description,s_plan moteur
-  class s_menaces,s_rgpd agent
+  class s_menaces,s_rgpd,s_reglementaire agent
+  class s_reglementaire facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
 - 1. Catalogue des exigences, 2. Description cloud
+- 4. Registre des traitements et AIPD, 5. Obligations DORA et NIS2
 
 ## Étapes
 
@@ -61,7 +66,8 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 2. Description cloud | Cadrage | moyen | `architecture-workflow` | `cloud-architecture`, `diagram-export` | `schemas/architecture.json`, `schemas/architecture.drawio`, `schemas/*.png` | début |
 | 3. Menaces STRIDE et qualification de l'hébergement | Solutioning | complexe | `architecture-reviewer` | `threat-model`, `well-architected-review` | `schemas/architecture.threats.md`, `schemas/architecture.wa.md` | 1, 2 |
 | 4. Registre des traitements et AIPD | Solutioning | complexe | `architecture-reviewer` | `data-protection` | `donnees/aipd.json`, `aipd.registre.md`, `aipd.aipd.md` | 3 |
-| 5. Plan d'actions et dossier de conformité | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `plan-actions.md`, `dossier-conformite.md` | 4 |
+| 5. Obligations DORA et NIS2 (facultative) | Solutioning | complexe | `architecture-reviewer` | `regulatory-compliance` | `donnees/reglementaire.json`, `reglementaire.md` | 3 |
+| 6. Plan d'actions et dossier de conformité | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `plan-actions.md`, `dossier-conformite.md` | 4, 5 |
 
 ### 1. Catalogue des exigences
 
@@ -101,12 +107,22 @@ Garder les menaces pertinentes et leur mesure ; une qualification exigée que l'
 
 donnees/aipd.json reprend l'hébergeur de la description, requirements (donnees/exigences.json) et threats (schemas/architecture.threats.md) ; un traitement par finalité, avec ses flux. Les critères du CEPD, la gravité et la vraisemblance demandent du jugement : chacun se justifie dans la description. Un risque résiduel élevé reste ouvert et se note au journal --kind question (consultation préalable de la CNIL).
 
-### 5. Plan d'actions et dossier de conformité
+### 5. Obligations DORA et NIS2
 
-- **Entrées** : `schemas/architecture.threats.md`, `schemas/architecture.wa.md`, `aipd.aipd.md`, `journal.md`
+- **Entrées** : `donnees/exigences.json`, `schemas/architecture.threats.md`, `schemas/architecture.wa.md`
+- **Livrables** : `donnees/reglementaire.json`, `reglementaire.md`
+- **Livrables possibles** : `donnees/reglementaire.csv`
+- **Contrôle** : regulatory-compliance : reg_check.py donnees/reglementaire.json --draft --frameworks <dora,nis2> --title <solution> --requirements donnees/exigences.json, obligations évaluées, puis reg_check.py donnees/reglementaire.json --requirements donnees/exigences.json --threats schemas/architecture.threats.json : zéro erreur, chaque écart avec action, propriétaire et échéance
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le client est une entité financière (DORA) ou une entité essentielle ou importante (NIS2))
+
+Étape facultative, menée en parallèle du RGPD : la proposer quand le client est une banque, une assurance ou un prestataire critique du secteur financier (DORA), ou une entité essentielle ou importante (NIS2) ; l'utilisateur dit si elle est voulue et pour quels textes, sinon skip avec ses mots. Une obligation n'est couverte qu'avec une preuve (exigence, menace traitée, fichier du dossier) ; une obligation qui pèse sur le client et non sur la solution est non applicable, avec sa raison. Propriétaire et échéance d'un écart viennent de l'utilisateur, sinon ce sont des hypothèses notées au journal. Les libellés sont des résumés, pas les textes officiels : le dire à la revue.
+
+### 6. Plan d'actions et dossier de conformité
+
+- **Entrées** : `schemas/architecture.threats.md`, `schemas/architecture.wa.md`, `aipd.aipd.md`, `reglementaire.md`, `journal.md`
 - **Livrables** : `synthese.md`, `plan-actions.md`, `dossier-conformite.md`
 - **Livrables possibles** : `donnees/plan-actions.csv`
-- **Contrôle** : architecture-dossier : actions.py . (plan-actions.md et donnees/plan-actions.csv tirés des menaces, constats et risques ; --assign pour les responsables et échéances donnés par l'utilisateur)
+- **Contrôle** : architecture-dossier : actions.py . (plan-actions.md et donnees/plan-actions.csv tirés des menaces, constats, risques et écarts réglementaires ; --assign pour les responsables et échéances donnés par l'utilisateur)
 - **Contrôle** : architecture-dossier : dossier_build.py . --template conformite --out dossier-conformite.md --strict (sections obligatoires présentes, liens et images vérifiés)
 - **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer dossier-conformite.md à document-publisher
 

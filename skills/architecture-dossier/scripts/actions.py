@@ -7,16 +7,17 @@ Le script lit les livrables Markdown déjà produits par les autres skills,
 sans que le modèle les relise : constats ouverts des revues Well-Architected
 (*.wa.md) et d'architecture (*revue.md : constats et risques), menaces dont
 la mesure est retenue mais pas encore en place (*.threats.md), risques de
-l'AIPD à mesure prévue ou à risque résiduel élevé (*.aipd.md). Les constats
+l'AIPD à mesure prévue ou à risque résiduel élevé (*.aipd.md), écarts à DORA
+ou NIS2 avec leur propriétaire et leur échéance (reglementaire.md). Les constats
 d'une même règle (par exemple quatre flux à chiffrer) donnent une seule
 action qui liste leurs éléments. Priorité : P1 pour une gravité haute ou un
-risque résiduel élevé, P2 pour moyenne ou significatif, P3 sinon.
+risque résiduel élevé ou une obligation non couverte, P2 pour moyenne ou significatif, P3 sinon.
 
 Sortie : <sortie>.md (tableau par priorité) et <sortie>.csv (une ligne par
 action, colonnes reprises par un import Jira ou Azure DevOps : Résumé,
 Description, Priorité, Étiquettes, Responsable, Échéance). Avec --assign, un
 JSON court donne le responsable et l'échéance par défaut, ou par clé
-d'action (colonne Clé : regle:SEC-03, risque:R-01, aipd:R-01...) ; une clé
+d'action (colonne Clé : regle:SEC-03, risque:R-01, aipd:R-01, obligation:DORA-01...) ; une clé
 inconnue est signalée.
 
     uv run scripts/actions.py DOSSIER [--assign AFFECTATION.json] [--out plan-actions] | --schema
@@ -79,7 +80,7 @@ def collect(folder: Path, actions: dict, counts: dict, warnings: list[str]) -> N
     for path in files:
         name, rel = path.name, path.relative_to(folder).as_posix()
         kind = ("wa" if name.endswith(".wa.md") else "menace" if name.endswith(".threats.md")
-                else "aipd" if name.endswith(".aipd.md") else "revue" if name.endswith("revue.md") else None)
+                else "aipd" if name.endswith(".aipd.md") else "reglement" if name.endswith("reglementaire.md") else "revue" if name.endswith("revue.md") else None)
         if not kind:
             continue
         before = len(actions)
@@ -129,6 +130,12 @@ def collect(folder: Path, actions: dict, counts: dict, warnings: list[str]) -> N
                         f"{r['ID']} ({rel})", "", plain(r["Risque"]))
                     if r["Responsable"] not in ("", "à désigner"):
                         actions[f"risque:{r['ID']}"].setdefault("owner", r["Responsable"])
+            elif {"Obligation", "Statut", "Action", "Propriétaire", "Échéance"} <= head:  # écarts DORA, NIS2
+                for r in rows:
+                    key = f"obligation:{r['Obligation'].split(' ')[0]}"
+                    add(actions, key, plain(r["Action"]), "P1" if r["Statut"] == "non couvert" else "P2",
+                        "reglementaire", f"{r['Obligation']} ({rel})", "", f"obligation : {r['Statut']}")
+                    actions[key].update(owner=r["Propriétaire"], due=r["Échéance"])
         counts["sources"][rel] = len(actions) - before
 
 
@@ -194,7 +201,7 @@ def main() -> int:
     counts = {"sources": {}, "to_analyze": 0}
     collect(args.folder, actions, counts, warnings)
     if not counts["sources"]:
-        warnings.append("aucune revue trouvée (*.wa.md, *.threats.md, *.aipd.md, revue.md) : plan vide")
+        warnings.append("aucune revue trouvée (*.wa.md, *.threats.md, *.aipd.md, reglementaire.md, revue.md) : plan vide")
     assign(actions, spec, warnings)
     ordered = sorted(actions.values(), key=lambda a: (a["priority"], a["key"]))
     title = args.title

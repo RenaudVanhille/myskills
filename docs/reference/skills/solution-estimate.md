@@ -29,7 +29,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - &lt;nom&gt;.ia.json : coût IA du développement (jetons des agents et assistants, en dollars et dans la devise : médiane et fourchette P10-P90 à 80 %, par hypothèse et par lot, fiabilité des hypothèses, confiance de tenir le budget IA), relu par le script ; repris par spec-pack dans livraison.md
 - &lt;nom&gt;.parcours.json (avec journeys) : coût par parcours, hypothèse et poste, avec références, relu par le script, aussi en section du chiffrage ; parcours.md (journeys_view.py) : workflow, coût et points d'attention par parcours, pour la restitution
 - &lt;nom&gt;.phases.json (avec releases) : réalisation par phase de livraison et par hypothèse, tâches de chaque phase, relu par le script, aussi en section du chiffrage et du plan de charge ; repris par le planning (transition-roadmap)
-- &lt;nom&gt;.totaux.json (avec rates) : réalisation, fonctionnement mensuel et coût complet sur l'horizon par hypothèse de production, relu par le script ; repris par la restitution (readout.py --totals) pour le coût complet et le retour sur investissement
+- &lt;nom&gt;.totaux.json (avec rates) : réalisation (dont provision, contingency), fonctionnement mensuel et coût complet sur l'horizon par hypothèse de production, relu par le script ; repris par la restitution (readout.py --totals) pour le coût complet et le retour sur investissement
 
 ## Scripts
 

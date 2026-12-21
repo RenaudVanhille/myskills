@@ -22,6 +22,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** au skill `threat-model` : aucun modèle de menaces : le faire pour prouver les obligations de protection et de détection.
 - **Passe la main** au skill `data-protection` : la solution traite des données personnelles : registre et AIPD RGPD en plus de DORA et NIS2.
+- **Passe la main** au skill `risk-register` : un écart à une obligation pèse sur l'offre ou le projet : le chiffrer comme risque réglementaire.
 
 ## 1. Choisir les référentiels
 

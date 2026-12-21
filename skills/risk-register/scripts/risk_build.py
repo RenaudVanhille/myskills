@@ -28,13 +28,18 @@ import argparse
 import csv
 import json
 import random
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from spec_schema import print_schema, validate  # noqa: E402
+from text_tools import beside  # noqa: E402
 
 LEVELS = {"tres-faible": 0.05, "faible": 0.15, "moyenne": 0.35, "forte": 0.6, "tres-forte": 0.85}
+# Références d'un autre registre : clause du dépouillement (R-01), hypothèse, exclusion, prérequis ou question
+# de l'offre (H-, E-, P-, Q-), décision du journal (D-), menace (M001).
+OTHER_REFS = re.compile(r"^([RHEPQD]-|M)\d+$")
 # Bandes de la matrice : probabilité (≤), impact en part du coût de réalisation (≤) sinon en euros.
 P_BANDS = (0.1, 0.25, 0.5, 0.75, 1.0)
 I_SHARE = (0.005, 0.01, 0.03, 0.08, float("inf"))
@@ -79,8 +84,13 @@ def simulate(risks: list[dict]) -> tuple[float, float, float]:
     return tuple(totals[int(q * DRAWS) - 1] for q in (0.5, 0.8, 0.9))
 
 
+def family(ref: str) -> str:
+    return ref.partition("-")[0]
+
+
 def assess(spec: dict, known: set[str] | None, errors: list[str], warnings: list[str]) -> list[dict]:
     rate = spec.get("rate")
+    families = {family(ref) for ref in known or ()}
     seen, rows = set(), []
     for risk in spec["risks"]:
         rid = risk["id"]
@@ -111,7 +121,8 @@ def assess(spec: dict, known: set[str] | None, errors: list[str], warnings: list
             warnings.append(f"{rid} : risque accepté sans raison (why)")
         if known is not None:
             for ref in risk.get("refs", []):
-                if ref not in known:
+                # Une clause R-01 ou une hypothèse H-01 ne vient pas du catalogue : non vérifiée ici.
+                if ref not in known and not (OTHER_REFS.match(ref) and family(ref) not in families):
                     errors.append(f"{rid} : référence {ref} absente d'exigences.json")
         mitigation = euros(risk.get("mitigation_cost") or {}, rate)
         if mitigation is None:
@@ -141,7 +152,7 @@ def render(spec: dict, rows: list[dict], grid, provision: dict) -> str:
             f"> {fmt(provision['p80'], cur)} au seuil de 80 % (espérance {fmt(provision['expected'], cur)}), "
             f"plus {fmt(provision['mitigation'], cur)} de mesures d'atténuation."]
     if provision.get("percent") is not None:
-        out.append(f"> Soit {pct(provision['percent'])} % du coût de réalisation ({fmt(provision['build'], cur)}) : "
+        out.append(f"> Soit {pct(provision['percent'])} % du coût de réalisation hors provision ({fmt(provision['build'], cur)}) : "
                    "valeur de `contingency` du chiffrage.")
     out.append("")
     if top:
@@ -222,15 +233,19 @@ def main() -> int:
             errors.append(f"{args.requirements} illisible : {error}")
             return done()
     build = spec.get("build_cost")
+    if args.totals and "*" in args.totals.name:  # motif sans fichier (journal.py check) : chiffrage sans montants
+        args.totals = None
     if args.totals:
         try:
             scenarios = json.loads(args.totals.read_text(encoding="utf-8"))["scenarios"]
-            chosen = next((s for s in scenarios if s["id"] == args.scenario), None) if args.scenario else scenarios[0]
+            wanted = args.scenario or spec.get("scenario")
+            chosen = next((s for s in scenarios if s["id"] == wanted), None) if wanted else scenarios[0]
             if chosen is None:
-                errors.append(f"--scenario {args.scenario} absent de {args.totals.name} "
+                errors.append(f"hypothèse {wanted} (scenario) absente de {args.totals.name} "
                               f"(connus : {', '.join(s['id'] for s in scenarios)})")
                 return done()
-            build = chosen["build"]
+            # Le total porte déjà la provision du chiffrage : le pourcentage se calcule sans elle.
+            build = chosen["build"] - chosen.get("contingency", 0)
         except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
             errors.append(f"{args.totals} : totaux de estimate_build.py attendus ({error})")
             return done()
@@ -251,7 +266,7 @@ def main() -> int:
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = args.spec.stem
-    md, csv_path, prov = out_dir / f"{stem}.md", out_dir / f"{stem}.csv", out_dir / f"{stem}.provision.json"
+    md, csv_path, prov = beside(out_dir / f"{stem}.md"), out_dir / f"{stem}.csv", out_dir / f"{stem}.provision.json"
     md.write_text(render(spec, rows, matrix(rows, build), provision), encoding="utf-8", newline="\n")
     write_csv(csv_path, rows, errors)
     prov.write_text(json.dumps(provision, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

@@ -47,7 +47,7 @@
     },
     {
       "to": "architecture-reviewer",
-      "when": "une revue d'architecture (ATAM, traçabilité, code comparé à l'architecture), un modèle de menaces STRIDE ou une revue Well-Architected est demandé, pour l'option retenue ou à l'étape menaces d'un workflow",
+      "when": "une revue d'architecture (ATAM, traçabilité, code comparé à l'architecture), un modèle de menaces STRIDE, une revue Well-Architected, une évaluation RGESN ou DORA et NIS2 est demandé, pour l'option retenue ou à une étape du workflow",
       "send": [
         "options.json et l'option retenue, exigences.json et adr-architecture.md pour une revue d'architecture",
         "la description JSON cloud (schemas/option-<id>.cloud.json ou schemas/architecture.json)",
@@ -57,11 +57,19 @@
     },
     {
       "to": "solution-estimator",
-      "when": "l'utilisateur veut le chiffrage de l'option retenue (étape chiffrage)",
+      "when": "l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques)",
       "send": [
         "exigences.json, options.json et decision.json",
         "les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal",
         "la note de l'option dans le vault"
+      ]
+    },
+    {
+      "to": "tender-evaluator",
+      "when": "le mémoire technique doit être noté comme par l'acheteur (étape jury)",
+      "send": [
+        "donnees/ao.json et memoire-technique.md",
+        "le fichier de notation donnees/jury.json"
       ]
     }
   ]

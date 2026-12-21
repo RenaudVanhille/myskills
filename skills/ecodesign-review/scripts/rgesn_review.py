@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from spec_schema import print_schema, validate  # noqa: E402
+from text_tools import beside  # noqa: E402
 
 REFERENCE = Path(__file__).resolve().parent.parent / "references" / "rgesn-2024.json"
 STATUS = {"conforme": "conforme", "non-conforme": "non conforme", "en-cours": "en cours",
@@ -214,7 +215,7 @@ def main() -> int:
         warnings.append(f"échéance dépassée : {', '.join(late)}")
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    md, table = out_dir / f"{args.spec.stem}.md", out_dir / f"{args.spec.stem}.csv"
+    md, table = beside(out_dir / f"{args.spec.stem}.md"), out_dir / f"{args.spec.stem}.csv"
     md.write_text(render(spec, ref, rows), encoding="utf-8", newline="\n")
     write_csv(table, rows, errors)
     report.update(criteria=len(rows), applicable=total, compliant=ok, score=score,

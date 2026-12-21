@@ -17,8 +17,10 @@ chiffrage (<nom>.totaux.json de solution-estimate), sans modèle :
   limite de remise passée ou proche ;
 - aucun lien ou image local cassé, aucun wikilien sans note ;
 - aucun reste de brouillon (TODO, à compléter, XXX, lorem ipsum) ;
-- avec remise.json, chaque pièce à fournir du dépouillement a son fichier,
+- avec remise.json (--pieces, sinon donnees/remise.json ou remise.json), chaque pièce à fournir du dépouillement a son fichier,
   présent et non vide ; sans lui, seul le mémoire technique est cherché.
+Sans ao.json ou sans livrable, ce qui ne peut être contrôlé est signalé en
+avertissement : le reste l'est quand même.
 Écrit controle-offre.md (constats triés par gravité, avec fichier et ligne).
 
     uv run scripts/offer_check.py DOSSIER [--tender AO.json] [--totals FICHIER ...] [--pieces remise.json]
@@ -208,7 +210,8 @@ def main() -> int:
     parser.add_argument("--tender", type=Path, help="dépouillement (défaut : donnees/ao.json, sinon ao.json)")
     parser.add_argument("--totals", nargs="*", help="totaux du chiffrage, motifs admis "
                                                     "(défaut : donnees/*.totaux.json, *.totaux.json)")
-    parser.add_argument("--pieces", type=Path, help="remise.json : fichier(s) de chaque pièce à fournir")
+    parser.add_argument("--pieces", type=Path, help="remise.json : fichier(s) de chaque pièce à fournir "
+                                                      "(défaut : donnees/remise.json, sinon remise.json)")
     parser.add_argument("--out", type=Path, help="compte rendu (défaut : DOSSIER/controle-offre.md)")
     parser.add_argument("--today", help="date du jour AAAA-MM-JJ (défaut : aujourd'hui)")
     parser.add_argument("--schema", action="store_true", help="affiche le schéma de remise.json, puis s'arrête")
@@ -236,17 +239,22 @@ def main() -> int:
         errors.append(f"--today {args.today} : date AAAA-MM-JJ attendue")
         return done(1)
     tender_path = args.tender or first_existing(folder, ("donnees/ao.json", "ao.json"))
-    if not tender_path or not Path(tender_path).is_file():
-        errors.append("dépouillement introuvable : --tender ao.json (tender_build.py) attendu")
+    if args.tender and not args.tender.is_file():
+        errors.append(f"{args.tender} : dépouillement introuvable (ao.json de tender_build.py)")
         return done(1)
-    report["tender"] = str(tender_path)
-    tender = read_json(Path(tender_path), errors)
-    if tender is not None:
+    tender = {}
+    if tender_path:
+        report["tender"] = str(tender_path)
+        tender = read_json(Path(tender_path), errors)
+    else:
+        warnings.append("critères, pièces et date de remise non contrôlés : aucun ao.json (tender_build.py)")
+    if tender_path and tender is not None:
         errors += [e.replace("description :", "ao.json :") for e in
                    validate(tender, Path(__file__).with_name("tender_build.py"))]
     remise = None
-    if args.pieces:
-        remise = read_json(args.pieces, errors)
+    pieces_path = args.pieces or first_existing(folder, ("donnees/remise.json", "remise.json"))
+    if pieces_path:
+        remise = read_json(pieces_path, errors)
         if remise is not None:
             errors += [e.replace("description :", "remise.json :") for e in validate(remise, __file__)]
     patterns = args.totals if args.totals is not None else ["donnees/*.totaux.json", "*.totaux.json"]
@@ -312,8 +320,8 @@ def main() -> int:
         warnings.append(f"{sum(not p.get('memoire') for p in pieces)} pièce(s) hors mémoire non vérifiée(s) : "
                         "--pieces remise.json")
     if not docs:
-        errors.append("aucun livrable de l'offre : memoire-technique.md, note-offre.md ou presentation.md attendu")
-        return done(1)
+        findings.append(finding("avertissement", "livrables", folder.name, "aucun livrable à relire : ni "
+                                + ", ni ".join(DOCUMENTS)))
 
     texts = {}
     for path in docs:

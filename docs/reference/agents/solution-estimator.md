@@ -14,6 +14,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là
 - Ce que l'utilisateur veut chiffrer et les données connues : taux journaliers des profils, horizon, budget, devis ou grilles tarifaires, contraintes de planning
 - Facultatif : les abaques de l'utilisateur ou de la mission (~/.myskills/abaques.json, references.abaques de mission.json), donnés avant le lancement ; sans eux, valeurs par défaut à calibrer
+- Pour le registre des risques : le dépouillement (ao.json), la revue d'architecture et le chiffrage validé
 
 ## Produit
 
@@ -24,6 +25,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - chiffrage.charges.md et chiffrage.charges.csv : plan de charge sans montant (tâche, complexité, jours, heures, par hypothèse) ; seuls produits sans taux journaliers
 - chiffrage.ia.json : coût IA du développement (jetons des agents, en dollars et dans la devise, médiane et fourchette P10-P90 par hypothèse et par lot, fiabilité), relu par le script, repris par spec-pack
 - chiffrage.parcours.json (avec journeys) : coût par parcours utilisateur, poste par poste avec ses références, somme égale à la réalisation, relu par le script ; repris par journeys_view.py en restitution
+- Si demandé, risques.json, risques.md et risques.provision.json : registre des risques, matrice et provision (P80) à comparer à contingency
 
 ## Ne fait jamais
 
@@ -34,7 +36,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 
 ## Skills
 
-[`check-prerequisites`](../skills/check-prerequisites.md), [`markdown-to-obsidian`](../skills/markdown-to-obsidian.md), [`solution-estimate`](../skills/solution-estimate.md), [`cloud-cost`](../skills/cloud-cost.md), [`api-contract`](../skills/api-contract.md), [`mockup-to-html`](../skills/mockup-to-html.md), [`requirements-catalog`](../skills/requirements-catalog.md), [`architecture-options`](../skills/architecture-options.md), [`decision-log`](../skills/decision-log.md), [`agent-handoff`](../skills/agent-handoff.md)
+[`check-prerequisites`](../skills/check-prerequisites.md), [`markdown-to-obsidian`](../skills/markdown-to-obsidian.md), [`solution-estimate`](../skills/solution-estimate.md), [`risk-register`](../skills/risk-register.md), [`cloud-cost`](../skills/cloud-cost.md), [`api-contract`](../skills/api-contract.md), [`mockup-to-html`](../skills/mockup-to-html.md), [`requirements-catalog`](../skills/requirements-catalog.md), [`architecture-options`](../skills/architecture-options.md), [`decision-log`](../skills/decision-log.md), [`agent-handoff`](../skills/agent-handoff.md)
 
 ## Passe la main
 

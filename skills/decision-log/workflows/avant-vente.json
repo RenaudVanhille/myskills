@@ -1,7 +1,7 @@
 {
   "name": "avant-vente",
   "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, mémoire technique dans l'ordre des critères et support de soutenance ; une porte de revue par étape.",
+  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le POS du SI (plan d'occupation des sols : JSON ou CSV d'urbanization-map, ou note avec son tableau), s'il n'est ni dans documents/ ni dans le vault ; sans POS, l'hypothèse se note au journal à l'étape architectures"
@@ -720,6 +720,56 @@
       "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal."
     },
     {
+      "id": "risques",
+      "phase": "chiffrage",
+      "label": "Registre des risques et provision",
+      "level": "moyen",
+      "after": [
+        "chiffrage"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le dépouillement relève des clauses à risque (pénalités, engagements) ou si la revue garde des risques ouverts"
+      },
+      "skills": [
+        "risk-register"
+      ],
+      "agent": "solution-estimator",
+      "inputs": [
+        "donnees/ao.json",
+        "donnees/exigences.json",
+        "donnees/chiffrage.json",
+        "donnees/chiffrage.totaux.json",
+        "donnees/revue.json"
+      ],
+      "deliverables": [
+        "donnees/risques.json",
+        "risques.md",
+        "donnees/risques.provision.json"
+      ],
+      "optional": [
+        "donnees/risques.csv"
+      ],
+      "checks": [
+        "risk-register : risk_build.py donnees/risques.json --requirements donnees/exigences.json --totals donnees/chiffrage.totaux.json : zéro erreur ; provision (P80) et percent lus dans le rapport"
+      ],
+      "run": [
+        {
+          "skill": "risk-register",
+          "script": "risk_build.py",
+          "args": [
+            "donnees/risques.json",
+            "--requirements",
+            "donnees/exigences.json",
+            "--totals",
+            "donnees/chiffrage.totau*.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, proposée après le chiffrage : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/risques.json tient un risque par cause, tiré des clauses à risque du dépouillement, des hypothèses et points à challenger du chiffrage et, si elle est déjà validée, de la revue d'architecture ; rate est le taux moyen du chiffrage, scenario l'hypothèse de production retenue. À la revue, présenter la provision calculée et la comparer à celle du chiffrage (contingency) : si elles diffèrent, proposer de la reporter. Si l'utilisateur l'accepte, retour sur chiffrage (review --decision retour), contingency reprend percent, puis risques est repassé au contrôle ; un seul aller-retour. En mode hypothèses, ne pas reprendre le chiffrage : noter l'écart comme hypothèse à valider. Le registre et la provision restent internes : ni le mémoire, ni la note, ni la soutenance ne les citent ; un risque à faire porter par une question, une réserve ou une hypothèse de l'offre va au registre des hypothèses."
+    },
+    {
       "id": "conformite",
       "phase": "restitution",
       "label": "Matrice de conformité",
@@ -808,6 +858,65 @@
       "instructions": "Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning)."
     },
     {
+      "id": "ecoconception",
+      "phase": "restitution",
+      "label": "Écoconception et empreinte carbone",
+      "level": "moyen",
+      "after": [
+        "revue",
+        "chiffrage"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si l'acheteur note un critère environnemental ou demande une démarche d'écoconception"
+      },
+      "skills": [
+        "ecodesign-review"
+      ],
+      "agent": "architecture-reviewer",
+      "inputs": [
+        "donnees/ao.json",
+        "donnees/exigences.json",
+        "donnees/options.json",
+        "donnees/decision.json",
+        "donnees/dimensionnement-option.result.json"
+      ],
+      "deliverables": [
+        "donnees/ecoconception.json",
+        "ecoconception.md"
+      ],
+      "optional": [
+        "donnees/ecoconception.csv",
+        "donnees/empreinte.json",
+        "empreinte.md"
+      ],
+      "checks": [
+        "ecodesign-review : rgesn_review.py donnees/ecoconception.json --draft --service <solution> (--no-ml sans algorithme d'apprentissage), critères évalués, puis rgesn_review.py donnees/ecoconception.json --requirements donnees/exigences.json : zéro erreur, chaque critère évalué",
+        "si l'option retenue est dimensionnée : ecodesign-review : footprint.py donnees/empreinte.json (sizing : dimensionnement-option.result.json)"
+      ],
+      "run": [
+        {
+          "skill": "ecodesign-review",
+          "script": "rgesn_review.py",
+          "args": [
+            "donnees/ecoconception.json",
+            "--requirements",
+            "donnees/exigences.json"
+          ]
+        },
+        {
+          "skill": "ecodesign-review",
+          "script": "footprint.py",
+          "args": [
+            "donnees/empreinte.json"
+          ],
+          "if": "donnees/empreinte.json"
+        }
+      ],
+      "instructions": "Étape facultative, à proposer quand le dépouillement a un critère environnemental (thème environnement). Évaluer les critères du RGESN sur ce que l'offre s'engage à faire, pas sur une intention : un critère que la solution chiffrée ne tient pas est non-conforme ou en-cours, avec son action. L'empreinte est une estimation de l'usage seul : l'écrire telle quelle. Le mémoire reprend le taux, les engagements et l'empreinte dans memoire/environnement.md ; la déclaration et l'empreinte vont en annexe."
+    },
+    {
       "id": "registre",
       "phase": "restitution",
       "label": "Hypothèses, exclusions et questions",
@@ -815,6 +924,7 @@
       "after": [
         "conformite",
         "chiffrage",
+        "risques",
         "revue"
       ],
       "skills": [
@@ -825,6 +935,7 @@
         "donnees/exigences.json",
         "donnees/chiffrage.json",
         "donnees/ao.json",
+        "donnees/risques.json",
         "workflow.json"
       ],
       "deliverables": [
@@ -847,7 +958,7 @@
           ]
         }
       ],
-      "instructions": "Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre."
+      "instructions": "Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision."
     },
     {
       "id": "note-offre",
@@ -919,7 +1030,8 @@
       "after": [
         "registre",
         "exploitation",
-        "planning"
+        "planning",
+        "ecoconception"
       ],
       "facultative": true,
       "auto": {
@@ -940,7 +1052,9 @@
         "chiffrage.md",
         "revue.md",
         "exploitation.md",
-        "planning.md"
+        "planning.md",
+        "ecoconception.md",
+        "empreinte.md"
       ],
       "deliverables": [
         "memoire/comprehension.md",
@@ -971,6 +1085,45 @@
         }
       ],
       "instructions": "Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages."
+    },
+    {
+      "id": "jury",
+      "phase": "restitution",
+      "label": "Jury blanc",
+      "level": "complexe",
+      "after": [
+        "memoire"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si un mémoire technique est rédigé et que le règlement donne des critères notés"
+      },
+      "skills": [
+        "tender-response"
+      ],
+      "agent": "tender-evaluator",
+      "inputs": [
+        "donnees/ao.json",
+        "memoire-technique.md"
+      ],
+      "deliverables": [
+        "donnees/jury.json",
+        "jury-blanc.md"
+      ],
+      "checks": [
+        "tender-response : jury_review.py donnees/jury.json --draft --tender donnees/ao.json --memoire memoire-technique.md, notation par tender-evaluator, puis jury_review.py donnees/jury.json : zéro erreur, chaque critère noté"
+      ],
+      "run": [
+        {
+          "skill": "tender-response",
+          "script": "jury_review.py",
+          "args": [
+            "donnees/jury.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, après le mémoire : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots) ; sans mémoire ni dépouillement, la sauter. La notation passe à tender-evaluator, dans un contexte neuf : seulement ao.json et le mémoire, sans dire comment l'offre a été écrite. Il ne modifie rien. À la revue, présenter la note estimée, la note atteignable et les trois améliorations qui rapportent le plus. Celles que l'utilisateur retient font l'objet d'un retour sur memoire (review --decision retour), puis le jury est repris une seule fois. En mode hypothèses, ne pas reprendre le mémoire : noter les améliorations proposées. Le jury blanc reste interne."
     },
     {
       "id": "soutenance",
@@ -1023,6 +1176,48 @@
         }
       ],
       "instructions": "Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit)."
+    },
+    {
+      "id": "controle-offre",
+      "phase": "restitution",
+      "label": "Contrôle de l'offre avant envoi",
+      "level": "simple",
+      "after": [
+        "registre",
+        "note-offre",
+        "memoire",
+        "jury",
+        "soutenance"
+      ],
+      "skills": [
+        "tender-response"
+      ],
+      "inputs": [
+        "donnees/ao.json",
+        "donnees/*.totaux.json",
+        "memoire-technique.md",
+        "note-offre.md",
+        "presentation.md"
+      ],
+      "deliverables": [
+        "controle-offre.md"
+      ],
+      "optional": [
+        "donnees/remise.json"
+      ],
+      "checks": [
+        "tender-response : offer_check.py . (donnees/remise.json, s'il existe, est lu seul) : zéro erreur, ou chaque erreur restante acceptée par l'utilisateur avec sa raison"
+      ],
+      "run": [
+        {
+          "skill": "tender-response",
+          "script": "offer_check.py",
+          "args": [
+            "."
+          ]
+        }
+      ],
+      "instructions": "Dernière étape, avant tout export ou envoi : le script relit mémoire, note et support contre le dépouillement et le chiffrage. Si l'utilisateur a préparé les fichiers des pièces à fournir, écrire d'abord donnees/remise.json (offer_check.py --schema : fichiers de chaque pièce, scenario offert) ; sinon les pièces hors mémoire sont signalées, à vérifier par lui. Une erreur dans un livrable validé se corrige par un retour sur son étape, jamais en le modifiant ici. Une erreur qui ne se corrige pas (date limite passée, par exemple) se présente à l'utilisateur ; s'il l'accepte, noter sa raison au journal (en mode hypothèses, l'hypothèse) puis journal.py submit : controle-offre.md garde le constat."
     }
   ]
 }
