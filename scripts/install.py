@@ -306,9 +306,9 @@ def layout(tool: str, global_: bool, root: Path, tools: list[str]) -> dict:
     return {"skills": skills, "agents": skills, "suffix": "/SKILL.md"}
 
 
-def install_tool(tool: str, where: dict, root: Path, dry: bool) -> tuple[list[str], int, int]:
+def install_tool(tool: str, where: dict, root: Path, dry: bool, web: bool = True) -> tuple[list[str], int, int]:
     """Copie les skills et écrit les agents ; renvoie les chemins installés (relatifs à root)."""
-    from agents_lib import parse_agent, render_agent, source_agents, write_text
+    from agents_lib import parse_agent, render_agent, source_agents, web_only, write_text
 
     paths, skills, agents = [], 0, 0
     if where["skills"] is not None:
@@ -321,6 +321,8 @@ def install_tool(tool: str, where: dict, root: Path, dry: bool) -> tuple[list[st
             skills += 1
     for src in source_agents():
         name = parse_agent(src)[0]["name"]
+        if web_only(name) and (tool == "hermes" or not web):
+            continue  # Hermes en ferait un skill de la session, qui lit les documents : le web n'y serait pas isolé
         target = (where["agents"] / name / "SKILL.md") if tool == "hermes" else where["agents"] / f"{name}{where['suffix']}"
         if not dry:
             write_text(target, render_agent(src, tool, where.get("skills_ref", ".kiro/skills")))
@@ -389,6 +391,7 @@ def apply(args, source: dict, report: dict) -> None:
             raise Failure(f"aucun outil détecté sur ce poste : précisez --tools ({', '.join(TOOLS)})")
         report["warnings"].append(f"outils détectés : {', '.join(tools)}")
     models = load_models(args.models, previous)
+    web = previous.get("web", True) and not args.no_web
     agents_lib.OVERRIDES.clear()
     agents_lib.OVERRIDES.update(models)
     report.update({"scope": "global" if global_ else "project", "root": str(root), "tools": tools,
@@ -396,7 +399,7 @@ def apply(args, source: dict, report: dict) -> None:
 
     old_paths = {tool: set(entry.get("paths", [])) for tool, entry in previous.get("tools", {}).items()}
     unchanged = (previous.get("source", {}).get("sha") == source["sha"] and list(previous["tools"]) == tools
-                 and (previous.get("models") or {}) == models
+                 and (previous.get("models") or {}) == models and previous.get("web", True) == web
                  and all((root / p).exists() for paths in old_paths.values() for p in paths))
     if unchanged and not args.force:
         report["changed"] = False
@@ -405,10 +408,10 @@ def apply(args, source: dict, report: dict) -> None:
 
     new_state = {"version": 1, "scope": report["scope"], "root": str(root), "source": source,
                  "installed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                 "models": models, "tools": {}}
+                 "models": models, "web": web, "tools": {}}
     report["installed"] = {}
     for tool in tools:
-        paths, skills, agents = install_tool(tool, layout(tool, global_, root, tools), root, args.dry_run)
+        paths, skills, agents = install_tool(tool, layout(tool, global_, root, tools), root, args.dry_run, web)
         counts = {"skills": skills, "agents": agents}
         report["installed"][tool] = counts
         new_state["tools"][tool] = {"counts": counts, "paths": paths}
@@ -553,6 +556,7 @@ def main() -> int:
     else:
         parser.add_argument("--tools", help=f"outils ciblés, séparés par des virgules ({', '.join(TOOLS)})")
         parser.add_argument("--models", type=Path, help="JSON des modèles par outil puis par niveau")
+        parser.add_argument("--no-web", action="store_true", help="ne pas installer l'agent de recherche web (gardé aux synchros suivantes ; désinstaller puis réinstaller pour y revenir)")
         parser.add_argument("--dry-run", action="store_true", help="afficher sans rien écrire")
     if command == "sync":
         parser.add_argument("--repo", help=f"dépôt GitHub (défaut : {DEFAULT_REPO})")

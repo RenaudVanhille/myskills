@@ -135,7 +135,10 @@ AGENT_ENUM = re.compile(r'"enum": \[((?:"[a-z0-9-]+", )*"[a-z0-9-]+")\]')
 def agent_enums() -> dict[Path, str]:
     """Schémas des messages et des contrats d'agent, avec la liste des agents à jour :
     ajouter un agent (src/agents/<nom>.contract.json) suffit, build.py met les listes à jour."""
-    agents = sorted(agent_contracts())
+    contracts = agent_contracts()
+    # Un agent de recherche web ne reçoit ni n'envoie de message de passage : son appelant le lance avec sa seule fiche.
+    agents = sorted(contracts)
+    linked = [a for a in agents if contracts[a].get("access") != "web"]
     # Agents externes (shared/external/, clé agent) : destinataires possibles d'un passage de main
     # (message de passage, champ to d'un contrat d'agent), jamais auteurs d'un rapport.
     outside = sorted(name for name, spec in external_contracts().items() if "agent" in spec)
@@ -150,7 +153,7 @@ def agent_enums() -> dict[Path, str]:
                 return match.group(0)  # liste d'autre chose que des agents
             target = name == "handoff" or (name == "agent-contract"
                                            and text[max(0, match.start() - 12):match.start()].endswith('"to": {'))
-            allowed = agents + outside if target else agents
+            allowed = linked + outside if target else agents if name == "agent-contract" else linked
             new = [a for a in old if a in allowed] + [a for a in allowed if a not in old]
             return '"enum": ' + json.dumps(new, ensure_ascii=False)
 
@@ -321,6 +324,9 @@ def render_agent(contract: dict) -> str:
              "- **Produit** : " + " ; ".join(contract["produces"]) + "."]
     if contract.get("never"):
         lines.append("- **Ne fait jamais** : " + " ; ".join(contract["never"]) + ".")
+    if contract.get("access") == "web":  # ni fichiers ni commandes : ni messages de passage, ni rapport à valider
+        lines.append("- **Accès** : le web seulement ; il rend sa réponse à celui qui l'a lancé.")
+        return "\n".join(lines) + "\n"
     lines.append("- **Fichiers** : un livrable se reprend sur place, sans copie à côté (`journal.py` garde chaque "
                  "version validée). Fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans `/tmp` "
                  "ou `%TEMP%` (chaque écriture hors du dossier demande une approbation) ; `journal.py submit` le vide, "
@@ -411,7 +417,8 @@ def build_routes(agents_meta: dict[str, dict]) -> str:
                     "receives": contract["receives"],
                     # Texte de classement seulement (route.py ne le rend pas) : la description entière.
                     "match": agents_meta[name]["description"].strip('"')}
-                   for name, contract in agent_contracts().items() if name != "orientation"],
+                   for name, contract in agent_contracts().items()
+                   if name != "orientation" and contract.get("access") != "web"],
         "workflows": workflows,
         "skills": [{"name": name, "level": contract["level"], "description": short(skill_description(name)),
                     "inputs": contract["inputs"], "match": skill_description(name)}

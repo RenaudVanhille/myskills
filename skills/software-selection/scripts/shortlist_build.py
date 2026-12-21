@@ -3,8 +3,8 @@
 # ///
 """Présélectionne des progiciels : fiche de recherche sans donnée du client, candidats sourcés, tri éliminatoire.
 
-Aucun accès au web : la recherche est faite par l'utilisateur ou par un outil
-qui y a accès, avec la fiche (brief). Le modèle décrit la catégorie et les candidats
+Aucun accès au web : la recherche est faite par l'agent product-scout, qui n'a
+que le web, ou par l'utilisateur, avec la fiche (brief). Le modèle décrit la catégorie et les candidats
 dans `candidats.json` ; le script, et non le modèle :
 - écrit le brouillon (--draft) : les exigences indispensables et l'hébergement
   en Europe comme critères à trier ;

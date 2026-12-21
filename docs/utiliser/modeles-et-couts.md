@@ -41,6 +41,13 @@ le shell pour les commandes de conversion et d'export, et le lancement d'un
 sous-agent (pour les niveaux, plus haut). Aucun accès web : la
 conversion reste locale.
 
+Une exception, l'agent `product-scout`, qui cherche des logiciels du marché :
+il n'a que le web, ni fichiers ni commandes, et ne reçoit qu'une fiche
+générique où un script a refusé les noms du client. Ses recherches passent par
+le moteur de votre outil. Il n'est pas installé dans Hermes, qui ne sait pas
+l'isoler, ni dans les missions à distance ; `install.py --no-web` l'écarte
+ailleurs. Sans lui, la fiche se donne à une personne.
+
 | Outil | Outils de l'agent | Commandes shell |
 | --- | --- | --- |
 | Claude Code | `Read, Write, Edit, Bash, Skill, Agent` | Toutes (Claude Code ne filtre pas les commandes au niveau de l'agent) |

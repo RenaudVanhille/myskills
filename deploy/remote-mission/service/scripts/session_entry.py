@@ -686,7 +686,8 @@ def install_myskills(env: dict, home: Path) -> None:
     if not script.is_file():
         log("skills_echec", erreur=f"{script} absent")
         return
-    command = ["uv", "run", "--quiet", str(script), "sync", "--source", str(source), "--global", "--tools", "opencode"]
+    command = ["uv", "run", "--quiet", str(script), "sync", "--source", str(source), "--global", "--tools", "opencode",
+               "--no-web"]  # les règles d'un agent passent après celles de la session : le sien rouvrirait le web
     if os.environ.get("SKILLS_MODELS"):
         command += ["--models", os.environ["SKILLS_MODELS"]]
     try:  # sous le compte de la porte (root en production) : fichiers en lecture seule pour l'agent
