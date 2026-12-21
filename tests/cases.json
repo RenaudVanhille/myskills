@@ -1672,6 +1672,25 @@
       {"copy": ["{fixtures}/principes/principes-invalide.json", "{out}/m/principes.json"]},
       {"script": "{skills}/architecture-review/scripts/arch_review.py", "args": ["{out}/m/revue.json", "--out", "{out}/m/r2.md"], "exit": 1, "report_contains": {"errors": "principes/0/target : « composant » non permis", "errors.1": "principes/0/require : clé inconnue « techno » ; vouliez-vous « tech » ?"}}
     ], "files": ["m/revue.md"], "contains": {"m/revue.md": ["| Principes du client | 2 | 2 | 0 | 0 |", "| PA-02/api>etatcivil |", "(2 instances au moins, 1 décrite(s))"]}},
+    {"id": "jury-blanc", "skill": "tender-response", "_note": "Jury blanc : grille écrite par --draft depuis le dépouillement (sous-critères plutôt que leur parent, prix exclu, sections du mémoire retrouvées), jamais réécrite ; notation complète : note pondérée sur 60 et sur 100, note atteignable, critères triés par points perdus, forces citées avec leur ligne ; notation invalide refusée d'un coup ; notation incohérente (note hors échelle, justification, faiblesse et amélioration manquantes, citation introuvable, doublon, critère parent, critères non notés) refusée sans fichier.",
+      "steps": [
+        {"copy": ["{fixtures}/jury", "{out}"]},
+        {"copy": ["{fixtures}/tender/ao.json", "{out}/ao.json"]},
+        {"script": "{skills}/tender-response/scripts/jury_review.py", "args": ["{out}/grille.json", "--draft", "--tender", "{out}/ao.json", "--memoire", "{out}/memoire-technique.md"], "exit": 0,
+         "report": {"criteria": 4, "errors": []}},
+        {"script": "{skills}/tender-response/scripts/jury_review.py", "args": ["{out}/grille.json", "--draft", "--tender", "{out}/ao.json", "--memoire", "{out}/memoire-technique.md"], "exit": 1,
+         "report_contains": {"errors": "--draft ne réécrit pas"}},
+        {"script": "{skills}/tender-response/scripts/jury_review.py", "args": ["{out}/jury.json"], "exit": 0,
+         "report": {"errors": [], "warnings": [], "criteria": 4, "score": 42.5, "total": 60, "percent": 70.8, "reachable": 53.5}},
+        {"script": "{skills}/tender-response/scripts/jury_review.py", "args": ["{out}/jury-invalide.json", "--out", "{out}/invalide.md"], "exit": 1, "report": {"output": null},
+         "report_contains": {"errors": "clé inconnue « note »"}},
+        {"script": "{skills}/tender-response/scripts/jury_review.py", "args": ["{out}/jury-incoherent.json", "--out", "{out}/incoherent.md"], "exit": 1,
+         "report_contains": {"errors": "citation introuvable dans le mémoire"}}
+      ],
+      "files": ["jury-blanc.md"], "absent": ["invalide.md", "incoherent.md"],
+      "contains": {"grille.json": ["Architecture proposée et réponse aux exigences du CCTP (C-03, 25 %)"],
+                   "jury-blanc.md": ["42,5 sur 60,0 (70,8 sur 100)", "| C-06 Organisation de la maintenance et niveaux de service | 10 | 4/10 |", "(mémoire, ligne 6 : « Chaque exigence du CCTP"]}
+    },
     {"id": "controle-offre", "skill": "tender-response", "_note": "Contrôle de l'offre avant envoi : offre cohérente (montants arrondis au k€ et taux journalier ignorés, sous-critères plutôt que leur parent, bloc de code ignoré, lien et wikilien résolus) ; offre fautive : montant absent du chiffrage, montant d'une autre hypothèse, démarrage avant la remise, lien %20 et wikilien cassés, reste de brouillon, critères et pièces manquants ; remise.json invalide refusé d'un coup ; sans totaux, montants non contrôlés en avertissement.",
       "steps": [
         {"copy": ["{fixtures}/offre/bonne", "{out}/bonne"]},

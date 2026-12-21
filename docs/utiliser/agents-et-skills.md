@@ -32,6 +32,7 @@ flowchart TD
     backend["backend-estimator"]
     publisher["document-publisher (export)"]
     ui["ui-designer"]
+    jury["tender-evaluator (jury blanc)"]
   end
   subgraph g3["Skills"]
     s_import["Import : doc-to-markdown, markdown-to-obsidian"]
@@ -67,6 +68,8 @@ flowchart TD
   estimator -->|"confie le frontend"| ui
   backend -->|"appelle"| s_archi
   publisher -->|"appelle"| s_publi
+  orientation -->|"passe la main"| jury
+  jury -->|"appelle"| s_archi
   s_import -->|"lit"| docs
   s_archi -->|"écrit"| vault
   s_revue -->|"écrit"| vault
@@ -97,6 +100,7 @@ flowchart TD
 | `solution-estimator` | Chiffrage de la solution retenue, en confiant frontend et backend à deux experts |
 | `backend-estimator` | Expert du chiffrage backend : lots par ressource, opération, événement, intégration |
 | `ui-designer` | UX/UI : maquettes en image reproduites en HTML/CSS, design system, revue UX, lots frontend |
+| `tender-evaluator` | Jury blanc d'une offre : note pondérée des critères du règlement, forces prouvées, points à gagner |
 
 ## Skills
 
