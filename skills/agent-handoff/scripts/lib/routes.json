@@ -527,6 +527,17 @@
    "match": "Estime et compare le coût de fonctionnement mensuel d'options d'architecture cloud (AWS, Azure, Google Cloud, OVHcloud, Scaleway, ou prix propres) : consommations par option (calcul, conteneurs, base de données, stockage, réseau, journaux), plages horaires, remise d'engagement, production et hors production, calculées par script sur une grille de prix locale. Signale les prix à vérifier, le hors production allumé en continu et les postes oubliés. À utiliser pour un coût de run, une estimation FinOps, comparer des options sur leur coût d'hébergement ou préparer les lignes d'infrastructure d'un chiffrage."
   },
   {
+   "name": "component-lifecycle",
+   "level": "moyen",
+   "description": "Obsolescence et vulnérabilités des composants d'une solution : inventaire tiré des manifestes (npm, Python, Maven, NuGet, Go, PHP, Dockerfile) ou d'un SBOM CycloneDX, fin de support et vulnérabilités connues lues dans des bases publiques téléchargées avant, sans jamais envoyer la liste des composants dehors, priorités de mise à niveau et SBOM.",
+   "inputs": [
+    "Dépôt, manifestes (package-lock.json, requirements.txt, uv.lock, poetry.lock, pom.xml, csproj, go.mod, composer.lock, Dockerfile) ou SBOM CycloneDX JSON",
+    "Description JSON des composants (composants.json), écrite d'abord par lifecycle_build.py --draft : versions, produits, horizon, décisions",
+    "Bases publiques locales, téléchargées avant par lifecycle_data.py : endoflife.date et OSV"
+   ],
+   "match": "Obsolescence et vulnérabilités des composants d'une solution : inventaire tiré des manifestes (npm, Python, Maven, NuGet, Go, PHP, Dockerfile) ou d'un SBOM CycloneDX, fin de support et vulnérabilités connues lues dans des bases publiques téléchargées avant, sans jamais envoyer la liste des composants dehors, priorités de mise à niveau et SBOM. À utiliser pour l'obsolescence, un SBOM, des CVE ou les versions d'une architecture."
+  },
+  {
    "name": "data-migration",
    "level": "complexe",
    "description": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière.",

@@ -1,0 +1,17 @@
+{
+ "title": "Portail",
+ "horizon": "2029-12-31",
+ "components": [
+  {
+   "name": "Base",
+   "version": "16",
+   "product": "postgresq"
+  }
+ ],
+ "decisions": [
+  {
+   "component": "Bose",
+   "action": "accepter"
+  }
+ ]
+}
