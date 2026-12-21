@@ -106,6 +106,9 @@ def schedule(items: list[dict], start: date, errors: list[str], warnings: list[s
             if fixed < start:
                 warnings.append(f"items/{item_id}/start : {fixed} avant le début du programme ({start})")
             begin = max(begin, fixed)
+        if it.get("due") and date.fromisoformat(it["due"]) <= start:
+            warnings.append(f"items/{item_id}/due : échéance du {it['due']}, au plus tard le jour du début du programme "
+                            f"({start}) : date de démarrage reprise par erreur comme date cible ?")
         for dep in [d for d in it.get("after", []) if d in by_id]:
             got = dates(dep, path + [item_id])
             if got is None:

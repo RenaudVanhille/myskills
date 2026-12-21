@@ -66,10 +66,10 @@ Codes de sortie : 0 plan écrit (menaces encore à analyser et clés inconnues e
 
 ### `readout.py`
 
-Met en page la synthèse d'une page d'une restitution pour un client, un PO ou un BA depuis synthese.json : en bref, décisions attendues du client, besoin, solution, bénéfices (chacun relié aux exigences qu'il sert, identifiants vérifiés dans le catalogue et liés), coût et délai sourcés (avec le chiffrage par parcours : total puis coût de chaque parcours, du plus cher au moins cher, sans recalcul), trois risques au plus avec leur parade, prochaines étapes ; relit la page et signale une synthèse de plus d'une page.
+Met en page la synthèse d'une page d'une restitution depuis synthese.json, selon l'angle tiré du public (fonctionnel, commercial ou technique) : en bref, proposition de valeur (commercial), décisions attendues, besoin, solution, bénéfices reliés aux exigences (identifiants vérifiés et liés), coût et délai sourcés (coût par parcours repris du chiffrage), coût complet et, avec des gains sourcés, gain net, retour sur investissement et délai de retour calculés depuis les totaux du chiffrage, trois risques au plus, prochaines étapes ; relit la page et signale une synthèse de plus d'une page.
 
 ```text
-uv run scripts/readout.py synthese.json [--out synthese.md] [--requirements exigences.json] [--journeys chiffrage.parcours.json] [--scenario ID] [--max-words 450] | --schema
+uv run scripts/readout.py synthese.json [--out synthese.md] [--requirements exigences.json] [--journeys chiffrage.parcours.json] [--totals chiffrage.totaux.json] [--scenario ID] [--max-words 450] | --schema
 ```
 
 | Option | Effet |
@@ -81,15 +81,16 @@ uv run scripts/readout.py synthese.json [--out synthese.md] [--requirements exig
 | `--scenario` | hypothèse de production montrée (défaut : la première, sans IA) |
 | `--max-words` | mots au plus pour tenir sur une page (défaut 450), au-delà : avertissement |
 | `--schema` | affiche le schéma JSON de la description sur une ligne, puis s'arrête |
+| `--totals` | &lt;nom&gt;.totaux.json de solution-estimate : coût complet (réalisation, fonctionnement mensuel, coût sur l'horizon) repris du chiffrage, et avec gains, retour sur investissement calculé ; un motif sans fichier est ignoré |
 
-Codes de sortie : 0 synthèse produite (page trop longue en avertissement) ; 1 description invalide, exigence inconnue, coût absent sans chiffrage par parcours, hypothèse inconnue ; aucun fichier produit.
+Codes de sortie : 0 synthèse produite (page trop longue en avertissement) ; 1 description invalide, exigence inconnue, coût absent sans chiffrage, gains sans coût complet, hypothèse inconnue ; aucun fichier produit.
 
 ### `readability.py`
 
 Contrôle la lisibilité de documents Markdown pour un public métier : phrases trop longues (exemples cités), longueur moyenne, score de lisibilité (Flesch adapté au français), sigles employés sans définition et, pour un public métier, mots de jargon avec leur équivalent simple ; un sigle est défini par le dictionnaire livré, un fichier de termes (termes.json ou le glossaire d'exigences.json) ou le texte même ; écrit le glossaire des termes rencontrés et le relit.
 
 ```text
-uv run scripts/readability.py FICHIER.md... [--terms termes.json]... [--glossary glossaire.md] [--audience metier|technique] [--max-words 25] [--strict] | --schema
+uv run scripts/readability.py FICHIER.md... [--terms termes.json]... [--glossary glossaire.md] [--audience PUBLIC | --spec synthese.json] [--max-words 25] [--strict] | --schema
 ```
 
 | Option | Effet |
@@ -97,10 +98,11 @@ uv run scripts/readability.py FICHIER.md... [--terms termes.json]... [--glossary
 | `FICHIER.md` | documents à contrôler ; un motif (parcours*.md) sans fichier est ignoré |
 | `--terms` | termes et définitions propres au projet : termes.json (--schema), ou exigences.json (son glossaire) ; répétable ; motif sans fichier ignoré |
 | `--glossary` | glossaire Markdown des termes rencontrés et définis |
-| `--audience` | metier (défaut) : jargon et lecture difficile signalés ; technique : sigles et phrases longues seulement |
+| `--audience` | public : metier (défaut), mixte, direction, commercial : jargon et lecture difficile signalés ; technique, comite : sigles et phrases longues seulement |
 | `--max-words` | mots au plus par phrase (défaut 25) |
 | `--strict` | sigle sans définition : erreur, aucun glossaire produit |
 | `--schema` | affiche le schéma JSON du fichier de termes sur une ligne, puis s'arrête |
+| `--spec` | synthese.json de readout.py : public lu dans son champ audience (motif sans fichier ignoré) ; --audience l'emporte |
 
 Codes de sortie : 0 documents contrôlés (phrases longues, jargon, sigles sans définition en avertissements) ; 1 aucun document, fichier introuvable, termes invalides, ou sigle sans définition avec --strict.
 
@@ -120,7 +122,7 @@ Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui su
 - **dossier-dat** : DAT assemblé depuis les livrables d'un workflow : synthèse écrite, exigences et options construites par leurs scripts, ADR, schéma intégré ; titres décalés, liens recalés, sections facultatives absentes omises, sections obligatoires toutes présentes.
 - **dossier-erreurs** : Gabarit refusé avec le chemin et la valeur proche ; section obligatoire manquante signalée avec la commande qui la produit, erreur sans fichier avec --strict.
 - **restitution-lisible** : Restitution pour un client, un PO ou un BA : synthèse d'une page mise en page depuis synthese.json (décisions attendues, bénéfices liés aux exigences, coût par parcours repris du chiffrage, du plus cher au moins cher), lots par parcours servis dans parcours.md, puis glossaire tiré du dictionnaire, du glossaire des exigences et de termes.json ; jargon, phrase longue et sigle sans définition signalés.
-- **restitution-erreurs** : Synthèse refusée sans fichier : clé mal orthographiée avec la valeur proche, plus de trois risques, exigence inconnue, coût absent sans chiffrage par parcours ; termes invalides refusés ; sigle sans définition en erreur avec --strict, sans glossaire.
+- **restitution-angles** : Angles de restitution tirés du public de synthese.json : commercial (proposition de valeur, coût complet repris de &lt;nom&gt;.totaux.json du chiffrage, gain net, retour sur investissement et délai de retour calculés, support et gabarit commerciaux) et technique (deck d'options entier en annexe, gabarit technique) ; gains sans coût complet refusés.
 
 ## Fichiers
 

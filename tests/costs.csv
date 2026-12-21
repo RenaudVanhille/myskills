@@ -713,3 +713,13 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-01T18:59:05,rejeu-audit,47253ad,orienter-mise-a-niveau,orientation,agent,True,21,0.0144,27,39073,573131,7620,0,46,1.0,haiku=0.014,
 2026-12-01T18:59:05,rejeu-audit,47253ad,specifications,architecture-workflow,agent,True,6,0.0891,10,25655,105971,1432,0,17,1.0,sonnet=0.089,
 2026-12-17T19:06:01,pr253-hypotheses,72c94a9,avant-vente-hypotheses,architecture-workflow,agent,True,29,0.4694,50,84236,1303182,12818,0,97,1.0,haiku=0.000 sonnet=0.469,
+2026-12-20T20:06:56,auto-pile,a646231,bout-en-bout-avant-vente-auto/fin,architecture-workflow,agent,True,101,2.1079,194,187634,11188179,51935,0,428,,haiku=0.000 sonnet=2.108,
+2026-12-20T20:06:56,auto-pile,a646231,bout-en-bout-avant-vente-auto,architecture-workflow,agent,True,101,2.1079,194,187634,11188179,51935,0,428,0.73,haiku=0.000 sonnet=2.108,
+2026-12-20T20:14:51,apres-audit-dec20,a646231,chiffrage,solution-estimator,agent,True,18,0.9576,32,63330,683662,14977,1,171,1.0,haiku=0.000 opus=0.957,general-purpose=1
+2026-12-20T20:14:51,apres-audit-dec20,a646231,chiffrage,solution-estimator,agent,True,17,0.715,30,70223,578950,12382,0,122,1.0,haiku=0.000 opus=0.715,
+2026-12-20T20:14:51,apres-audit-dec20,a646231,workflow-restitution,architecture-workflow,agent,False,9,0.1409,16,33507,242556,3271,0,30,0.33,haiku=0.000 sonnet=0.141,
+2026-12-20T20:14:51,apres-audit-dec20,a646231,workflow-restitution,architecture-workflow,agent,False,11,0.1364,20,30903,273307,3162,0,26,0.33,haiku=0.000 sonnet=0.136,
+2026-12-20T20:18:05,diag-restitution,a646231,workflow-restitution,architecture-workflow,agent,False,9,0.1098,16,28065,189504,2052,0,18,0.0,haiku=0.000 sonnet=0.110,
+2026-12-20T20:20:14,apres-correctif-restitution,88681c9,workflow-restitution,architecture-workflow,agent,True,12,0.2095,20,45005,362095,6060,0,46,0.67,haiku=0.000 sonnet=0.209,
+2026-12-20T20:20:14,apres-correctif-restitution,88681c9,workflow-restitution,architecture-workflow,agent,False,8,0.1092,14,26712,188555,2323,0,22,0.0,haiku=0.000 sonnet=0.109,
+2026-12-20T20:21:19,diag-restitution-2,88681c9,workflow-restitution,architecture-workflow,agent,True,14,0.2362,26,46098,527738,6801,0,58,0.67,haiku=0.000 sonnet=0.236,

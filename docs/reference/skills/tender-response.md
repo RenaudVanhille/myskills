@@ -4,7 +4,7 @@
 
 [Tous les agents et skills](../README.md)
 
-Prépare la réponse à un appel d'offres à partir du dossier de consultation en Markdown : dépouillement (dates limites, critères de notation et poids, pièces à fournir, format de réponse, clauses à risque, citations vérifiées), matrice de conformité exigence par exigence (Markdown, CSV, Excel), registre des hypothèses, exclusions, prérequis et questions au client avant la date limite. Les scripts écrivent les brouillons, le modèle relit et juge. À utiliser en avant-vente, avant le chiffrage et le mémoire technique.
+Prépare la réponse à un appel d'offres à partir du dossier de consultation en Markdown : dépouillement (dates limites, critères de notation et poids, pièces à fournir, format de réponse, clauses à risque, citations vérifiées), matrice de conformité exigence par exigence (Markdown, CSV, Excel), registre des hypothèses, exclusions, prérequis et questions au client avant la date limite, puis contrôle de l'offre avant envoi. Les scripts écrivent les brouillons, le modèle relit et juge. À utiliser en avant-vente, avant le chiffrage et le mémoire technique.
 
 **Niveau** : moyen (rédiger ou corriger, modèle standard).
 
@@ -15,6 +15,7 @@ Prépare la réponse à un appel d'offres à partir du dossier de consultation e
 - Pour la matrice de conformité : exigences.json (requirements-catalog), options.json (architecture-options) et conformite.json (réponse par exigence)
 - Pour le registre : registre.json (hypothèses, exclusions, prérequis, questions) ; brouillon tiré d'exigences.json, chiffrage.json et du journal
 - Pour la qualification : qualification.json (note et raison par critère de la grille, décision de l'utilisateur) ; facultatif, une grille propre à l'organisation
+- Pour le contrôle de l'offre : les livrables de l'offre du dossier (memoire-technique.md, note-offre.md, presentation.md), le dépouillement ao.json, les totaux du chiffrage (&lt;nom&gt;.totaux.json de solution-estimate) et, facultatif, remise.json (fichier de chaque pièce à fournir, hypothèse offerte)
 - Pour le jury blanc : jury.json (note, justification, forces citées, faiblesses et améliorations par critère noté), écrite d'abord par jury_review.py --draft depuis ao.json et le mémoire technique assemblé
 
 ## Sorties
@@ -23,6 +24,7 @@ Prépare la réponse à un appel d'offres à partir du dossier de consultation e
 - conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)
 - questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre
 - qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal
+- controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne
 - jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi
 
 ## Scripts
@@ -100,6 +102,26 @@ uv run scripts/qualify.py qualification.json [--out-dir DOSSIER] [--log ETAPE] [
 | `--schema` | affiche le schéma JSON de la description sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 qualification écrite (décision absente ou non tracée en avertissement) ; 1 description ou grille invalide, critère non noté ou sans raison, décision contraire sans raison.
+
+### `offer_check.py`
+
+Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema).
+
+```text
+uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] [--pieces remise.json] [--out controle-offre.md] [--today AAAA-MM-JJ] | --schema
+```
+
+| Option | Effet |
+| --- | --- |
+| `DOSSIER` | dossier de la mission ou du workflow (livrables de l'offre à sa racine) |
+| `--tender` | dépouillement de tender_build.py (défaut : donnees/ao.json, sinon ao.json) |
+| `--totals` | totaux du chiffrage, motifs admis (défaut : donnees/*.totaux.json, *.totaux.json) ; sans eux, montants non contrôlés en avertissement |
+| `--pieces` | remise.json : fichiers de chaque pièce à fournir et hypothèse offerte (scenario) ; sans lui, seul le mémoire technique est cherché |
+| `--out` | compte rendu (défaut : DOSSIER/controle-offre.md) |
+| `--today` | date du jour pour la date limite de remise (défaut : aujourd'hui) |
+| `--schema` | affiche le schéma JSON de remise.json sur une ligne, puis s'arrête |
+
+Codes de sortie : 0 offre cohérente (avertissements possibles), controle-offre.md écrit ; 1 entrée invalide (dépouillement, totaux ou remise.json), aucun livrable, ou constat bloquant (critère non traité, montant absent du chiffrage, date avant la remise, lien cassé, reste de brouillon, pièce manquante).
 
 ### `jury_review.py`
 

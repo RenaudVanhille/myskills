@@ -1,0 +1,5 @@
+{"scenario": "avec-ia", "pieces": [
+ {"id": "P-02", "files": ["memoire-technique.md"]},
+ {"id": "P-03", "files": ["bpu.xlsx"]},
+ {"id": "P-09", "files": ["memoire-technique.md"]}
+]}

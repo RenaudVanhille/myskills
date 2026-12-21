@@ -32,10 +32,12 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from skill_paths import absent, schema_of  # noqa: E402
 from spec_schema import check, print_schema, validate  # noqa: E402
+from text_tools import data_file  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "references" / "gabarit-dat.json"
 LINK = re.compile(r"(!?\[[^\]]*\])\(([^)\s]+)(\s+\"[^\"]*\")?\)")
@@ -136,10 +138,20 @@ def check_links(text: str, out_dir: Path) -> list[str]:
     """Liens et images locaux du dossier produit qui ne mènent à rien."""
     missing = []
     for match in LINK.finditer(text):
-        target = match.group(2).partition("#")[0]
+        target = unquote(match.group(2).partition("#")[0])
         if target and not re.match(r"^[a-z][a-z0-9+.-]+:", target) and not (out_dir / target).exists():
             missing.append(target)
     return sorted(set(missing))
+
+
+def restitution_angle(folder: Path) -> str:
+    """Angle de la restitution d'après le public de donnees/synthese.json (défaut : fonctionnel)."""
+    angles = {"direction": "commercial", "commercial": "commercial", "comite": "technique", "technique": "technique"}
+    try:
+        spec = json.loads(data_file(folder, "synthese.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "fonctionnel"
+    return angles.get(spec.get("audience") if isinstance(spec, dict) else None, "fonctionnel")
 
 
 def main() -> int:
@@ -170,6 +182,12 @@ def main() -> int:
     # Un nom court désigne un gabarit livré : --template avis -> references/gabarit-avis.json.
     if args.template and args.template.name == str(args.template) and not args.template.suffix:
         template_path = TEMPLATE.with_name(f"gabarit-{args.template.name}.json")
+    # Restitution : le gabarit suit l'angle tiré du public de synthese.json (readout.py), technique ou commercial ;
+    # le gabarit restitution reste celui de l'angle fonctionnel.
+    if args.template and str(args.template) == "restitution" and args.folder:
+        view = restitution_angle(args.folder)
+        if view != "fonctionnel":
+            template_path = TEMPLATE.with_name(f"gabarit-restitution-{view}.json")
     report = {"input": str(args.folder), "template": str(template_path), "output": None, "sections": 0,
               "included": [], "missing": [], "pieces": 0, "images": 0, "criteria": None, "pages": None,
               "page_budget": None, "errors": errors, "warnings": warnings}

@@ -1,0 +1,20 @@
+{
+  "title": "Restitution",
+  "sections": [
+    {"id": "synthese", "title": "En une page : proposition, coût complet, retour sur investissement et risques", "sources": ["synthese.md"], "required": true,
+     "help": "readout.py synthese.json (audience direction ou commercial, value, gains) --totals ../donnees/*.totaux.json --journeys ../donnees/*.parcours.json"},
+    {"id": "schemas", "title": "Vue d'ensemble", "kind": "images", "required": true,
+     "sources": ["schemas/*.png", "schemas/excalidraw/**/*.png", "schemas/process/**/*.png"],
+     "help": "un schéma d'ensemble au plus deux : diagram-brief puis excalidraw-diagram ou process-diagram"},
+    {"id": "parcours", "title": "Coût par parcours et découpage en lots", "sources": ["parcours.md"],
+     "help": "facultatif : journeys_view.py (solution-estimate) sur le chiffrage par parcours"},
+    {"id": "planning", "title": "Planning", "sources": ["../planning.md"],
+     "help": "facultatif : transition-roadmap (étape planning du dossier parent)"},
+    {"id": "glossaire", "title": "Glossaire", "sources": ["glossaire.md"], "required": true,
+     "help": "readability.py synthese.md parcours*.md --spec donnees/synthese.json --terms ../donnees/exigences.json --glossary glossaire.md"},
+    {"id": "technique", "title": "Annexe : options étudiées et décision", "sources": ["../options.md", "../adr-*.md"],
+     "intro": "Pour les équipes techniques du client : les options comparées et la décision d'architecture."},
+    {"id": "presentation", "title": "Annexe : support de présentation", "kind": "files", "sources": ["presentation.md"]},
+    {"id": "journal", "title": "Annexe : journal des choix", "sources": ["journal.md"]}
+  ]
+}

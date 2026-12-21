@@ -7,6 +7,7 @@
     "Pour la matrice de conformité : exigences.json (requirements-catalog), options.json (architecture-options) et conformite.json (réponse par exigence)",
     "Pour le registre : registre.json (hypothèses, exclusions, prérequis, questions) ; brouillon tiré d'exigences.json, chiffrage.json et du journal",
     "Pour la qualification : qualification.json (note et raison par critère de la grille, décision de l'utilisateur) ; facultatif, une grille propre à l'organisation",
+    "Pour le contrôle de l'offre : les livrables de l'offre du dossier (memoire-technique.md, note-offre.md, presentation.md), le dépouillement ao.json, les totaux du chiffrage (<nom>.totaux.json de solution-estimate) et, facultatif, remise.json (fichier de chaque pièce à fournir, hypothèse offerte)",
     "Pour le jury blanc : jury.json (note, justification, forces citées, faiblesses et améliorations par critère noté), écrite d'abord par jury_review.py --draft depuis ao.json et le mémoire technique assemblé"
   ],
   "outputs": [
@@ -14,6 +15,7 @@
     "conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)",
     "questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre",
     "qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal",
+    "controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne",
     "jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi"
   ],
   "scripts": [
@@ -1287,6 +1289,147 @@
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "offer_check.py",
+      "role": "Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema).",
+      "usage": "uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] [--pieces remise.json] [--out controle-offre.md] [--today AAAA-MM-JJ] | --schema",
+      "options": {
+        "DOSSIER": "dossier de la mission ou du workflow (livrables de l'offre à sa racine)",
+        "--tender": "dépouillement de tender_build.py (défaut : donnees/ao.json, sinon ao.json)",
+        "--totals": "totaux du chiffrage, motifs admis (défaut : donnees/*.totaux.json, *.totaux.json) ; sans eux, montants non contrôlés en avertissement",
+        "--pieces": "remise.json : fichiers de chaque pièce à fournir et hypothèse offerte (scenario) ; sans lui, seul le mémoire technique est cherché",
+        "--out": "compte rendu (défaut : DOSSIER/controle-offre.md)",
+        "--today": "date du jour pour la date limite de remise (défaut : aujourd'hui)",
+        "--schema": "affiche le schéma JSON de remise.json sur une ligne, puis s'arrête"
+      },
+      "exit_codes": {
+        "0": "offre cohérente (avertissements possibles), controle-offre.md écrit",
+        "1": "entrée invalide (dépouillement, totaux ou remise.json), aucun livrable, ou constat bloquant (critère non traité, montant absent du chiffrage, date avant la remise, lien cassé, reste de brouillon, pièce manquante)"
+      },
+      "input": {
+        "format": "json",
+        "description": "remise.json : fichiers de chaque pièce à fournir du dépouillement et hypothèse de production offerte.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pieces"
+          ],
+          "properties": {
+            "scenario": {
+              "type": "string",
+              "minLength": 1,
+              "description": "hypothèse offerte, id d'un scénario des totaux (sans-ia, avec-ia, ia-natif)"
+            },
+            "pieces": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "files"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^P-[0-9]{2,}$"
+                  },
+                  "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "fichiers relatifs au dossier"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Livrables relus, critères notés, montants conformes, pièces trouvées, nombre de constats ; erreurs et avertissements avec fichier et ligne.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "folder",
+            "tender",
+            "documents",
+            "totals",
+            "criteria",
+            "amounts",
+            "pieces",
+            "findings",
+            "output",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "tender": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "documents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "totals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "criteria": {
+              "type": "integer"
+            },
+            "amounts": {
+              "type": "integer"
+            },
+            "pieces": {
+              "type": "integer"
+            },
+            "findings": {
+              "type": "integer"
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
