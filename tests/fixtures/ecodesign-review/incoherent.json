@@ -1,0 +1,1 @@
+{"service": "Incohérent", "criteria": [{"id": "1.1", "status": "non-conforme", "why": "x"}, {"id": "1.1", "status": "conforme"}, {"id": "9.99", "status": "conforme"}, {"id": "1.2", "status": "non-applicable", "why": "y"}, {"id": "1.3", "status": "a-evaluer"}]}

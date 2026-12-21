@@ -62,6 +62,7 @@
     {"prompt": "Découpe le portail en contextes bornés et dis-moi si des microservices se justifient ou si un monolithe modulaire suffit.", "skill": "domain-design"},
     {"prompt": "Définis les sous-domaines cœur, support et génériques du SI sinistres et la carte des contextes.", "skill": "domain-design"},
     {"prompt": "Prépare les spécifications du cadrage pour que l'équipe démarre le développement avec ses agents IA.", "skill": "spec-pack"},
-    {"prompt": "Fais le registre des risques du projet et calcule la provision pour risques à mettre dans le chiffrage", "skill": "risk-register"}
+    {"prompt": "Fais le registre des risques du projet et calcule la provision pour risques à mettre dans le chiffrage", "skill": "risk-register"},
+    {"prompt": "Prépare la déclaration d'écoconception RGESN du portail et compare l'empreinte carbone des options", "skill": "ecodesign-review"}
   ]
 }
