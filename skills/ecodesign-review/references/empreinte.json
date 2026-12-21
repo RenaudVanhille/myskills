@@ -1,0 +1,70 @@
+{
+ "_source": "Méthode et coefficients de Cloud Carbon Footprint (Thoughtworks, licence Apache-2.0, https://github.com/cloud-carbon-footprint/cloud-carbon-footprint, commit f584c54, avril 2026) : énergie du calcul = vCPU-heures × (min + taux d'usage × (max - min)) W, mémoire 0,000392 kWh par Go-heure, stockage SSD 1,2 Wh et HDD 0,65 Wh par To-heure, réseau 0,001 kWh par Go, multipliés par le PUE ; intensité carbone de l'électricité par pays reprise des régions européennes de CCF. Hébergeur interne ou hors liste : PUE par défaut à remplacer par celui publié par l'hébergeur. Fabrication du matériel non comptée.",
+ "date": "2026-12-20",
+ "memory_kwh_per_gb_hour": 0.000392,
+ "ssd_wh_per_tb_hour": 1.2,
+ "hdd_wh_per_tb_hour": 0.65,
+ "network_kwh_per_gb": 0.001,
+ "storage_replication": 2,
+ "cpu_utilization": 0.5,
+ "providers": {
+  "aws": {
+   "pue": 1.135,
+   "min_watts": 0.74,
+   "max_watts": 3.5
+  },
+  "azure": {
+   "pue": 1.185,
+   "min_watts": 0.74,
+   "max_watts": 3.54
+  },
+  "gcp": {
+   "pue": 1.1,
+   "min_watts": 0.68,
+   "max_watts": 4.11
+  },
+  "autre": {
+   "pue": 1.5,
+   "min_watts": 0.74,
+   "max_watts": 3.5
+  }
+ },
+ "grid_kg_per_kwh": {
+  "FR": {
+   "value": 0.05128,
+   "basis": "CCF, Azure France Central"
+  },
+  "DE": {
+   "value": 0.368,
+   "basis": "CCF, AWS eu-central-1 (Francfort)"
+  },
+  "IE": {
+   "value": 0.305,
+   "basis": "CCF, AWS eu-west-1 (Irlande)"
+  },
+  "BE": {
+   "value": 0.103,
+   "basis": "CCF, Google Cloud europe-west1 (Belgique)"
+  },
+  "NL": {
+   "value": 0.209,
+   "basis": "CCF, Google Cloud europe-west4 (Pays-Bas)"
+  },
+  "SE": {
+   "value": 0.008,
+   "basis": "CCF, AWS eu-north-1 (Stockholm)"
+  },
+  "ES": {
+   "value": 0.178,
+   "basis": "CCF, AWS eu-south-2 (Espagne)"
+  },
+  "IT": {
+   "value": 0.297,
+   "basis": "CCF, AWS eu-south-1 (Milan)"
+  }
+ },
+ "aliases": {
+  "bleu": "azure",
+  "s3ns": "gcp"
+ }
+}

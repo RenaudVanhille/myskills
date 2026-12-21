@@ -1955,6 +1955,26 @@
       "files": ["risques.md", "risques.csv", "risques.provision.json"], "absent": ["i/invalide.md", "c/incoherent.md"],
       "contains": {"risques.md": ["Soit 3,7 % du coût de réalisation (348 750 €)", "| 2 peu probable |   |   |   | RSK-01 | RSK-03 |", "RSK-05 Faille dans la bibliothèque d'authentification (clos)"],
                    "risques.provision.json": ["\"p80\": 13000.0"]}
+    },
+    {"id": "ecodesign-review", "skill": "ecodesign-review", "_note": "RGESN 2024 : grille des 78 critères écrite par --draft (critères d'apprentissage non applicables avec --no-ml, 9.1 gardé), jamais réécrite ; grille remplie : taux global, par thématique et par priorité, plan d'actions trié ; grille invalide refusée d'un coup ; grille incohérente (doublon, critère inconnu, non-application refusée, action manquante, critères non évalués) refusée sans fichier. Empreinte : trois options classées (pays, PUE propre sourcé) ; description invalide ; option incohérente (dimensionnement absent, pays inconnu, valeur sans source).",
+      "steps": [
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{out}/grille.json", "--draft", "--service", "Portail", "--no-ml"], "exit": 0, "report": {"criteria": 78, "errors": []}},
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{out}/grille.json", "--draft"], "exit": 1, "report_contains": {"errors": "--draft ne réécrit pas"}},
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{out}/grille.json", "--out-dir", "{out}/g"], "exit": 1, "report_contains": {"errors": "72 critère(s) encore à évaluer"}},
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{fixtures}/ecodesign-review/evaluation.json", "--out-dir", "{out}", "--requirements", "{fixtures}/references/ao/exigences.json"], "exit": 0,
+         "report": {"errors": [], "warnings": [], "criteria": 78, "applicable": 71, "compliant": 68, "score": 95.8, "actions": 3}},
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{fixtures}/ecodesign-review/invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « status »"}},
+        {"script": "{skills}/ecodesign-review/scripts/rgesn_review.py", "args": ["{fixtures}/ecodesign-review/incoherent.json", "--out-dir", "{out}/c"], "exit": 1, "report_contains": {"errors": "non applicable alors que le critère s'applique à tous les services"}},
+        {"copy": ["{fixtures}/ecodesign-review/empreinte.json", "{out}/empreinte.json"]},
+        {"copy": ["{fixtures}/ecodesign-review/option-cloud.result.json", "{out}/option-cloud.result.json"]},
+        {"copy": ["{fixtures}/ecodesign-review/option-mutualisee.result.json", "{out}/option-mutualisee.result.json"]},
+        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{out}/empreinte.json"], "exit": 0, "report": {"errors": [], "warnings": [], "best": "mutualise", "options.1.co2_kg": 187.2}},
+        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-invalide.json", "--out", "{out}/x.md"], "exit": 1, "report": {"output": null}, "report_contains": {"errors": "« oracle » non permis"}},
+        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-incoherente.json", "--out", "{out}/y.md"], "exit": 1, "report_contains": {"errors": "pays PL sans intensité carbone connue"}}
+      ],
+      "files": ["evaluation.md", "evaluation.csv", "empreinte.md"], "absent": ["i/invalide.md", "c/incoherent.md", "x.md", "y.md"],
+      "contains": {"evaluation.md": ["95,8 % : 68 critère(s) conforme(s) sur 71 applicable(s)", "| 4.1 Le service numérique comporte-t-il uniquement"],
+                   "empreinte.md": ["| Hébergement mutualisé de la métropole | sur-site | FR | 392 | 20 | 0,06 | référence |", "fabrication du matériel non comptée"]}
     }
   ]
 }

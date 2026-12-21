@@ -575,6 +575,18 @@
    "match": "Crée (à partir d'une description courte) ou modifie un schéma draw.io (.drawio), le vérifie et l'exporte en PNG, SVG ou PDF modifiables. À utiliser pour les schémas destinés à Word, PowerPoint ou Confluence, ou qui demandent une mise en page précise."
   },
   {
+   "name": "ecodesign-review",
+   "level": "moyen",
+   "description": "Écoconception d'un service numérique selon le RGESN 2024 (78 critères, 9 thématiques) : grille à remplir critère par critère, taux de conformité par thématique, plan d'actions trié par priorité et déclaration d'écoconception ; empreinte carbone estimée de chaque option d'architecture à partir du dimensionnement (énergie et CO2e par an).",
+   "inputs": [
+    "Grille d'évaluation RGESN (evaluation.json) : statut et justification par critère, écrite d'abord par rgesn_review.py --draft",
+    "Référentiel RGESN 2024 (references/rgesn-2024.json : 78 critères, thématique, question, objectif, contrôle, priorité, difficulté, condition d'application ; Licence Ouverte 2.0), lu par le script",
+    "Pour l'empreinte : empreinte.json (une option par résultat de dimensionnement de capacity-sizing, hébergeur, pays) et les coefficients datés et sourcés de references/empreinte.json (méthode Cloud Carbon Footprint)",
+    "Facultatif : exigences.json (requirements-catalog) pour vérifier les références"
+   ],
+   "match": "Écoconception d'un service numérique selon le RGESN 2024 (78 critères, 9 thématiques) : grille à remplir critère par critère, taux de conformité par thématique, plan d'actions trié par priorité et déclaration d'écoconception ; empreinte carbone estimée de chaque option d'architecture à partir du dimensionnement (énergie et CO2e par an). À utiliser pour le critère environnemental d'un appel d'offres, une déclaration ou un audit d'écoconception, ou pour comparer l'empreinte des options."
+  },
+  {
    "name": "excalidraw-diagram",
    "level": "moyen",
    "description": "Crée un schéma Excalidraw au style dessiné à la main à partir d'une description simple, le rend en PNG ou SVG et le relit.",
