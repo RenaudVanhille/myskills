@@ -27,6 +27,7 @@ Un argument à motif (`../*.parcours.json`) sans fichier est ignoré.
 import argparse
 import json
 import os
+import math
 import re
 import sys
 from pathlib import Path
@@ -37,7 +38,62 @@ from spec_schema import check, print_schema, read_spec, schema_option  # noqa: E
 from text_tools import beside, cell, near  # noqa: E402
 
 AUDIENCES = {"metier": "les métiers", "direction": "la direction", "comite": "le comité", "mixte": "un public mixte",
-             "technique": "un public technique"}
+             "technique": "un public technique", "commercial": "un décideur ou un acheteur"}
+# Angle de la restitution, tiré du public : il choisit le gabarit du document, le support et ce que la page met en avant.
+ANGLES = {"metier": "fonctionnel", "mixte": "fonctionnel", "direction": "commercial", "commercial": "commercial",
+          "comite": "technique", "technique": "technique"}
+INTROS = {"fonctionnel": "Le détail technique est en annexe ; les termes techniques sont définis dans le glossaire.",
+          "commercial": "Ce que la solution apporte, ce qu'elle coûte sur la durée et ce qu'elle rapporte ; le détail "
+                        "est en annexe.",
+          "technique": "Le document qui suit détaille la décision, les vues d'architecture, les revues et le plan "
+                       "d'actions."}
+# <nom>.totaux.json de solution-estimate (estimate_build.py) : totaux par hypothèse de production.
+TOTALS_SCHEMA = {"type": "object", "required": ["currency", "horizon", "scenarios"], "properties": {
+    "currency": {"type": "string"}, "horizon": {"type": "integer", "minimum": 1},
+    "scenarios": {"type": "array", "minItems": 1, "items": {
+        "type": "object", "required": ["id", "name", "build", "monthly", "tco"],
+        "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "build": {"type": "number"},
+                       "monthly": {"type": "number"}, "tco": {"type": "number"}}}}}}
+
+
+def angle(spec: dict) -> str:
+    """fonctionnel, commercial ou technique, selon le public de synthese.json (défaut metier : fonctionnel)."""
+    return ANGLES[spec.get("audience", "metier")]
+
+
+def business_case(totals: dict, gains: list[dict], scenario: str | None) -> dict:
+    """Coût complet sur l'horizon du chiffrage et, avec des gains annuels sourcés, gain net, retour sur
+    investissement et délai de retour ; montants repris du chiffrage, rien n'est réestimé."""
+    ids = [s["id"] for s in totals["scenarios"]]
+    scen = totals["scenarios"][ids.index(scenario) if scenario in ids else 0]
+    years = totals["horizon"]
+    case = {"currency": totals["currency"], "horizon": years, "scenario": scen["id"], "name": scen["name"],
+            "build": scen["build"], "monthly": scen["monthly"], "tco": scen["tco"], "gains_annual": None,
+            "gains_total": None, "net": None, "roi": None, "payback_months": None}
+    if gains:
+        annual = sum(g["annual"] for g in gains)
+        margin = annual / 12 - scen["monthly"]
+        case.update(gains_annual=round(annual), gains_total=round(annual * years),
+                    net=round(annual * years - scen["tco"]),
+                    roi=round((annual * years - scen["tco"]) / scen["tco"] * 100) if scen["tco"] else None,
+                    payback_months=math.ceil(scen["build"] / margin) if margin > 0 else None)
+    return case
+
+
+def case_lines(case: dict) -> list[str]:
+    """Section « Coût complet et retour sur investissement » de la page et du support."""
+    cur, years = case["currency"], case["horizon"]
+    md = [f"- Réalisation : **{money(case['build'], cur)}**, puis **{money(case['monthly'], cur)}** par mois de "
+          f"fonctionnement (hypothèse {case['name'][0].lower() + case['name'][1:]}).",
+          f"- Coût complet sur {years} an{'s' if years > 1 else ''} : **{money(case['tco'], cur)}**."]
+    if case["gains_annual"] is not None:
+        md.append(f"- Gains attendus : **{money(case['gains_annual'], cur)}** par an, soit "
+                  f"{money(case['gains_total'], cur)} sur la période.")
+        md.append(f"- Gain net : **{money(case['net'], cur)}**" + (f", retour sur investissement de {case['roi']} %"
+                                                                    if case["roi"] is not None else "") + ".")
+        md.append(f"- Retour sur investissement atteint en **{case['payback_months']} mois**." if case["payback_months"]
+                  else "- Les gains mensuels ne couvrent pas le fonctionnement : pas de retour sur investissement.")
+    return md
 
 
 def pick(value: str | None) -> Path | None:
@@ -107,6 +163,8 @@ def main() -> int:
     parser.add_argument("--requirements", help="catalogue d'exigences (défaut : ../exigences.json, puis exigences.json)")
     parser.add_argument("--journeys", help="<nom>.parcours.json de solution-estimate : coût par parcours ; motif sans fichier ignoré")
     parser.add_argument("--scenario", help="hypothèse de production montrée (défaut : la première, sans IA)")
+    parser.add_argument("--totals", help="<nom>.totaux.json de solution-estimate : coût complet repris du chiffrage, "
+                        "retour sur investissement avec les gains ; motif sans fichier ignoré")
     parser.add_argument("--max-words", type=int, default=450, help="mots au plus pour tenir sur une page (défaut 450)")
     schema_option(parser)
     args = parser.parse_args()
@@ -117,7 +175,7 @@ def main() -> int:
         parser.error("synthese.json attendu")
     out = args.out or beside(args.spec.parent / "synthese.md")
     report = {"input": str(args.spec), "output": None, "words": 0, "benefits": 0, "risks": 0, "decisions": 0,
-              "journeys": 0, "requirements": [], "errors": [], "warnings": []}
+              "journeys": 0, "angle": None, "business_case": None, "requirements": [], "errors": [], "warnings": []}
     errors, warnings = report["errors"], report["warnings"]
     spec, invalid = read_spec(args.spec, __file__)
     errors += invalid
@@ -128,16 +186,34 @@ def main() -> int:
     journeys_path = pick(args.journeys)
     journeys = load_json(journeys_path, "solution-estimate", "journeys_view.py", errors, warnings) \
         if journeys_path else None
+    totals_path = pick(args.totals)
+    totals = None
+    if totals_path:
+        try:
+            totals = json.loads(totals_path.read_text(encoding="utf-8"))
+            errors.extend(f"{totals_path.name} : {e}" for e in check(totals, TOTALS_SCHEMA)[:5])
+        except (OSError, ValueError) as error:
+            errors.append(f"{totals_path} illisible : {error}")
     if spec and not invalid:
+        if totals and args.scenario and args.scenario not in [s["id"] for s in totals["scenarios"]]:
+            errors.append(f"--scenario : « {args.scenario} » inconnu du coût complet (permis : "
+                          f"{', '.join(s['id'] for s in totals['scenarios'])})")
+        if spec.get("gains") and not totals_path:
+            errors.append("gains : le retour sur investissement demande le coût complet du chiffrage (--totals)")
+        if angle(spec) == "commercial" and not spec.get("value"):
+            warnings.append("public commercial sans proposition de valeur (value)")
+        if angle(spec) == "commercial" and not totals_path:
+            warnings.append("public commercial sans coût complet : --totals <nom>.totaux.json du chiffrage")
         known = {r["id"] for r in catalog["requirements"]} if catalog else set()
         refs = [r for b in spec["benefits"] for r in b["refs"]]
         if catalog:
             errors += [f"benefits : exigence inconnue {r}{near(r, known)}" for r in dict.fromkeys(refs) if r not in known]
         elif refs:
             warnings.append("exigences des bénéfices non vérifiées : aucun catalogue (--requirements)")
-        if not journeys and not spec.get("cost"):
-            errors.append("cost : requis sans chiffrage par parcours (--journeys) ; donnez le coût et sa source")
-        if journeys and args.scenario and args.scenario not in [s["id"] for s in journeys["scenarios"]]:
+        if not journeys and not totals and not spec.get("cost"):
+            errors.append("cost : requis sans chiffrage par parcours (--journeys) ni coût complet (--totals) ; "
+                          "donnez le coût et sa source")
+        if journeys and not totals and args.scenario and args.scenario not in [s["id"] for s in journeys["scenarios"]]:
             errors.append(f"--scenario : « {args.scenario} » inconnu (permis : "
                           f"{', '.join(s['id'] for s in journeys['scenarios'])})")
         report["requirements"] = sorted(set(refs))
@@ -157,10 +233,14 @@ def main() -> int:
             rel = page.resolve().as_posix()
         return f"[{ref}]({rel})"
 
-    audience = AUDIENCES[spec.get("audience", "metier")]
+    audience, view = AUDIENCES[spec.get("audience", "metier")], angle(spec)
+    case = business_case(totals, spec.get("gains", []), args.scenario) if totals else None
     md = [f"# {spec['title']}", "", f"> **En bref.** {spec['summary']}", "",
-          f"Synthèse d'une page pour {audience}. Le détail technique est en annexe ; les termes techniques sont "
-          "définis dans le glossaire.", "", "## Décisions attendues de votre part", ""]
+          f"Synthèse d'une page pour {audience}. {INTROS[view]}", ""]
+    if spec.get("value"):
+        md += ["## Notre proposition", "", spec["value"], ""]
+        md += [f"- {d.rstrip(' .')}." for d in spec.get("differentiators", [])] + ([""] if spec.get("differentiators") else [])
+    md += ["## Décisions attendues de votre part", ""]
     for d in spec["decisions"]:
         line = f"- **{d['question']}**"
         if d.get("options"):
@@ -172,6 +252,11 @@ def main() -> int:
            "## Ce que cela change pour vous", ""]
     md += [f"- {b['text'].rstrip(' .')} ({', '.join(link(r) for r in b['refs'])})." for b in spec["benefits"]]
     md += [""] + cost_section(spec, journeys, args.scenario, journeys_path.name if journeys_path else None)
+    if case:
+        md += ["## Coût complet et retour sur investissement", ""] + case_lines(case) + [
+            "", f"Source : {totals_path.name}" + (" ; gains : " + " ; ".join(
+                f"{g['text']} ({money(g['annual'], case['currency'])} par an, {g['source']})"
+                for g in spec["gains"]) if spec.get("gains") else "") + ".", ""]
     md += ["## Les risques majeurs", ""]
     md += [f"- **{r['text']}**" + (f" Parade : {r['mitigation']}" if r.get("mitigation") else "") for r in spec["risks"]]
     if spec.get("next_steps"):
@@ -190,7 +275,8 @@ def main() -> int:
         warnings.append(f"{out.name} : {words} mots pour {args.max_words} au plus (une page) : raccourcir le besoin, "
                         "la solution ou les bénéfices")
     report.update(output=str(out), words=words, benefits=len(spec["benefits"]), risks=len(spec["risks"]),
-                  decisions=len(spec["decisions"]), journeys=len(journeys["journeys"]) if journeys else 0)
+                  decisions=len(spec["decisions"]), journeys=len(journeys["journeys"]) if journeys else 0,
+                  angle=view, business_case=case)
     print(json.dumps(report, ensure_ascii=False))
     return 1 if errors else 0
 
