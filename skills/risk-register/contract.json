@@ -1,0 +1,317 @@
+{
+  "skill": "risk-register",
+  "level": "moyen",
+  "inputs": [
+    "Description JSON du registre (risques.json, risk_build.py --schema) : titre, devise, taux journalier moyen, coût de réalisation facultatif, et par risque : catégorie, cause, conséquence, probabilité (en % ou par niveau), impact en jours ou en euros, réponse, mesure, coût de la mesure, propriétaire, risque résiduel, références",
+    "Facultatif : exigences.json (requirements-catalog) pour vérifier les références, <nom>.totaux.json (solution-estimate) pour le coût de réalisation"
+  ],
+  "outputs": [
+    "<nom>.md : synthèse de la provision, matrice probabilité-impact 5 × 5 du risque résiduel, registre trié par exposition",
+    "<nom>.csv : registre, séparateur point-virgule, relu par le script",
+    "<nom>.provision.json : espérance, P50, P80, P90, coût des mesures et pourcentage du coût de réalisation, à reporter dans contingency de solution-estimate"
+  ],
+  "scripts": [
+    {
+      "name": "risk_build.py",
+      "role": "Construit le registre des risques : identifiants uniques, mesure et propriétaire pour toute réponse autre qu'accepter, risque résiduel jamais plus grave que l'initial, références vérifiées dans exigences.json ; impact en euros (jours × taux), exposition initiale et résiduelle, matrice 5 × 5 probabilité-impact, provision pour risques des risques ouverts (espérance, P50, P80, P90 par simulation à graine fixe, coût des mesures), en pourcentage du coût de réalisation (--totals ou build_cost) pour contingency de solution-estimate ; écrit <nom>.md, <nom>.csv relu et <nom>.provision.json. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).",
+      "usage": "uv run scripts/risk_build.py risques.json [--out-dir DOSSIER] [--requirements exigences.json] [--totals FICHIER.totaux.json] [--scenario ID] | --schema",
+      "options": {
+        "risques.json": "registre des risques décrit par le modèle",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--requirements": "exigences.json : chaque référence d'un risque doit y exister",
+        "--totals": "<nom>.totaux.json de solution-estimate : coût de réalisation pour le pourcentage de provision",
+        "--scenario": "hypothèse des totaux (sans-ia, avec-ia, ia-natif ; défaut : la première)",
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Registre des risques : un objet par risque, jugé par le modèle.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "risks"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 1,
+              "description": "défaut €"
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0.01,
+              "description": "taux journalier moyen, pour les impacts en jours"
+            },
+            "build_cost": {
+              "type": "number",
+              "minimum": 0.01,
+              "description": "coût de réalisation, si pas de --totals"
+            },
+            "risks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "category",
+                  "probability",
+                  "impact",
+                  "response"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^RSK-[0-9]{2,}$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "category": {
+                    "enum": [
+                      "technique",
+                      "planning",
+                      "perimetre",
+                      "fournisseur",
+                      "securite",
+                      "reglementaire",
+                      "organisation",
+                      "commercial",
+                      "exploitation",
+                      "autre"
+                    ]
+                  },
+                  "cause": {
+                    "type": "string"
+                  },
+                  "consequence": {
+                    "type": "string"
+                  },
+                  "probability": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0.01,
+                        "maximum": 100,
+                        "description": "en %"
+                      },
+                      {
+                        "enum": [
+                          "tres-faible",
+                          "faible",
+                          "moyenne",
+                          "forte",
+                          "tres-forte"
+                        ]
+                      }
+                    ]
+                  },
+                  "impact": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "days": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "jours de travail perdus ou ajoutés"
+                      },
+                      "cost": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "montant direct (pénalité, licence, matériel)"
+                      }
+                    }
+                  },
+                  "response": {
+                    "enum": [
+                      "eviter",
+                      "reduire",
+                      "transferer",
+                      "accepter"
+                    ]
+                  },
+                  "mitigation": {
+                    "type": "string"
+                  },
+                  "mitigation_cost": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "days": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "jours de travail perdus ou ajoutés"
+                      },
+                      "cost": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "montant direct (pénalité, licence, matériel)"
+                      }
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "description": "raison d'accepter le risque"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "residual": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "probability": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0.01,
+                            "maximum": 100,
+                            "description": "en %"
+                          },
+                          {
+                            "enum": [
+                              "tres-faible",
+                              "faible",
+                              "moyenne",
+                              "forte",
+                              "tres-forte"
+                            ]
+                          }
+                        ]
+                      },
+                      "impact": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "days": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "jours de travail perdus ou ajoutés"
+                          },
+                          "cost": {
+                            "type": "number",
+                            "minimum": 0,
+                            "description": "montant direct (pénalité, licence, matériel)"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "exigences, clauses, hypothèses liées"
+                  },
+                  "status": {
+                    "enum": [
+                      "ouvert",
+                      "clos"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Nombre de risques, risques ouverts, provision (espérance, P80, pourcentage), fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "risks",
+            "open",
+            "expected",
+            "p80",
+            "percent",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "risks": {
+              "type": "integer"
+            },
+            "open": {
+              "type": "integer"
+            },
+            "expected": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "p80": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "percent": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "registre écrit (provision en euros seulement, sans coût de réalisation, en avertissement)",
+        "1": "description invalide, identifiant en double, réponse sans mesure ou sans propriétaire, résiduel plus grave que l'initial, référence inconnue, impact en jours sans taux ; aucun fichier produit"
+      }
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "solution-estimate",
+      "kind": "skill",
+      "when": "la provision est calculée : reporter percent de <nom>.provision.json dans contingency du chiffrage"
+    },
+    {
+      "to": "tender-response",
+      "kind": "skill",
+      "when": "un risque se traite par une question au client, une réserve ou une hypothèse de l'offre : l'ajouter au registre des hypothèses"
+    }
+  ]
+}

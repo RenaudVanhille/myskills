@@ -1,0 +1,3 @@
+{"title": "Registre fautif", "risks": [
+ {"id": "R1", "title": "x", "category": "tech", "probability": 120, "impact": {"jours": 3}, "response": "reduire"}
+]}
