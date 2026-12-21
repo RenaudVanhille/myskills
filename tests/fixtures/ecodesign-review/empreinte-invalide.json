@@ -1,0 +1,1 @@
+{"title": "x", "options": [{"id": "a", "sizing": "absent.result.json", "provider": "oracle", "country": "France"}, {"id": "b", "sizing": "option-cloud.result.json", "provider": "sur-site", "country": "PL", "grid": 0.7}]}

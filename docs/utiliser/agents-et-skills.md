@@ -37,7 +37,7 @@ flowchart TD
     s_import["Import : doc-to-markdown, markdown-to-obsidian"]
     s_archi["Exigences, options, POS, appel d'offres, migration, cadrage"]
     s_schemas["Schémas : draw.io, Mermaid, Excalidraw, C4, cloud, export"]
-    s_revue["Revue : ATAM, STRIDE, Well-Architected, RGPD, DORA, NIS2"]
+    s_revue["Revue : ATAM, STRIDE, Well-Architected, RGPD, RGESN, DORA, NIS2"]
     s_chiffrage["Chiffrage : solution-estimate, cloud-cost, risk-register"]
     s_publi["Publication : Word, HTML, XWiki, dossier, deck"]
     s_ui["Maquettes : mockup-to-html, design-system"]
@@ -152,6 +152,7 @@ flowchart TD
 | `threat-model` | Modèle de menaces STRIDE d'une architecture cloud |
 | `well-architected-review` | Revue Well-Architected AWS, Azure, Google Cloud |
 | `data-protection` | RGPD : registre des traitements et analyse d'impact (AIPD) |
+| `ecodesign-review` | Écoconception RGESN 2024 : déclaration, plan d'actions, empreinte carbone des options |
 | `regulatory-compliance` | Conformité DORA et NIS2 : obligations, preuves, couverture, plan d'actions |
 
 ### Chiffrage
