@@ -38,7 +38,7 @@ flowchart TD
     s_archi["Exigences, options, POS, appel d'offres, migration, cadrage"]
     s_schemas["Schémas : draw.io, Mermaid, Excalidraw, C4, cloud, export"]
     s_revue["Revue : ATAM, STRIDE, Well-Architected, RGPD, DORA, NIS2"]
-    s_chiffrage["Chiffrage : solution-estimate, cloud-cost"]
+    s_chiffrage["Chiffrage : solution-estimate, cloud-cost, risk-register"]
     s_publi["Publication : Word, HTML, XWiki, dossier, deck"]
     s_ui["Maquettes : mockup-to-html, design-system"]
   end
@@ -160,6 +160,7 @@ flowchart TD
 | --- | --- |
 | `solution-estimate` | Charge, planning de charge, coût IA du développement, fourchettes |
 | `cloud-cost` | Coût de fonctionnement cloud mensuel des options |
+| `risk-register` | Registre des risques chiffrés, matrice et provision pour risques du chiffrage |
 
 ### Avant-vente et livrables
 
