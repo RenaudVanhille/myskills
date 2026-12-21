@@ -1,0 +1,20 @@
+{
+ "_source": "Identifiants des listes OWASP Top 10 for LLM Applications 2026 et Top 10 for Agentic Applications 2026 (OWASP GenAI Security Project, CC BY-SA 4.0) ; intitulés et mesures résumés en français, non officiels.",
+ "date": "2026-12-21",
+ "risks": [
+  {"id": "LLM01", "when": "toujours", "name": "Injection de consignes", "meaning": "un texte lu par le modèle détourne son comportement", "ask": "séparer consignes et contenus, traiter tout contenu lu comme non sûr, limiter ce que la réponse déclenche"},
+  {"id": "LLM02", "when": "toujours", "name": "Fuite de données sensibles", "meaning": "la réponse ou les journaux révèlent des données personnelles ou confidentielles", "ask": "droits de l'utilisateur appliqués avant la recherche, données minimisées, journaux expurgés"},
+  {"id": "LLM03", "when": "actions", "name": "Pouvoir d'agir excessif", "meaning": "le modèle dispose d'outils ou de droits inutiles", "ask": "liste fermée d'outils, droits de l'utilisateur, validation humaine des actions sans retour"},
+  {"id": "LLM04", "when": "toujours", "name": "Chaîne d'approvisionnement", "meaning": "modèle, bibliothèque ou connecteur compromis ou changé sans prévenir", "ask": "versions épinglées, sources vérifiées, évaluation rejouée à chaque changement"},
+  {"id": "LLM05", "when": "sources", "name": "Empoisonnement des données", "meaning": "un document ajouté ou un jeu d'ajustement fausse les réponses", "ask": "qui peut alimenter les sources, contrôle à l'entrée, retrait possible"},
+  {"id": "LLM06", "when": "toujours", "name": "Consommation sans limite", "meaning": "abus ou boucle qui fait exploser le coût ou bloque le service", "ask": "quotas par utilisateur, plafond de dépense, nombre de tours limité"},
+  {"id": "LLM07", "when": "toujours", "name": "Réponse fausse mais convaincante", "meaning": "l'utilisateur agit sur une erreur", "ask": "sources citées, refus de répondre sans source, évaluation, mention que la réponse vient d'une IA"},
+  {"id": "LLM08", "when": "toujours", "name": "Contexte caché révélé", "meaning": "les consignes et le contexte invisibles sont extraits", "ask": "aucun secret ni règle de sécurité dans les consignes"},
+  {"id": "LLM09", "when": "sources", "name": "Index de recherche vulnérable", "meaning": "l'index mélange des droits différents ou se laisse interroger sans contrôle", "ask": "cloisonnement par droits ou par client, index protégé comme les documents"},
+  {"id": "LLM10", "when": "toujours", "name": "Réponse exécutée sans contrôle", "meaning": "la sortie du modèle part telle quelle vers une page, une base ou une commande", "ask": "sortie validée et échappée comme une saisie d'utilisateur"},
+  {"id": "ASI01", "when": "actions", "name": "Objectif de l'agent détourné", "meaning": "un contenu lu fait poursuivre un autre but", "ask": "objectif et étapes bornés, arrêt sur écart"},
+  {"id": "ASI03", "when": "actions", "name": "Identité et droits de l'agent", "meaning": "les droits de l'agent dépassent ceux de l'utilisateur", "ask": "identité propre, droits délégués et courts, actions tracées"},
+  {"id": "ASI06", "when": "memoire", "name": "Mémoire empoisonnée", "meaning": "une information fausse gardée en mémoire influence la suite", "ask": "mémoire par utilisateur, lisible, corrigeable et à durée limitée"},
+  {"id": "ASI09", "when": "actions", "name": "Validation humaine de façade", "meaning": "la personne approuve sans pouvoir juger", "ask": "montrer l'action exacte et ses effets, limiter le nombre de validations"}
+ ]
+}
