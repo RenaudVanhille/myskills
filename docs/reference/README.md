@@ -25,6 +25,7 @@ Une fiche par agent et par skill, tirée de son contrat. Pour choisir, commencez
 
 | Skill | Rôle |
 | --- | --- |
+| [`accessibility-audit`](skills/accessibility-audit.md) | Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions. |
 | [`agent-handoff`](skills/agent-handoff.md) | Valide un message de passage entre agents ou le rapport final d'un agent (JSON Schema, fichiers cités présents) et le note au journal d'un workflow ; donne la liste compacte des agents et workflows classés pour une demande. |
 | [`api-contract`](skills/api-contract.md) | Écrit les contrats d'interface d'une solution, OpenAPI 3.1 pour les opérations REST et AsyncAPI 3.0 pour les événements, à partir d'une description JSON courte : ressources, opérations, événements, composant porteur et exigences. |
 | [`architecture-deck`](skills/architecture-deck.md) | Assemble la présentation d'un dossier d'architecture (besoin, exigences, options notées, schémas, décision, couverture) depuis les étapes déjà validées d'un workflow, sans rien rédiger, au format que l'agent externe concepteur-deck convertit en PowerPoint. |

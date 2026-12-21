@@ -64,6 +64,8 @@
     {"prompt": "Prépare les spécifications du cadrage pour que l'équipe démarre le développement avec ses agents IA.", "skill": "spec-pack"},
     {"prompt": "Fais le registre des risques du projet et calcule la provision pour risques à mettre dans le chiffrage", "skill": "risk-register"},
     {"prompt": "Prépare la déclaration d'écoconception RGESN du portail et compare l'empreinte carbone des options", "skill": "ecodesign-review"},
-    {"prompt": "Vérifie que l'architecture du portail de l'assureur est conforme à DORA et NIS2 et donne le plan d'actions", "skill": "regulatory-compliance"}
+    {"prompt": "Vérifie que l'architecture du portail de l'assureur est conforme à DORA et NIS2 et donne le plan d'actions", "skill": "regulatory-compliance"},
+    {"prompt": "Fais l'audit RGAA de ces pages et la déclaration d'accessibilité.", "skill": "accessibility-audit"},
+    {"prompt": "Vérifie l'accessibilité de notre site avant la mise en ligne.", "skill": "accessibility-audit"}
   ]
 }

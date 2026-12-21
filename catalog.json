@@ -641,6 +641,34 @@
   ],
   "skills": [
     {
+      "skill": "accessibility-audit",
+      "level": "moyen",
+      "description": "Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions.",
+      "path": "skills/accessibility-audit",
+      "contract": "skills/accessibility-audit/contract.json",
+      "inputs": [
+        "Pages HTML existantes (fichiers locaux, avec leurs CSS et images)",
+        "Grille d'audit audit.json : un statut par critère RGAA 4.1.2"
+      ],
+      "outputs": [
+        "auto.json : écarts détectés automatiquement, par page et par critère",
+        "audit-rgaa.md et audit-rgaa.csv : grille, taux par thématique, plan d'actions",
+        "declaration-accessibilite.md : déclaration d'accessibilité (article 47 de la loi n° 2005-102)"
+      ],
+      "scripts": [
+        {
+          "name": "rgaa_audit.py",
+          "role": "Ouvre chaque page dans un navigateur local, réseau coupé, et rattache aux critères RGAA les écarts détectables sans jugement (alternatives, contrastes, titres, étiquettes, langue, zoom, 320 px...)."
+        },
+        {
+          "name": "rgaa_review.py",
+          "role": "Écrit la grille des 106 critères préremplie (--draft), puis contrôle la grille jugée, calcule le taux et l'état de conformité et écrit l'audit, le plan d'actions et la déclaration d'accessibilité."
+        }
+      ],
+      "requires": [],
+      "handoffs": []
+    },
+    {
       "skill": "agent-handoff",
       "level": "simple",
       "description": "Valide un message de passage entre agents ou le rapport final d'un agent (JSON Schema, fichiers cités présents) et le note au journal d'un workflow ; donne la liste compacte des agents et workflows classés pour une demande. À utiliser par tout agent avant de passer la main à un autre ou de rendre son rapport final, et pour choisir par où commencer.",

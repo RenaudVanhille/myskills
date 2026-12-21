@@ -41,7 +41,7 @@ flowchart TD
     s_revue["Revue : ATAM, STRIDE, Well-Architected, RGPD, RGESN, DORA, NIS2"]
     s_chiffrage["Chiffrage : solution-estimate, cloud-cost, risk-register"]
     s_publi["Publication : Word, HTML, XWiki, dossier, deck"]
-    s_ui["Maquettes : mockup-to-html, design-system"]
+    s_ui["Maquettes : mockup-to-html, design-system, accessibility-audit"]
   end
   user(["Utilisateur"])
   orientation["orientation : choisit l'agent ou le workflow"]
@@ -185,6 +185,7 @@ flowchart TD
 | --- | --- |
 | `mockup-to-html` | Maquettes d'écrans en image reproduites en HTML/CSS et comparées |
 | `design-system` | Design system : tokens, contrastes WCAG, styleguide |
+| `accessibility-audit` | Audit RGAA 4.1.2 de pages existantes : contrôles automatiques locaux, grille des 106 critères, taux, déclaration d'accessibilité et plan d'actions |
 
 ## Skills et agents externes
 

@@ -178,7 +178,7 @@ def npm_package(name: str) -> Path:
         shutil.rmtree(root, ignore_errors=True)
         raise PackageError(f"{name} {version} : empreinte différente de celle attendue, paquet supprimé")
     with tarfile.open(tgz) as archive:
-        archive.extractall(root, filter="data") if hasattr(tarfile, "data_filter") else archive.extractall(root)
+        archive.extractall(root, filter="data") if hasattr(tarfile, "data_filter") else archive.extractall(root)  # noqa: S202 paquet à empreinte vérifiée, filtre data
     tgz.unlink()
     (root / "VERIFIED").write_text(integrity + "\n", encoding="utf-8")
     return root / "package"

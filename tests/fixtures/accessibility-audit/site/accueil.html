@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accueil - Déclarer un sinistre</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="accueil.html"><img src="logo.svg" alt="Assurance Exemple, accueil"></a>
+<nav aria-label="Navigation principale"><ul><li><a href="contact.html">Contact</a></li></ul></nav></header>
+<main>
+<h1>Déclarer un sinistre</h1>
+<p>Déclarez votre sinistre en ligne en quelques minutes.</p>
+<h2>Vos informations</h2>
+<form>
+<label for="nom">Nom</label> <input id="nom" name="nom" autocomplete="family-name">
+<label for="type">Type de sinistre</label>
+<select id="type"><option>Dégât des eaux</option><option>Vol</option></select>
+<button type="submit">Envoyer</button>
+</form>
+<table><caption>Délais de traitement</caption>
+<tr><th scope="col">Sinistre</th><th scope="col">Délai</th></tr>
+<tr><td>Dégât des eaux</td><td>10 jours</td></tr></table>
+</main>
+<footer><p>Mentions légales</p></footer>
+</body>
+</html>
