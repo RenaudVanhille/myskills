@@ -61,7 +61,7 @@ Codes de sortie : 0 grille écrite (--draft) ou audit et déclaration écrits ; 
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **accessibilite-auto** : Contrôles automatiques RGAA de deux pages locales, réseau coupé (police distante bloquée) : page saine sans écart ; page fautive : image sans alt, cadre sans titre, contraste, vidéo sans sous-titres, tableau sans en-tête, lien et bouton sans intitulé, doctype, identifiant en double, langue, titre, h1 et niveau sauté, main, zoom bloqué, défilement à 320 px, champs sans étiquette ; page absente refusée sans fichier.
+- **accessibilite-auto** : Navigateur, d'où --slow. Contrôles automatiques RGAA de deux pages locales, réseau coupé (police distante bloquée) : page saine sans écart ; page fautive : image sans alt, cadre sans titre, contraste, vidéo sans sous-titres, tableau sans en-tête, lien et bouton sans intitulé, doctype, identifiant en double, langue, titre, h1 et niveau sauté, main, zoom bloqué, défilement à 320 px, champs sans étiquette ; page absente refusée sans fichier.
 - **accessibilite-grille** : Grille RGAA 4.1.2 préremplie par les constats (16 non conformes, 90 à évaluer), jamais écrasée ; grille jugée : taux 69 / 85 = 81,2 %, partiellement conforme, provisoire (un critère à évaluer), déclaration et plan d'actions ; conforme contredit par un contrôle automatique, critère en double, absent ou inconnu, page inconnue, contact vide refusés ; grille hors schéma refusée ; aucun fichier.
 
 ## Fichiers
