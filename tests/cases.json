@@ -1672,6 +1672,28 @@
       {"copy": ["{fixtures}/principes/principes-invalide.json", "{out}/m/principes.json"]},
       {"script": "{skills}/architecture-review/scripts/arch_review.py", "args": ["{out}/m/revue.json", "--out", "{out}/m/r2.md"], "exit": 1, "report_contains": {"errors": "principes/0/target : « composant » non permis", "errors.1": "principes/0/require : clé inconnue « techno » ; vouliez-vous « tech » ?"}}
     ], "files": ["m/revue.md"], "contains": {"m/revue.md": ["| Principes du client | 2 | 2 | 0 | 0 |", "| PA-02/api>etatcivil |", "(2 instances au moins, 1 décrite(s))"]}},
+    {"id": "controle-offre", "skill": "tender-response", "_note": "Contrôle de l'offre avant envoi : offre cohérente (montants arrondis au k€ et taux journalier ignorés, sous-critères plutôt que leur parent, bloc de code ignoré, lien et wikilien résolus) ; offre fautive : montant absent du chiffrage, montant d'une autre hypothèse, démarrage avant la remise, lien %20 et wikilien cassés, reste de brouillon, critères et pièces manquants ; remise.json invalide refusé d'un coup ; sans totaux, montants non contrôlés en avertissement.",
+      "steps": [
+        {"copy": ["{fixtures}/offre/bonne", "{out}/bonne"]},
+        {"copy": ["{fixtures}/tender/ao.json", "{out}/bonne/donnees/ao.json"]},
+        {"copy": ["{fixtures}/offre/mauvaise", "{out}/mauvaise"]},
+        {"copy": ["{fixtures}/tender/ao.json", "{out}/mauvaise/donnees/ao.json"]},
+        {"script": "{skills}/tender-response/scripts/offer_check.py", "args": ["{out}/bonne", "--pieces", "{out}/bonne/remise.json", "--today", "2026-11-20"], "exit": 0,
+         "report": {"errors": [], "warnings": [], "criteria": 4, "amounts": 4, "pieces": 6, "findings": 0}},
+        {"script": "{skills}/tender-response/scripts/offer_check.py", "args": ["{out}/mauvaise", "--pieces", "{out}/mauvaise/remise.json", "--today", "2026-11-27"], "exit": 1,
+         "report": {"amounts": 0, "pieces": 1, "findings": 15},
+         "report_contains": {"errors": "395 000 € ne correspond à aucun total du chiffrage", "warnings": "autre que l'hypothèse offerte"}},
+        {"script": "{skills}/tender-response/scripts/offer_check.py", "args": ["{out}/mauvaise", "--pieces", "{out}/mauvaise/remise.json", "--today", "2026-11-27"], "exit": 1,
+         "report_contains": {"errors": "démarrage ou livraison avant la remise des offres"}},
+        {"script": "{skills}/tender-response/scripts/offer_check.py", "args": ["{out}/bonne", "--pieces", "{fixtures}/offre/remise-invalide.json"], "exit": 1,
+         "report": {"output": null}, "report_contains": {"errors": "vouliez-vous « files »"}},
+        {"script": "{skills}/tender-response/scripts/offer_check.py", "args": ["{out}/bonne", "--totals", "--out", "{out}/sans-totaux.md", "--today", "2026-11-20"], "exit": 0,
+         "report_contains": {"warnings": "montants non contrôlés"}}
+      ],
+      "files": ["bonne/controle-offre.md", "mauvaise/controle-offre.md", "sans-totaux.md"],
+      "contains": {"bonne/controle-offre.md": ["[!success] Offre cohérente"],
+                   "mauvaise/controle-offre.md": ["[!warning] Offre à reprendre avant envoi", "wikilien sans note : [[note-inconnue]]", "reste de brouillon", "C-06 Organisation de la maintenance", "bpu.xlsx absent"]}
+    },
     {"id": "qualification", "skill": "tender-response", "_note": "Qualification go / no-go : note calculée sur la grille (go à 65), décision tracée au journal de l'étape qualification ; critère éliminatoire qui force le no-go, décision contraire sans raison refusée ; critère inconnu, raison manquante et critère non noté signalés d'un coup.", "steps": [
       {"copy": ["{fixtures}/tender/qualification.json", "{out}/q/qualification.json"]},
       {"copy": ["{fixtures}/tender/ao.json", "{out}/q/ao.json"]},

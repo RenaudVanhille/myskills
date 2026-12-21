@@ -1,0 +1,8 @@
+{"scenario": "avec-ia", "pieces": [
+ {"id": "P-01", "files": ["memoire-technique.md"]},
+ {"id": "P-02", "files": ["memoire-technique.md"]},
+ {"id": "P-03", "files": ["note-offre.md"]},
+ {"id": "P-04", "files": ["note-offre.md"]},
+ {"id": "P-05", "files": ["memoire-technique.md"]},
+ {"id": "P-06", "files": ["registre.md"]}
+]}
