@@ -4,17 +4,19 @@
 
 [Tous les agents et skills](../README.md)
 
-Compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, aux exigences : adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).
+Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).
 
 **Niveau** : complexe (concevoir, analyser, modèle puissant).
 
 ## Entrées
 
+- Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)
 - Catalogue d'exigences validé (exigences.json de requirements-catalog)
 - Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance
 
 ## Sorties
 
+- &lt;nom&gt;.md de la présélection : fiche de recherche, critères, produits retenus, à confirmer et écartés
 - &lt;nom&gt;.md : comparaison, adéquation par exigence, dépendance à l'éditeur, questions aux éditeurs
 - &lt;nom&gt;.csv : une ligne par exigence et par produit, séparateur point-virgule, relue par le script
 
@@ -40,6 +42,26 @@ uv run scripts/selection_build.py progiciels.json --draft --requirements exigenc
 
 Codes de sortie : 0 grille ou comparaison écrite ; inconnus et absence de candidat en avertissement ; 1 description invalide, exigence ou produit non évalué ou inconnu, couverture sans preuve, spécifique sans charge ou sans taux ; aucun fichier produit.
 
+### `shortlist_build.py`
+
+Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.
+
+```text
+uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema
+```
+
+| Option | Effet |
+| --- | --- |
+| `candidats.json` | présélection : catégorie, critères, candidats |
+| `--draft` | écrit le brouillon, jamais par-dessus un fichier existant |
+| `--requirements` | avec --draft : catalogue d'exigences |
+| `--title` | avec --draft : titre de la présélection |
+| `--today` | date du jour, pour l'âge des vérifications (défaut : aujourd'hui) |
+| `--out-dir` | dossier du fichier produit (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow) |
+| `--schema` | affiche le schéma JSON de la présélection sur une ligne, puis s'arrête |
+
+Codes de sortie : 0 brouillon, fiche ou présélection écrite ; 1 description invalide ou laissée au brouillon, terme du client dans la fiche de recherche (recherches et critères), candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit.
+
 ## Liens avec les autres skills et agents
 
 - Utilise [`requirements-catalog`](requirements-catalog.md) (`req_build.py`, facultatif) : valider le catalogue d'exigences contre son schéma.
@@ -53,6 +75,7 @@ Codes de sortie : 0 grille ou comparaison écrite ; inconnus et absence de candi
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
+- **software-shortlist** : Présélection : critères tirés des exigences, fiche de recherche sans terme du client, candidat confirmé sans source refusé, produit écarté sur un critère éliminatoire, produit connu du seul modèle laissé à confirmer, vérification ancienne signalée.
 - **software-selection** : Choix de progiciel : grille tirée du catalogue, une couverture affirmée sans preuve, un couple exigence-produit oublié, un spécifique sans charge ou une exigence inconnue refusés ; produit écarté pour une indispensable absente, coût complet indexé, dépendance, classement et questions aux éditeurs calculés.
 
 ## Fichiers

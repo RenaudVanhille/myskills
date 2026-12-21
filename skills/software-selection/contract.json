@@ -2,10 +2,12 @@
   "skill": "software-selection",
   "level": "complexe",
   "inputs": [
+    "Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)",
     "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
     "Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance"
   ],
   "outputs": [
+    "<nom>.md de la présélection : fiche de recherche, critères, produits retenus, à confirmer et écartés",
     "<nom>.md : comparaison, adéquation par exigence, dépendance à l'éditeur, questions aux éditeurs",
     "<nom>.csv : une ligne par exigence et par produit, séparateur point-virgule, relue par le script"
   ],
@@ -468,6 +470,235 @@
       "exit_codes": {
         "0": "grille ou comparaison écrite ; inconnus et absence de candidat en avertissement",
         "1": "description invalide, exigence ou produit non évalué ou inconnu, couverture sans preuve, spécifique sans charge ou sans taux ; aucun fichier produit"
+      }
+    },
+    {
+      "name": "shortlist_build.py",
+      "role": "Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.",
+      "usage": "uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema",
+      "options": {
+        "candidats.json": "présélection : catégorie, critères, candidats",
+        "--draft": "écrit le brouillon, jamais par-dessus un fichier existant",
+        "--requirements": "avec --draft : catalogue d'exigences",
+        "--title": "avec --draft : titre de la présélection",
+        "--today": "date du jour, pour l'âge des vérifications (défaut : aujourd'hui)",
+        "--out-dir": "dossier du fichier produit (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON de la présélection sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Présélection de produits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "category",
+            "client_terms",
+            "criteria",
+            "candidates"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "description": "catégorie générique du logiciel"
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "fonctions clés, en mots du marché"
+            },
+            "client_terms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "noms du client, du projet, des marques : interdits dans les recherches"
+            },
+            "criteria": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "kind"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "eliminatoire",
+                      "souhaite"
+                    ]
+                  }
+                }
+              }
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "name",
+                  "origin",
+                  "confirmed",
+                  "criteria"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "origin": {
+                    "enum": [
+                      "dossier",
+                      "utilisateur",
+                      "web",
+                      "modele"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "page, document ou personne"
+                  },
+                  "checked_on": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "AAAA-MM-JJ",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "confirmed": {
+                    "type": "boolean",
+                    "description": "existence et fonctions vérifiées"
+                  },
+                  "criteria": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "enum": [
+                        "oui",
+                        "non",
+                        "inconnu"
+                      ]
+                    },
+                    "description": "critère -> réponse"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Fiche de recherche (brief), produits retenus, à confirmer et écartés, fichier écrit.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "brief",
+            "retained",
+            "to_confirm",
+            "rejected",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "brief": {
+              "type": "object",
+              "description": "seul contenu qui peut sortir : catégorie, date, recherches, critères"
+            },
+            "retained": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "to_confirm": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rejected": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "produit écarté -> critères manqués"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "brouillon, fiche ou présélection écrite",
+        "1": "description invalide ou laissée au brouillon, terme du client dans la fiche de recherche (recherches et critères), candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit"
       }
     }
   ],

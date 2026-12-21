@@ -1924,14 +1924,16 @@
     {
       "skill": "software-selection",
       "level": "complexe",
-      "description": "Compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, aux exigences : adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).",
+      "description": "Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).",
       "path": "skills/software-selection",
       "contract": "skills/software-selection/contract.json",
       "inputs": [
+        "Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)",
         "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
         "Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance"
       ],
       "outputs": [
+        "<nom>.md de la présélection : fiche de recherche, critères, produits retenus, à confirmer et écartés",
         "<nom>.md : comparaison, adéquation par exigence, dépendance à l'éditeur, questions aux éditeurs",
         "<nom>.csv : une ligne par exigence et par produit, séparateur point-virgule, relue par le script"
       ],
@@ -1939,6 +1941,10 @@
         {
           "name": "selection_build.py",
           "role": "Avec --draft, écrit la grille à évaluer depuis le catalogue d'exigences ; sinon contrôle que chaque exigence est évaluée pour chaque produit, avec preuve ou charge ; calcule l'adéquation pondérée par priorité, écarte un produit à qui manque une exigence indispensable, le coût complet sur l'horizon, le risque de dépendance, le classement et les critères qui le renversent ; écrit <nom>.md et <nom>.csv."
+        },
+        {
+          "name": "shortlist_build.py",
+          "role": "Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web."
         }
       ],
       "requires": [
