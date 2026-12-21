@@ -1,0 +1,6 @@
+{"tender": "ao.json", "memoire": "memoire-technique.md", "scale": 10, "criteria": [
+ {"id": "C-03", "score": 12, "why": "x"},
+ {"id": "C-04", "score": 6, "why": "", "strengths": [{"text": "x", "quote": "Hébergement en Suisse"}]},
+ {"id": "C-04", "score": 5, "why": "doublon"},
+ {"id": "C-01", "score": 5, "why": "parent"}
+]}
