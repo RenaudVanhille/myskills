@@ -1,6 +1,6 @@
 ---
 name: regulatory-compliance
-description: "Conformité réglementaire d'une solution à DORA (résilience opérationnelle numérique du secteur financier) et NIS2 (cybersécurité des entités essentielles et importantes) : grille des obligations article par article, rapprochée des exigences, des menaces et des preuves, taux de couverture et plan d'actions des écarts. À utiliser pour une matrice de conformité DORA ou NIS2, pour une banque, une assurance ou une entité régulée, ou pour une exigence réglementaire d'appel d'offres."
+description: "Conformité réglementaire européenne d'une solution : DORA (secteur financier), NIS2 (cybersécurité des entités essentielles et importantes), Data Act (données et changement de fournisseur cloud), Cyber Resilience Act (produits numériques), directive accessibilité et PCI DSS (paiement par carte). Grille des obligations rapprochée des exigences, des menaces et des preuves, couverture et plan d'actions des écarts. À utiliser pour une matrice de conformité à l'un de ces textes ou une exigence réglementaire d'appel d'offres ; le RGPD relève de data-protection."
 ---
 
 # regulatory-compliance
@@ -16,9 +16,9 @@ RGPD relève de `data-protection`, la qualification de l'hébergeur
 Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports en JSON Schema).
 
 - **Niveau** : moyen (modèle standard).
-- **Entrées** : Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft ; Référentiels (references/referentiels.json) : obligations résumées de DORA (règlement (UE) 2022/2554) et de NIS2 (directive (UE) 2022/2555), article par article, avec des mots-clés pour les indices du brouillon ; Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace.
+- **Entrées** : Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft ; Référentiels (references/referentiels.json) : obligations résumées de DORA, de NIS2, du Data Act, du Cyber Resilience Act, de la directive accessibilité (UE) 2019/882 et numéros d'exigence de PCI DSS, avec des mots-clés pour les indices du brouillon ; Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace.
 - **Sorties** : <nom>.md : couverture par référentiel, matrice obligation par obligation (statut, preuves, raison), plan d'actions des écarts, portée du référentiel ; <nom>.csv relu.
-- **`reg_check.py`** : Contrôle la conformité d'une solution à DORA et NIS2 : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema). Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`reg_check.py`** : Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema). Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** au skill `threat-model` : aucun modèle de menaces : le faire pour prouver les obligations de protection et de détection.
 - **Passe la main** au skill `data-protection` : la solution traite des données personnelles : registre et AIPD RGPD en plus de DORA et NIS2.
@@ -29,8 +29,17 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 DORA s'applique aux entités financières (banques, assurances, entreprises
 d'investissement, établissements de paiement...) et, par contrat, à leurs
 prestataires de TIC ; NIS2 aux entités essentielles et importantes des
-secteurs de la directive, selon la loi nationale. Un client concerné par
-les deux : `--frameworks dora,nis2`.
+secteurs de la directive, selon la loi nationale. Selon la solution :
+
+- `data-act` : produit connecté, ou service cloud (dont SaaS) vendu à des
+  clients de l'Union, pour la réversibilité et l'export des données ;
+- `cra` : logiciel ou matériel mis sur le marché de l'Union ;
+- `accessibilite` : service aux consommateurs, borne ou terminal ;
+- `pci-dss` : données de carte de paiement.
+
+Ne demandez que ceux qui s'appliquent : `--frameworks dora,nis2,data-act`.
+En cas de doute sur le champ, dites-le plutôt que de conclure : c'est une
+question juridique.
 
 ```bash
 uv run scripts/reg_check.py reglementaire.json --draft --frameworks dora,nis2 --title "Portail" --requirements exigences.json

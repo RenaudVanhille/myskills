@@ -3,7 +3,7 @@
   "level": "moyen",
   "inputs": [
     "Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft",
-    "Référentiels (references/referentiels.json) : obligations résumées de DORA (règlement (UE) 2022/2554) et de NIS2 (directive (UE) 2022/2555), article par article, avec des mots-clés pour les indices du brouillon",
+    "Référentiels (references/referentiels.json) : obligations résumées de DORA, de NIS2, du Data Act, du Cyber Resilience Act, de la directive accessibilité (UE) 2019/882 et numéros d'exigence de PCI DSS, avec des mots-clés pour les indices du brouillon",
     "Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace"
   ],
   "outputs": [
@@ -12,12 +12,12 @@
   "scripts": [
     {
       "name": "reg_check.py",
-      "role": "Contrôle la conformité d'une solution à DORA et NIS2 : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema).",
+      "role": "Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema).",
       "usage": "uv run scripts/reg_check.py reglementaire.json [--out-dir DOSSIER] [--requirements exigences.json] [--threats T.json] | reglementaire.json --draft [--frameworks dora,nis2] [--title TITRE] [--requirements exigences.json] | --schema",
       "options": {
         "reglementaire.json": "grille de conformité ; fichiers de preuve relatifs à ce fichier",
         "--draft": "écrit la grille des obligations à évaluer, jamais par-dessus un fichier existant",
-        "--frameworks": "avec --draft : référentiels (dora, nis2), séparés par des virgules (défaut : les deux)",
+        "--frameworks": "avec --draft : référentiels (dora, nis2, data-act, cra, accessibilite, pci-dss), séparés par des virgules (défaut : dora,nis2)",
         "--title": "avec --draft : titre de la solution",
         "--requirements": "exigences.json : indices du brouillon, exigences citées en preuve vérifiées",
         "--threats": "<sujet>.threats.json de threat-model : menaces citées en preuve vérifiées",
@@ -50,7 +50,11 @@
               "items": {
                 "enum": [
                   "dora",
-                  "nis2"
+                  "nis2",
+                  "data-act",
+                  "cra",
+                  "accessibilite",
+                  "pci-dss"
                 ]
               }
             },
@@ -70,7 +74,7 @@
                 "properties": {
                   "id": {
                     "type": "string",
-                    "pattern": "^(DORA|NIS2)-[0-9]+[a-j]?$"
+                    "pattern": "^(DORA|NIS2|DATA|CRA|EAA|PCI)-[0-9]+(-[0-9]+)?[a-j]?$"
                   },
                   "status": {
                     "enum": [
