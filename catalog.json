@@ -528,6 +528,49 @@
       ]
     },
     {
+      "agent": "tender-evaluator",
+      "level": "complexe",
+      "receives": [
+        "Le dossier de l'offre : le dépouillement ao.json (tender-response), le mémoire technique assemblé (memoire-technique.md) et, s'ils existent, la note de l'offre (note-offre.md), le support de soutenance (presentation.md), la matrice de conformité et le registre des hypothèses",
+        "Facultatif : l'échelle de notation du règlement (note maximale par critère), les attentes connues de l'acheteur, une offre concurrente connue à battre"
+      ],
+      "produces": [
+        "jury.json : notation de chaque critère noté comme la commission d'analyse des offres (note, justification, forces citées mot pour mot, faiblesses, améliorations et leur gain), contrôlée par jury_review.py",
+        "jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, améliorations à faire avant l'envoi"
+      ],
+      "never": [
+        "Modifier le mémoire, la note de l'offre ou le chiffrage : les améliorations vont à l'auteur de l'offre",
+        "Noter le prix ou un critère absent du règlement, ou noter sans justification",
+        "Prêter au mémoire une force qu'il ne contient pas : chaque force est une citation exacte, retrouvée par le script",
+        "Lire les documents sources de la consultation au lieu du dépouillement, ou envoyer l'offre à un service en ligne"
+      ],
+      "handoffs": [
+        {
+          "to": "architecture-workflow",
+          "when": "le jury blanc est fait pour une étape de workflow : rendre la main pour la soumission",
+          "send": [
+            "jury.json et jury-blanc.md",
+            "la note estimée et la note atteignable",
+            "les trois améliorations qui rapportent le plus de points"
+          ]
+        },
+        {
+          "to": "document-publisher",
+          "when": "le jury blanc doit être livré en Word ou en HTML",
+          "send": [
+            "jury-blanc.md",
+            "l'outil cible"
+          ]
+        }
+      ],
+      "description": "Jury blanc d'une réponse à appel d'offres : relit le mémoire technique, la note de l'offre et le support de soutenance comme la commission d'analyse des offres, note chaque critère du règlement avec son poids, prouve chaque force par une citation du mémoire, liste les faiblesses et les améliorations qui rapportent le plus de points avant l'envoi. Ne modifie jamais l'offre. Adapte l'effort de chaque action pour limiter les coûts.",
+      "skills": [
+        "check-prerequisites",
+        "tender-response",
+        "agent-handoff"
+      ]
+    },
+    {
       "agent": "ui-designer",
       "level": "moyen",
       "receives": [
@@ -1908,14 +1951,16 @@
         "Pour la matrice de conformité : exigences.json (requirements-catalog), options.json (architecture-options) et conformite.json (réponse par exigence)",
         "Pour le registre : registre.json (hypothèses, exclusions, prérequis, questions) ; brouillon tiré d'exigences.json, chiffrage.json et du journal",
         "Pour la qualification : qualification.json (note et raison par critère de la grille, décision de l'utilisateur) ; facultatif, une grille propre à l'organisation",
-        "Pour le contrôle de l'offre : les livrables de l'offre du dossier (memoire-technique.md, note-offre.md, presentation.md), le dépouillement ao.json, les totaux du chiffrage (<nom>.totaux.json de solution-estimate) et, facultatif, remise.json (fichier de chaque pièce à fournir, hypothèse offerte)"
+        "Pour le contrôle de l'offre : les livrables de l'offre du dossier (memoire-technique.md, note-offre.md, presentation.md), le dépouillement ao.json, les totaux du chiffrage (<nom>.totaux.json de solution-estimate) et, facultatif, remise.json (fichier de chaque pièce à fournir, hypothèse offerte)",
+        "Pour le jury blanc : jury.json (note, justification, forces citées, faiblesses et améliorations par critère noté), écrite d'abord par jury_review.py --draft depuis ao.json et le mémoire technique assemblé"
       ],
       "outputs": [
         "ao.md : dépouillement (calendrier et échéances, critères pondérés, pièces à fournir à cocher, format de réponse, clauses à risque par niveau)",
         "conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)",
         "questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre",
         "qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal",
-        "controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne"
+        "controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne",
+        "jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi"
       ],
       "scripts": [
         {
@@ -1937,6 +1982,10 @@
         {
           "name": "offer_check.py",
           "role": "Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema)."
+        },
+        {
+          "name": "jury_review.py",
+          "role": "Jury blanc d'une offre : avec --draft, écrit la grille à noter (critères notés les plus fins hors prix, poids, sections du mémoire qui en parlent) ; contrôle chaque critère noté une fois, note dans l'échelle, justification, faiblesse et amélioration sous la note maximale, chaque force citée mot pour mot dans le mémoire (ligne retrouvée) ; calcule la note technique pondérée, les points perdus par critère et la note atteignable avec les améliorations ; écrit jury-blanc.md. Rapport JSON (0 succès, 1 erreur ; notation validée, `--schema` affiche son JSON Schema)."
         }
       ],
       "requires": [
