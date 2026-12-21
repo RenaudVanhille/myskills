@@ -61,6 +61,7 @@ Comment ils se passent le travail, en schéma :
 
 | Skill | Rôle |
 | --- | --- |
+| `sector-reference` | Référentiel d'un secteur (transport de voyageurs fourni) : vocabulaire, questions oubliées, textes, pointes de charge |
 | `requirements-catalog` | Catalogue des exigences, chaque exigence citée dans sa source |
 | `capacity-sizing` | Dimensionnement : débits, instances, stockage, réseau |
 | `domain-design` | Domaines et contextes bornés (DDD), monolithe modulaire ou microservices |

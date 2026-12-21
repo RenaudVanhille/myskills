@@ -2042,6 +2042,36 @@
       ]
     },
     {
+      "skill": "sector-reference",
+      "level": "moyen",
+      "description": "Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du SI, exigences souvent oubliées comparées au catalogue du client, pointes de charge et textes applicables avec leur date. Transport de voyageurs fourni ; un autre secteur s'ajoute par un fichier de données. À utiliser quand le client est d'un secteur que l'équipe connaît peu ou pour vérifier que rien du métier ne manque.",
+      "path": "skills/sector-reference",
+      "contract": "skills/sector-reference/contract.json",
+      "inputs": [
+        "Secteur fourni (references/secteurs/) ou fichier de secteur au même format : vocabulaire, domaines, questions du métier, pointes de charge, textes datés",
+        "Facultatif : exigences.json (requirements-catalog) pour repérer les thèmes oubliés"
+      ],
+      "outputs": [
+        "<secteur>.md : questions à poser, thèmes déjà abordés, pointes de charge, textes applicables, domaines, vocabulaire",
+        "<secteur>.termes.json : vocabulaire, au format de readability.py (architecture-dossier)",
+        "<secteur>.pos.json : carte type des domaines, entrée de pos_build.py (urbanization-map)"
+      ],
+      "scripts": [
+        {
+          "name": "sector_build.py",
+          "role": "Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines."
+        }
+      ],
+      "requires": [],
+      "handoffs": [
+        "requirements-catalog",
+        "urbanization-map",
+        "regulatory-compliance",
+        "capacity-sizing",
+        "utilisateur"
+      ]
+    },
+    {
       "skill": "software-selection",
       "level": "complexe",
       "description": "Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).",
