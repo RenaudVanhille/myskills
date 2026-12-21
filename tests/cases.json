@@ -2147,6 +2147,19 @@
       ],
       "files": ["inventaire.json", "composants.md", "composants.csv", "composants.cdx.json"], "absent": ["p.json", "v/composants.md", "c/incoherents.md", "i/invalide.md"],
       "contains": {"inventaire.json": ["pkg:maven/fr.exemple/socle@5.1", "\"product\": \"python\"", "pkg:npm/%40exemple/outil@1.4.0-rc.1"], "composants.md": ["| P1 | exemple-web | 2.10.0 | haute : CVE-2099-0001 | 2.10.1 au moins | à décider |", "| P1 | python | 3.9 | support terminé le 31/10/2025 | changer de cycle | mettre à niveau avant le 31/03/2027, équipe portail |"], "composants.cdx.json": ["\"specVersion\": \"1.6\""]}
+    },
+    {"id": "sector-reference", "skill": "sector-reference", "_note": "Référentiel de secteur : transport de voyageurs comparé au catalogue (exigence retirée ignorée), fiche, vocabulaire et carte des domaines ; secteur ajouté par fichier, référentiel ancien signalé ; secteur inconnu, texte cité inconnu, motif illisible et fichier invalide refusés sans fichier.",
+      "steps": [
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["--list"], "exit": 0, "report": {"available.0": "transport-voyageurs", "errors": []}},
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["transport-voyageurs", "--requirements", "{fixtures}/sector-reference/exigences.json", "--today", "2027-01-15", "--out-dir", "{out}"], "exit": 0, "report": {"covered.TV-01.0": "EF-001", "covered.TV-02.0": "ENF-001", "warnings": [], "errors": []}, "report_contains": {"to_ask": "TV-08"}},
+        {"script": "{skills}/urbanization-map/scripts/pos_build.py", "args": ["{out}/transport-voyageurs.pos.json"], "exit": 0},
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["--file", "{fixtures}/sector-reference/essai.json", "--today", "2026-12-21", "--out-dir", "{out}/e"], "exit": 0, "report": {"sector": "essai"}, "report_contains": {"warnings": "à revérifier"}},
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["transport-voyageur", "--out-dir", "{out}/t"], "exit": 1, "report_contains": {"errors": "vouliez-vous « transport-voyageurs »"}},
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["--file", "{fixtures}/sector-reference/incoherent.json", "--out-dir", "{out}/c"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « loi-fictive »"}},
+        {"script": "{skills}/sector-reference/scripts/sector_build.py", "args": ["--file", "{fixtures}/sector-reference/invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "titre"}}
+      ],
+      "files": ["transport-voyageurs.md", "transport-voyageurs.termes.json", "transport-voyageurs.pos.json", "e/essai.md"], "absent": ["c/essai.md", "i/essai.md"],
+      "contains": {"transport-voyageurs.md": ["## Questions à poser", "| TV-02 | Validation hors connexion |", "2026/253"]}
     }
   ]
 }

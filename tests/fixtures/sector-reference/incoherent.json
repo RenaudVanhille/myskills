@@ -1,0 +1,44 @@
+{
+ "id": "essai",
+ "title": "Essai",
+ "date": "2026-01-01",
+ "scope": "secteur fictif",
+ "terms": {
+  "X": "un terme"
+ },
+ "domains": [
+  {
+   "name": "D",
+   "blocks": [
+    {
+     "name": "B",
+     "functions": [
+      "F"
+     ]
+    }
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "E-1",
+   "theme": "T",
+   "question": "Q ?",
+   "why": "W",
+   "keywords": "(ouvert",
+   "texts": [
+    "loi-fictiv"
+   ]
+  }
+ ],
+ "peaks": [],
+ "texts": [
+  {
+   "id": "loi-fictive",
+   "title": "Loi",
+   "about": "a",
+   "dates": "d",
+   "url": "https://exemple.fr"
+  }
+ ]
+}
