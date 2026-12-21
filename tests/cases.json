@@ -1994,6 +1994,19 @@
       "files": ["evaluation.md", "evaluation.csv", "empreinte.md"], "absent": ["i/invalide.md", "c/incoherent.md", "x.md", "y.md"],
       "contains": {"evaluation.md": ["95,8 % : 68 critère(s) conforme(s) sur 71 applicable(s)", "| 4.1 Le service numérique comporte-t-il uniquement"],
                    "empreinte.md": ["| Hébergement mutualisé de la métropole | sur-site | FR | 392 | 20 | 0,06 | référence |", "fabrication du matériel non comptée"]}
+    },
+    {"id": "regulatory-compliance", "skill": "regulatory-compliance", "_note": "DORA et NIS2 : grille des 32 obligations écrite par --draft avec les exigences en indice, jamais réécrite, référentiel inconnu refusé ; grille remplie : couverture par référentiel (partiel = 0,5), preuves vérifiées (exigence, menace, fichier), plan d'actions ; grille invalide refusée d'un coup ; grille incohérente (preuve manquante, doublon, référentiel non demandé, écart sans action, exigence inconnue, obligations non évaluées) refusée sans fichier.",
+      "steps": [
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{out}/grille.json", "--draft", "--title", "Portail", "--requirements", "{fixtures}/references/ao/exigences.json"], "exit": 0, "report": {"controls": 32, "errors": []}},
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{out}/grille.json", "--draft"], "exit": 1, "report_contains": {"errors": "--draft ne réécrit pas"}},
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{out}/autre.json", "--draft", "--frameworks", "dora,iso27001"], "exit": 1, "report_contains": {"errors": "iso27001 inconnu"}},
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{fixtures}/regulatory-compliance/reglementaire.json", "--out-dir", "{out}", "--requirements", "{fixtures}/references/ao/exigences.json", "--threats", "{fixtures}/regulatory-compliance/menaces.threats.json"], "exit": 0,
+         "report": {"errors": [], "warnings": [], "controls": 32, "applicable": 30, "gaps": 2, "coverage.dora": 91.7, "coverage.nis2": 100.0}},
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{fixtures}/regulatory-compliance/invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « status »"}},
+        {"script": "{skills}/regulatory-compliance/scripts/reg_check.py", "args": ["{fixtures}/regulatory-compliance/incoherent.json", "--out-dir", "{out}/c", "--requirements", "{fixtures}/references/ao/exigences.json"], "exit": 1, "report_contains": {"errors": "DORA-05 : référentiel non demandé"}}
+      ],
+      "files": ["reglementaire.md", "reglementaire.csv"], "absent": ["i/invalide.md", "c/incoherent.md"],
+      "contains": {"grille.json": ["\"_indices\""], "reglementaire.md": ["| DORA, règlement (UE) 2022/2554 | 91,7 % | 18 | 2 |", "| DORA-19 (Art. 19) | non couvert | Procédure de notification des incidents majeurs | RSSI | 2027-03-31 |", "ENF-009, M001"]}
     }
   ]
 }

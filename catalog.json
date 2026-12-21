@@ -1752,6 +1752,32 @@
       ]
     },
     {
+      "skill": "regulatory-compliance",
+      "level": "moyen",
+      "description": "Conformité réglementaire d'une solution à DORA (résilience opérationnelle numérique du secteur financier) et NIS2 (cybersécurité des entités essentielles et importantes) : grille des obligations article par article, rapprochée des exigences, des menaces et des preuves, taux de couverture et plan d'actions des écarts. À utiliser pour une matrice de conformité DORA ou NIS2, pour une banque, une assurance ou une entité régulée, ou pour une exigence réglementaire d'appel d'offres.",
+      "path": "skills/regulatory-compliance",
+      "contract": "skills/regulatory-compliance/contract.json",
+      "inputs": [
+        "Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft",
+        "Référentiels (references/referentiels.json) : obligations résumées de DORA (règlement (UE) 2022/2554) et de NIS2 (directive (UE) 2022/2555), article par article, avec des mots-clés pour les indices du brouillon",
+        "Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace"
+      ],
+      "outputs": [
+        "<nom>.md : couverture par référentiel, matrice obligation par obligation (statut, preuves, raison), plan d'actions des écarts, portée du référentiel ; <nom>.csv relu"
+      ],
+      "scripts": [
+        {
+          "name": "reg_check.py",
+          "role": "Contrôle la conformité d'une solution à DORA et NIS2 : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema)."
+        }
+      ],
+      "requires": [],
+      "handoffs": [
+        "threat-model",
+        "data-protection"
+      ]
+    },
+    {
       "skill": "requirements-catalog",
       "level": "moyen",
       "description": "Extrait des documents d'un projet (cahier des charges, comptes rendus, spécifications convertis en Markdown) le catalogue des exigences fonctionnelles et non fonctionnelles, avec identifiants stables, priorité, mesure et citation de la source vérifiée par script, puis l'exporte en Markdown et CSV. À utiliser pour recenser, tracer ou exporter les exigences d'un projet.",
