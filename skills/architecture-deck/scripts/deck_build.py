@@ -18,7 +18,19 @@ délègue ensuite à concepteur-deck avec pptx_publish.py (skill markdown-publis
 sont ceux d'options_build.py (skill architecture-options), appelé par son
 contrat (`requires`).
 
+Avec --readout synthese.json (readout.py, skill architecture-dossier), le support d'une restitution suit
+le public de la synthèse : en bref, proposition de valeur (commercial), décisions attendues, besoin,
+solution, bénéfices, coût (par parcours, coût complet et retour sur investissement repris de readout.py),
+risques, schémas du public visé, suite ; le deck d'options passe en annexe (entier pour un public
+technique, options et décision seulement sinon).
+
     uv run scripts/deck_build.py DOSSIER [--out presentation.md]
+                                 [--readout synthese.json [--journeys P.json] [--totals T.json] [--scenario ID]]
+                                 [--tender ao.json]
+
+Avec --tender ao.json (tender-response), c'est le support de soutenance : critères de notation et leur
+poids, une diapositive par critère noté tirée de la section memoire/<thème>.md du mémoire technique,
+la synthèse de l'offre en tête si --readout est donné, la solution en annexe.
 """
 
 import argparse
@@ -29,7 +41,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
-from skill_paths import absent, find_script, load_module  # noqa: E402
+from skill_paths import absent, find_script, load_module, schema_of  # noqa: E402
 from spec_schema import check, input_schema, validate  # noqa: E402
 from text_tools import data_file, from_data  # noqa: E402
 
@@ -182,6 +194,131 @@ def build(folder: Path, spec: dict, criteria: list[dict], ranking: list[dict], c
     return "\n".join(lines).rstrip() + "\n", sections, images
 
 
+# Images d'une restitution par angle : schémas métier, et vues C4 pour un public technique.
+PICTURES = {"fonctionnel": ["schemas/*.png", "schemas/excalidraw/**/*.png", "schemas/process/**/*.png",
+                            "schemas/mermaid/**/*.png", "schemas/drawio/**/*.png"],
+            "commercial": ["schemas/*.png", "schemas/excalidraw/**/*.png", "schemas/process/**/*.png"],
+            "technique": ["schemas/c4/**/*.png", "schemas/*.png", "schemas/drawio/**/*.png", "schemas/mermaid/**/*.png"]}
+ANNEX = {"technique": None, "fonctionnel": ("Options étudiées", "Décision", "Recommandation"),
+         "commercial": ("Options étudiées", "Décision", "Recommandation")}
+
+
+def annex(technical: str, keep: tuple[str, ...] | None, part: str) -> tuple[list[str], int]:
+    """Sections du deck d'options gardées en annexe (toutes si keep est None), sous une seule partie."""
+    lines, body = [], technical.split("\n---\n", 2)[-1].split("\n## ")[1:]
+    kept = [s for s in body if keep is None or s.startswith(keep)]
+    for index, block in enumerate(kept):
+        head, _, rest = block.partition("\n")
+        rest = "\n".join(x for x in rest.split("\n") if not x.startswith("<!-- part:"))
+        lines += [f"## {head}"] + ([f"<!-- part: {part} -->"] if index == 0 else []) + [rest.rstrip(), ""]
+    return lines, len(kept)
+
+
+def readout_deck(readout, spec: dict, journeys: dict | None, totals: dict | None, scenario: str | None,
+                 home: Path, out: Path, technical: str, tender: dict | None = None) -> tuple[str, int, int, str]:
+    """Support d'une restitution, dans l'ordre du discours de la synthèse ; le deck d'options en annexe.
+    Avec un dépouillement (soutenance), les critères de notation suivent la synthèse."""
+    view = readout.angle(spec)
+    if tender:
+        view = "commercial"
+    front = ["---", f"title: {json.dumps(short(spec['title'], 60), ensure_ascii=False)}",
+             f"subtitle: {json.dumps(short(spec['summary'], 140), ensure_ascii=False)}",
+             f"purpose: {'proposal' if view == 'commercial' else 'technical'}"]
+    front += {"commercial": ["trame: propale"], "technique": ["trame: comite-archi"]}.get(view, [])
+    if tender and tender.get("title"):
+        front[1] = f"title: {json.dumps(short('Soutenance : ' + tender['title'].removeprefix('Dépouillement : '), 60), ensure_ascii=False)}"
+    lines, count, images = front + ["lang: fr", "---", "", f"# {spec['title']}", ""], 0, 0
+
+    def add(*args, **kwargs):
+        nonlocal count
+        lines.extend(section(*args, **kwargs))
+        count += 1
+
+    add("En bref", "statement", [spec["summary"]], part="La recommandation")
+    if spec.get("value"):
+        add("Notre proposition", "cards" if spec.get("differentiators") else "text",
+            [spec["value"], ""] + [f"- {short(d, 80)}" for d in spec.get("differentiators", [])])
+    add("Décisions attendues", "checklist",
+        [f"- **{short(d['question'], 90)}**" + (f" Pour le {d['due']}." if d.get("due") else "") for d in spec["decisions"]],
+        [f"{d['question']} Choix : {' ; '.join(d['options'])}." for d in spec["decisions"] if d.get("options")])
+    add("Le besoin", "text", [spec["need"]], part="La solution")
+    add("La solution proposée", "text", [spec["solution"]])
+    add("Ce que cela change", "table", table(["Bénéfice", "Exigences"],
+                                              [[short(b["text"], 90), ", ".join(b["refs"])] for b in spec["benefits"]]))
+    pictures = sorted({p for pattern in PICTURES[view] for p in home.glob(pattern) if p.is_file()})
+    for picture in pictures[:4 if view == "technique" else 2]:
+        rel = Path(os.path.relpath(picture, out.parent)).as_posix()
+        add(f"Schéma : {picture.stem.removesuffix('.drawio').replace('-', ' ')}", "image",
+            [f"![{picture.stem}]({rel})"])
+        images += 1
+    cost = []
+    if journeys:
+        ids = [s["id"] for s in journeys["scenarios"]]
+        index = ids.index(scenario) if scenario in ids else 0
+        cur = journeys["currency"]
+        value = (lambda x: readout.money(x["cost"], cur)) if cur else (lambda x: readout.days(x["days"]))
+        rows = sorted(journeys["journeys"], key=lambda j: -j["scenarios"][index]["share"])
+        cost += [f"- **{value(journeys['scenarios'][index])}** de réalisation"] + \
+            [f"- {short(j['title'], 50)} : {value(j['scenarios'][index])}" for j in rows[:PER_LIST]]
+    if spec.get("cost"):
+        cost.append(f"- {short(spec['cost']['text'], 90)} ({spec['cost']['source']})")
+    if spec.get("delay"):
+        cost.append(f"- Délai : {short(spec['delay']['text'], 80)} ({spec['delay']['source']})")
+    case = readout.business_case(totals, spec.get("gains", []), scenario) if totals else None
+    if case:
+        add("Coût complet et retour sur investissement", "stats", readout.case_lines(case),
+            [f"Gain : {g['text']}, {g['source']}." for g in spec.get("gains", [])], part="Le coût")
+    if cost:
+        add("Coût et délai", "stats", cost, part=None if case else "Le coût")
+    add("Risques et parades", "table", table(["Risque", "Parade"], [[short(r["text"], 70), short(r.get("mitigation", "–"), 70)]
+                                                                   for r in spec["risks"]]), part="La suite")
+    if spec.get("next_steps"):
+        add("Prochaines étapes", "timeline", [f"{n}. {short(s, 90)}" for n, s in enumerate(spec["next_steps"], 1)])
+    if tender:
+        extra, n = criteria_slides(tender, home)
+        lines += extra
+        count += n
+    # Annexe : le deck d'options, entier pour un public technique, sinon options et décision seulement.
+    extra, n = annex(technical, SOUTENANCE if tender else ANNEX[view], "Annexe : les options étudiées")
+    lines += extra
+    return "\n".join(lines).rstrip() + "\n", count + n, images, view
+
+
+# Soutenance : section du mémoire par thème de critère (memoire/<thème>.md, comme le gabarit memoire
+# d'architecture-dossier) et sections du deck d'options gardées en annexe.
+MEMOIRE = {"methode": "methodologie"}
+SOUTENANCE = ("Options étudiées", "Architecture de l'option", "Décision", "Recommandation", "Couverture")
+
+
+def leaves(tender: dict) -> list[dict]:
+    parents = {c.get("parent") for c in tender.get("criteria", [])}
+    return [c for c in tender.get("criteria", []) if c["id"] not in parents]
+
+
+def criteria_slides(tender: dict, home: Path) -> tuple[list[str], int]:
+    """Une diapositive des critères et de leur poids, puis une par critère noté, tirée du mémoire."""
+    lines: list[str] = []
+    marked = leaves(tender)
+    lines += section("Vos critères de notation", "table",
+                     table(["Critère", "Poids"], [[c["label"], f"{c['weight']:g}"] for c in marked]),
+                     [f"Source : {tender['criteria'][0]['source']['doc']}." if tender.get("criteria") else ""],
+                     part="Notre réponse, critère par critère")
+    count = 1
+    for crit in marked:
+        if crit["topic"] == "prix":
+            continue
+        memo = home / "memoire" / f"{MEMOIRE.get(crit['topic'], crit['topic'])}.md"
+        text = memo.read_text(encoding="utf-8") if memo.is_file() else ""
+        heads = [h.strip("# ").strip() for h in text.splitlines() if h.startswith("## ")]
+        paras = [p.strip() for p in text.split("\n\n") if p.strip() and not p.lstrip().startswith(("#", "|", "!", "<"))]
+        body = [f"- {short(h, 80)}" for h in heads[:PER_LIST]] or ([short(paras[0], 300)] if paras else
+                                                                    [f"Section memoire/{memo.name} à écrire."])
+        lines += section(f"{short(crit['label'], 60)} ({crit['weight']:g})", "bullets" if heads else "text", body,
+                         [" ".join(paras[:2])])
+        count += 1
+    return lines, count
+
+
 def catalog_glossary(folder: Path, spec: dict) -> list[dict]:
     try:
         return json.loads(from_data(data_file(folder, "options.json").parent, spec.get("requirements", "exigences.json")).read_text(encoding="utf-8")) \
@@ -190,15 +327,76 @@ def catalog_glossary(folder: Path, spec: dict) -> list[dict]:
         return []
 
 
+def pick(value: str | None) -> Path | None:
+    """Fichier d'une option : un motif prend le premier fichier trouvé, un motif sans fichier donne None."""
+    if not value or not any(c in value for c in "*?["):
+        return Path(value) if value else None
+    base = Path(value)
+    anchor = Path(base.anchor) if base.is_absolute() else Path(".")
+    found = sorted(anchor.glob(str(base.relative_to(anchor)) if base.is_absolute() else value))
+    return found[0] if found else None
+
+
+def load_tender(path: Path, errors: list[str], warnings: list[str]) -> dict | None:
+    """Dépouillement validé contre le schéma de tender_build.py (skill tender-response, requires)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        errors.append(f"{path} illisible : {error}")
+        return None
+    schema = schema_of("tender-response", "tender_build.py")
+    if schema is None:
+        warnings.append(f"{path.name} non vérifié : " + absent("tender-response", "tender_build.py"))
+    invalid = check(data, schema) if schema else []
+    errors += [f"{path.name} : {e}" for e in invalid[:10]]
+    return None if invalid else data
+
+
+def load_readout(args, errors: list[str], warnings: list[str]):
+    """Synthèse, chiffrage par parcours et totaux validés par readout.py (skill architecture-dossier, requires)."""
+    readout = load_module("architecture-dossier", "readout.py")
+    schema = schema_of("architecture-dossier", "readout.py")
+    if readout is None or schema is None:
+        errors.append(absent("architecture-dossier", "readout.py"))
+        return None
+    try:
+        synthese = json.loads(args.readout.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        errors.append(f"{args.readout} illisible : {error}")
+        return None
+    errors += [f"{args.readout.name} : {e}" for e in check(synthese, schema)]
+    journeys_path, totals_path = readout.pick(args.journeys), readout.pick(args.totals)
+    journeys = readout.load_json(journeys_path, "solution-estimate", "journeys_view.py", errors, warnings) \
+        if journeys_path else None
+    totals = None
+    if totals_path:
+        try:
+            totals = json.loads(totals_path.read_text(encoding="utf-8"))
+            errors += [f"{totals_path.name} : {e}" for e in check(totals, readout.TOTALS_SCHEMA)]
+        except (OSError, ValueError) as error:
+            errors.append(f"{totals_path} illisible : {error}")
+    if synthese.get("gains") and not totals_path and not errors:
+        errors.append("gains : le retour sur investissement demande le coût complet du chiffrage (--totals)")
+    return None if errors else (readout, synthese, journeys, totals)
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", type=Path, help="dossier du workflow (options.json, exigences, schemas/)")
     parser.add_argument("--out", type=Path, help="Markdown à écrire (défaut : DOSSIER/presentation.md)")
+    parser.add_argument("--readout", help="synthese.json de readout.py : support de restitution pour son "
+                                                     "public, deck d'options en annexe")
+    parser.add_argument("--journeys", help="avec --readout : <nom>.parcours.json du chiffrage (motif sans fichier ignoré)")
+    parser.add_argument("--totals", help="avec --readout : <nom>.totaux.json du chiffrage, coût complet et retour sur "
+                                         "investissement (motif sans fichier ignoré)")
+    parser.add_argument("--scenario", help="avec --readout : hypothèse de production montrée (défaut : la première)")
+    parser.add_argument("--tender", type=Path, help="ao.json de tender-response : support de soutenance, critères de "
+                                                    "notation et leur poids, une diapositive par critère tirée de memoire/")
     args = parser.parse_args()
     report = {"input": str(args.folder), "output": None, "sections": 0, "images": 0, "decided": None,
-              "errors": [], "warnings": []}
+              "angle": None, "criteria": None, "errors": [], "warnings": []}
 
     def done(code: int) -> int:
         print(json.dumps(report, ensure_ascii=False))
@@ -234,8 +432,42 @@ def main() -> int:
     if errors:
         return done(1)
     out = args.out or args.folder / "presentation.md"
+    deck_warnings: list[str] = []
     text, report["sections"], report["images"] = build(args.folder.resolve(), spec, criteria, ranking, catalog,
-                                                       out.resolve(), report["warnings"])
+                                                       out.resolve(), deck_warnings)
+    # Une synthèse donnée par un motif sans fichier (note de l'offre facultative) est ignorée.
+    args.readout = pick(args.readout)
+    tender = load_tender(args.tender, report["errors"], report["warnings"]) if args.tender else None
+    if report["errors"]:
+        return done(1)
+    if args.tender and not args.readout:
+        lines = ["---", f"title: {json.dumps(short('Soutenance : ' + (tender.get('title') or 'offre').removeprefix('Dépouillement : '), 60), ensure_ascii=False)}",
+                 "purpose: proposal", "trame: propale", "lang: fr", "---", "", f"# {(tender.get('title') or 'Soutenance').removeprefix('Dépouillement : ')}", ""]
+        extra, count = criteria_slides(tender, args.folder.resolve())
+        more, kept = annex(text, SOUTENANCE, "Annexe : la solution")
+        text = "\n".join(lines + extra + more).rstrip() + "\n"
+        report.update(sections=count + kept, angle="commercial")
+        report["warnings"] += deck_warnings
+    elif not args.readout:
+        report["warnings"] += deck_warnings
+    else:
+        found = load_readout(args, report["errors"], report["warnings"])
+        if found is None:
+            return done(1)
+        readout, synthese, journeys, totals = found
+        home = args.readout.resolve().parent
+        home = home.parent if home.name == "donnees" else home
+        text, report["sections"], report["images"], report["angle"] = readout_deck(
+            readout, synthese, journeys, totals, args.scenario, home, out.resolve(), text, tender)
+        # Les schémas d'options ne sont dans le support qu'en annexe technique entière.
+        report["warnings"] += deck_warnings if report["angle"] == "technique" or tender else []
+        if not report["images"]:
+            report["warnings"].append("aucun schéma de la restitution dans le support (schemas/**/*.png)")
+    if tender:
+        report["criteria"] = sum(1 for c in leaves(tender) if c["topic"] != "prix")
+        missing = [c["id"] for c in leaves(tender) if c["topic"] != "prix" and not (
+            args.folder / "memoire" / f"{MEMOIRE.get(c['topic'], c['topic'])}.md").is_file()]
+        report["warnings"] += [f"critère {c} sans section du mémoire (memoire/) : diapositive à compléter" for c in missing]
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
