@@ -1038,7 +1038,7 @@
       "scripts": [
         {
           "name": "cloud_build.py",
-          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués ; sans groupe, en colonnes dans le sens des flux plutôt que sur une seule ligne, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
+          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués en colonnes dans le sens des flux, repliée sur plusieurs rangées plutôt que sur une seule ligne, flèches qui contournent les services, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
         },
         {
           "name": "iac_import.py",
@@ -1403,11 +1403,11 @@
       "scripts": [
         {
           "name": "drawio_build.py",
-          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, puis le vérifie comme check_drawio.py."
+          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, sans position à donner (formes placées dans le sens des flèches, sur plusieurs rangées si besoin), puis le vérifie comme check_drawio.py."
         },
         {
           "name": "check_drawio.py",
-          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
+          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme, schéma étalé sur une ligne) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
         },
         {
           "name": "drawio_read.py",
@@ -1470,7 +1470,7 @@
       "scripts": [
         {
           "name": "excalidraw_build.py",
-          "role": "Construit la scène Excalidraw à partir de la description JSON."
+          "role": "Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py)."
         }
       ],
       "requires": [

@@ -16,7 +16,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Niveau** : moyen (modèle standard).
 - **Entrées** : Décision de diagram-brief ; Description JSON du schéma : title, audience, elements.
 - **Sorties** : <sujet>.excalidraw, à côté de sa description <sujet>.json ; Après export : <sujet>.excalidraw.png ou .svg.
-- **`excalidraw_build.py`** : Construit la scène Excalidraw à partir de la description JSON. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`excalidraw_build.py`** : Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py). Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `diagram-export` (`export.py`, facultatif : sans lui, avertissement) : --export : rendre l'image dans le même appel que la construction.
 - **Passe la main** au skill `diagram-export` : rendre et relire l'image.
@@ -30,13 +30,15 @@ Fichier `<sujet>.json` :
   "title": "Comment un paiement est traité",
   "audience": "non technique",
   "elements": [
-    {"id": "client", "role": "person", "label": "Client", "row": 0, "col": 0},
-    {"id": "boutique", "role": "zone", "label": "Notre boutique", "x": 260, "y": -40, "w": 640, "h": 360},
-    {"id": "site", "role": "system", "label": "Site web", "row": 0, "col": 1},
-    {"id": "paiement", "role": "system", "label": "Service\nde paiement", "row": 0, "col": 2},
-    {"id": "historique", "role": "db", "label": "Historique", "row": 1, "col": 2},
-    {"id": "banque", "role": "external", "label": "Banque", "row": 0, "col": 3.3},
+    {"id": "client", "role": "person", "label": "Client"},
+    {"id": "boutique", "role": "zone", "label": "Notre boutique"},
+    {"id": "site", "role": "system", "label": "Site web", "zone": "boutique"},
+    {"id": "paiement", "role": "system", "label": "Service\nde paiement", "zone": "boutique"},
+    {"id": "historique", "role": "db", "label": "Historique", "zone": "boutique"},
+    {"id": "banque", "role": "external", "label": "Banque"},
     {"from": "client", "to": "site", "label": "commande"},
+    {"from": "site", "to": "paiement"},
+    {"from": "paiement", "to": "banque", "label": "débit"},
     {"from": "paiement", "to": "historique", "label": "enregistre", "style": "async"}
   ]
 }
@@ -46,9 +48,13 @@ Fichier `<sujet>.json` :
   `alert`, `zone` (cadre en tirets derrière les formes) et `note` (texte
   libre). Le rôle donne la couleur de la charte. `shape` (`rectangle`,
   `ellipse`, `diamond`) force une forme.
-- **Placement** : `row` et `col` (grille de 300 × 180 px, valeurs décimales
-  permises), ou `x` et `y` en pixels. Taille par défaut 180 × 80, ou `w` et
-  `h`.
+- **Placement** : ne donnez aucune position, le script place les formes dans
+  le sens des flèches, sur plusieurs rangées si le schéma est long, et fait
+  contourner les formes aux flèches. `"zone": "<id>"` range un élément dans
+  un cadre, qui s'ajuste à son contenu. Pour imposer une disposition
+  particulière : `row` et `col` sur toutes les formes (grille de 300 ×
+  180 px, refaite si elle s'étale sur une ligne), ou `x` et `y` en
+  pixels. Taille 180 × 80 par défaut, ou `w` et `h`.
 - **Flèches** : `from`, `to`, `label` (un verbe), `style: "async"` pour des
   tirets. Elles sont attachées aux formes : elles suivent si on les déplace
   dans Excalidraw.
@@ -79,8 +85,8 @@ Ou en un seul appel avec la construction : `excalidraw_build.py SUJET.json
 
 Produit `SUJET.excalidraw.png` (ou `.svg`), qui embarque la scène : on peut le
 rouvrir dans excalidraw.com. Ouvrez l'image et vérifiez : textes qui
-débordent, flèches qui traversent une forme, schéma trop large. Ajustez `row`,
-`col` ou `w` et recommencez les étapes 2 et 3.
+débordent, flèches qui traversent une forme, schéma trop large. Retirez les
+positions données, ou regroupez des éléments, et recommencez les étapes 2 et 3.
 
 Le rendu utilise la bibliothèque Excalidraw dans un navigateur local (Edge ou
 Chrome s'ils sont installés, sinon Chromium de Playwright). La bibliothèque est

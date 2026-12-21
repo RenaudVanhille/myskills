@@ -1,0 +1,19 @@
+{"title": "Portail sinistres : avec zone, sans position", "audience": "technique", "elements": [
+  {"id": "si", "role": "zone", "label": "SI Assurance"},
+  {"id": "client", "role": "person", "label": "Assuré"},
+  {"id": "web", "role": "system", "label": "Portail web [React]", "zone": "si"},
+  {"id": "api", "role": "system", "label": "API sinistres [Java]", "zone": "si"},
+  {"id": "bus", "role": "queue", "label": "Évènements", "zone": "si"},
+  {"id": "moteur", "role": "system", "label": "Moteur d'indemnisation", "zone": "si"},
+  {"id": "db", "role": "db", "label": "Dossiers", "zone": "si"},
+  {"id": "ged", "role": "external", "label": "GED groupe"},
+  {"id": "banque", "role": "external", "label": "Banque"},
+  {"from": "client", "to": "web", "label": "déclare"},
+  {"from": "web", "to": "api", "label": "transmet"},
+  {"from": "api", "to": "bus", "label": "publie"},
+  {"from": "bus", "to": "moteur", "label": "déclenche"},
+  {"from": "api", "to": "db", "label": "enregistre"},
+  {"from": "api", "to": "ged", "label": "dépose les pièces"},
+  {"from": "moteur", "to": "banque", "label": "ordonne le paiement"},
+  {"from": "moteur", "to": "db", "label": "met à jour"}
+]}
