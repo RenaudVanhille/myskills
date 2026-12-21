@@ -1,0 +1,28 @@
+{
+ "title": "Portail de rendez-vous d'Aubrelac",
+ "options": [
+  {
+   "id": "cloud-fr",
+   "name": "Cloud public en France",
+   "sizing": "option-cloud.result.json",
+   "provider": "azure",
+   "country": "FR"
+  },
+  {
+   "id": "cloud-de",
+   "name": "Cloud public en Allemagne",
+   "sizing": "option-cloud.result.json",
+   "provider": "aws",
+   "country": "DE"
+  },
+  {
+   "id": "mutualise",
+   "name": "Hébergement mutualisé de la métropole",
+   "sizing": "option-mutualisee.result.json",
+   "provider": "sur-site",
+   "country": "FR",
+   "pue": 1.6,
+   "basis": "PUE déclaré du centre de données de la métropole (rapport 2025)"
+  }
+ ]
+}

@@ -1,0 +1,337 @@
+{
+"service": "Portail de rendez-vous d'Aubrelac",
+"date": "2026-12-20",
+"scope": "Portail usager et back-office agents",
+"criteria": [
+{
+"id": "1.1",
+"status": "non-conforme",
+"why": "Utilité non évaluée au regard de ses impacts",
+"action": "Atelier d'évaluation de l'utilité avec la métropole",
+"due": "2030-03-31",
+"refs": [
+"EF-001"
+]
+},
+{
+"id": "1.2",
+"status": "conforme"
+},
+{
+"id": "1.3",
+"status": "conforme"
+},
+{
+"id": "1.4",
+"status": "conforme"
+},
+{
+"id": "1.5",
+"status": "conforme"
+},
+{
+"id": "1.6",
+"status": "conforme"
+},
+{
+"id": "1.7",
+"status": "conforme"
+},
+{
+"id": "1.8",
+"status": "conforme"
+},
+{
+"id": "1.9",
+"status": "conforme"
+},
+{
+"id": "1.10",
+"status": "conforme"
+},
+{
+"id": "2.1",
+"status": "conforme"
+},
+{
+"id": "2.2",
+"status": "conforme"
+},
+{
+"id": "2.3",
+"status": "conforme"
+},
+{
+"id": "2.4",
+"status": "conforme"
+},
+{
+"id": "2.5",
+"status": "conforme"
+},
+{
+"id": "2.6",
+"status": "conforme"
+},
+{
+"id": "2.7",
+"status": "conforme"
+},
+{
+"id": "2.8",
+"status": "conforme"
+},
+{
+"id": "2.9",
+"status": "conforme"
+},
+{
+"id": "2.10",
+"status": "conforme"
+},
+{
+"id": "3.1",
+"status": "conforme"
+},
+{
+"id": "3.2",
+"status": "conforme"
+},
+{
+"id": "3.3",
+"status": "conforme"
+},
+{
+"id": "3.4",
+"status": "non-applicable",
+"why": "service public non commercialisé"
+},
+{
+"id": "3.5",
+"status": "conforme"
+},
+{
+"id": "3.6",
+"status": "conforme"
+},
+{
+"id": "3.7",
+"status": "conforme"
+},
+{
+"id": "4.1",
+"status": "en-cours",
+"why": "Parcours principaux en cours de simplification"
+},
+{
+"id": "4.2",
+"status": "conforme"
+},
+{
+"id": "4.3",
+"status": "conforme"
+},
+{
+"id": "4.4",
+"status": "conforme"
+},
+{
+"id": "4.5",
+"status": "conforme"
+},
+{
+"id": "4.6",
+"status": "conforme"
+},
+{
+"id": "4.7",
+"status": "conforme"
+},
+{
+"id": "4.8",
+"status": "conforme"
+},
+{
+"id": "4.9",
+"status": "conforme"
+},
+{
+"id": "4.10",
+"status": "conforme"
+},
+{
+"id": "4.11",
+"status": "conforme"
+},
+{
+"id": "4.12",
+"status": "conforme"
+},
+{
+"id": "4.13",
+"status": "conforme"
+},
+{
+"id": "4.14",
+"status": "conforme"
+},
+{
+"id": "4.15",
+"status": "conforme"
+},
+{
+"id": "5.1",
+"status": "conforme"
+},
+{
+"id": "5.2",
+"status": "conforme"
+},
+{
+"id": "5.3",
+"status": "conforme"
+},
+{
+"id": "5.4",
+"status": "conforme"
+},
+{
+"id": "5.5",
+"status": "conforme"
+},
+{
+"id": "5.6",
+"status": "conforme"
+},
+{
+"id": "5.7",
+"status": "conforme"
+},
+{
+"id": "5.8",
+"status": "conforme"
+},
+{
+"id": "6.1",
+"status": "non-conforme",
+"why": "Poids des pages non budgété",
+"action": "Budget de 1 Mo par page contrôlé en recette",
+"due": "2030-06-30"
+},
+{
+"id": "6.2",
+"status": "conforme"
+},
+{
+"id": "6.3",
+"status": "conforme"
+},
+{
+"id": "6.4",
+"status": "conforme"
+},
+{
+"id": "6.5",
+"status": "conforme"
+},
+{
+"id": "6.6",
+"status": "conforme"
+},
+{
+"id": "6.7",
+"status": "conforme"
+},
+{
+"id": "7.1",
+"status": "conforme"
+},
+{
+"id": "7.2",
+"status": "conforme"
+},
+{
+"id": "7.3",
+"status": "conforme"
+},
+{
+"id": "7.4",
+"status": "conforme"
+},
+{
+"id": "8.1",
+"status": "conforme"
+},
+{
+"id": "8.2",
+"status": "conforme"
+},
+{
+"id": "8.3",
+"status": "conforme"
+},
+{
+"id": "8.4",
+"status": "conforme"
+},
+{
+"id": "8.5",
+"status": "conforme"
+},
+{
+"id": "8.6",
+"status": "conforme"
+},
+{
+"id": "8.7",
+"status": "conforme"
+},
+{
+"id": "8.8",
+"status": "conforme"
+},
+{
+"id": "8.9",
+"status": "conforme"
+},
+{
+"id": "8.10",
+"status": "conforme"
+},
+{
+"id": "9.1",
+"status": "conforme",
+"why": "Aucune phase d'entraînement : règles métier simples, sans modèle"
+},
+{
+"id": "9.2",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+},
+{
+"id": "9.3",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+},
+{
+"id": "9.4",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+},
+{
+"id": "9.5",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+},
+{
+"id": "9.6",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+},
+{
+"id": "9.7",
+"status": "non-applicable",
+"why": "le service n'utilise pas d'algorithme d'apprentissage"
+}
+]
+}

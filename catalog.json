@@ -1361,6 +1361,38 @@
       ]
     },
     {
+      "skill": "ecodesign-review",
+      "level": "moyen",
+      "description": "Écoconception d'un service numérique selon le RGESN 2024 (78 critères, 9 thématiques) : grille à remplir critère par critère, taux de conformité par thématique, plan d'actions trié par priorité et déclaration d'écoconception ; empreinte carbone estimée de chaque option d'architecture à partir du dimensionnement (énergie et CO2e par an). À utiliser pour le critère environnemental d'un appel d'offres, une déclaration ou un audit d'écoconception, ou pour comparer l'empreinte des options.",
+      "path": "skills/ecodesign-review",
+      "contract": "skills/ecodesign-review/contract.json",
+      "inputs": [
+        "Grille d'évaluation RGESN (evaluation.json) : statut et justification par critère, écrite d'abord par rgesn_review.py --draft",
+        "Référentiel RGESN 2024 (references/rgesn-2024.json : 78 critères, thématique, question, objectif, contrôle, priorité, difficulté, condition d'application ; Licence Ouverte 2.0), lu par le script",
+        "Pour l'empreinte : empreinte.json (une option par résultat de dimensionnement de capacity-sizing, hébergeur, pays) et les coefficients datés et sourcés de references/empreinte.json (méthode Cloud Carbon Footprint)",
+        "Facultatif : exigences.json (requirements-catalog) pour vérifier les références"
+      ],
+      "outputs": [
+        "<nom>.md : déclaration d'écoconception (taux de conformité global, par thématique et par priorité, plan d'actions trié, critères non applicables) ; <nom>.csv relu",
+        "empreinte.md : énergie et émissions annuelles par option et par poste (calcul, mémoire, stockage, réseau), g CO2e pour 1 000 requêtes, option la plus sobre et écarts, méthode et sources"
+      ],
+      "scripts": [
+        {
+          "name": "rgesn_review.py",
+          "role": "Évalue un service numérique contre le RGESN 2024 : avec --draft, écrit la grille des 78 critères (question, condition d'application, priorité ; --no-ml : critères d'entraînement et d'inférence non applicables) ; contrôle chaque critère évalué une fois, justification d'un non-conforme ou d'un non applicable, action et échéance d'un prioritaire non conforme, non-application refusée pour un critère applicable à tous, références connues ; calcule le taux de conformité global, par thématique et par priorité ; écrit la déclaration d'écoconception (plan d'actions trié par priorité puis difficulté) et le CSV relu. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema)."
+        },
+        {
+          "name": "footprint.py",
+          "role": "Estime l'empreinte carbone annuelle de chaque option d'architecture à partir de son dimensionnement (résultat de capacity-sizing), selon la méthode de Cloud Carbon Footprint : énergie du calcul, de la mémoire, du stockage répliqué et du réseau, multipliée par le PUE de l'hébergeur, puis émissions par l'intensité carbone du pays ; par option et par poste, g CO2e pour 1 000 requêtes, option la plus sobre et écarts ; PUE, intensité ou taux d'usage propres exigent leur source. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema)."
+        }
+      ],
+      "requires": [],
+      "handoffs": [
+        "capacity-sizing",
+        "architecture-dossier"
+      ]
+    },
+    {
       "skill": "excalidraw-diagram",
       "level": "moyen",
       "description": "Crée un schéma Excalidraw au style dessiné à la main à partir d'une description simple, le rend en PNG ou SVG et le relit. À utiliser pour les publics non techniques, les ateliers (façon tableau blanc) et les vues d'ensemble.",
