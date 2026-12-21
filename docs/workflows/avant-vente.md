@@ -2,7 +2,7 @@
 
 # Réponse à un appel d'offres, des documents reçus à l'offre
 
-Workflow `avant-vente` : 19 étapes, dont 13 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `avant-vente` : 20 étapes, dont 14 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
@@ -50,8 +50,9 @@ flowchart TD
     s_conformite["15. Matrice de conformité<br/><small>architecture-workflow</small>"]
     s_planning["16. Planning de réalisation<br/><small>architecture-workflow</small>"]
     s_registre["17. Hypothèses, exclusions et questions<br/><small>architecture-workflow</small>"]
-    s_memoire["18. Mémoire technique<br/><small>architecture-workflow</small>"]
-    s_soutenance["19. Support de soutenance<br/><small>architecture-workflow</small>"]
+    s_note_offre["18. Note de synthèse de l'offre<br/><small>architecture-workflow</small>"]
+    s_memoire["19. Mémoire technique<br/><small>architecture-workflow</small>"]
+    s_soutenance["20. Support de soutenance<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_depouillement
@@ -78,10 +79,12 @@ flowchart TD
   s_conformite --> s_registre
   s_chiffrage --> s_registre
   s_revue --> s_registre
+  s_registre --> s_note_offre
   s_registre --> s_memoire
   s_exploitation --> s_memoire
   s_planning --> s_memoire
   s_memoire --> s_soutenance
+  s_note_offre --> s_soutenance
   s_qualification ~~~ s_exigences
   s_phases ~~~ s_architectures
   s_exploitation ~~~ s_backend
@@ -89,9 +92,9 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_depouillement,s_qualification,s_exigences,s_dimensionnement,s_domaines,s_phases,s_architectures,s_exploitation,s_conformite,s_planning,s_registre,s_memoire,s_soutenance moteur
+  class s_depouillement,s_qualification,s_exigences,s_dimensionnement,s_domaines,s_phases,s_architectures,s_exploitation,s_conformite,s_planning,s_registre,s_note_offre,s_memoire,s_soutenance moteur
   class s_documents,s_schemas,s_maquettes,s_revue,s_backend,s_chiffrage agent
-  class s_depouillement,s_qualification,s_domaines,s_phases,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_conformite,s_planning,s_memoire,s_soutenance facultative
+  class s_depouillement,s_qualification,s_domaines,s_phases,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_conformite,s_planning,s_note_offre,s_memoire,s_soutenance facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
@@ -101,6 +104,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 - 3. Qualification go / no-go, 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Phases de livraison
 - 11. Revue d'architecture, 12. Dossier d'exploitation, 13. Découpage et lots backend, 15. Matrice de conformité
 - 16. Planning de réalisation, 17. Hypothèses, exclusions et questions
+- 18. Note de synthèse de l'offre, 19. Mémoire technique
 
 ## Étapes
 
@@ -123,8 +127,9 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 15. Matrice de conformité (facultative) | Restitution | moyen | `architecture-workflow` | `tender-response` | `donnees/conformite.json`, `conformite.md`, `conformite.xlsx` | 9 |
 | 16. Planning de réalisation (facultative) | Restitution | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/planning.json`, `planning.md` | 14 |
 | 17. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 15, 14, 11 |
-| 18. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 17, 12, 16 |
-| 19. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 18 |
+| 18. Note de synthèse de l'offre (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `donnees/synthese-offre.json`, `note-offre.md` | 17 |
+| 19. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 17, 12, 16 |
+| 20. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 19, 18 |
 
 ### 1. Documents en Markdown
 
@@ -294,7 +299,17 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre.
 
-### 18. Mémoire technique
+### 18. Note de synthèse de l'offre
+
+- **Entrées** : `donnees/ao.json`, `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `chiffrage.md`, `donnees/*.totaux.json`, `donnees/*.parcours.json`, `planning.md`, `registre.md`
+- **Livrables** : `donnees/synthese-offre.json`, `note-offre.md`
+- **Contrôle** : architecture-dossier : readout.py donnees/synthese-offre.json --out note-offre.md --requirements donnees/exigences.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (une page pour l'acheteur : proposition de valeur, bénéfices reliés aux exigences, coût complet repris du chiffrage, retour sur investissement calculé si des gains sont sourcés)
+- **Contrôle** : architecture-dossier : readability.py note-offre.md --spec donnees/synthese-offre.json --terms donnees/exigences.json (phrases longues, sigles sans définition, jargon)
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire quand l'offre s'accompagne d'une note de synthèse, d'une lettre de candidature ou d'une soutenance)
+
+Étape facultative : la note d'une page qui ouvre l'offre et la soutenance. Écrire donnees/synthese-offre.json (--schema de readout.py) pour l'acheteur, audience commercial : summary (ce que vous proposez et pourquoi vous), value (la proposition de valeur dans ses mots, tirée du dépouillement et des exigences), differentiators (au plus quatre, chacun vérifiable dans un livrable validé), need, solution, benefits reliés aux exigences, delay (planning validé), les trois risques majeurs avec leur parade, decisions (ce que l'acheteur doit trancher, sinon la validation de l'offre) et next_steps. gains seulement si l'acheteur chiffre ses gains ou si une hypothèse est notée au journal, chacun avec sa source. Les montants viennent du chiffrage validé (donnees/*.totaux.json, repris par le script) : n'en écrivez aucun. readout.py met en page note-offre.md, ne l'écrivez pas.
+
+### 19. Mémoire technique
 
 - **Entrées** : `donnees/ao.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `conformite.md`, `registre.md`, `chiffrage.md`, `revue.md`, `exploitation.md`, `planning.md`
 - **Livrables** : `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md`
@@ -305,14 +320,14 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages.
 
-### 19. Support de soutenance
+### 20. Support de soutenance
 
-- **Entrées** : `options.md`, `adr-architecture.md`, `schemas/*.png`
+- **Entrées** : `donnees/ao.json`, `memoire/*.md`, `donnees/synthese-offre.json`, `donnees/*.totaux.json`, `donnees/*.parcours.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`
 - **Livrables** : `presentation.md`
-- **Contrôle** : architecture-deck : deck_build.py . (le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)
+- **Contrôle** : architecture-deck : deck_build.py . --tender donnees/ao.json --readout donnees/synthese-offre*.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (note de l'offre en tête si elle existe, critères de notation et leur poids, une diapositive par critère noté tirée de memoire/, solution en annexe ; le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)
 - **En mode hypothèses** : faite ou sautée par l'agent (à faire si le règlement prévoit une soutenance)
 
-Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit).
+Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit).
 
 ## Mémoire partagée
 
