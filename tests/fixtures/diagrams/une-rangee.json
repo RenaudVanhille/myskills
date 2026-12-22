@@ -1,0 +1,18 @@
+{"title": "Portail sinistres : une rangée donnée", "audience": "technique", "elements": [
+  {"id": "client", "role": "person", "label": "Assuré", "row": 0, "col": 0},
+  {"id": "web", "role": "system", "label": "Portail web [React]", "row": 0, "col": 1},
+  {"id": "api", "role": "system", "label": "API sinistres [Java]", "row": 0, "col": 2},
+  {"id": "bus", "role": "queue", "label": "Évènements", "row": 0, "col": 3},
+  {"id": "moteur", "role": "system", "label": "Moteur d'indemnisation", "row": 0, "col": 4},
+  {"id": "db", "role": "db", "label": "Dossiers", "row": 0, "col": 5},
+  {"id": "ged", "role": "external", "label": "GED groupe", "row": 0, "col": 6},
+  {"id": "banque", "role": "external", "label": "Banque", "row": 0, "col": 7},
+  {"from": "client", "to": "web", "label": "déclare"},
+  {"from": "web", "to": "api", "label": "transmet"},
+  {"from": "api", "to": "bus", "label": "publie"},
+  {"from": "bus", "to": "moteur", "label": "déclenche"},
+  {"from": "api", "to": "db", "label": "enregistre"},
+  {"from": "api", "to": "ged", "label": "dépose les pièces"},
+  {"from": "moteur", "to": "banque", "label": "ordonne le paiement"},
+  {"from": "moteur", "to": "db", "label": "met à jour"}
+]}

@@ -219,6 +219,12 @@ def check_outputs(case: dict, out: Path, failures: list[str]) -> None:
     for rel in case.get("absent", []):
         if (out / rel).exists():
             failures.append(f"fichier qui aurait dû disparaître : {rel}")
+    seen: dict[bytes, str] = {}
+    for rel in case.get("distinct", []):
+        content = (out / rel).read_bytes() if (out / rel).exists() else b""
+        if content in seen:
+            failures.append(f"{rel} est identique à {seen[content]}")
+        seen[content] = rel
     for rel, texts in case.get("contains", {}).items():
         path = out / rel
         if not path.exists():

@@ -1067,7 +1067,7 @@
       "scripts": [
         {
           "name": "cloud_build.py",
-          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués ; sans groupe, en colonnes dans le sens des flux plutôt que sur une seule ligne, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
+          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués en colonnes dans le sens des flux, repliée sur plusieurs rangées plutôt que sur une seule ligne, flèches qui contournent les services, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
         },
         {
           "name": "iac_import.py",
@@ -1462,11 +1462,11 @@
       "scripts": [
         {
           "name": "drawio_build.py",
-          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, puis le vérifie comme check_drawio.py."
+          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, sans position à donner (formes placées dans le sens des flèches, sur plusieurs rangées si besoin), puis le vérifie comme check_drawio.py."
         },
         {
           "name": "check_drawio.py",
-          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
+          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme, schéma étalé sur une ligne) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
         },
         {
           "name": "drawio_read.py",
@@ -1529,7 +1529,7 @@
       "scripts": [
         {
           "name": "excalidraw_build.py",
-          "role": "Construit la scène Excalidraw à partir de la description JSON."
+          "role": "Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py)."
         }
       ],
       "requires": [
@@ -1801,26 +1801,20 @@
     {
       "skill": "operations-dossier",
       "level": "moyen",
-      "description": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité, RPO, RTO, indisponibilité permise calculée), alertes, sauvegardes, astreinte, fiches réflexes, avec les trous de couverture relevés par des règles. Écrit aussi le plan de réversibilité ou de sortie de contrat : ce qui est rendu et sous quel format, effacement, transfert de connaissances, durée calculée face au contrat. À utiliser pour préparer la mise en production, répondre aux volets exploitabilité et réversibilité d'un appel d'offres, ou revoir l'exploitabilité d'une architecture.",
+      "description": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité cible, RPO, RTO, indisponibilité permise calculée), supervision et alertes, sauvegardes et tests de restauration, astreinte et escalade, fiches réflexes d'incident, opérations récurrentes, avec les trous de couverture relevés par des règles (service critique sans alerte ni fiche, sauvegarde incompatible avec le RPO, exigence de disponibilité non tenue). À utiliser pour préparer la mise en production ou le passage en exploitation, répondre au volet exploitabilité d'un appel d'offres, ou revoir l'exploitabilité d'une architecture.",
       "path": "skills/operations-dossier",
       "contract": "skills/operations-dossier/contract.json",
       "inputs": [
         "L'architecture retenue (options.json, description cloud ou dossier d'architecture) et le catalogue d'exigences (exigences.json), pour les services et leurs engagements",
-        "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes",
-        "Pour la réversibilité : description JSON de la sortie (exit_build.py --schema) : cadre du contrat, éléments rendus, étapes, transfert de connaissances"
+        "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes"
       ],
       "outputs": [
-        "<nom>.md : dossier d'exploitation (services et engagements avec indisponibilité permise, supervision et alertes, sauvegardes et restauration, astreinte et escalade, fiches réflexes, opérations récurrentes, points ouverts)",
-        "<réversibilité>.md : plan de réversibilité (éléments rendus, étapes et chemin critique, transfert, charge, points à régler) ; <réversibilité>.csv : inventaire de ce qui est rendu, relu"
+        "<nom>.md : dossier d'exploitation (services et engagements avec indisponibilité permise, supervision et alertes, sauvegardes et restauration, astreinte et escalade, fiches réflexes, opérations récurrentes, points ouverts)"
       ],
       "scripts": [
         {
           "name": "ops_build.py",
           "role": "Contrôle la description de l'exploitation (références, sauvegardes confrontées au RPO), calcule l'indisponibilité permise par la disponibilité cible de chaque service, relève les trous de couverture (règles OPS-01 à OPS-10 : service critique sans engagement, sans alerte ou sans fiche, restauration jamais testée, astreinte insuffisante, exigence portée par aucun service) et écrit le dossier d'exploitation en Markdown."
-        },
-        {
-          "name": "exit_build.py",
-          "role": "Contrôle la description de la sortie, calcule durée, chemin critique et charge par partie, compare la durée au contrat (et au Data Act pour un service cloud), relève les trous (règles REV-01 à REV-10 : nature oubliée, format propriétaire, donnée sans contrôle ni effacement, connaissance non transférée, sortie jamais répétée) et écrit le plan de réversibilité."
         }
       ],
       "requires": [],
@@ -1828,7 +1822,6 @@
         "requirements-catalog",
         "capacity-sizing",
         "architecture-dossier",
-        "software-selection",
         "utilisateur"
       ]
     },
