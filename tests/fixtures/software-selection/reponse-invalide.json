@@ -1,0 +1,19 @@
+{
+ "candidates": [
+  {
+   "name": "Zeta",
+   "origin": "web",
+   "source": "https://exemple.fr/z](javascript:x)",
+   "checked_on": "2026-12-21",
+   "confirmed": true,
+   "criteria": {
+    "C9": "oui"
+   }
+  },
+  {
+   "name": "Êta",
+   "confirmed": "oui",
+   "criteria": {}
+  }
+ ]
+}

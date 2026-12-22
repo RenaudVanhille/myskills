@@ -402,6 +402,21 @@ def _stage_failures(where: str, definition: dict, skills: dict, agents: dict) ->
     return failures
 
 
+def _web_caller_failures(skills: dict, agents: dict) -> list[str]:
+    """Appelant d'un agent web : un script de son contrat produit la fiche (brief) et lit la réponse (--answer)."""
+    web = {name for name, contract in agents.items() if contract.get("access") == "web"}
+    failures = [f"agent {name} : passe la main à l'agent web {hand['to']}, réservé à un skill dont un script produit la fiche"
+                for name, contract in agents.items() for hand in contract.get("handoffs", []) if hand["to"] in web]
+    for name, contract in skills.items():
+        for hand in contract.get("handoffs", []):
+            if hand["to"] in web and not any(
+                    "brief" in s["report"]["schema"].get("properties", {}) and "--answer" in s.get("options", {})
+                    for s in contract["scripts"]):
+                failures.append(f"{name} : passe la main à l'agent web {hand['to']} sans script qui produise sa fiche "
+                                "(rapport : brief) et contrôle sa réponse (--answer)")
+    return failures
+
+
 def _workflow_failures(skills: dict, agents: dict, agent_cases: list[dict]) -> list[str]:
     """Workflows livrés : conformes au schéma de définition, documentés, joués par un cas d'agent."""
     from agents_lib import parse_agent as parse, split_list as split
@@ -510,6 +525,7 @@ def check_contracts() -> dict:
     failures += _ontology_failures(skills)
     failures += _case_failures(skills, agent_cases)
     failures += _workflow_failures(skills, agents, agent_cases)
+    failures += _web_caller_failures(skills, agents)
     failures += [f"agent {path.stem} : pas de {path.stem}.contract.json"
                  for path in contracts_lib.REPO.joinpath("src", "agents").glob("*.md") if path.stem not in agents]
     for name, contract in agents.items():

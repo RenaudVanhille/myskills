@@ -2073,15 +2073,22 @@
       ],
       "files": ["reprise.md", "reprise.csv", "b/reprise.json"],
       "contains": {"reprise.md": ["| statut | etat | transcodage (A → actif, S → suspendu) |", "Somme de montant dans la source = somme de montant dans la cible", "Retour arrière possible jusqu'à la fin de B5 (H+12,5), en 2 h", "- fax : plus utilisé"], "b/reprise.json": ["Preference", "(obligatoire)"]}},
-    {"id": "software-shortlist", "skill": "software-selection", "_note": "Présélection : critères tirés des exigences, fiche de recherche sans terme du client, candidat confirmé sans source refusé, produit écarté sur un critère éliminatoire, produit connu du seul modèle laissé à confirmer, vérification ancienne signalée.",
+    {"id": "software-shortlist", "skill": "software-selection", "_note": "Présélection : critères tirés des exigences, fiche de recherche sans terme du client, candidat confirmé sans source refusé, titre d'exigence recopié ou terme du client écrit autrement refusés, réponse de l'agent web contrôlée et neutralisée, produit écarté sur un critère éliminatoire, produit connu du seul modèle laissé à confirmer, vérification ancienne signalée.",
       "steps": [
         {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{out}/b/candidats.json", "--draft", "--requirements", "{fixtures}/software-selection/exigences.json"], "exit": 0, "report": {"errors": []}},
         {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{out}/b/candidats.json"], "exit": 1, "report_contains": {"errors": "à écrire"}},
         {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats.json", "--today", "2026-12-21", "--out-dir", "{out}"], "exit": 0, "report": {"errors": [], "retained": ["Alpha", "Bêta"], "to_confirm": ["Delta"], "rejected": {"Gamma": ["Données hébergées dans l'Union européenne"]}}, "report_contains": {"warnings": "plus de six mois"}},
-        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats-incoherents.json", "--today", "2026-12-21", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "terme du client dans la fiche"}}
+        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats-incoherents.json", "--today", "2026-12-21", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "terme du client dans la fiche"}},
+        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats-fuite.json", "--today", "2026-12-21", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": [], "brief": {}}, "report_contains": {"errors": "SNCF Voyageurs"}},
+        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats-titre-recopie.json", "--today", "2026-12-21", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": [], "brief": {}}, "report_contains": {"errors": "recopie le titre de l'exigence"}},
+        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{fixtures}/software-selection/candidats.json", "--answer", "{fixtures}/software-selection/reponse-invalide.json", "--today", "2026-12-21", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "C9 absent de la fiche"}},
+        {"copy": ["{fixtures}/software-selection/candidats.json", "{out}/r/candidats.json"]},
+        {"script": "{skills}/software-selection/scripts/shortlist_build.py", "args": ["{out}/r/candidats.json", "--answer", "{fixtures}/software-selection/reponse.json", "--today", "2026-12-21"], "exit": 0, "report": {"errors": [], "retained": ["Alpha", "Bêta", "Epsilon x"], "brief.criteria.1": {"id": "C2", "label": "signature électronique en ligne", "kind": "eliminatoire"}}}
       ],
       "files": ["candidats.md"],
-      "contains": {"candidats.md": ["- logiciel gestion de dossiers signature en ligne", "| Delta | ? | connu du modèle |"]}},
+      "contains": {"candidats.md": ["- logiciel gestion de dossiers signature en ligne", "| Delta | ? | connu du modèle |"],
+                   "r/candidats.md": ["| Epsilon x | bÉditeur/b | recherche web |", "hébergé en France img src= |"],
+                   "r/candidats.json": ["\"EF-002\": \"oui\""]}},
     {"id": "software-selection", "skill": "software-selection", "_note": "Choix de progiciel : grille tirée du catalogue, une couverture affirmée sans preuve, un couple exigence-produit oublié, un spécifique sans charge ou une exigence inconnue refusés ; produit écarté pour une indispensable absente, coût complet indexé, dépendance, classement et questions aux éditeurs calculés.",
       "steps": [
         {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{out}/b/progiciels.json", "--draft", "--requirements", "{fixtures}/software-selection/exigences.json", "--products", "Alpha,Bêta"], "exit": 0, "report": {"errors": [], "requirements": 4, "products": 2}},

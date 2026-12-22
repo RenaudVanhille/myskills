@@ -44,10 +44,10 @@ Codes de sortie : 0 grille ou comparaison écrite ; inconnus et absence de candi
 
 ### `shortlist_build.py`
 
-Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.
+Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (libellés génériques et numéros de critères, refusée si elle contient un terme du client), lit la réponse de l'agent web (--answer), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.
 
 ```text
-uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema
+uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--answer reponse.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema
 ```
 
 | Option | Effet |
@@ -56,16 +56,17 @@ uv run scripts/shortlist_build.py candidats.json --draft --requirements exigence
 | `--draft` | écrit le brouillon, jamais par-dessus un fichier existant |
 | `--requirements` | avec --draft : catalogue d'exigences |
 | `--title` | avec --draft : titre de la présélection |
+| `--answer` | réponse de product-scout (JSON) : candidats contrôlés, neutralisés et ajoutés à candidats.json, critères rendus à leur identifiant |
 | `--today` | date du jour, pour l'âge des vérifications (défaut : aujourd'hui) |
 | `--out-dir` | dossier du fichier produit (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow) |
 | `--schema` | affiche le schéma JSON de la présélection sur une ligne, puis s'arrête |
 
-Codes de sortie : 0 brouillon, fiche ou présélection écrite ; 1 description invalide ou laissée au brouillon, terme du client dans la fiche de recherche (recherches et critères), candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit.
+Codes de sortie : 0 brouillon, fiche ou présélection écrite ; 1 description invalide ou laissée au brouillon, critère sans libellé générique, terme du client dans la fiche de recherche, réponse de l'agent web mal formée, candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit.
 
 ## Liens avec les autres skills et agents
 
 - Utilise [`requirements-catalog`](requirements-catalog.md) (`req_build.py`, facultatif) : valider le catalogue d'exigences contre son schéma.
-- Passe la main à [`product-scout`](../agents/product-scout.md) : la présélection a besoin de candidats du marché : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre.
+- Passe la main à [`product-scout`](../agents/product-scout.md) : la présélection a besoin de candidats du marché et l'utilisateur a relu la fiche : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre.
 - Passe la main à [`requirements-catalog`](requirements-catalog.md) : aucun catalogue d'exigences : l'établir avant de comparer.
 - Passe la main à [`architecture-options`](architecture-options.md) : le produit retenu entre dans une option d'architecture à comparer aux autres.
 - Passe la main à [`solution-estimate`](solution-estimate.md) : l'intégration du produit retenu se chiffre en détail.
@@ -76,7 +77,7 @@ Codes de sortie : 0 brouillon, fiche ou présélection écrite ; 1 description i
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **software-shortlist** : Présélection : critères tirés des exigences, fiche de recherche sans terme du client, candidat confirmé sans source refusé, produit écarté sur un critère éliminatoire, produit connu du seul modèle laissé à confirmer, vérification ancienne signalée.
+- **software-shortlist** : Présélection : critères tirés des exigences, fiche de recherche sans terme du client, candidat confirmé sans source refusé, titre d'exigence recopié ou terme du client écrit autrement refusés, réponse de l'agent web contrôlée et neutralisée, produit écarté sur un critère éliminatoire, produit connu du seul modèle laissé à confirmer, vérification ancienne signalée.
 - **software-selection** : Choix de progiciel : grille tirée du catalogue, une couverture affirmée sans preuve, un couple exigence-produit oublié, un spécifique sans charge ou une exigence inconnue refusés ; produit écarté pour une indispensable absente, coût complet indexé, dépendance, classement et questions aux éditeurs calculés.
 
 ## Fichiers
