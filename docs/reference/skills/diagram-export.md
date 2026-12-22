@@ -46,6 +46,7 @@ Codes de sortie : 0 toutes les sources sont rendues ; 1 au moins une source éch
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
+- **export-drawio-bloque** : draw.io bloqué après un échec de capture (UnknownVizError) : arrêté et relancé aussitôt, abandon avec un message clair après six essais.
 - **export-drawio** : Export réel par draw.io Desktop d'un schéma à plusieurs pages : une image par page, numéro de page accepté par draw.io avant et depuis 27.0.2 (base 0 puis 1).
 - **hors-ligne** : MYSKILLS_OFFLINE=1 et cache vide : aucun téléchargement, erreur qui dit comment préparer la machine.
 - **export-rendus** : Navigateur local (MYSKILLS_BROWSER ou Playwright) et téléchargement de Mermaid et Excalidraw au premier lancement.
