@@ -165,7 +165,7 @@ class Upstream(BaseHTTPRequestHandler):
             return
         body = json.dumps({"authorization": self.headers.get("Authorization"), "cookie": self.headers.get("Cookie"),
                            "host": self.headers.get("X-Forwarded-Host"), "path": self.path,
-                           "role": self.headers.get("X-Myskills-Role"),
+                           "role": self.headers.get("X-Myskills-Role"), "web": self.headers.get_all("X-Myskills-Web"),
                            "signed": relay.verify(SESSION_KEY, self.headers.get(relay.HEADER), "GET", self.path)}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -401,6 +401,9 @@ try:
     expect("relais : cookie du hub transmis à la session", seen.get("cookie") == "ui=1")
     expect("relais : requête non signée avec la clé de la session", seen.get("signed") is True)
     expect("relais : rôle du propriétaire absent", seen.get("role") == "proprietaire")
+    for path in ("/_myskills/api/recherche", "//_myskills/api/recherche", "/echo"):  # hub sans web_search
+        forged = json.loads(request("GET", session_host, path, alice_s, headers={"x-myskills-web": "1"})[3])
+        expect(f"relais : recherche web ouverte par le navigateur ({path})", forged.get("web") == ["0"])
     expect("entrée : session non synchronisée avec le jeton de l'utilisateur",
            until(lambda: any(t.get("token") == "tok-alice" and t.get("publish") for t in TOKENS)))
     expect("jeton de l'utilisateur en clair vers la session", TOKENS and all(t.get("sealed") for t in TOKENS))

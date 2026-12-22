@@ -1,0 +1,22 @@
+{{- if and .Values.sessions.components.enabled .Values.networkPolicy.enabled }}
+# Bases publiques de composants : aucune entrée ; sortie vers le DNS du cluster et Internet en 443, sans les plages
+# internes (le script ne joint que endoflife.date et storage.googleapis.com).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "myskills.name" . }}-composants
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app: myskills-composants, app.kubernetes.io/instance: {{ .Release.Name }}}
+  policyTypes: [Ingress, Egress]
+  egress:
+    {{- include "myskills.dnsEgress" . | nindent 4 }}
+    - to:
+        {{- range .Values.egress.internetCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+            except: {{- toYaml $.Values.egress.exceptCidrs | nindent 14 }}
+        {{- end }}
+      ports: [{port: 443}]
+{{- end }}

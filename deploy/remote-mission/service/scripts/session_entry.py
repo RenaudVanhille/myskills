@@ -60,7 +60,8 @@ de la couche myskills copiés pour OpenCode à chaque démarrage), KICKOFF_AGENT
 de la couche), SKILLS_MODELS (modèles par niveau, install.py --models),
 VIEWER_LIBS (/opt/myskills-viewer : marked, DOMPurify, Mermaid), UPLOAD_MAX_MB (50), LLM_TELEMETRY
 (facultative, posée par le hub : en-têtes de suivi et traces LiteLLM Lens vers LiteLLM, lib/telemetrie.py),
-LENS_PLUGIN (/opt/litellm-lens-opencode).
+LENS_PLUGIN (/opt/litellm-lens-opencode), WEB_SEARCH (facultative, posée par le hub : modèle et bornes de la
+recherche web validée par l'utilisateur, lib/recherche_web.py).
 
 Ce fichier garde les routes de la porte (Gate) et le lancement ; le git de la porte est dans lib/repo.py,
 les gardes (fichiers rendus à l'agent, configuration du projet neutralisée) dans lib/gardes.py.
@@ -101,6 +102,7 @@ import livrables  # noqa: E402
 import llm_relay  # noqa: E402
 import lecture  # noqa: E402
 import relay  # noqa: E402
+import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
 import vault_nav  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
@@ -212,6 +214,7 @@ class Gate(BaseHTTPRequestHandler):
     kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
     assets: dict = {}
     upload_max = 50 * 1024 * 1024
+    web: "recherche_web.Search | None" = None  # recherche web validée par l'utilisateur (lib/recherche_web.py)
     bus: "arbre.Bus | None" = None  # événements de fichiers ajoutés au flux /api/event (panneau des fichiers)
 
     def log_message(self, *args):
@@ -310,8 +313,10 @@ class Gate(BaseHTTPRequestHandler):
         try:
             if self.command == "GET" and path == "/_myskills/lecture":
                 return self.reading(args)
-            if self.command == "GET" and path == "/_myskills/fichiers":
-                body, kind = self.assets["fichiers.html"]
+            if path == recherche_web.API:
+                return self.web_search(args)
+            if self.command == "GET" and path in ("/_myskills/fichiers", "/_myskills/recherche"):
+                body, kind = self.assets[path.rsplit("/", 1)[1] + ".html"]
                 return self.raw(200, body, kind, [("Content-Security-Policy", PAGE_CSP), ("Cache-Control", "no-store")])
             if self.command == "GET" and path.startswith("/_myskills/static/") and path[18:] in self.assets:
                 body, kind = self.assets[path[18:]]
@@ -427,6 +432,35 @@ class Gate(BaseHTTPRequestHandler):
             self.bus.publish(arbre.payloads(changed, self.repo.work))
         log("retour_photo", fichiers=len(changed))
         return self.json(200, {"label": photo["label"], "changed": len(changed)})
+
+    def web_search(self, args: dict) -> None:
+        """Recherche web : état (etat=1), fiche à relire (GET), envoi de la fiche affichée (POST h=empreinte)."""
+        opened = self.web is not None and self.headers.get(recherche_web.HEADER) == "1" and not self.reader()
+        if self.command == "GET" and args.get("etat"):
+            return self.json(200, {"ouverte": opened, **(self.web.status() if opened else {})})
+        if not opened:
+            return self.json(403, {"error": "recherche web non ouverte pour cette mission"})
+        if not self.page_request(recherche_web.PAGE_HEADER):
+            return self.json(403, {"error": "refusé : utilisez la page de recherche de la mission"})
+        try:
+            if self.command == "GET":
+                return self.json(200, {**self.web.preview(), "restantes": self.web.left()})
+            if self.command != "POST":
+                return self.json(405, {"error": "méthode refusée"})
+            chat, port = self.last_chat(), int(self.upstream.rsplit(":", 1)[1])
+
+            def resume(text: str) -> bool:
+                """Reprise par l'agent dans la conversation ; il travaille déjà : l'utilisateur le lui dira."""
+                if not chat or self.agent_busy():
+                    return False
+                try:
+                    return opencode_call(port, self.auth, "POST", f"/api/session/{chat}/prompt", {"text": text})[0] == 200
+                except (OSError, ValueError):
+                    return False
+            self.web.start(args.get("h", ""), args.get("mots") == "1", resume)
+            return self.json(202, self.web.status())
+        except recherche_web.Refused as error:
+            return self.json(error.code, {"error": str(error)})
 
     def mission_name(self) -> str:
         try:
@@ -688,7 +722,9 @@ def install_skills(env: dict, folder: Path, layer: dict | None = None) -> None:
             shutil.rmtree(target, ignore_errors=True)
             shutil.copytree(skill, target, symlinks=False, ignore=shutil.ignore_patterns("__pycache__"))
     config.mkdir(parents=True, exist_ok=True)
-    (config / "AGENTS.md").write_text(couches.rules(layer), encoding="utf-8")
+    extra = Path(layer["_folder"]) / recherche_web.RULES if env.get(recherche_web.VARIABLE) else None
+    (config / "AGENTS.md").write_text(couches.rules(layer) + (extra.read_text(encoding="utf-8") if extra and extra.is_file() else ""),
+                                      encoding="utf-8")
     for item in [home, *home.rglob("*")]:  # sans suivre les liens : un environnement de uv (cache sous HOME
         # quand UV_CACHE_DIR manque) pointe vers l'interpréteur partagé, qui perdrait son droit d'exécution
         chmod_nofollow(item, 0o755 if item.is_dir() and not item.is_symlink() else 0o644)
@@ -929,6 +965,9 @@ def serve() -> int:
             apply_layer(env, generated, layer)
             apply_telemetry(env, generated)
             apply_relay(env, generated)
+            handler.web = recherche_web.build(env.pop(recherche_web.VARIABLE, ""), RELAYS[0].routes if RELAYS else [],
+                                              Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")), repo, log,
+                                              [urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path.removesuffix(".git")])
             repo.stage = "opencode"
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))

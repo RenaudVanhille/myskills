@@ -218,6 +218,25 @@ sessions:
   # sauf clusterDns: true (DNS du cluster ouvert aux sessions, à éviter).
   hostAliases: []     # ex. [{ip: 10.0.0.10, hostnames: [gitlab.exemple.local]}, {ip: 10.1.0.5, hostnames: [litellm.exemple.local]}]
   clusterDns: false
+  # Recherche web de progiciels, faite par la porte et validée par l'utilisateur, fiche par fiche (l'agent n'a jamais
+  # le web) : llm.provider foundry seulement, modèle foundry.models.moyen. À ouvrir aussi mission par mission, par le
+  # topic GitLab recherche-web. Les requêtes de recherche passent par le fournisseur du modèle, facturées en plus.
+  webSearch:
+    enabled: false
+    maxSearches: 10   # recherches (et pages lues) au plus par appel au modèle
+    maxRuns: 5        # fiches envoyées au plus par session
+  # Bases publiques de fin de support et de vulnérabilités (skill component-lifecycle), tenues à jour par un CronJob
+  # et lues par toutes les sessions en lecture seule : la liste des composants d'une mission ne sort pas. Le CronJob
+  # joint endoflife.date et storage.googleapis.com. Premier remplissage : docs/missions-a-distance/exploitation/kubernetes.md.
+  components:
+    enabled: false
+    ecosystems: [PyPI, npm, Maven]   # aussi NuGet, Go, Packagist, crates.io, RubyGems
+    schedule: "17 3 * * 0"
+    size: 10Gi
+    storageClass: ""   # obligatoire : classe ReadWriteMany (AKS : azurefile-csi)
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 1Gi}
   # Plafond du namespace : sessions éveillées en même temps (+ hub, préchargement).
   quota:
     enabled: true

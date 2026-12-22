@@ -91,6 +91,10 @@
                       "pattern": "^[a-z][a-z0-9-]{1,30}$"
                     },
                     "description": "Entrées de egress.catalog ouvertes aux sessions de la mission (missions découvertes : topics GitLab sortie-<id>)."
+                  },
+                  "web_search": {
+                    "type": "boolean",
+                    "description": "Recherche web ouverte aux sessions de la mission, si hub.backend.web_search est réglé (missions découvertes : topic GitLab recherche-web)."
                   }
                 }
               }
@@ -555,6 +559,38 @@
                               }
                             }
                           }
+                        },
+                        "web_search": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "model"
+                          ],
+                          "description": "Recherche web de progiciels faite par la porte (lib/recherche_web.py), absente par défaut : l'agent écrit une fiche générique, l'utilisateur la relit et l'envoie, un appel neuf au modèle ne reçoit qu'elle. Azure AI Foundry seulement. À ouvrir aussi mission par mission : topic GitLab recherche-web, ou missions.<nom>.web_search.",
+                          "properties": {
+                            "model": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "Modèle de la recherche, déclaré dans la configuration d'OpenCode des sessions."
+                            },
+                            "max_searches": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 30,
+                              "description": "Recherches, et pages lues, au plus par appel au modèle (défaut : 10) ; une recherche suspendue par le fournisseur est reprise trois fois au plus."
+                            },
+                            "max_runs": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 50,
+                              "description": "Fiches envoyées au plus par session (défaut : 5)."
+                            }
+                          }
+                        },
+                        "components_claim": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "PVC des bases publiques de composants (endoflife.date, OSV), monté en lecture seule chez l'agent (MYSKILLS_LIFECYCLE, skill component-lifecycle) ; tenu à jour hors des sessions (CronJob du chart)."
                         }
                       }
                     }
@@ -922,7 +958,7 @@
     },
     {
       "name": "session_entry.py",
-      "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent, sans la clé de la session : lancé par la porte en root (AGENT_USER) ou, sans root (AGENT_LAUNCH), décrit dans un dossier partagé et lancé par agent_entry.py dans le conteneur de l'agent, état git au seul compte de la porte et gardes remises si l'agent les retire ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton Photos, à chaque validation d'étape et à la demande de l'agent (dossier MYSKILLS_PHOTO_INBOX, lu sans suivre de lien) ; retour à une photo par un nouveau commit, refusé tant que l'agent travaille. Relais LLM (lib/llm_relay.py, LLM_RELAY, LLM_RELAY_PORT) : OpenCode appelle le modèle par la porte, qui garde la clé (l'agent n'en a qu'une valeur de substitution) et refuse chemins hors de l'API, modèles non déclarés, outils exécutés par le fournisseur (recherche ou lecture web...) et MCP.",
+      "role": "Point d'entrée d'une session (conteneur créé par le hub) : espace persistant sur deux volumes gardés entre deux visites, WORKSPACE (fichiers de la mission, conversation d'OpenCode, compte de l'agent) et GIT_STATE (historique git, porte seule ; configuration système et globale ignorées, crochets coupés) ; copie de la mission au premier appel du hub avec le jeton de l'utilisateur, puis reprise sans GitLab ; OpenCode web sur 127.0.0.1 sous le compte de l'agent, sans la clé de la session : lancé par la porte en root (AGENT_USER) ou, sans root (AGENT_LAUNCH), décrit dans un dossier partagé et lancé par agent_entry.py dans le conteneur de l'agent, état git au seul compte de la porte et gardes remises si l'agent les retire ; porte sur PORT qui refuse toute requête sans signature valide et récente du hub (401), page d'attente avant la copie, puis relais en flux avec le mot de passe d'OpenCode, fonctions qui sortiraient de la mission refusées (403 : terminal, shell, identifiants, écriture de fichiers ou de configuration, dossier hors de l'espace, règles de permission élargies) ; commits locaux dès que les fichiers ne bougent plus depuis QUIET_SECONDS (au plus tard AUTOSAVE_SECONDS) et à l'arrêt, sans réseau ; POST /_gate/synchro (signé, empreinte du corps) : jeton de l'utilisateur pour cet appel seulement, publication au nom de l'utilisateur avec fusion de la branche de GitLab (IDE local) et branche de secours en cas de conflit ; GET /_gate/etat : changements non publiés, conflit, dernière publication. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton Photos, à chaque validation d'étape et à la demande de l'agent (dossier MYSKILLS_PHOTO_INBOX, lu sans suivre de lien) ; retour à une photo par un nouveau commit, refusé tant que l'agent travaille. Relais LLM (lib/llm_relay.py, LLM_RELAY, LLM_RELAY_PORT) : OpenCode appelle le modèle par la porte, qui garde la clé (l'agent n'en a qu'une valeur de substitution) et refuse chemins hors de l'API, modèles non déclarés, outils exécutés par le fournisseur (recherche ou lecture web...) et MCP. Recherche web (lib/recherche_web.py, WEB_SEARCH) : fiche tirée de candidats.json, montrée à l'utilisateur, envoyée seule au modèle après son accord, réponse contrôlée posée dans la mission ; fermée sans l'accord du hub pour la mission.",
       "usage": "uv run deploy/remote-mission/service/scripts/session_entry.py serve",
       "options": {
         "serve": "lance la session (variables SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH ; facultatives : MISSION_BASE, WORKSPACE, GIT_STATE, AGENT_USER (porte en root) ou AGENT_LAUNCH (porte sans root, pod à deux conteneurs), PORT, OPENCODE_PORT, OPENCODE_COMMAND, LLM_RELAY (0 : désactivé), LLM_RELAY_PORT (8081), WATCH_SECONDS, QUIET_SECONDS, AUTOSAVE_SECONDS) ; rapport à l'arrêt"

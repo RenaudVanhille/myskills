@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recherche web de progiciels</title>
+<link rel="stylesheet" href="/_myskills/static/fichiers.css">
+<script src="/_myskills/static/recherche.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span><span class="name">Recherche web de progiciels</span><span class="sub">Rien ne part sans votre accord</span></span></div>
+</header>
+<main class="view">
+  <div class="doc" id="fiche" hidden>
+    <h1>Relisez ce qui va sortir</h1>
+    <p>Voici le texte exact envoyé au modèle, avec nos consignes générales de recherche et rien d’autre : ni document,
+      ni conversation, ni nom de mission.
+      Il s’en sert pour chercher sur le web. Vérifiez qu’aucun mot ne désigne votre client ou son projet.</p>
+    <pre><code id="texte"></code></pre>
+    <p id="mots" hidden><label><input type="checkbox" id="confirme"> <span id="mots-texte"></span></label></p>
+    <p><button class="btn primary" id="envoyer" type="button">Lancer la recherche</button></p>
+    <p class="muted small" id="restantes"></p>
+  </div>
+  <div class="doc" id="etat" role="status" aria-live="polite"><p id="message">Lecture de la fiche…</p><ul id="erreurs"></ul>
+    <p><button class="btn" id="relire" type="button" hidden>Relire la fiche</button></p></div>
+</main>
+</body>
+</html>

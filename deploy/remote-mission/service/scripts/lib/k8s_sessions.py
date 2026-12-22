@@ -25,6 +25,7 @@ from pathlib import Path
 import couches
 import budget
 from backends import Backend, BackendError, https_problem
+import recherche_web
 import telemetrie
 
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
@@ -32,6 +33,7 @@ CACHE_SECONDS = 30
 REFRESH_SECONDS = 5
 STALE_SECONDS = 300  # liste plus vieille que CACHE_SECONDS mais plus jeune : rendue tout de suite, relue en fond
 LABEL = "myskills-session"
+COMPONENTS = "/opt/myskills-composants"  # bases de component-lifecycle (backend.components_claim), lecture seule
 BUNDLE = "/etc/myskills-ca-bundle/ca.crt"  # autorités de l'image et autorité interne (backend.ca_secret)
 # La porte tourne en root pour lancer OpenCode sous le compte de l'agent et lui donner l'espace : ces
 # capacités seulement, sans élévation de privilèges.
@@ -230,6 +232,7 @@ class KubeBackend(Backend):
                         "HOME": "/tmp"}
                      if split else {"GIT_STATE": "/var/lib/myskills-git", "AGENT_USER": b.get("agent_user", "myskills")}),
                   **b.get("session_env", {}),
+                  **recherche_web.session_env(b),
                   **telemetrie.session_env(b, mission, user, sid, self.derive)}
         env = [{"name": k, "value": str(v)} for k, v in values.items()]
         if exits:  # relais de sortie : variables lues dans les annotations du pod, renouvelables (set_egress)
@@ -246,6 +249,10 @@ class KubeBackend(Backend):
         resources = b.get("resources", {"requests": {"cpu": "250m", "memory": "1Gi"}, "limits": {"memory": "4Gi"}})
         agent_mounts = [{"name": "workspace", "mountPath": "/workspace"},
                         {"name": "launch", "mountPath": LAUNCH_VOLUME, "readOnly": True}]
+        if b.get("components_claim"):  # bases publiques de composants, tenues à jour hors des sessions (chart)
+            env.append({"name": "MYSKILLS_LIFECYCLE", "value": COMPONENTS})
+            (agent_mounts if split else mounts).append({"name": "composants", "mountPath": COMPONENTS, "readOnly": True})
+            pod_volumes.append({"name": "composants", "persistentVolumeClaim": {"claimName": b["components_claim"], "readOnly": True}})
         if split:
             mounts += [{"name": "launch", "mountPath": LAUNCH_VOLUME}, {"name": "gate-tmp", "mountPath": "/tmp"}]
             pod_volumes += [{"name": "launch", "emptyDir": {}}, {"name": "gate-tmp", "emptyDir": {"sizeLimit": "1Gi"}}]

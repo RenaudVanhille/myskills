@@ -69,11 +69,14 @@ def plan(config: dict, env: dict, port: int) -> tuple[dict, list[dict], list[str
         anthropic = "anthropic" in str(provider.get("package", ""))
         headers = provider.get("headers") or {}
         fixed = {k: expand(str(v), env) for k, v in headers.items() if k.lower().startswith(TELEMETRY)}
+        auth = {k: expand(str(v), env) for k, v in headers.items()}  # appels de la porte elle-même (recherche_web.py)
+        if anthropic and settings.get("apiKey"):
+            auth["x-api-key"] = expand(settings["apiKey"], env)
         for key in fixed:  # posés par le relais : l'agent ne les voit ni ne les envoie
             headers.pop(key)
         routes.append({"prefix": f"/{pid}", "upstream": base, "paths": ANTHROPIC_PATHS if anthropic else OPENAI_PATHS,
                        "models": set((provider.get("models") or {}).keys()), "tools": "anthropic" if anthropic else "openai",
-                       "secrets": {n: env.get(n, "") for n in names}, "fixed": fixed})
+                       "secrets": {n: env.get(n, "") for n in names}, "fixed": fixed, "auth": auth})
         secrets.update({n: env.get(n, "") for n in names})
         settings["baseURL"] = f"http://127.0.0.1:{port}/{pid}"
     for plugin in copy.get("plugins") or []:  # LiteLLM Lens : ${url sans /v1}/v1/traces, clé en variable
