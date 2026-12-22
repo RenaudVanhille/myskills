@@ -109,13 +109,14 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Des documents du projet aux schémas d'architecture",
-   "description": "Workflow de l'agent architecture-workflow : documents en Markdown, catalogue d'exigences, 2 ou 3 options comparées et situées dans le SI, choix de l'utilisateur et schémas ; puis, au choix de l'utilisateur, revue d'architecture et chiffrage de l'option retenue, puis le dossier d'architecture technique (DAT) qui rassemble le tout.",
+   "description": "Workflow de l'agent architecture-workflow : documents en Markdown, catalogue d'exigences, 2 ou 3 options comparées et situées dans le SI, scénarios chiffrés sur demande, choix de l'utilisateur et schémas ; puis, au choix de l'utilisateur, revue d'architecture et chiffrage de l'option retenue, puis le dossier d'architecture technique (DAT) qui rassemble le tout.",
    "stages": [
     "documents",
     "exigences",
     "dimensionnement",
     "domaines (facultative)",
     "architectures",
+    "scenarios (facultative)",
     "schemas",
     "revue (facultative)",
     "chiffrage (facultative)",
@@ -124,14 +125,14 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Revue d'architecture Chiffrage de l'option retenue Dossier d'architecture technique architecture-dossier proposer des architectures options d'architecture cahier des charges"
+   "match": "Documents en Markdown Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Revue d'architecture Chiffrage de l'option retenue Dossier d'architecture technique architecture-dossier proposer des architectures options d'architecture cahier des charges"
   },
   {
    "name": "avant-vente",
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
+   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
    "stages": [
     "documents",
     "depouillement (facultative)",
@@ -141,6 +142,7 @@
     "domaines (facultative)",
     "phases (facultative)",
     "architectures",
+    "scenarios (facultative)",
     "schemas",
     "maquettes (facultative)",
     "revue (facultative)",
@@ -161,7 +163,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Phases de livraison requirements-catalog Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Dossier d'exploitation operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning de réalisation transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
   },
   {
    "name": "cadrage",
@@ -824,7 +826,8 @@
     "Grille du coût IA du développement (references/jetons-ia.json, versionnée et datée : millions de jetons par jour de l'équipe en fourchette, poids des phases et des complexités, part de chaque niveau de travail, modèle par niveau, tarifs par modèle, mélange entrée, cache, sortie mesuré sur le dépôt, taux de change), lue par le script, jamais de tarif en ligne",
     "Règles de complétude (postes attendus) : references/postes-attendus.json, complétées par celles de l'utilisateur (MYSKILLS_REGLES, sinon ~/.myskills/regles.json) et de la mission (references.regles de mission.json), schéma shared/schemas/rules.schema.json",
     "Pour la calibration : missions passées comparables désignées dans mission.json (analogues), lues seulement, mission par mission",
-    "Abaques donnés avant le lancement (shared/schemas/abaques.schema.json) : ~/.myskills/abaques.json ou MYSKILLS_ABAQUES, references.abaques de mission.json, --abaques ; section challenge pour les seuils des points à challenger ; sans eux, seuils par défaut à calibrer"
+    "Abaques donnés avant le lancement (shared/schemas/abaques.schema.json) : ~/.myskills/abaques.json ou MYSKILLS_ABAQUES, references.abaques de mission.json, --abaques ; section challenge pour les seuils des points à challenger ; sans eux, seuils par défaut à calibrer",
+    "Si plusieurs scénarios de solution sont demandés : une description scenario-<id>.json par option à comparer, au même format"
    ],
    "match": "Chiffre une solution à partir du catalogue d'exigences et de l'option d'architecture retenue : charge de réalisation par lot, phase et profil (estimation à trois points, fourchette calculée), pilotage et provision, coût d'infrastructure, maintenance et exploitation, coût total sur plusieurs années, budget tenu ou dépassé, le tout en trois hypothèses de production comparées (sans IA, avec IA, dev IA natif), et un plan de charge par tâche (complexité, jours, heures), seul produit sans taux journaliers. Les calculs et les contrôles de couverture sont faits par script. À utiliser pour chiffrer un projet, estimer une charge, un budget, un coût d'infrastructure, un coût total de possession ou le gain d'un développement assisté par l'IA."
   },

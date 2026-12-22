@@ -57,7 +57,7 @@
     },
     {
       "to": "solution-estimator",
-      "when": "l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques)",
+      "when": "l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques), ou plusieurs scénarios chiffrés (étape scenarios)",
       "send": [
         "exigences.json, options.json et decision.json",
         "les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal",

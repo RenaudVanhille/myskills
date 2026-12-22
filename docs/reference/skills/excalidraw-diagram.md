@@ -22,7 +22,7 @@ Crée un schéma Excalidraw au style dessiné à la main à partir d'une descrip
 
 ### `excalidraw_build.py`
 
-Construit la scène Excalidraw à partir de la description JSON.
+Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py).
 
 ```text
 uv run scripts/excalidraw_build.py SCHEMA.json [--out SCHEMA.excalidraw] [--export png|svg] | --schema

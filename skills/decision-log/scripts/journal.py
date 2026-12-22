@@ -378,6 +378,8 @@ def load_definition(value: str, errors: list[str]) -> dict | None:
     ids = [s.get("id") for s in definition.get("stages", []) if isinstance(s, dict)]
     invalid += [f"stages : étape « {i} » en double" for i in sorted({i for i in ids if ids.count(i) > 1})]
     for index, stage in enumerate(s for s in definition.get("stages", []) if isinstance(s, dict)):
+        if stage.get("on_request") and not stage.get("facultative"):
+            invalid.append(f"stages/{index}/on_request : étape sur demande {stage.get('id')} qui n'est pas facultative")
         if "auto" in stage and not stage.get("facultative"):
             invalid.append(f"stages/{index}/auto : règle du mode hypothèses sur l'étape {stage.get('id')}, qui n'est "
                            "pas facultative (une étape obligatoire se fait toujours)")
@@ -604,6 +606,9 @@ def next_action(state: dict) -> tuple[str | None, str]:
                 return name, (f"mode hypothèses : décider seul de l'étape facultative {name}, {how}"
                               + (f" ; règle : {rule['why']}" if rule.get("why") else "")
                               + " ; ce choix devient une hypothèse à valider")
+            if definition.get("on_request") and not auto:
+                return name, (f"étape sur demande {name} : la démarrer (start) seulement si l'utilisateur l'a demandée ; "
+                              f"sinon la sauter sans poser la question (skip {name} --text \"non demandée\")")
             if definition.get("facultative") and not auto:
                 return name, (f"demander à l'utilisateur s'il veut l'étape facultative {name} : la démarrer (start) "
                               "ou la sauter (skip, avec ses mots)")
@@ -1077,7 +1082,8 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
     elif args.command == "skip":
         stage["status"] = "sautee"
         auto = in_hypotheses(state)
-        entry = add_entry(state, stage["id"], "saut", "agent" if auto else "utilisateur", args.text, confirm=auto)
+        alone = auto or (stage_definition(state, stage["id"]) or {}).get("on_request")
+        entry = add_entry(state, stage["id"], "saut", "agent" if alone else "utilisateur", args.text, confirm=auto)
         args.superseded = len(supersede(state, stage["id"], entry)) or None
         return entry
     else:
