@@ -12,7 +12,9 @@ modification des agents ou des skills pour en chiffrer l'effet.
 
 Un cas peut préparer son dossier : `inputs` copie des fichiers (chaîne, ou
 {"from", "to"} pour garder un sous-dossier) et `setup` lance des scripts de
-skills avant l'agent (par exemple un workflow déjà soumis à la revue) ; `env`
+skills avant l'agent (par exemple un workflow déjà soumis à la revue), {work}
+étant ce dossier et {fixtures} tests/fixtures ; sans `agent`, la session joue
+elle-même le cas ; `env`
 fixe des variables pour l'agent ({tests} = ce dossier), par exemple la
 doublure d'un skill externe.
 
@@ -87,7 +89,8 @@ def prepare(case: dict, work: Path) -> None:
     runner = ["uv", "run", "--quiet"] if shutil.which("uv") else [sys.executable]
     for step in case.get("setup", []):
         script = ROOT / "skills" / step["script"]
-        subprocess.run(runner + [str(script)] + [a.replace("{work}", str(work)) for a in step.get("args", [])],
+        subprocess.run(runner + [str(script)] + [a.replace("{work}", str(work)).replace("{fixtures}", str(TESTS / "fixtures"))
+                                               for a in step.get("args", [])],
                        cwd=work, capture_output=True, text=True, encoding="utf-8", check=True)
 
 
@@ -119,8 +122,10 @@ def last_costs(model: str) -> dict[str, float]:
 
 def claude(prompt: str, case: dict, model: str, work: Path, resume: bool = False) -> dict:
     command = ["claude", "-p", prompt, "--output-format", "json",
-               "--plugin-dir", str(ROOT), "--agent", f"myskills:{case['agent']}",
-               "--permission-mode", "bypassPermissions"] + ([] if model == "agent" else ["--model", model])
+               "--plugin-dir", str(ROOT), "--permission-mode", "bypassPermissions"]
+    # Sans agent, le cas mesure un skill dans la session elle-même.
+    command += ["--agent", f"myskills:{case['agent']}"] if case.get("agent") else []
+    command += [] if model == "agent" else ["--model", model]
     try:
         env = {**os.environ, **{k: v.replace("{tests}", str(TESTS)) for k, v in case.get("env", {}).items()}}
         result = subprocess.run(command, cwd=work, capture_output=True, text=True, encoding="utf-8",
@@ -132,7 +137,7 @@ def claude(prompt: str, case: dict, model: str, work: Path, resume: bool = False
 
 def row_of(name: str, case: dict, model: str, data: dict, ok: bool) -> dict:
     usage = data.get("usage", {})
-    return {"case": name, "agent": case["agent"], "model": model,
+    return {"case": name, "agent": case.get("agent", "session"), "model": model,
             "ok": ok and not data.get("is_error"),
             "turns": data.get("num_turns"), "cost_usd": round(data.get("total_cost_usd", 0), 4),
             "input_tokens": usage.get("input_tokens"),
@@ -209,7 +214,7 @@ def run_case(case: dict, model: str, keep: bool, backend: str = "checks") -> lis
             if done or after == before or data.get("is_error"):
                 break
             prompt = case["rounds"]["next"]
-        total = {"case": case["id"], "agent": case["agent"], "model": model,
+        total = {"case": case["id"], "agent": case.get("agent", "session"), "model": model,
                  "ok": (work / case["output"]).exists() and all(r["ok"] for r in rows),
                  "models": sum_models(r["models"] for r in rows)}
         for field in ("turns", "cost_usd", "input_tokens", "cache_creation_tokens", "cache_read_tokens",
