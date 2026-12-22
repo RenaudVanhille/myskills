@@ -2,11 +2,11 @@
 
 # Rétro-documentation et modernisation d'une application existante
 
-Workflow `retro-documentation` : 9 étapes, dont 6 facultatives. Point de départ : code de l'application. [Tous les workflows](README.md).
+Workflow `retro-documentation` : 10 étapes, dont 7 facultatives. Point de départ : code de l'application. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.
+Workflow de rétro-documentation de l'agent architecture-workflow : d'une application existante (un ou plusieurs dépôts, lus en local par graphify) à son architecture constatée, au choix son hébergement, l'obsolescence de ses composants et son modèle de données tirés de leurs sources et ses processus métier en couloirs, puis au choix le découpage cible en domaines, la revue du code comparé à l'architecture, la trajectoire de modernisation et le dossier de l'existant ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -24,22 +24,24 @@ flowchart LR
     s_code["1. Graphe du code<br/><small>architecture-workflow</small>"]
     s_constat["2. Architecture constatée<br/><small>schema-designer</small>"]
     s_infrastructure["3. Hébergement tiré de son code<br/><small>architecture-workflow</small>"]
-    s_donnees["4. Modèle de données actuel<br/><small>architecture-workflow</small>"]
-    s_processus["5. Processus métier<br/><small>schema-designer</small>"]
+    s_composants["4. Obsolescence et vulnérabilités<br/><small>architecture-workflow</small>"]
+    s_donnees["5. Modèle de données actuel<br/><small>architecture-workflow</small>"]
+    s_processus["6. Processus métier<br/><small>schema-designer</small>"]
   end
   style z_lecture fill:#f8fafc,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_domaines["6. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
-    s_revue["7. Revue de l'existant<br/><small>architecture-reviewer</small>"]
-    s_trajectoire["8. Trajectoire de modernisation<br/><small>architecture-workflow</small>"]
+    s_domaines["7. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_revue["8. Revue de l'existant<br/><small>architecture-reviewer</small>"]
+    s_trajectoire["9. Trajectoire de modernisation<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_dossier["9. Dossier de l'existant<br/><small>architecture-workflow</small>"]
+    s_dossier["10. Dossier de l'existant<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_code --> s_constat
   s_code --> s_infrastructure
+  s_code --> s_composants
   s_code --> s_donnees
   s_constat --> s_processus
   s_constat --> s_domaines
@@ -47,6 +49,7 @@ flowchart LR
   s_constat --> s_revue
   s_infrastructure --> s_revue
   s_domaines --> s_revue
+  s_composants --> s_revue
   s_revue --> s_trajectoire
   s_revue --> s_dossier
   s_trajectoire --> s_dossier
@@ -57,16 +60,16 @@ flowchart LR
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_code,s_infrastructure,s_donnees,s_domaines,s_trajectoire,s_dossier moteur
+  class s_code,s_infrastructure,s_composants,s_donnees,s_domaines,s_trajectoire,s_dossier moteur
   class s_constat,s_processus,s_revue agent
-  class s_infrastructure,s_donnees,s_processus,s_domaines,s_trajectoire,s_dossier facultative
+  class s_infrastructure,s_composants,s_donnees,s_processus,s_domaines,s_trajectoire,s_dossier facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 2. Architecture constatée, 3. Hébergement tiré de son code, 4. Modèle de données actuel
-- 5. Processus métier, 6. Domaines et style d'architecture
+- 2. Architecture constatée, 3. Hébergement tiré de son code, 4. Obsolescence et vulnérabilités, 5. Modèle de données actuel
+- 6. Processus métier, 7. Domaines et style d'architecture
 
 ## Étapes
 
@@ -75,12 +78,13 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 1. Graphe du code | Lecture du dossier | simple | `architecture-workflow` | aucun | `graphify-out/graph.json` | début |
 | 2. Architecture constatée | Lecture du dossier | moyen | `schema-designer` | `c4-architecture` | `donnees/c4.json`, `c4/**/*.png` | 1 |
 | 3. Hébergement tiré de son code (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `cloud-architecture` | `schemas/infrastructure.json` | 1 |
-| 4. Modèle de données actuel (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `modele.md` | 1 |
-| 5. Processus métier (facultative) | Lecture du dossier | moyen | `schema-designer` | `process-diagram`, `diagram-export` | `processus/*.json`, `processus/*.drawio`, `processus/*.processus.md` | 2 |
-| 6. Domaines et style d'architecture (facultative) | Solutioning | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2, 4 |
-| 7. Revue de l'existant | Solutioning | complexe | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 2, 3, 6 |
-| 8. Trajectoire de modernisation (facultative) | Solutioning | moyen | `architecture-workflow` | `transition-roadmap` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 7 |
-| 9. Dossier de l'existant (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-existant.md` | 7, 8, 4, 5 |
+| 4. Obsolescence et vulnérabilités (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `component-lifecycle` | `donnees/composants.json`, `composants.md`, `donnees/composants.cdx.json` | 1 |
+| 5. Modèle de données actuel (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `modele.md` | 1 |
+| 6. Processus métier (facultative) | Lecture du dossier | moyen | `schema-designer` | `process-diagram`, `diagram-export` | `processus/*.json`, `processus/*.drawio`, `processus/*.processus.md` | 2 |
+| 7. Domaines et style d'architecture (facultative) | Solutioning | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2, 5 |
+| 8. Revue de l'existant | Solutioning | complexe | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 2, 3, 7, 4 |
+| 9. Trajectoire de modernisation (facultative) | Solutioning | moyen | `architecture-workflow` | `transition-roadmap` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 8 |
+| 10. Dossier de l'existant (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-existant.md` | 8, 9, 5, 6 |
 
 ### 1. Graphe du code
 
@@ -107,7 +111,17 @@ Partir du brouillon tiré du graphe : nommer chaque conteneur par son rôle, reg
 
 Étape facultative, proposée s'il y a du code d'infrastructure (Terraform, CloudFormation, Bicep, docker-compose, Kubernetes) : l'utilisateur dit s'il la veut (start) ou non (skip). Compléter la description importée : acteurs externes, protocoles et ports, flux que le code ne montre pas ; chacun se note au journal comme hypothèse.
 
-### 4. Modèle de données actuel
+### 4. Obsolescence et vulnérabilités
+
+- **Entrées** : `code/**/*`, `infra/**/*`
+- **Livrables** : `donnees/composants.json`, `composants.md`, `donnees/composants.cdx.json`
+- **Livrables possibles** : `donnees/composants.csv`
+- **Contrôle** : component-lifecycle : lifecycle_data.py --status, puis lifecycle_build.py donnees/composants.json --draft --from <dépôt, manifeste ou SBOM>, puis lifecycle_build.py donnees/composants.json : zéro erreur ; non vérifiés dits à la revue
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le code, un manifeste ou les versions des composants sont connus)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin.
+
+### 5. Modèle de données actuel
 
 - **Entrées** : `base/**/*.sql`
 - **Livrables** : `donnees/modele.json`, `modele.md`
@@ -116,7 +130,7 @@ Partir du brouillon tiré du graphe : nommer chaque conteneur par son rôle, reg
 
 Étape facultative, proposée si le schéma SQL de la base est fourni : l'utilisateur dit s'il la veut (start) ou non (skip). Ne pas réécrire le modèle : relire le brouillon (libellés, données personnelles devinées, clés composées ou absentes, références vers des tables hors du fichier) et noter chaque correction au journal.
 
-### 5. Processus métier
+### 6. Processus métier
 
 - **Entrées** : `donnees/c4.json`, `graphify-out/graph.json`, `code/**/*`
 - **Livrables** : `processus/*.json`, `processus/*.drawio`, `processus/*.processus.md`
@@ -125,7 +139,7 @@ Partir du brouillon tiré du graphe : nommer chaque conteneur par son rôle, reg
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip). Reconstituer les parcours métier principaux que le code met en œuvre, trois au plus, à partir de l'architecture constatée et des points d'entrée du graphe (contrôleurs, traitements planifiés, files), sans relire tout le code : acteurs et systèmes en couloirs, tâches, décisions avec le libellé de chaque branche. Chaque étape sans trace dans le code se note au journal comme hypothèse.
 
-### 6. Domaines et style d'architecture
+### 7. Domaines et style d'architecture
 
 - **Entrées** : `donnees/c4.json`, `donnees/modele.json`, `donnees/exigences.json`
 - **Livrables** : `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio`
@@ -135,17 +149,17 @@ Partir du brouillon tiré du graphe : nommer chaque conteneur par son rôle, reg
 
 Étape facultative, proposée quand l'existant couvre plusieurs domaines fonctionnels ou que la question est de le moderniser (monolithe à découper, microservices à regrouper) : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Découpage cible tiré des processus métier et du langage, pas des tables ; le modèle actuel (model : donnees/modele.json, étape donnees) mesure le couplage réel du découpage proposé, et les conteneurs du C4 montrent où passe le code aujourd'hui. Un facteur de la grille inconnu (équipes, maturité DevOps, cohérence exigée) se demande une seule fois, sans réponse il reste absent et la confiance baisse. À la revue, présenter le style recommandé, les contextes à extraire, le couplage mesuré et la carte ; le style retenu va dans decision de donnees/domaines.json et se note au journal.
 
-### 7. Revue de l'existant
+### 8. Revue de l'existant
 
-- **Entrées** : `donnees/c4.json`, `graphify-out/graph.json`, `schemas/infrastructure.json`, `donnees/modele.json`, `donnees/domaines.json`
+- **Entrées** : `donnees/c4.json`, `graphify-out/graph.json`, `schemas/infrastructure.json`, `donnees/modele.json`, `donnees/domaines.json`, `donnees/composants.csv`
 - **Livrables** : `donnees/revue.json`, `revue.md`
 - **Livrables possibles** : `schemas/infrastructure.threats.md`, `schemas/infrastructure.wa.md`
 - **Contrôle** : architecture-review : arch_review.py donnees/revue.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (code comparé à l'architecture : règles CODE- ; avec donnees/domaines.json, règles DOM-)
 - **Contrôle** : si l'infrastructure est décrite et que l'utilisateur veut les menaces : threat-model : stride.py schemas/infrastructure.json ; well-architected-review : wa_check.py schemas/infrastructure.json --out schemas/infrastructure.wa.md
 
-donnees/revue.json reprend les conteneurs et relations de donnees/c4.json en components et flows, avec le motif code de chaque composant (dossier du brouillon) et code.graph vers graphify-out/graph.json : le script compare le code à l'architecture (dépendance non déclarée, cycle, fichier sans composant). Les scénarios de qualité, risques et dette demandent du jugement et passent à architecture-reviewer. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal.
+donnees/revue.json reprend les conteneurs et relations de donnees/c4.json en components et flows, avec le motif code de chaque composant (dossier du brouillon) et code.graph vers graphify-out/graph.json : le script compare le code à l'architecture (dépendance non déclarée, cycle, fichier sans composant). Les scénarios de qualité, risques et dette demandent du jugement et passent à architecture-reviewer. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. Les composants P1 de l'étape composants entrent dans la dette ou les risques.
 
-### 8. Trajectoire de modernisation
+### 9. Trajectoire de modernisation
 
 - **Entrées** : `revue.md`, `donnees/domaines.json`, `donnees/domaines.styles.json`
 - **Livrables** : `donnees/feuille-de-route.json`, `feuille-de-route.md`
@@ -154,7 +168,7 @@ donnees/revue.json reprend les conteneurs et relations de donnees/c4.json en com
 
 Étape facultative, proposée quand une cible existe (domaines retenus) ou que la revue appelle des corrections lourdes : l'utilisateur dit s'il la veut (start) ou non (skip). Un chantier par contexte à extraire (donnees/domaines.styles.json : du plus autonome au plus couplé), plus les chantiers de dette tirés des constats de la revue et les jalons ; chaque durée prise sans source se note au journal comme hypothèse.
 
-### 9. Dossier de l'existant
+### 10. Dossier de l'existant
 
 - **Entrées** : `c4/**/*.png`, `processus/*.processus.md`, `modele.md`, `revue.md`, `domaines.md`, `feuille-de-route.md`, `journal.md`
 - **Livrables** : `synthese.md`, `dossier-existant.md`

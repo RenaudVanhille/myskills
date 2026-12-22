@@ -16,8 +16,10 @@
      "help": "data-protection : dpia_build.py aipd.json"},
     {"id": "aipd", "title": "Analyse d'impact (AIPD)", "sources": ["*.aipd.md"], "required": true,
      "help": "data-protection : dpia_build.py aipd.json"},
-    {"id": "reglementaire", "title": "Conformité réglementaire (DORA, NIS2)", "sources": ["reglementaire.md"],
+    {"id": "reglementaire", "title": "Conformité réglementaire", "sources": ["reglementaire.md"],
      "help": "regulatory-compliance : reg_check.py reglementaire.json"},
+    {"id": "composants", "title": "Obsolescence et vulnérabilités des composants", "sources": ["composants.md"],
+     "help": "component-lifecycle : lifecycle_build.py composants.json"},
     {"id": "journal", "title": "Annexe : journal des décisions", "sources": ["journal.md"]}
   ]
 }

@@ -26,7 +26,7 @@ Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du S
 Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.
 
 ```text
-uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --file FICHIER.json [...] | --schema
+uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] [--name NOM] | --file FICHIER.json [...] | --schema
 ```
 
 | Option | Effet |
@@ -37,6 +37,7 @@ uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] 
 | `--requirements` | exigences.json : thèmes du métier comparés au catalogue |
 | `--today` | date du jour, pour l'âge du référentiel (défaut : aujourd'hui) |
 | `--out-dir` | dossier des fichiers produits (défaut : dossier courant ; depuis donnees/, le .md va à la racine du workflow) |
+| `--name` | nom des fichiers produits (défaut : identifiant du secteur) |
 | `--schema` | affiche le schéma JSON d'un secteur sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 fiche écrite, ou liste donnée ; référentiel ancien en avertissement ; 1 secteur inconnu, fichier de secteur invalide ou exigences illisibles : aucun fichier produit.

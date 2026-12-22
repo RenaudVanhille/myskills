@@ -1,7 +1,7 @@
 {
   "name": "avant-vente",
   "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, découpage en domaines et phases de livraison facultatifs, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
+  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le POS du SI (plan d'occupation des sols : JSON ou CSV d'urbanization-map, ou note avec son tableau), s'il n'est ni dans documents/ ni dans le vault ; sans POS, l'hypothèse se note au journal à l'étape architectures"
@@ -240,6 +240,38 @@
       ]
     },
     {
+      "id": "secteur",
+      "phase": "cadrage",
+      "label": "Référentiel du secteur",
+      "level": "moyen",
+      "after": [
+        "exigences"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si un secteur fourni (sector_build.py --list) correspond au client"
+      },
+      "skills": [
+        "sector-reference"
+      ],
+      "inputs": [
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "secteur.md",
+        "donnees/secteur.termes.json"
+      ],
+      "optional": [
+        "donnees/secteur.pos.json"
+      ],
+      "checks": [
+        "sector-reference : sector_build.py <secteur> --requirements donnees/exigences.json --out-dir donnees --name secteur : zéro erreur ; to_ask et covered lus dans le rapport"
+      ],
+      "run": [],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). À proposer seulement si sector_build.py --list donne le secteur du client, sinon skip. Écarter les questions sans objet pour la mission, présenter les autres en une fois à la revue. Une question du référentiel n'est pas une exigence : elle n'entre au catalogue (requirements-catalog) qu'avec la réponse du client et sa source ; sans réponse, elle va aux questions au client ou aux hypothèses. Les pointes de charge se comparent à donnees/dimensionnement.json."
+    },
+    {
       "id": "phases",
       "phase": "cadrage",
       "label": "Phases de livraison",
@@ -278,6 +310,58 @@
       "instructions": "Étape facultative, faite seulement si l'utilisateur demande de livrer en phases ou en lots (Phase 1, Phase 2, MVP puis compléments, tranches) ; sinon la sauter (skip, avec ses mots : la demande qui n'en parle pas) sans poser la question. Le brouillon fait une phase par priorité (indispensable, importante, souhaitable) ; le reprendre avec l'utilisateur : nom et objectif de chaque phase, date cible (target) si elle est connue : la mise en service attendue de la phase (dépouillement : délais d'exécution), jamais la date de démarrage ni celle de remise de l'offre ; sans échéance connue, pas de date, exigences déplacées. Une exigence indispensable repoussée se note au journal avec sa raison. Les phases sont reprises par le chiffrage (réalisation par phase) et par la mémoire du vault (une note phase par phase)."
     },
     {
+      "id": "progiciel",
+      "phase": "solutioning",
+      "label": "Choix de progiciel",
+      "level": "complexe",
+      "after": [
+        "exigences"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le client demande un progiciel ou un SaaS, ou si le besoin est couvert par des produits du marché"
+      },
+      "skills": [
+        "software-selection"
+      ],
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/ao.json"
+      ],
+      "deliverables": [
+        "donnees/progiciels.json",
+        "progiciels.md"
+      ],
+      "optional": [
+        "donnees/candidats.json",
+        "candidats.md",
+        "donnees/progiciels.csv"
+      ],
+      "checks": [
+        "software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json : zéro erreur",
+        "software-selection : selection_build.py donnees/progiciels.json --draft --requirements donnees/exigences.json --products <retenus>, puis selection_build.py donnees/progiciels.json : zéro erreur, chaque couverture prouvée ou inconnue"
+      ],
+      "run": [
+        {
+          "skill": "software-selection",
+          "script": "shortlist_build.py",
+          "args": [
+            "donnees/candidats.json"
+          ],
+          "if": "donnees/candidats.json"
+        },
+        {
+          "skill": "software-selection",
+          "script": "selection_build.py",
+          "args": [
+            "donnees/progiciels.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). La recherche web passe seulement par l'agent product-scout, qui ne reçoit que le champ brief : jamais un document, un chemin ni un nom du client ; sans cet agent, la fiche va à l'utilisateur. Ce que le modèle croit savoir d'un produit reste inconnu tant que rien ne le prouve. À la revue, présenter le classement, les inconnus et le critère qui le renverserait. Le produit retenu devient une option de donnees/options.json, à côté d'au moins une autre ; ses inconnus vont aux questions ou au registre des hypothèses."
+    },
+    {
       "id": "architectures",
       "phase": "solutioning",
       "label": "Options d'architecture",
@@ -292,7 +376,8 @@
         "documents/pos*",
         "donnees/domaines.json",
         "donnees/domaines.styles.json",
-        "donnees/dimensionnement.result.json"
+        "donnees/dimensionnement.result.json",
+        "donnees/progiciels.json"
       ],
       "deliverables": [
         "donnees/options.json",
@@ -322,7 +407,9 @@
         "exigences",
         "qualification",
         "domaines",
-        "dimensionnement"
+        "dimensionnement",
+        "progiciel",
+        "secteur"
       ]
     },
     {
@@ -488,6 +575,93 @@
       "instructions": "donnees/decision.json reprend le choix fait par l'utilisateur à la revue précédente : option, by, ses mots dans why, date, refs. options_build.py --decision n'écrit que l'ADR et la traçabilité de l'option retenue : donnees/options.json et options.md validés ne changent pas. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer, un modèle de menaces à architecture-reviewer."
     },
     {
+      "id": "reprise",
+      "phase": "solutioning",
+      "label": "Reprise des données",
+      "level": "complexe",
+      "after": [
+        "schemas"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si la solution remplace une application dont il faut garder les données"
+      },
+      "skills": [
+        "data-migration"
+      ],
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/options.json",
+        "donnees/decision.json",
+        "documents/**/*"
+      ],
+      "deliverables": [
+        "donnees/reprise.json",
+        "reprise.md"
+      ],
+      "optional": [
+        "donnees/reprise.csv"
+      ],
+      "checks": [
+        "data-migration : migration_build.py donnees/reprise.json --draft --source <id>=donnees/modele-<id>.json --target donnees/modele.json (sans modèle de données : décrire depuis --schema), puis migration_build.py donnees/reprise.json : zéro erreur, aucun champ oublié"
+      ],
+      "run": [
+        {
+          "skill": "data-migration",
+          "script": "migration_build.py",
+          "args": [
+            "donnees/reprise.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Correspondance des champs, règles, qualité, répétitions, bascule et retour arrière. Un volume, une fenêtre d'arrêt ou une règle absents des documents se demandent, sinon ce sont des hypothèses notées au journal. La charge de reprise va au chiffrage, le décommissionnement au planning."
+    },
+    {
+      "id": "solution-ia",
+      "phase": "solutioning",
+      "label": "Partie IA de la solution",
+      "level": "complexe",
+      "after": [
+        "architectures"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si l'option retenue contient un modèle d'IA générative (assistant, recherche documentaire, agent)"
+      },
+      "skills": [
+        "ai-solution"
+      ],
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/options.json",
+        "donnees/decision.json"
+      ],
+      "deliverables": [
+        "donnees/ia.json",
+        "ia.md"
+      ],
+      "optional": [
+        "donnees/ia.couts.csv"
+      ],
+      "checks": [
+        "ai-solution : ai_build.py donnees/ia.json --draft (--sources, --actions, --memory selon la solution), puis ai_build.py donnees/ia.json --requirements donnees/exigences.json : zéro erreur, chaque constat de gravité haute traité ou présenté"
+      ],
+      "run": [
+        {
+          "skill": "ai-solution",
+          "script": "ai_build.py",
+          "args": [
+            "donnees/ia.json",
+            "--requirements",
+            "donnees/exigences.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Seulement si la solution du client contient un modèle d'IA générative. Tarifs relevés sur la page du fournisseur et datés, sinon demandés. Le coût mensuel du modèle va dans les coûts récurrents du chiffrage ; les seuils d'évaluation sont des engagements : ne promettre que ce qui sera mesuré."
+    },
+    {
       "id": "maquettes",
       "phase": "solutioning",
       "label": "Maquettes d'écrans, revue UX et lots frontend",
@@ -618,7 +792,7 @@
     {
       "id": "exploitation",
       "phase": "solutioning",
-      "label": "Dossier d'exploitation",
+      "label": "Exploitation et réversibilité",
       "level": "moyen",
       "after": [
         "schemas"
@@ -626,7 +800,7 @@
       "facultative": true,
       "auto": {
         "choice": "agent",
-        "why": "à faire si l'appel d'offres demande des engagements de service, une infogérance ou une maintenance"
+        "why": "à faire si l'appel d'offres demande des engagements de service, une infogérance ou une maintenance, ou une clause de réversibilité"
       },
       "skills": [
         "operations-dossier"
@@ -642,7 +816,8 @@
         "exploitation.md"
       ],
       "checks": [
-        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)"
+        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)",
+        "si l'appel d'offres demande une réversibilité : operations-dossier : exit_build.py donnees/reversibilite.json (zéro erreur ; durée comparée au contrat, trous REV-01 à REV-10)"
       ],
       "run": [
         {
@@ -651,9 +826,22 @@
           "args": [
             "donnees/exploitation.json"
           ]
+        },
+        {
+          "skill": "operations-dossier",
+          "script": "exit_build.py",
+          "args": [
+            "donnees/reversibilite.json"
+          ],
+          "if": "donnees/reversibilite.json"
         }
       ],
-      "instructions": "Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md."
+      "instructions": "Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md. Si le cahier des charges demande une réversibilité, écrire aussi donnees/reversibilite.json avec le préavis et la période de transition du contrat.",
+      "optional": [
+        "donnees/reversibilite.json",
+        "reversibilite.md",
+        "donnees/reversibilite.csv"
+      ]
     },
     {
       "id": "backend",
@@ -701,7 +889,10 @@
         "schemas",
         "maquettes",
         "backend",
-        "phases"
+        "phases",
+        "progiciel",
+        "reprise",
+        "solution-ia"
       ],
       "facultative": true,
       "auto": {
@@ -720,6 +911,9 @@
         "donnees/decision.json",
         "donnees/dimensionnement.json",
         "donnees/phases.json",
+        "donnees/progiciels.json",
+        "donnees/reprise.json",
+        "donnees/ia.json",
         "donnees/scenario-*.json"
       ],
       "deliverables": [
@@ -779,7 +973,7 @@
           "if": "donnees/scenario-*.json"
         }
       ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : une variante n'entre dans l'offre que si l'utilisateur la propose au client."
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : une variante n'entre dans l'offre que si l'utilisateur la propose au client. Progiciel retenu, reprise de données et partie IA, si ces étapes sont faites, ont chacun leurs postes (licences, charge de reprise, coût mensuel du modèle), sans les compter deux fois."
     },
     {
       "id": "risques",
@@ -877,7 +1071,7 @@
     {
       "id": "planning",
       "phase": "restitution",
-      "label": "Planning de réalisation",
+      "label": "Planning et conduite du changement",
       "level": "moyen",
       "after": [
         "chiffrage"
@@ -885,7 +1079,7 @@
       "facultative": true,
       "auto": {
         "choice": "agent",
-        "why": "à faire si le règlement demande un planning prévisionnel ou que des phases de livraison existent"
+        "why": "à faire si le règlement demande un planning prévisionnel ou que des phases de livraison existent, ou s'il demande des formations"
       },
       "skills": [
         "transition-roadmap",
@@ -902,11 +1096,15 @@
       ],
       "optional": [
         "donnees/planning.csv",
-        "planning.png"
+        "planning.png",
+        "donnees/changement.json",
+        "changement.md",
+        "donnees/changement.csv"
       ],
       "checks": [
         "transition-roadmap : roadmap_build.py donnees/planning.json --draft --estimate donnees/chiffrage.json --team <ETP> [--scenario <hypothèse retenue>] --start <date>, puis roadmap_build.py donnees/planning.json : zéro erreur ; chemin critique, échéances des phases (late_items) et échéance du programme (late_weeks) lus dans le rapport",
-        "si l'utilisateur veut une image du Gantt : diagram-export, export.py planning.md"
+        "si l'utilisateur veut une image du Gantt : diagram-export, export.py planning.md",
+        "si l'appel d'offres demande des formations ou un accompagnement : transition-roadmap : change_build.py donnees/changement.json (zéro erreur ; trous CHG-01 à CHG-08)"
       ],
       "run": [
         {
@@ -915,9 +1113,17 @@
           "args": [
             "donnees/planning.json"
           ]
+        },
+        {
+          "skill": "transition-roadmap",
+          "script": "change_build.py",
+          "args": [
+            "donnees/changement.json"
+          ],
+          "if": "donnees/changement.json"
         }
       ],
-      "instructions": "Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning)."
+      "instructions": "Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning). Si le client demande des formations ou un accompagnement, écrire aussi donnees/changement.json (publics et effectifs donnés par le client) ; ses jours de formateur se comparent au chiffrage."
     },
     {
       "id": "ecoconception",
@@ -1093,7 +1299,9 @@
         "registre",
         "exploitation",
         "planning",
-        "ecoconception"
+        "ecoconception",
+        "reprise",
+        "solution-ia"
       ],
       "facultative": true,
       "auto": {
@@ -1116,7 +1324,12 @@
         "exploitation.md",
         "planning.md",
         "ecoconception.md",
-        "empreinte.md"
+        "empreinte.md",
+        "progiciels.md",
+        "reprise.md",
+        "ia.md",
+        "reversibilite.md",
+        "changement.md"
       ],
       "deliverables": [
         "memoire/comprehension.md",
@@ -1146,7 +1359,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages."
+      "instructions": "Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; progiciels.md, ia.md et leurs notes sont des analyses internes : en tirer les arguments, sans les joindre ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages."
     },
     {
       "id": "jury",

@@ -1,7 +1,7 @@
 {
   "name": "migration-cloud",
   "title": "Migration d'un portefeuille d'applications vers le cloud",
-  "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix le chiffrage et le dossier d'exploitation, puis la feuille de route avec chemin critique et, au choix, le dossier de migration.",
+  "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix la reprise des données, le chiffrage et le dossier d'exploitation, puis la feuille de route avec chemin critique et, au choix, le dossier de migration.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "l'inventaire des applications (CSV, POS d'urbanization-map ou documents), s'il n'est pas dans documents/",
@@ -135,6 +135,48 @@
       "instructions": "Décrire la cible des applications migrées avec l'hébergeur de donnees/migration.json : services cibles (target_service), réseau, identité, sauvegardes. Un constat Well-Architected de gravité haute se corrige ou s'accepte avec la raison de l'utilisateur."
     },
     {
+      "id": "reprise",
+      "phase": "solutioning",
+      "label": "Reprise des données",
+      "level": "complexe",
+      "after": [
+        "cible"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si la solution remplace une application dont il faut garder les données"
+      },
+      "skills": [
+        "data-migration"
+      ],
+      "inputs": [
+        "donnees/migration.json",
+        "donnees/exigences.json",
+        "schemas/cible.json"
+      ],
+      "deliverables": [
+        "donnees/reprise.json",
+        "reprise.md"
+      ],
+      "optional": [
+        "donnees/reprise.csv"
+      ],
+      "checks": [
+        "data-migration : migration_build.py donnees/reprise.json --draft --source <id>=donnees/modele-<id>.json --target donnees/modele.json (sans modèle de données : décrire depuis --schema), puis migration_build.py donnees/reprise.json : zéro erreur, aucun champ oublié"
+      ],
+      "run": [
+        {
+          "skill": "data-migration",
+          "script": "migration_build.py",
+          "args": [
+            "donnees/reprise.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Correspondance des champs, règles, qualité, répétitions, bascule et retour arrière. Un volume, une fenêtre d'arrêt ou une règle absents des documents se demandent, sinon ce sont des hypothèses notées au journal. La charge de reprise va au chiffrage, le décommissionnement au planning."
+    },
+    {
       "id": "exploitation",
       "phase": "solutioning",
       "label": "Dossier d'exploitation",
@@ -214,7 +256,8 @@
       "label": "Chiffrage de la migration",
       "level": "complexe",
       "after": [
-        "cible"
+        "cible",
+        "reprise"
       ],
       "facultative": true,
       "skills": [
@@ -225,7 +268,8 @@
       "inputs": [
         "donnees/migration.json",
         "schemas/cible.json",
-        "donnees/exigences.json"
+        "donnees/exigences.json",
+        "donnees/reprise.json"
       ],
       "deliverables": [
         "donnees/chiffrage.json",
@@ -269,7 +313,8 @@
       "after": [
         "chiffrage",
         "feuille-de-route",
-        "exploitation"
+        "exploitation",
+        "reprise"
       ],
       "facultative": true,
       "skills": [
@@ -282,7 +327,8 @@
         "schemas/cible.wa.md",
         "chiffrage.md",
         "exploitation.md",
-        "journal.md"
+        "journal.md",
+        "reprise.md"
       ],
       "deliverables": [
         "synthese.md",

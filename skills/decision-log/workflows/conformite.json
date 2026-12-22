@@ -1,7 +1,7 @@
 {
   "name": "conformite",
   "title": "Conformité d'une architecture : sécurité, RGPD et hébergement",
-  "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obligations DORA et NIS2 facultatives, puis le plan d'actions qui en découle.",
+  "description": "Des exigences et de la description cloud d'une solution (existante ou retenue) au dossier de conformité : modèle de menaces STRIDE, revue Well-Architected avec la qualification de l'hébergeur (SecNumCloud), registre des traitements et analyse d'impact (AIPD) RGPD, obsolescence des composants et obligations européennes facultatives (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS), puis le plan d'actions qui en découle.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "la description cloud (schemas/architecture.json) ou le dossier du code d'infrastructure, s'il n'est pas dans infra/",
@@ -86,6 +86,49 @@
         }
       ],
       "instructions": "Reprendre la description fournie, ou celle tirée du code, et la compléter : hébergeur (provider, y compris souverain), données personnelles portées par chaque flux dans son libellé, flux vers des tiers et leur pays. Chaque flux ajouté sans source se note au journal comme hypothèse."
+    },
+    {
+      "id": "composants",
+      "phase": "cadrage",
+      "label": "Obsolescence et vulnérabilités",
+      "level": "moyen",
+      "after": [
+        "exigences"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le code, un manifeste ou les versions des composants sont connus"
+      },
+      "skills": [
+        "component-lifecycle"
+      ],
+      "inputs": [
+        "infra/**/*",
+        "code/**/*",
+        "donnees/exigences.json"
+      ],
+      "deliverables": [
+        "donnees/composants.json",
+        "composants.md",
+        "donnees/composants.cdx.json"
+      ],
+      "optional": [
+        "donnees/composants.csv"
+      ],
+      "checks": [
+        "component-lifecycle : lifecycle_data.py --status, puis lifecycle_build.py donnees/composants.json --draft --from <dépôt, manifeste ou SBOM>, puis lifecycle_build.py donnees/composants.json : zéro erreur ; non vérifiés dits à la revue"
+      ],
+      "run": [
+        {
+          "skill": "component-lifecycle",
+          "script": "lifecycle_build.py",
+          "args": [
+            "donnees/composants.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin."
     },
     {
       "id": "menaces",
@@ -184,15 +227,16 @@
     {
       "id": "reglementaire",
       "phase": "solutioning",
-      "label": "Obligations DORA et NIS2",
+      "label": "Obligations réglementaires",
       "level": "complexe",
       "after": [
-        "menaces"
+        "menaces",
+        "composants"
       ],
       "facultative": true,
       "auto": {
         "choice": "agent",
-        "why": "à faire si le client est une entité financière (DORA) ou une entité essentielle ou importante (NIS2)"
+        "why": "à faire si le client est une entité financière (DORA), essentielle ou importante (NIS2), ou si la solution est un produit numérique vendu dans l'Union (Cyber Resilience Act), un produit connecté ou un service cloud (Data Act), un service aux consommateurs (accessibilité) ou traite des cartes de paiement (PCI DSS)"
       },
       "skills": [
         "regulatory-compliance"
@@ -201,7 +245,8 @@
       "inputs": [
         "donnees/exigences.json",
         "schemas/architecture.threats.md",
-        "schemas/architecture.wa.md"
+        "schemas/architecture.wa.md",
+        "composants.md"
       ],
       "deliverables": [
         "donnees/reglementaire.json",
@@ -211,7 +256,7 @@
         "donnees/reglementaire.csv"
       ],
       "checks": [
-        "regulatory-compliance : reg_check.py donnees/reglementaire.json --draft --frameworks <dora,nis2> --title <solution> --requirements donnees/exigences.json, obligations évaluées, puis reg_check.py donnees/reglementaire.json --requirements donnees/exigences.json --threats schemas/architecture.threats.json : zéro erreur, chaque écart avec action, propriétaire et échéance"
+        "regulatory-compliance : reg_check.py donnees/reglementaire.json --draft --frameworks <dora,nis2,data-act,cra,accessibilite,pci-dss : ceux qui s'appliquent> --title <solution> --requirements donnees/exigences.json, obligations évaluées, puis reg_check.py donnees/reglementaire.json --requirements donnees/exigences.json --threats schemas/architecture.threats.json : zéro erreur, chaque écart avec action, propriétaire et échéance"
       ],
       "run": [
         {
@@ -226,7 +271,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative, menée en parallèle du RGPD : la proposer quand le client est une banque, une assurance ou un prestataire critique du secteur financier (DORA), ou une entité essentielle ou importante (NIS2) ; l'utilisateur dit si elle est voulue et pour quels textes, sinon skip avec ses mots. Une obligation n'est couverte qu'avec une preuve (exigence, menace traitée, fichier du dossier) ; une obligation qui pèse sur le client et non sur la solution est non applicable, avec sa raison. Propriétaire et échéance d'un écart viennent de l'utilisateur, sinon ce sont des hypothèses notées au journal. Les libellés sont des résumés, pas les textes officiels : le dire à la revue."
+      "instructions": "Étape facultative, menée en parallèle du RGPD : la proposer quand le client est une banque, une assurance ou un prestataire critique du secteur financier (DORA), une entité essentielle ou importante (NIS2), ou que la solution relève du Data Act, du Cyber Resilience Act, de l'accessibilité ou de PCI DSS ; l'utilisateur dit si elle est voulue et pour quels textes, sinon skip avec ses mots. Une obligation n'est couverte qu'avec une preuve (exigence, menace traitée, fichier du dossier) ; une obligation qui pèse sur le client et non sur la solution est non applicable, avec sa raison. Propriétaire et échéance d'un écart viennent de l'utilisateur, sinon ce sont des hypothèses notées au journal. Les libellés sont des résumés, pas les textes officiels : le dire à la revue. Le SBOM de l'étape composants prouve l'inventaire demandé par le Cyber Resilience Act."
     },
     {
       "id": "plan",
@@ -241,7 +286,8 @@
         "schemas/architecture.wa.md",
         "aipd.aipd.md",
         "reglementaire.md",
-        "journal.md"
+        "journal.md",
+        "composants.md"
       ],
       "deliverables": [
         "synthese.md",
