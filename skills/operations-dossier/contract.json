@@ -3,10 +3,12 @@
   "level": "moyen",
   "inputs": [
     "L'architecture retenue (options.json, description cloud ou dossier d'architecture) et le catalogue d'exigences (exigences.json), pour les services et leurs engagements",
-    "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes"
+    "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes",
+    "Pour la réversibilité : description JSON de la sortie (exit_build.py --schema) : cadre du contrat, éléments rendus, étapes, transfert de connaissances"
   ],
   "outputs": [
-    "<nom>.md : dossier d'exploitation (services et engagements avec indisponibilité permise, supervision et alertes, sauvegardes et restauration, astreinte et escalade, fiches réflexes, opérations récurrentes, points ouverts)"
+    "<nom>.md : dossier d'exploitation (services et engagements avec indisponibilité permise, supervision et alertes, sauvegardes et restauration, astreinte et escalade, fiches réflexes, opérations récurrentes, points ouverts)",
+    "<réversibilité>.md : plan de réversibilité (éléments rendus, étapes et chemin critique, transfert, charge, points à régler) ; <réversibilité>.csv : inventaire de ce qui est rendu, relu"
   ],
   "scripts": [
     {
@@ -474,6 +476,408 @@
         "0": "dossier écrit (constats éventuels dans findings)",
         "1": "description invalide ou incohérente (rien n'est écrit), ou constat de gravité haute avec --strict"
       }
+    },
+    {
+      "name": "exit_build.py",
+      "role": "Contrôle la description de la sortie, calcule durée, chemin critique et charge par partie, compare la durée au contrat (et au Data Act pour un service cloud), relève les trous (règles REV-01 à REV-10 : nature oubliée, format propriétaire, donnée sans contrôle ni effacement, connaissance non transférée, sortie jamais répétée) et écrit le plan de réversibilité.",
+      "usage": "uv run scripts/exit_build.py reversibilite.json [--out-dir DOSSIER] [--strict] | --schema",
+      "options": {
+        "reversibilite.json": "description de la sortie",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--strict": "code 1 dès un constat de gravité haute (le plan est écrit quand même)",
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Description de la sortie, validée avant tout traitement, puis identifiants, prédécesseurs et cycles.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "contract",
+            "assets",
+            "steps"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "context": {
+              "type": "string",
+              "minLength": 1,
+              "description": "la solution, ce qui est repris et par qui"
+            },
+            "contract": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "required": [],
+              "properties": {
+                "notice_months": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "préavis, en mois"
+                },
+                "transition_weeks": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "période de transition au contrat, en semaines"
+                },
+                "exit_fees": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "frais de sortie prévus"
+                },
+                "clause": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "article du contrat ou exigence"
+                },
+                "cloud_service": {
+                  "type": "boolean",
+                  "description": "service cloud : durées et frais comparés au Data Act"
+                }
+              }
+            },
+            "assets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "format"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "donnees",
+                      "code",
+                      "configuration",
+                      "documentation",
+                      "acces",
+                      "licence",
+                      "infrastructure"
+                    ]
+                  },
+                  "format": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "format rendu : CSV UTF-8, dépôt Git, PDF..."
+                  },
+                  "open": {
+                    "type": "boolean",
+                    "description": "false : format propriétaire"
+                  },
+                  "conversion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "export ouvert prévu"
+                  },
+                  "volume": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "check": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "ce qui prouve que tout est rendu"
+                  },
+                  "erasure": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "délai et preuve d'effacement chez le sortant"
+                  },
+                  "rights": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "droits d'usage"
+                  }
+                }
+              }
+            },
+            "not_applicable": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "kind",
+                  "why"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "donnees",
+                      "code",
+                      "configuration",
+                      "documentation",
+                      "acces",
+                      "licence",
+                      "infrastructure"
+                    ]
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "who",
+                  "weeks"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "who": {
+                    "enum": [
+                      "sortant",
+                      "client",
+                      "repreneur"
+                    ]
+                  },
+                  "weeks": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "after": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "days": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "sortant": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "client": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "repreneur": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "knowledge": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "topic",
+                  "how",
+                  "days"
+                ],
+                "properties": {
+                  "topic": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "how": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "binôme, atelier, documentation..."
+                  },
+                  "days": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "to": {
+                    "enum": [
+                      "client",
+                      "repreneur"
+                    ]
+                  },
+                  "done_when": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "ce qui prouve l'acquis"
+                  }
+                }
+              }
+            },
+            "continuity": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "engagements de service pendant la sortie"
+            },
+            "rehearsal": {
+              "type": "string",
+              "minLength": 1,
+              "description": "essai d'export et de relecture pendant le contrat"
+            },
+            "acceptance": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "critères de fin"
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Éléments rendus, durée en semaines, chemin critique, jours par partie, constats, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "assets",
+            "weeks",
+            "critical",
+            "days",
+            "findings",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "assets": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "weeks": {
+              "type": "number"
+            },
+            "critical": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "days": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule",
+                  "severity",
+                  "text",
+                  "fix"
+                ],
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "severity": {
+                    "enum": [
+                      "haute",
+                      "moyenne"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fix": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "plan écrit, trous rendus dans findings",
+        "1": "description invalide, étape inconnue ou en cycle : aucun fichier produit ; ou constat de gravité haute avec --strict"
+      }
     }
   ],
   "handoffs": [
@@ -491,6 +895,11 @@
       "to": "architecture-dossier",
       "kind": "skill",
       "when": "joindre le dossier d'exploitation au dossier d'architecture technique"
+    },
+    {
+      "to": "software-selection",
+      "kind": "skill",
+      "when": "le verrouillage d'un progiciel rend la sortie trop longue ou trop chère : le peser avant de choisir"
     },
     {
       "to": "utilisateur",
