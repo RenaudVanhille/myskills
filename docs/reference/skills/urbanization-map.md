@@ -69,7 +69,7 @@ Codes de sortie : 0 impacts calculés et POS cibles écrits (avertissements poss
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **pos-impact** : Options situées dans le POS existant : impacts comptés, redondance signalée, POS cibles écrits et constructibles ; placements faux refusés sans fichier.
+- **pos-impact** : Options situées dans le POS existant : impacts comptés, redondance signalée, POS cibles écrits et constructibles ; placements faux refusés sans fichier ; POS du vault trouvé depuis donnees/options.json, journal à la racine.
 
 ## Fichiers
 

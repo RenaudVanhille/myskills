@@ -228,13 +228,14 @@ def main() -> int:
     out.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     report.update(output=str(out), decision=decision["choice"] if decision else None)
     if args.log and decision:
-        if not (base / "workflow.json").exists():
+        state = from_data(base, "workflow.json")
+        if not state.exists():
             warnings.append("--log : aucun workflow.json dans le dossier, décision non tracée")
         else:
             text = f"Qualification : {CHOICES[decision['choice']]} (note {fmt(total)}/100, recommandation " \
                    f"{CHOICES[recommendation]})"
             logged = run_script("decision-log", "journal.py",
-                                ["log", str(base), args.log, "--kind", "choix", "--by", decision.get("by", "utilisateur"),
+                                ["log", str(state.parent), args.log, "--kind", "choix", "--by", decision.get("by", "utilisateur"),
                                  "--text", text] + (["--why", decision["why"]] if decision.get("why") else []))
             if logged.get("errors"):
                 warnings.append("--log : " + "; ".join(logged["errors"])[:300])

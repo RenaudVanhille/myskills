@@ -466,6 +466,27 @@ def external(folder: Path, state: dict, name: str) -> dict[str, str]:
     return found
 
 
+def received(folder: Path, state: dict, name: str) -> dict[str, str] | None:
+    """Documents reçus (motifs `documents/` du champ `inputs`) d'une étape -> empreinte ; None si elle n'en lit pas."""
+    patterns = [p for p in (stage_definition(state, name) or {}).get("inputs") or [] if p.startswith("documents/")]
+    if not patterns:
+        return None
+    return {path.relative_to(folder).as_posix(): digest(path)
+            for path in sorted({m for p in patterns for m in folder.glob(p)}) if path.is_file()}
+
+
+def received_changes(folder: Path, state: dict, stage: dict) -> list[str]:
+    """Documents ajoutés, modifiés ou retirés depuis le démarrage d'une étape qui les lit : rectificatif, réponses
+    de l'acheteur... Rien pour une étape commencée avant ce suivi (upgrade --apply en prend le point de départ)."""
+    before = stage.get("received")
+    if before is None:
+        return []
+    found = received(folder, state, stage["id"]) or {}
+    return ([f"{f} (ajouté)" for f in found if f not in before]
+            + [f"{f} (modifié)" for f in found if f in before and found[f] != before[f]]
+            + [f"{f} (retiré)" for f in before if f not in found])
+
+
 def external_changes(folder: Path, stage: dict) -> list[str]:
     """Entrées extérieures d'une étape modifiées ou disparues depuis son démarrage."""
     return [f for f, sha in stage.get("external", {}).items()
@@ -1098,6 +1119,9 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
         stage.pop("external", None)
         if found := external(folder, state, stage["id"]):
             stage["external"] = found
+        stage.pop("received", None)
+        if (documents := received(folder, state, stage["id"])) is not None:
+            stage["received"] = documents
     return None
 
 
@@ -1268,6 +1292,10 @@ def upgrade(args, folder: Path, errors: list[str], warnings: list[str]) -> tuple
                 and (found := external(folder, state, stage["id"])):
             stage["external"] = found
             info["external"] += 1
+        if stage["status"] in ("en-cours", "en-revue", "validee") and "received" not in stage \
+                and (documents := received(folder, state, stage["id"])) is not None:
+            stage["received"] = documents
+            info["external"] += 1
     state, info["renamed"] = renumber(folder, state, write=False)
     info["journal"] = render(state, folder) != written
     info["links"] = link_deliverables(folder, state, write=False)
@@ -1362,6 +1390,14 @@ def _run(args, errors: list[str], warnings: list[str]) -> tuple[dict | None, str
                             f"{stage['id']} : entrées extérieures modifiées depuis le démarrage : {', '.join(moved)} ; "
                             "dites-le à l'utilisateur avant sa revue")
     if args.command == "status":
+        # Au seul status : les documents reçus peuvent être lourds (vidéos), inutile d'en refaire l'empreinte à
+        # chaque commande.
+        for stage in state["stages"]:
+            if stage["status"] in ("en-cours", "en-revue", "validee") \
+                    and (moved := received_changes(folder, state, stage)):
+                warnings.append(f"{stage['id']} : documents reçus changés depuis le démarrage : {', '.join(moved)} ; "
+                                "dites-le à l'utilisateur, puis reprenez l'étape s'il le veut "
+                                "(review --decision retour)")
         return state, None
     if args.command == "mode":
         return state, set_mode(args, state, errors)

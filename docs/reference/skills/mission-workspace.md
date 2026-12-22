@@ -18,7 +18,7 @@ Ouvre et suit un espace de travail par mission : un répertoire, un vault Obsidi
 
 - mission.json à la racine de la mission, documents/, le vault Obsidian de la mission (et code/ pour une revue), le workflow de la nature démarré (workflow.json)
 - Dans le vault : la note Mission (type mission) : workflows et étapes, dépôts et commits, référentiels, contrôles de cohérence
-- Rapport : état de la mission et contrôles de cohérence entre livrables (MIS-01 à MIS-09)
+- Rapport : état de la mission et contrôles de cohérence entre livrables (MIS-01 à MIS-10)
 - Avec referentiel.py : dans le vault de la mission, Référentiel/ (notes du référentiel du client) ; dans le référentiel, les notes versées par push --apply
 
 ## Scripts

@@ -424,7 +424,7 @@
                 "external": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "Étapes commencées avant le suivi des entrées extérieures (../) qui reçoivent leur empreinte de départ."
+                  "description": "Suivis d'entrées extérieures (../) ou de documents reçus (documents/) pris sur des étapes commencées avant ce suivi."
                 }
               }
             },
@@ -687,6 +687,14 @@
                       "pattern": "^[0-9a-f]{64}$"
                     },
                     "description": "Entrées prises hors du dossier du workflow (motifs ../ du champ inputs : livrables d'un workflow parent ou voisin) -> empreinte SHA-256, lues au démarrage ; une entrée modifiée depuis donne un avertissement (étape validée : à faire revoir)."
+                  },
+                  "received": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "description": "Documents reçus (motifs documents/ du champ inputs) lus par l'étape -> empreinte SHA-256 au démarrage : un document ajouté, modifié ou retiré ensuite est signalé par status."
                   },
                   "provisional": {
                     "type": "boolean",

@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from inventory import plain, read_inventory  # noqa: E402
 from spec_schema import print_schema, schema_option, validate  # noqa: E402
+from text_tools import from_data  # noqa: E402
 
 CHANGES = {"nouvelle": "à créer", "a-faire-evoluer": "à faire évoluer", "a-remplacer": "à remplacer ou retirer",
            "en-place": "réutilisée telle quelle", "externe": "externe, SaaS"}
@@ -38,15 +39,17 @@ def app_name(app) -> str:
 
 
 def resolve(base: Path, value: str, errors: list[str]) -> Path | None:
-    """Chemin du POS : relatif au .json, ou « vault:<chemin> » dans le vault du workflow
-    (memory.vault de workflow.json, à côté du .json), quand le POS a été versé au vault."""
+    """Chemin du POS : relatif au .json, ou « vault:<chemin> » dans le vault du workflow (memory.vault de
+    workflow.json), quand le POS a été versé au vault. Depuis donnees/, documents/ et workflow.json se lisent à la
+    racine du workflow."""
     if not value.startswith("vault:"):
-        return base / value
+        return from_data(base, value)
+    journal = from_data(base, "workflow.json")
     try:
-        state = json.loads((base / "workflow.json").read_text(encoding="utf-8"))
+        state = json.loads(journal.read_text(encoding="utf-8"))
         return Path(state["memory"]["vault"]) / value.removeprefix("vault:").lstrip("/\\")
     except (OSError, ValueError, KeyError, TypeError):
-        errors.append(f"pos : « {value} » vise le vault, mais {base / 'workflow.json'} n'en déclare pas "
+        errors.append(f"pos : « {value} » vise le vault, mais {journal} n'en déclare pas "
                       "(journal.py init --vault)")
         return None
 

@@ -112,6 +112,9 @@ RULES = {
                "Déposer le fichier ou corriger references dans mission.json."),
     "MIS-09": ("basse", "Dépôt revu sans commit figé",
                "mission.py freeze : la revue porte alors sur un commit connu et se refait à l'identique."),
+    "MIS-10": ("haute", "Document reçu ajouté, modifié ou retiré après sa lecture",
+               "Rectificatif ou réponse du client : reprendre l'étape (journal.py review ETAPE --decision retour), "
+               "ou l'accepter avec la raison de l'utilisateur."),
 }
 DELIVERABLES = ("exigences.json", "options.json", "decision.json", "revue.json", "chiffrage.json",
                 "dossier-architecture.md")
@@ -262,7 +265,8 @@ def workflow_rows(root: Path, mission: dict, warnings: list[str]) -> list[dict]:
         row["todo"] = report.get("todo", [])
         for status in report.get("stages", {}).values():
             row["stages"][status] = row["stages"].get(status, 0) + 1
-        row["modified"] = [w for w in report.get("warnings", []) if "modifiés après validation" in w]
+        row["modified"] = [w for w in report.get("warnings", []) if "modifiés après validation" in w
+                           or "documents reçus changés" in w]
         state = json.loads((folder / workspace.STATE).read_text(encoding="utf-8"))
         row["title"] = state.get("title")
         row["labels"] = {s["id"]: s.get("label") or s["id"] for s in (state.get("definition") or {}).get("stages", [])}
@@ -336,8 +340,10 @@ def coherence(root: Path, mission: dict, flows: list[dict], repos: list[dict], e
             # par son libellé et les fichiers seuls, le titre de la règle disant déjà le reste.
             stage, _, rest = line.partition(" : ")
             outside = "extérieurs " in rest.split(" : ", 1)[0]
-            files = rest.split(" : ", 1)[-1].split(" ;")[0].split(" (")[0]
-            add("MIS-04", where + stage, f"« {flow.get('labels', {}).get(stage, stage)} » : "
+            incoming = rest.startswith("documents reçus")
+            files = rest.split(" : ", 1)[-1].split(" ;")[0]
+            files = files if incoming else files.split(" (")[0]
+            add("MIS-10" if incoming else "MIS-04", where + stage, f"« {flow.get('labels', {}).get(stage, stage)} » : "
                 + ("entrées d'un autre workflow " if outside else "") + files)
     for row in repos:
         if not row["present"]:
@@ -482,7 +488,7 @@ def summary(done: dict) -> str:
         if row["noise"]:
             found.append(f"{count(row['noise'], 'événement retiré', 'événements retirés')} du journal (validations, soumissions...)")
         if row["external"]:
-            found.append(f"entrées ../ suivies pour {count(row['external'], 'étape')}")
+            found.append(f"entrées ../ et documents reçus suivis pour {count(row['external'], 'étape')}")
         if row.get("moved"):
             found.append(f"{count(row['moved'], 'fichier machine rangé', 'fichiers machine rangés')} dans donnees/")
         if row.get("renamed"):
