@@ -1,0 +1,740 @@
+{
+  "skill": "software-selection",
+  "level": "complexe",
+  "inputs": [
+    "Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)",
+    "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
+    "Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance"
+  ],
+  "outputs": [
+    "<nom>.md de la présélection : fiche de recherche, critères, produits retenus, à confirmer et écartés",
+    "<nom>.md : comparaison, adéquation par exigence, dépendance à l'éditeur, questions aux éditeurs",
+    "<nom>.csv : une ligne par exigence et par produit, séparateur point-virgule, relue par le script"
+  ],
+  "scripts": [
+    {
+      "name": "selection_build.py",
+      "role": "Avec --draft, écrit la grille à évaluer depuis le catalogue d'exigences ; sinon contrôle que chaque exigence est évaluée pour chaque produit, avec preuve ou charge ; calcule l'adéquation pondérée par priorité, écarte un produit à qui manque une exigence indispensable, le coût complet sur l'horizon, le risque de dépendance, le classement et les critères qui le renversent ; écrit <nom>.md et <nom>.csv.",
+      "usage": "uv run scripts/selection_build.py progiciels.json --draft --requirements exigences.json --products \"A,B\" [--title TITRE] | progiciels.json [--out-dir DOSSIER] | --schema",
+      "options": {
+        "progiciels.json": "comparaison des produits ; ses chemins sont relatifs à ce fichier",
+        "--draft": "écrit la grille à évaluer, jamais par-dessus un fichier existant",
+        "--requirements": "avec --draft : catalogue d'exigences",
+        "--products": "avec --draft : noms des produits, séparés par des virgules (au moins deux)",
+        "--title": "avec --draft : titre de la comparaison",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON de la comparaison sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Comparaison de produits face aux exigences.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "requirements",
+            "years",
+            "products",
+            "answers"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 1,
+              "description": "défaut €"
+            },
+            "requirements": {
+              "type": "string",
+              "minLength": 1,
+              "description": "exigences.json, relatif à ce fichier"
+            },
+            "years": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 15,
+              "description": "horizon du coût complet"
+            },
+            "rate": {
+              "type": "number",
+              "minimum": 0,
+              "description": "taux journalier moyen"
+            },
+            "maintenance": {
+              "type": "number",
+              "minimum": 0,
+              "description": "maintenance annuelle du spécifique, en % de son coût (défaut 15)"
+            },
+            "weights": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fit",
+                "cost",
+                "independence"
+              ],
+              "properties": {
+                "fit": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cost": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "independence": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "products": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "costs",
+                  "lockin"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "progiciel",
+                      "saas",
+                      "libre",
+                      "specifique"
+                    ]
+                  },
+                  "costs": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "license_year": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "licences ou abonnement par an"
+                      },
+                      "license_once": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "run_year": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "hébergement et exploitation par an"
+                      },
+                      "setup": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "mise en place, montant"
+                      },
+                      "setup_days": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "mise en place, jours"
+                      },
+                      "indexation": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "hausse annuelle, en %"
+                      }
+                    }
+                  },
+                  "lockin": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "donnees": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "interfaces": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "contrat": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "editeur": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "competences": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      },
+                      "souverainete": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "score",
+                          "why"
+                        ],
+                        "properties": {
+                          "score": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5,
+                            "description": "1 : peu de dépendance, 5 : forte"
+                          },
+                          "why": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "answers": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "ref",
+                  "fits"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "exigence"
+                  },
+                  "fits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^_": {}
+                      },
+                      "required": [
+                        "fit"
+                      ],
+                      "properties": {
+                        "fit": {
+                          "enum": [
+                            "standard",
+                            "parametrage",
+                            "specifique",
+                            "absent",
+                            "inconnu"
+                          ]
+                        },
+                        "days": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "charge du spécifique"
+                        },
+                        "why": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "proof": {
+                          "enum": [
+                            "demonstration",
+                            "documentation",
+                            "reference",
+                            "declaratif"
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "document, page ou date de la démonstration"
+                        }
+                      }
+                    },
+                    "description": "produit -> évaluation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Classement, produits écartés, critères qui renversent le classement, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "requirements",
+            "products",
+            "ranking",
+            "rejected",
+            "fragile",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "requirements": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "products": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ranking": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "score",
+                  "fit",
+                  "tco",
+                  "lockin"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "score": {
+                    "type": "number"
+                  },
+                  "fit": {
+                    "type": "number"
+                  },
+                  "tco": {
+                    "type": "number"
+                  },
+                  "lockin": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "rejected": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "produit écarté -> exigences indispensables absentes"
+            },
+            "fragile": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "grille ou comparaison écrite ; inconnus et absence de candidat en avertissement",
+        "1": "description invalide, exigence ou produit non évalué ou inconnu, couverture sans preuve, spécifique sans charge ou sans taux ; aucun fichier produit"
+      }
+    },
+    {
+      "name": "shortlist_build.py",
+      "role": "Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.",
+      "usage": "uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema",
+      "options": {
+        "candidats.json": "présélection : catégorie, critères, candidats",
+        "--draft": "écrit le brouillon, jamais par-dessus un fichier existant",
+        "--requirements": "avec --draft : catalogue d'exigences",
+        "--title": "avec --draft : titre de la présélection",
+        "--today": "date du jour, pour l'âge des vérifications (défaut : aujourd'hui)",
+        "--out-dir": "dossier du fichier produit (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON de la présélection sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Présélection de produits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "category",
+            "client_terms",
+            "criteria",
+            "candidates"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "description": "catégorie générique du logiciel"
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "fonctions clés, en mots du marché"
+            },
+            "client_terms": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "noms du client, du projet, des marques : interdits dans les recherches"
+            },
+            "criteria": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "label",
+                  "kind"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "eliminatoire",
+                      "souhaite"
+                    ]
+                  }
+                }
+              }
+            },
+            "candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "name",
+                  "origin",
+                  "confirmed",
+                  "criteria"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "vendor": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "origin": {
+                    "enum": [
+                      "dossier",
+                      "utilisateur",
+                      "web",
+                      "modele"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "page, document ou personne"
+                  },
+                  "checked_on": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "AAAA-MM-JJ",
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "confirmed": {
+                    "type": "boolean",
+                    "description": "existence et fonctions vérifiées"
+                  },
+                  "criteria": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "enum": [
+                        "oui",
+                        "non",
+                        "inconnu"
+                      ]
+                    },
+                    "description": "critère -> réponse"
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Fiche de recherche (brief), produits retenus, à confirmer et écartés, fichier écrit.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "brief",
+            "retained",
+            "to_confirm",
+            "rejected",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "brief": {
+              "type": "object",
+              "description": "seul contenu qui peut sortir : catégorie, date, recherches, critères"
+            },
+            "retained": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "to_confirm": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rejected": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "produit écarté -> critères manqués"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "brouillon, fiche ou présélection écrite",
+        "1": "description invalide ou laissée au brouillon, terme du client dans la fiche de recherche (recherches et critères), candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit"
+      }
+    }
+  ],
+  "requires": [
+    {
+      "skill": "requirements-catalog",
+      "script": "req_build.py",
+      "why": "valider le catalogue d'exigences contre son schéma",
+      "optional": true
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "requirements-catalog",
+      "kind": "skill",
+      "when": "aucun catalogue d'exigences : l'établir avant de comparer"
+    },
+    {
+      "to": "architecture-options",
+      "kind": "skill",
+      "when": "le produit retenu entre dans une option d'architecture à comparer aux autres"
+    },
+    {
+      "to": "solution-estimate",
+      "kind": "skill",
+      "when": "l'intégration du produit retenu se chiffre en détail"
+    },
+    {
+      "to": "risk-register",
+      "kind": "skill",
+      "when": "une dépendance forte ou une couverture non prouvée devient un risque suivi"
+    },
+    {
+      "to": "utilisateur",
+      "kind": "utilisateur",
+      "when": "un prix manque ou les poids des critères ne sont pas donnés"
+    }
+  ]
+}

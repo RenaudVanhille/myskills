@@ -1,0 +1,68 @@
+{
+ "title": "Gestion des dossiers",
+ "category": "gestion de dossiers",
+ "keywords": [
+  "dossiers assur'azur"
+ ],
+ "client_terms": [
+  "Assur'Azur",
+  "Projet Mistral"
+ ],
+ "criteria": [
+  {
+   "id": "HEB",
+   "label": "Données hébergées dans l'Union européenne",
+   "kind": "eliminatoire"
+  },
+  {
+   "id": "EF-002",
+   "label": "Signer en ligne",
+   "kind": "eliminatoire"
+  },
+  {
+   "id": "EF-001",
+   "label": "Créer un dossier",
+   "kind": "souhaite"
+  }
+ ],
+ "candidates": [
+  {
+   "name": "Alpha",
+   "origin": "web",
+   "confirmed": true,
+   "criteria": {
+    "HEB": "oui",
+    "EF-002": "oui"
+   },
+   "checked_on": "2026-12-01"
+  },
+  {
+   "name": "Bêta",
+   "origin": "dossier",
+   "confirmed": true,
+   "criteria": {
+    "HEB": "oui"
+   },
+   "source": "cahier des charges p. 3",
+   "checked_on": "2026-03-01"
+  },
+  {
+   "name": "Gamma",
+   "origin": "utilisateur",
+   "confirmed": true,
+   "criteria": {
+    "HEB": "non"
+   },
+   "source": "devis reçu",
+   "checked_on": "2026-12-10"
+  },
+  {
+   "name": "Delta",
+   "origin": "modele",
+   "confirmed": false,
+   "criteria": {
+    "EF-02": "oui"
+   }
+  }
+ ]
+}

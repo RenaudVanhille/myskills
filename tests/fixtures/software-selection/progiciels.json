@@ -1,0 +1,193 @@
+{
+ "title": "Gestion des dossiers",
+ "requirements": "exigences.json",
+ "years": 5,
+ "rate": 600,
+ "products": [
+  {
+   "id": "alpha",
+   "name": "Alpha",
+   "kind": "saas",
+   "costs": {
+    "license_year": 40000,
+    "setup_days": 60,
+    "indexation": 3
+   },
+   "lockin": {
+    "donnees": {
+     "score": 3,
+     "why": "noté en atelier"
+    },
+    "interfaces": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "contrat": {
+     "score": 4,
+     "why": "noté en atelier"
+    },
+    "editeur": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "competences": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "souverainete": {
+     "score": 4,
+     "why": "noté en atelier"
+    }
+   }
+  },
+  {
+   "id": "beta",
+   "name": "Bêta",
+   "kind": "progiciel",
+   "costs": {
+    "license_once": 80000,
+    "run_year": 15000,
+    "setup_days": 90
+   },
+   "lockin": {
+    "donnees": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "interfaces": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "contrat": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "editeur": {
+     "score": 3,
+     "why": "noté en atelier"
+    },
+    "competences": {
+     "score": 3,
+     "why": "noté en atelier"
+    },
+    "souverainete": {
+     "score": 1,
+     "why": "noté en atelier"
+    }
+   }
+  },
+  {
+   "id": "developpement",
+   "name": "Développement",
+   "kind": "specifique",
+   "costs": {
+    "run_year": 12000
+   },
+   "lockin": {
+    "donnees": {
+     "score": 1,
+     "why": "noté en atelier"
+    },
+    "interfaces": {
+     "score": 1,
+     "why": "noté en atelier"
+    },
+    "contrat": {
+     "score": 1,
+     "why": "noté en atelier"
+    },
+    "editeur": {
+     "score": 1,
+     "why": "noté en atelier"
+    },
+    "competences": {
+     "score": 2,
+     "why": "noté en atelier"
+    },
+    "souverainete": {
+     "score": 1,
+     "why": "noté en atelier"
+    }
+   }
+  }
+ ],
+ "answers": [
+  {
+   "ref": "EF-001",
+   "fits": {
+    "alpha": {
+     "fit": "standard",
+     "proof": "documentation",
+     "source": "guide p. 4"
+    },
+    "beta": {
+     "fit": "standard",
+     "proof": "demonstration",
+     "source": "démo du 3 mars"
+    },
+    "developpement": {
+     "fit": "specifique",
+     "days": 80,
+     "why": "à construire"
+    }
+   }
+  },
+  {
+   "ref": "EF-002",
+   "fits": {
+    "alpha": {
+     "fit": "standard",
+     "proof": "declaratif",
+     "source": "fiche produit"
+    },
+    "beta": {
+     "fit": "absent",
+     "why": "aucun module de signature"
+    },
+    "developpement": {
+     "fit": "specifique",
+     "days": 40,
+     "why": "service de signature à intégrer"
+    }
+   }
+  },
+  {
+   "ref": "EF-003",
+   "fits": {
+    "alpha": {
+     "fit": "inconnu"
+    },
+    "beta": {
+     "fit": "standard",
+     "proof": "documentation",
+     "source": "guide p. 9"
+    },
+    "developpement": {
+     "fit": "specifique",
+     "days": 5,
+     "why": "export simple"
+    }
+   }
+  },
+  {
+   "ref": "INTE-01",
+   "fits": {
+    "alpha": {
+     "fit": "parametrage",
+     "proof": "documentation",
+     "source": "guide p. 30"
+    },
+    "beta": {
+     "fit": "standard",
+     "proof": "documentation",
+     "source": "guide p. 12"
+    },
+    "developpement": {
+     "fit": "specifique",
+     "days": 10,
+     "why": "connecteur"
+    }
+   }
+  }
+ ]
+}

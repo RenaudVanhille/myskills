@@ -1,0 +1,33 @@
+{
+ "title": "Gestion des dossiers",
+ "requirements": [
+  {
+   "id": "EF-001",
+   "title": "Créer un dossier",
+   "text": "Créer un dossier.",
+   "priority": "indispensable",
+   "derived": "exemple"
+  },
+  {
+   "id": "EF-002",
+   "title": "Signer en ligne",
+   "text": "Signer en ligne.",
+   "priority": "indispensable",
+   "derived": "exemple"
+  },
+  {
+   "id": "EF-003",
+   "title": "Exporter en tableur",
+   "text": "Exporter en tableur.",
+   "priority": "souhaitable",
+   "derived": "exemple"
+  },
+  {
+   "id": "INTE-01",
+   "title": "Se connecter à l'annuaire",
+   "text": "Se connecter à l'annuaire.",
+   "priority": "importante",
+   "derived": "exemple"
+  }
+ ]
+}
