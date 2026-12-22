@@ -366,6 +366,9 @@
       "contains": {"pos.drawio": ["Plan d'occupation des sols du SI : assurance", "container=1",
                                   "fillColor=#fee2e2", "Gestion vie", "Légende", "name=\"Opérations\""]}
     },
+    {"id": "export-drawio-bloque", "skill": "diagram-export", "_note": "draw.io bloqué après un échec de capture (UnknownVizError) : arrêté et relancé aussitôt, abandon avec un message clair après six essais.",
+      "steps": [{"script": "{fixtures}/drawio_bloque.py", "args": ["{skills}/diagram-export", "{out}"], "exit": 0,
+        "report": {"recovered": 2, "recovered_error": "", "stopped": 6, "fast": true}, "report_contains": {"message": "machine trop chargée"}}]},
     {
       "id": "export-drawio",
       "skill": "diagram-export",
