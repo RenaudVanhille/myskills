@@ -149,6 +149,28 @@ def upload(port: int, name: str, data: bytes, headers: dict | None = None) -> tu
         return code, {}
 
 
+def slow_refusal(port: int, name: str, size: int, want: int) -> bool:
+    """Dépôt refusé alors que le corps est encore en route : la réponse arrive, et la connexion ressert."""
+    path, again = "/_myskills/api/depot?nom=" + name, "/_myskills/api/arbre"
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    try:
+        conn.putrequest("PUT", path)
+        for key, value in ((relay.HEADER, relay.sign(KEY.encode(), "PUT", path)), ("X-Myskills-Depot", "1"), ("Content-Length", str(size))):
+            conn.putheader(key, value)
+        conn.endheaders()
+        for part in (size // 2, size - size // 2):
+            conn.send(b"x" * part)
+            time.sleep(0.3)
+        response = conn.getresponse()
+        response.read()
+        conn.request("GET", again, headers={relay.HEADER: relay.sign(KEY.encode(), "GET", again)})
+        return response.status == want and conn.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
 def check_files(port: int, mission: Path) -> None:
     """Fichiers de la mission : page et boutons, arborescence sans caché ni lien, lecture bornée, dépôt de documents."""
     code, headers, page = call(port, "GET", "/_myskills/fichiers", headers={"Accept": "text/html"})
@@ -188,6 +210,8 @@ def check_files(port: int, mission: Path) -> None:
     expect("dépôt d'un exécutable accepté", upload(port, "outil.exe", b"MZ")[0] == 415)
     expect("dépôt trop gros accepté", upload(port, "gros.pdf", b"x" * (1024 * 1024 + 1))[0] == 413)
     expect("dépôt vide accepté", upload(port, "vide.pdf", b"")[0] == 400)
+    for name, size, want in (("lent.pdf", 1024 * 1024 + 1, 413), ("lent.exe", 300_000, 415)):
+        expect(f"dépôt refusé ({want}) : motif non reçu pendant l'envoi, ou connexion inutilisable", slow_refusal(port, name, size, want))
 
 
 def photo_call(port: int, action: str, query: str, headers: dict | None = None) -> tuple[int, dict]:
