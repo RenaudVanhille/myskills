@@ -188,21 +188,11 @@ def tech_of(comp: dict) -> str:
 
 
 def layout(option: dict) -> list[dict]:
-    """Description draw.io d'une option : colonnes par profondeur des flux, de gauche à droite."""
-    ids = [c["id"] for c in option["components"]]
-    depth = {i: 0 for i in ids}
-    for _ in range(len(ids)):  # plus long chemin, borné : un cycle ne boucle pas
-        for flow in option.get("flows", []):
-            if flow["from"] in depth and flow["to"] in depth and flow["to"] != flow["from"]:
-                depth[flow["to"]] = max(depth[flow["to"]], min(depth[flow["from"]] + 1, len(ids) - 1))
-    rows: dict[int, int] = {}
+    """Description draw.io d'une option, sans position : drawio_build.py place les composants dans le sens des flux."""
     elements = []
     for comp in option["components"]:
-        col = depth[comp["id"]]
         label = comp["label"] + (f"\n({tech_of(comp)})" if comp.get("tech") else "")
-        elements.append({"id": comp["id"], "role": comp.get("role", "system"), "label": label,
-                         "row": rows.get(col, 0), "col": col})
-        rows[col] = rows.get(col, 0) + 1
+        elements.append({"id": comp["id"], "role": comp.get("role", "system"), "label": label})
     for flow in option.get("flows", []):
         edge = {"from": flow["from"], "to": flow["to"]}
         if flow.get("label"):

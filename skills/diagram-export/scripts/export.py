@@ -32,6 +32,7 @@ import sys
 import struct
 import tempfile
 from contextlib import contextmanager
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -97,9 +98,14 @@ def cache_dir() -> Path:
 
 # --- draw.io -----------------------------------------------------------------
 
-# Premier numéro de page de --page-index : 0 avant draw.io Desktop 27.0.2, 1 depuis. Un export en
-# base 0 refusé (« pages are numbered from 1 ») fait passer en base 1 pour le reste du traitement.
-PAGE_BASE = [0]
+def page_first(xml: str, index: int) -> str:
+    """Le même fichier, la page index (à partir de 0) mise en tête : draw.io exporte la première sans --page-index,
+    dont la numérotation change selon la version (de 0 avant 27.0.2, de 1 depuis, où 0 rend la page 1 sans erreur)."""
+    root = ET.fromstring(xml)
+    page = root.findall("diagram")[index]
+    root.remove(page)
+    root.insert(0, page)
+    return ET.tostring(root, encoding="unicode")
 
 
 def export_drawio(src: Path, out: Path, fmt: str, scale: float, transparent: bool) -> list[Path]:
@@ -125,15 +131,12 @@ def export_drawio(src: Path, out: Path, fmt: str, scale: float, transparent: boo
         offline = {k: DEAD_PROXY for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
         offline |= {"NO_PROXY": "", "no_proxy": ""}
 
-        def page() -> list[str]:
-            return ["--all-pages"] if fmt == "pdf" else ["--page-index", str(index - 1 + PAGE_BASE[0])]
-        try:
-            run(cmd + page() + tail, env=offline)
-        except ExportError as error:
-            if fmt == "pdf" or PAGE_BASE[0] or "numbered from 1" not in str(error):
-                raise
-            PAGE_BASE[0] = 1
-            run(cmd + page() + tail, env=offline)
+        with tempfile.TemporaryDirectory() as folder:
+            if index > 1:
+                source = Path(folder) / src.name
+                source.write_text(page_first(xml, index - 1), encoding="utf-8")
+                tail[-1] = str(source)
+            run(cmd + (["--all-pages"] if fmt == "pdf" else []) + tail, env=offline)
         if not target.is_file():
             raise ExportError("draw.io n'a rien produit (fichier vide ou XML invalide ?)")
         if fmt == "png":

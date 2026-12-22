@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from skill_paths import export_image  # noqa: E402
+from diagram_layout import place_elements, route  # noqa: E402
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
 ROLES = {
@@ -36,7 +37,7 @@ ROLES = {
 }
 FONTS = {"excalifont": 5, "nunito": 6, "helvetica": 2}
 TEXT, ARROW = "#1f2937", "#374151"
-W, H, GAP_X, GAP_Y = 180, 80, 120, 100
+W, H = 180, 80
 
 
 class Scene:
@@ -64,8 +65,10 @@ class Scene:
         w, h = text_size(text, size)
         if container is not None:
             if container["type"] == "arrow":
-                px, py = container["points"][-1]
-                x, y = container["x"] + px / 2 - w / 2, container["y"] + py / 2 - h / 2
+                # Au milieu du segment central.
+                points = container["points"]
+                (ax, ay), (bx, by) = points[(len(points) - 1) // 2], points[(len(points) - 1) // 2 + 1]
+                x, y = container["x"] + (ax + bx) / 2 - w / 2, container["y"] + (ay + by) / 2 - h / 2
             else:
                 x = container["x"] + (container["width"] - w) / 2
                 y = container["y"] + (container["height"] - h) / 2
@@ -110,11 +113,24 @@ def build(spec: dict) -> tuple[dict, list[str], list[str]]:
     nodes = [i for i in items if "from" not in i]
     arrows = [i for i in items if "from" in i]
 
+    # Mise en page commune avec drawio_build.py : positions gardées, ou calculées par le script.
+    known, sizes = {}, {}
     for item in nodes:
-        eid = str(item.get("id") or f"n{len(shapes) + 1}")
-        if eid in shapes:
+        eid = str(item.get("id") or f"n{len(known) + 1}")
+        if eid in known:
             errors.append(f"Identifiant en double : {eid}")
             continue
+        label, size = str(item.get("label", "")), int(item.get("fontSize", 16))
+        tw, th = text_size(label, size) if label else (0, 0)
+        known[eid] = {**item, "id": eid}
+        sizes[eid] = (float(item.get("w", max(W, tw + 40))), float(item.get("h", max(H, th + 30))))
+    links = [(str(a["from"]), str(a.get("to")), text_size(str(a.get("label", "")), 14)[0]) for a in arrows
+             if str(a["from"]) in known and str(a.get("to")) in known]
+    names = [str(a.get("label", "")) for a in arrows if str(a["from"]) in known and str(a.get("to")) in known]
+    places, auto = place_elements(list(known.values()), links, sizes,
+                                  lambda node: text_size(str(node.get("label", "")), 14)[0], errors)
+
+    for eid, item in known.items():
         role = item.get("role", "system")
         if role not in ROLES:
             errors.append(f"{eid} : rôle inconnu « {role} » ({', '.join(ROLES)})")
@@ -122,14 +138,7 @@ def build(spec: dict) -> tuple[dict, list[str], list[str]]:
         fill, stroke, shape, stroke_style, _ = ROLES[role]
         label = str(item.get("label", ""))
         size = int(item.get("fontSize", 16))
-        tw, th = text_size(label, size) if label else (0, 0)
-        w = float(item.get("w", max(W, tw + 40)))
-        h = float(item.get("h", max(H, th + 30)))
-        if "x" in item and "y" in item:
-            x, y = float(item["x"]), float(item["y"])
-        else:
-            x = float(item.get("col", 0)) * (W + GAP_X)
-            y = float(item.get("row", 0)) * (H + GAP_Y)
+        x, y, w, h = places[eid]
         if role == "note":
             shapes[eid] = scene.text(eid, label, x, y, size, align="left")
             continue
@@ -149,7 +158,13 @@ def build(spec: dict) -> tuple[dict, list[str], list[str]]:
     # Les zones passent derrière les autres formes.
     zones = {str(n.get("id")) for n in nodes if n.get("role") == "zone"}
     zones |= {f"{z}-label" for z in zones}
-    scene.elements.sort(key=lambda e: 0 if e["id"] in zones else 1)
+    area = {e["id"]: -e["width"] * e["height"] for e in scene.elements}
+    scene.elements.sort(key=lambda e: area[e["id"].removesuffix("-label")] if e["id"] in zones else 1)
+    rects = {eid: {"rect": places[eid], "group": known[eid].get("role") == "zone"} for eid in shapes}
+    ways = iter(route(rects, [(a, b) for a, b, _ in links],
+                      [(e["x"], e["y"], e["width"], e["height"]) for e in scene.elements
+                       if e["id"] in zones and e["type"] == "text"],
+                      [text_size(label, 14) if label else (0, 0) for label in names]) if auto else [None] * len(links))
 
     for index, item in enumerate(arrows, 1):
         eid = str(item.get("id") or f"a{index}")
@@ -157,19 +172,29 @@ def build(spec: dict) -> tuple[dict, list[str], list[str]]:
         if not start or not end:
             errors.append(f"Flèche {eid} : forme inconnue ({item.get('from')} -> {item.get('to')})")
             continue
-        sx, sy = border_point(start, end["x"] + end["width"] / 2, end["y"] + end["height"] / 2)
-        ex, ey = border_point(end, start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
+        # Les flèches vont droit, sauf quand le script a placé les formes et qu'il faut en contourner une.
+        way = next(ways)
+        bends = way["points"] if way else []
+        nx, ny = bends[0] if bends else (end["x"] + end["width"] / 2, end["y"] + end["height"] / 2)
+        px, py = bends[-1] if bends else (start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
+        sx, sy = border_point(start, nx, ny)
+        ex, ey = border_point(end, px, py)
+        trace = [[round(x - sx, 2), round(y - sy, 2)] for x, y in [(sx, sy), *bends, (ex, ey)]]
+        wide = max(x for x, _ in trace) - min(x for x, _ in trace)
+        high = max(y for _, y in trace) - min(y for _, y in trace)
         dashed = item.get("style") == "async"
-        arrow = scene.base("arrow", eid, sx, sy, abs(ex - sx), abs(ey - sy),
+        arrow = scene.base("arrow", eid, sx, sy, wide, high,
                            strokeColor=ARROW, strokeStyle="dashed" if dashed else "solid",
-                           roundness={"type": 2}, points=[[0, 0], [round(ex - sx, 2), round(ey - sy, 2)]],
+                           roundness=None if bends else {"type": 2}, points=trace,
                            lastCommittedPoint=None, startArrowhead=None, endArrowhead="arrow",
                            startBinding={"elementId": start["id"], "focus": 0, "gap": 4},
                            endBinding={"elementId": end["id"], "focus": 0, "gap": 4}, elbowed=False)
         start["boundElements"].append({"type": "arrow", "id": eid})
         end["boundElements"].append({"type": "arrow", "id": eid})
         if item.get("label"):
-            scene.text(f"{eid}-label", str(item["label"]), 0, 0, 14, container=arrow)
+            text = scene.text(f"{eid}-label", str(item["label"]), 0, 0, 14, container=arrow)
+            if way and way.get("at"):  # place libre trouvée sur la flèche
+                text["x"], text["y"] = (round(c - s / 2, 2) for c, s in zip(way["at"], (text["width"], text["height"])))
 
     boxes = [e for e in scene.elements if e["type"] in ("rectangle", "ellipse", "diamond")
              and e["id"] not in zones]
