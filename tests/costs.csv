@@ -723,3 +723,14 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-20T20:20:14,apres-correctif-restitution,88681c9,workflow-restitution,architecture-workflow,agent,True,12,0.2095,20,45005,362095,6060,0,46,0.67,haiku=0.000 sonnet=0.209,
 2026-12-20T20:20:14,apres-correctif-restitution,88681c9,workflow-restitution,architecture-workflow,agent,False,8,0.1092,14,26712,188555,2323,0,22,0.0,haiku=0.000 sonnet=0.109,
 2026-12-20T20:21:19,diag-restitution-2,88681c9,workflow-restitution,architecture-workflow,agent,True,14,0.2362,26,46098,527738,6801,0,58,0.67,haiku=0.000 sonnet=0.236,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/documents,architecture-workflow,agent,True,11,0.1626,18,46936,295745,1568,0,26,,sonnet=0.163,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/depouillement+exigences,architecture-workflow,agent,True,18,0.2654,34,52222,745354,6027,0,51,,sonnet=0.265,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/qualification+questions+dimensionnement+phases+progiciel,architecture-workflow,agent,True,1,1.551,4,3294,64629,990,4,6,,opus=0.982 sonnet=0.569,general-purpose=4
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,13,0.1213,26,17488,459776,3152,0,32,,sonnet=0.121,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/secteur,architecture-workflow,agent,True,9,0.0924,18,14507,317269,2433,0,23,,sonnet=0.092,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/architectures,architecture-workflow,agent,True,1,1.0009,4,2278,50209,1518,1,9,,opus=0.881 sonnet=0.120,general-purpose=1
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/schemas,architecture-workflow,agent,True,11,0.1142,22,19678,412205,2372,0,37,,sonnet=0.114,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/reprise+revue+exploitation+backend+conformite,architecture-workflow,agent,True,4,1.8489,8,5328,211956,2184,6,14,,opus=0.733 sonnet=1.116,general-purpose=4 myskills:architecture-reviewer=1 myskills:backend-estimator=1
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,11,0.1078,22,16424,413087,2540,0,29,,sonnet=0.108,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,6,0.0523,12,6265,188860,1776,0,17,,sonnet=0.052,
+2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente,architecture-workflow,agent,False,85,5.3168,168,184420,3159090,24560,11,244,0.48,opus=2.596 sonnet=2.720,

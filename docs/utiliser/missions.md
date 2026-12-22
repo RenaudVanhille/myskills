@@ -87,6 +87,15 @@ devient moins cher. Sans demande de votre part, l'étape est sautée sans
 question. Après le chiffrage détaillé de l'option retenue, `variantes.md`
 reprend la même comparaison avec ses chiffres définitifs.
 
+## Choisir les étapes facultatives en une fois
+
+Dans une avant-vente, l'agent ne vous demande pas chaque étape facultative à
+son tour : après le go / no-go et les exigences, il vous les propose toutes
+en une question, avec son avis sur chacune. Celles que vous refusez sont
+sautées, celles que vous retenez démarrent sans nouvelle question. Vous
+pouvez laisser une étape en suspens ou changer d'avis plus tard :
+« finalement, ajoute le planning ».
+
 ## Avancer seul : le mode hypothèses
 
 Pour obtenir vite une première version complète (une avant-vente par

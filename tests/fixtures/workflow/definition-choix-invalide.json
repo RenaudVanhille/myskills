@@ -1,0 +1,129 @@
+{
+  "name": "choix",
+  "title": "Choix groupé",
+  "plan": {
+    "after": [
+      "cadrage"
+    ]
+  },
+  "stages": [
+    {
+      "id": "cadre",
+      "label": "Cadrage",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "cadre.md"
+      ],
+      "instructions": "Écrire la note."
+    },
+    {
+      "id": "socle",
+      "label": "Socle",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "socle.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "cadre"
+      ]
+    },
+    {
+      "id": "audit",
+      "label": "Audit",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "audit.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "cadre"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "start",
+        "why": "toujours utile"
+      }
+    },
+    {
+      "id": "mesure",
+      "label": "Mesure",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "mesure.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "cadre"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "si une volumétrie est donnée"
+      }
+    },
+    {
+      "id": "essai",
+      "label": "Essai",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "essai.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "socle"
+      ],
+      "facultative": true
+    },
+    {
+      "id": "variante",
+      "label": "Variante",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "variante.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "socle"
+      ],
+      "facultative": true,
+      "on_request": true
+    },
+    {
+      "id": "bilan",
+      "label": "Bilan",
+      "level": "moyen",
+      "skills": [
+        "decision-log"
+      ],
+      "deliverables": [
+        "bilan.md"
+      ],
+      "instructions": "Écrire la note.",
+      "after": [
+        "audit",
+        "mesure",
+        "essai",
+        "variante"
+      ]
+    }
+  ]
+}
