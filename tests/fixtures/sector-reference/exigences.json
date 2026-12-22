@@ -1,0 +1,20 @@
+{
+ "requirements": [
+  {
+   "id": "EF-001",
+   "title": "Suivre les retards",
+   "text": "Le voyageur reçoit une alerte de perturbation."
+  },
+  {
+   "id": "ENF-001",
+   "title": "Validation",
+   "text": "Valider un titre hors connexion pendant deux heures."
+  },
+  {
+   "id": "EF-009",
+   "title": "Remboursement",
+   "text": "rembourser un billet",
+   "status": "retiree"
+  }
+ ]
+}

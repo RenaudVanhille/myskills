@@ -793,6 +793,16 @@
    "match": "Registre des risques d'un projet ou d'une offre : probabilité, impact en jours ou en euros, réponse, propriétaire et risque résiduel. Le script contrôle le registre, calcule l'exposition, la matrice probabilité-impact et la provision pour risques (espérance et P80 par simulation) en pourcentage du coût de réalisation. À utiliser pour un registre ou une matrice des risques, ou pour justifier la provision pour risques d'un chiffrage."
   },
   {
+   "name": "sector-reference",
+   "level": "moyen",
+   "description": "Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du SI, exigences souvent oubliées comparées au catalogue du client, pointes de charge et textes applicables avec leur date.",
+   "inputs": [
+    "Secteur fourni (references/secteurs/) ou fichier de secteur au même format : vocabulaire, domaines, questions du métier, pointes de charge, textes datés",
+    "Facultatif : exigences.json (requirements-catalog) pour repérer les thèmes oubliés"
+   ],
+   "match": "Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du SI, exigences souvent oubliées comparées au catalogue du client, pointes de charge et textes applicables avec leur date. Transport de voyageurs fourni ; un autre secteur s'ajoute par un fichier de données. À utiliser quand le client est d'un secteur que l'équipe connaît peu ou pour vérifier que rien du métier ne manque."
+  },
+  {
    "name": "software-selection",
    "level": "complexe",
    "description": "Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs.",

@@ -27,7 +27,7 @@ LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "d
                                "c4-architecture", "capacity-sizing", "cloud-cost", "component-lifecycle", "data-migration", "data-model", "data-protection", "decision-log",
                                "design-system", "domain-design", "ecodesign-review", "markdown-publish", "meeting-notes", "migration-assessment",
                                "mission-workspace", "mockup-to-html", "operations-dossier", "process-diagram", "regulatory-compliance",
-                               "requirements-catalog", "risk-register", "software-selection",
+                               "requirements-catalog", "risk-register", "sector-reference", "software-selection",
                                "solution-estimate", "spec-pack", "tender-response", "test-plan", "threat-model",
                                "transition-roadmap", "well-architected-review"],
              "workflow_chart.py": ["decision-log"],

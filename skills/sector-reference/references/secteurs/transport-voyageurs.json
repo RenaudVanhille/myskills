@@ -1,0 +1,365 @@
+{
+ "id": "transport-voyageurs",
+ "title": "Transport de voyageurs",
+ "date": "2026-12-21",
+ "scope": "opérateurs ferroviaires, urbains et routiers de voyageurs, autorités organisatrices, distributeurs et services de mobilité (MaaS) ; France et Union européenne",
+ "terms": {
+  "AOM": "Autorité organisatrice de la mobilité : collectivité qui organise et finance les transports de son territoire.",
+  "ART": "Autorité de régulation des transports : règle les litiges d'accès aux données et aux canaux de vente.",
+  "MaaS": "Service qui réunit dans une même application l'information, la réservation et le paiement de plusieurs moyens de transport.",
+  "SNM": "Service numérique multimodal : nom donné au MaaS dans le code des transports.",
+  "PAN": "Point d'accès national aux données de transport (transport.data.gouv.fr).",
+  "GTFS": "Format de fichiers très répandu pour publier horaires, arrêts et lignes ; sa variante GTFS-RT porte le temps réel.",
+  "NeTEx": "Norme européenne d'échange des réseaux, horaires et tarifs.",
+  "SIRI": "Norme européenne d'échange des informations en temps réel (passages, perturbations, véhicules).",
+  "OSDM": "Interface ouverte pour l'offre, la réservation et le service après-vente des billets de train.",
+  "Transmodel": "Modèle de données européen de référence du transport public, dont NeTEx et SIRI sont tirés.",
+  "SAE": "Système d'aide à l'exploitation : suit les véhicules et régule le trafic.",
+  "SIV": "Système d'information voyageurs : écrans, annonces, application.",
+  "Course": "Un trajet daté d'un véhicule sur une ligne, avec ses arrêts et ses heures.",
+  "Correspondance": "Passage d'un véhicule à un autre au cours d'un même voyage.",
+  "Titre": "Droit de voyager : billet, abonnement, carte ; à distinguer de son support (carte, téléphone, papier).",
+  "Validation": "Contrôle du titre à l'entrée du réseau ou du véhicule, souvent sans réseau de communication.",
+  "Post-paiement": "Voyages enregistrés puis facturés après coup, au meilleur tarif.",
+  "PMR": "Personne à mobilité réduite."
+ },
+ "domains": [
+  {
+   "name": "Offre et production",
+   "blocks": [
+    {
+     "name": "Plan de transport",
+     "functions": [
+      "Réseau, arrêts et points d'intérêt",
+      "Horaires et calendriers",
+      "Roulements des véhicules et des agents"
+     ]
+    },
+    {
+     "name": "Exploitation",
+     "functions": [
+      "Suivi et régulation du trafic",
+      "Gestion des perturbations et des substitutions",
+      "Maintenance du matériel roulant"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Information voyageurs",
+   "blocks": [
+    {
+     "name": "Avant le voyage",
+     "functions": [
+      "Recherche d'itinéraires",
+      "Affluence prévue",
+      "Accessibilité du trajet"
+     ]
+    },
+    {
+     "name": "Pendant le voyage",
+     "functions": [
+      "Prochains passages",
+      "Alertes et solutions de remplacement",
+      "Annonces et écrans"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Distribution et billettique",
+   "blocks": [
+    {
+     "name": "Vente",
+     "functions": [
+      "Catalogue de tarifs et de réductions",
+      "Réservation et placement",
+      "Paiement",
+      "Échange et remboursement"
+     ]
+    },
+    {
+     "name": "Titres",
+     "functions": [
+      "Émission et support",
+      "Validation, y compris hors connexion",
+      "Contrôle à bord",
+      "Lutte contre la fraude"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Relation client",
+   "blocks": [
+    {
+     "name": "Compte",
+     "functions": [
+      "Profil et droits à réduction",
+      "Abonnements et fidélité",
+      "Assistance PMR"
+     ]
+    },
+    {
+     "name": "Après le voyage",
+     "functions": [
+      "Réclamations",
+      "Indemnisation des retards",
+      "Objets trouvés"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Partenaires et données",
+   "blocks": [
+    {
+     "name": "Écosystème",
+     "functions": [
+      "Ouverture des données au point d'accès national",
+      "Vente par des distributeurs tiers",
+      "Répartition des recettes"
+     ]
+    },
+    {
+     "name": "Pilotage",
+     "functions": [
+      "Fréquentation et comptage",
+      "Reporting à l'autorité organisatrice"
+     ]
+    }
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "TV-01",
+   "theme": "Perturbations",
+   "question": "Que voit et que peut faire le voyageur quand son trajet est supprimé ou retardé ?",
+   "why": "C'est le moment où le service est le plus utilisé et le plus jugé.",
+   "keywords": "perturb|retard|suppress|annul|alerte|substitution",
+   "texts": [
+    "voyageurs-ferroviaires"
+   ]
+  },
+  {
+   "id": "TV-02",
+   "theme": "Validation hors connexion",
+   "question": "Un titre se valide-t-il et se contrôle-t-il sans réseau, et combien de temps ?",
+   "why": "Tunnels, bus et contrôles à bord n'ont pas toujours de réseau.",
+   "keywords": "hors connexion|hors ligne|offline|sans reseau|mode degrade"
+  },
+  {
+   "id": "TV-03",
+   "theme": "Temps réel",
+   "question": "Quelle fraîcheur pour les prochains passages, et qu'affiche-t-on si la source se tait ?",
+   "why": "Une heure fausse fait plus de tort qu'une absence d'heure.",
+   "keywords": "temps reel|gtfs-rt|siri|prochain passage|fraicheur",
+   "texts": [
+    "donnees-multimodales"
+   ]
+  },
+  {
+   "id": "TV-04",
+   "theme": "Référentiel des arrêts",
+   "question": "Qui fait foi pour les arrêts, gares et lignes, et avec quels identifiants ?",
+   "why": "Deux systèmes qui nomment un arrêt autrement cassent itinéraires et ventes.",
+   "keywords": "referentiel des arrets|identifiant d.arret|netex|gtfs|point d.arret",
+   "texts": [
+    "donnees-multimodales"
+   ]
+  },
+  {
+   "id": "TV-05",
+   "theme": "Ouverture des données",
+   "question": "Quelles données sont publiées au point d'accès national, dans quels formats et par qui ?",
+   "why": "C'est une obligation, pas une option du projet.",
+   "keywords": "open data|point d.acces national|netex|donnees ouvertes|transport.data",
+   "texts": [
+    "donnees-multimodales",
+    "telematique-ferroviaire"
+   ]
+  },
+  {
+   "id": "TV-06",
+   "theme": "Vente par des tiers",
+   "question": "Un distributeur ou un MaaS peut-il vendre les titres, par quelle interface et à quelles conditions ?",
+   "why": "Le code des transports ouvre ce canal ; l'ajouter après coup touche tarifs et recettes.",
+   "keywords": "distributeur|vente par des tiers|maas|osdm|canal de vente|partenaire",
+   "texts": [
+    "services-numeriques-multimodaux",
+    "telematique-ferroviaire"
+   ]
+  },
+  {
+   "id": "TV-07",
+   "theme": "Tarifs",
+   "question": "Qui paramètre tarifs, réductions et droits, et une évolution demande-t-elle un développement ?",
+   "why": "Les tarifs changent chaque année et par territoire.",
+   "keywords": "tarif|reduction|gamme|parametr"
+  },
+  {
+   "id": "TV-08",
+   "theme": "Échange et remboursement",
+   "question": "Que se passe-t-il pour un billet modifié, remboursé ou acheté chez un autre vendeur ?",
+   "why": "L'après-vente coûte souvent plus que la vente.",
+   "keywords": "echange|rembours|apres-vente|annulation",
+   "texts": [
+    "voyageurs-ferroviaires"
+   ]
+  },
+  {
+   "id": "TV-09",
+   "theme": "Indemnisation",
+   "question": "Comment un voyageur en retard demande-t-il et reçoit-il son indemnité ?",
+   "why": "Droit du voyageur ferroviaire, avec des volumes concentrés après une crise.",
+   "keywords": "indemnis|compensation|reclamation",
+   "when": "service ferroviaire",
+   "texts": [
+    "voyageurs-ferroviaires"
+   ]
+  },
+  {
+   "id": "TV-10",
+   "theme": "Assistance PMR",
+   "question": "Comment demander une assistance, et comment suit-elle le voyage de bout en bout ?",
+   "why": "La demande peut arriver 24 heures avant le départ en ferroviaire et concerne plusieurs exploitants.",
+   "keywords": "pmr|mobilite reduite|assistance|handicap",
+   "texts": [
+    "voyageurs-ferroviaires",
+    "accessibilite"
+   ]
+  },
+  {
+   "id": "TV-11",
+   "theme": "Accessibilité",
+   "question": "Site, application, bornes et billets sont-ils utilisables avec un lecteur d'écran, sans la vue ou sans l'ouïe ?",
+   "why": "Exigée des services de transport aux consommateurs.",
+   "keywords": "accessib|rgaa|wcag|lecteur d.ecran",
+   "texts": [
+    "accessibilite"
+   ]
+  },
+  {
+   "id": "TV-12",
+   "theme": "Canaux sans téléphone",
+   "question": "Que peut faire une personne sans smartphone, sans carte bancaire ou sans compte ?",
+   "why": "Un service public de transport ne peut exclure personne.",
+   "keywords": "guichet|borne|automate|especes|sans compte|sms|papier"
+  },
+  {
+   "id": "TV-13",
+   "theme": "Données de déplacement",
+   "question": "Combien de temps garde-t-on les trajets d'une personne, et sont-ils séparés de son identité ?",
+   "why": "Les validations nominatives retracent une vie ; un usage statistique n'a pas besoin du nom.",
+   "keywords": "conservation|anonymis|pseudonym|donnees de deplacement|rgpd"
+  },
+  {
+   "id": "TV-14",
+   "theme": "Fraude",
+   "question": "Comment empêche-t-on la copie d'un titre numérique et repère-t-on les abus ?",
+   "why": "Un titre affiché en image se partage en une minute.",
+   "keywords": "fraude|contrefa|copie|signature du titre|antifraude"
+  },
+  {
+   "id": "TV-15",
+   "theme": "Recettes",
+   "question": "Comment les recettes se partagent-elles entre exploitants et vendeurs, et qui tranche un écart ?",
+   "why": "Rarement écrit dans le besoin, toujours réclamé à la mise en service.",
+   "keywords": "recette|compensation financiere|reversement|clearing|repartition"
+  },
+  {
+   "id": "TV-16",
+   "theme": "Parc existant",
+   "question": "Quels valideurs, portiques, automates et cartes déjà en service faut-il garder ?",
+   "why": "Le renouvellement du matériel peut coûter plus que le logiciel.",
+   "keywords": "valideur|portique|equipement|parc existant|carte existante|materiel"
+  },
+  {
+   "id": "TV-17",
+   "theme": "Bascule d'horaires",
+   "question": "Comment prépare-t-on et bascule-t-on un nouveau service annuel sans coupure ?",
+   "why": "Date fixe et non négociable, avec deux services en parallèle.",
+   "keywords": "service annuel|changement de service|bascule d.horaires|calendrier"
+  },
+  {
+   "id": "TV-18",
+   "theme": "Usage international",
+   "question": "Langues, devises, cartes étrangères et heures locales sont-elles prévues ?",
+   "why": "Touristes et trajets transfrontaliers.",
+   "keywords": "langue|devise|international|transfrontalier|multilingue",
+   "when": "tourisme ou trajets transfrontaliers"
+  }
+ ],
+ "peaks": [
+  {
+   "when": "Heures de pointe du matin et du soir, jours ouvrés",
+   "what": "validations, prochains passages",
+   "design": "dimensionner sur le quart d'heure le plus chargé, pas sur la moyenne du jour"
+  },
+  {
+   "when": "Ouverture des ventes de vacances ou de grands départs",
+   "what": "recherche, réservation, paiement",
+   "design": "file d'attente, réservation temporaire de la place, essai de charge avant l'ouverture"
+  },
+  {
+   "when": "Perturbation majeure, grève, intempérie",
+   "what": "information, échanges, remboursements, appels",
+   "design": "garder l'information lisible quand la vente ralentit ; pages servies sans calcul"
+  },
+  {
+   "when": "Rentrée de septembre",
+   "what": "abonnements, justificatifs, création de comptes",
+   "design": "traitement différé des justificatifs, renfort du support"
+  },
+  {
+   "when": "Changement de service annuel (décembre en ferroviaire)",
+   "what": "import des horaires, tarifs, caches",
+   "design": "deux versions des données en parallèle, retour arrière répété"
+  },
+  {
+   "when": "Grand événement local",
+   "what": "validations et ventes sur quelques arrêts",
+   "design": "seuils par lieu, titres vendus d'avance"
+  }
+ ],
+ "texts": [
+  {
+   "id": "donnees-multimodales",
+   "title": "Règlement délégué (UE) 2017/1926 modifié par (UE) 2024/490 : services d'informations sur les déplacements multimodaux",
+   "about": "données statiques, historiques et en temps réel au point d'accès national, dans des formats normalisés",
+   "dates": "échéances par étapes, du 1er décembre 2025 à fin 2028 selon les données et le réseau",
+   "url": "https://eur-lex.europa.eu/eli/reg_del/2024/490/oj"
+  },
+  {
+   "id": "services-numeriques-multimodaux",
+   "title": "Code des transports, articles L1115-10 à L1115-12 et R1115-13 : services numériques multimodaux",
+   "about": "conditions pour vendre les titres d'autres services : sélection non discriminatoire, contrat équitable, interface",
+   "dates": "en vigueur (loi d'orientation des mobilités, décret du 7 décembre 2021)",
+   "url": "https://www.ecologie.gouv.fr/politiques-publiques/services-numeriques-mobilite"
+  },
+  {
+   "id": "telematique-ferroviaire",
+   "title": "Règlement d'exécution (UE) 2026/253 : applications télématiques ferroviaires (STI)",
+   "about": "horaires, tarifs, disponibilité et réservation, circulation ; remplace les règlements 454/2011 et 1305/2014",
+   "dates": "nouvelles applications depuis le 2 mars 2026 ; applications existantes pour le service qui commence le 9 décembre 2029",
+   "url": "https://eur-lex.europa.eu/eli/reg_impl/2026/253/oj",
+   "when": "service ferroviaire"
+  },
+  {
+   "id": "voyageurs-ferroviaires",
+   "title": "Règlement (UE) 2021/782 : droits et obligations des voyageurs ferroviaires",
+   "about": "information, billets directs, retards et indemnisation, assistance des personnes handicapées, vélos",
+   "dates": "applicable depuis le 7 juin 2023 ; modification en fin d'adoption à la date de cette fiche",
+   "url": "https://eur-lex.europa.eu/eli/reg/2021/782/oj",
+   "when": "service ferroviaire"
+  },
+  {
+   "id": "accessibilite",
+   "title": "Directive (UE) 2019/882 : accessibilité des produits et services",
+   "about": "sites, applications, billets électroniques, bornes et informations de voyage",
+   "dates": "applicable depuis le 28 juin 2025, avec des périodes transitoires",
+   "url": "https://eur-lex.europa.eu/eli/dir/2019/882/oj"
+  }
+ ]
+}

@@ -1,0 +1,354 @@
+{
+  "skill": "sector-reference",
+  "level": "moyen",
+  "inputs": [
+    "Secteur fourni (references/secteurs/) ou fichier de secteur au même format : vocabulaire, domaines, questions du métier, pointes de charge, textes datés",
+    "Facultatif : exigences.json (requirements-catalog) pour repérer les thèmes oubliés"
+  ],
+  "outputs": [
+    "<secteur>.md : questions à poser, thèmes déjà abordés, pointes de charge, textes applicables, domaines, vocabulaire",
+    "<secteur>.termes.json : vocabulaire, au format de readability.py (architecture-dossier)",
+    "<secteur>.pos.json : carte type des domaines, entrée de pos_build.py (urbanization-map)"
+  ],
+  "scripts": [
+    {
+      "name": "sector_build.py",
+      "role": "Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.",
+      "usage": "uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --file FICHIER.json [...] | --schema",
+      "options": {
+        "SECTEUR": "identifiant d'un secteur fourni",
+        "--list": "secteurs fournis",
+        "--file": "votre fichier de secteur, au même format",
+        "--requirements": "exigences.json : thèmes du métier comparés au catalogue",
+        "--today": "date du jour, pour l'âge du référentiel (défaut : aujourd'hui)",
+        "--out-dir": "dossier des fichiers produits (défaut : dossier courant ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON d'un secteur sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Fichier de secteur.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "id",
+            "title",
+            "date",
+            "scope",
+            "terms",
+            "domains",
+            "requirements",
+            "peaks",
+            "texts"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9][a-z0-9-]*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "date": {
+              "type": "string",
+              "minLength": 1,
+              "description": "dernière relecture des textes",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1
+            },
+            "terms": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "terme -> sens en mots simples"
+            },
+            "domains": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "name",
+                  "blocks"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "blocks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^_": {}
+                      },
+                      "required": [
+                        "name",
+                        "functions"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "functions": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "theme",
+                  "question",
+                  "why",
+                  "keywords"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "theme": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "keywords": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "motif sans accents, choix séparés par |"
+                  },
+                  "when": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "condition d'application"
+                  },
+                  "texts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "peaks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "when",
+                  "what",
+                  "design"
+                ],
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "what": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "design": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "texts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "about",
+                  "dates",
+                  "url"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "about": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "dates": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^https://"
+                  },
+                  "when": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Secteur, secteurs fournis, questions à poser, thèmes abordés et leurs exigences, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sector",
+            "available",
+            "to_ask",
+            "covered",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "sector": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "available": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "to_ask": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "covered": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "fiche écrite, ou liste donnée ; référentiel ancien en avertissement",
+        "1": "secteur inconnu, fichier de secteur invalide ou exigences illisibles : aucun fichier produit"
+      }
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "requirements-catalog",
+      "kind": "skill",
+      "when": "le client a répondu à une question : l'exigence entre au catalogue avec sa source"
+    },
+    {
+      "to": "urbanization-map",
+      "kind": "skill",
+      "when": "la carte type des domaines sert de départ à un POS"
+    },
+    {
+      "to": "regulatory-compliance",
+      "kind": "skill",
+      "when": "un texte cité demande une matrice de conformité (accessibilité, NIS2...)"
+    },
+    {
+      "to": "capacity-sizing",
+      "kind": "skill",
+      "when": "une pointe de charge du secteur s'applique"
+    },
+    {
+      "to": "utilisateur",
+      "kind": "utilisateur",
+      "when": "poser au client les questions restantes"
+    }
+  ]
+}
