@@ -21,8 +21,10 @@ script, et non le modèle :
 Avec --draft, le script écrit d'abord le registre (jamais par-dessus un
 fichier existant) depuis les livrables du dossier : questions ouvertes
 d'exigences.json, hypothèses et exclusions de chiffrage.json, hypothèses et
-questions du journal (workflow.json). Le modèle complète, reformule pour le
-client et tranche.
+questions du journal (workflow.json, à côté ou à la racine quand le registre est
+dans donnees/). Les notes internes (qualification, scénarios, risques, jury,
+hypothèses prises pour chiffrer) n'y entrent pas : `internal` les compte. Le
+modèle complète, reformule pour le client et tranche.
 
     uv run scripts/assumptions.py registre.json --draft
 """
@@ -44,6 +46,10 @@ from text_tools import beside, from_data  # noqa: E402
 KINDS = {"HYP": "hypothese", "EXC": "exclusion", "PRE": "prerequis", "QUE": "question"}
 TITLES = {"hypothese": "Hypothèses", "exclusion": "Exclusions", "prerequis": "Prérequis"}
 CLOSE_DAYS = 5
+# Notes du journal qui restent internes : jamais reprises dans un registre remis à l'acheteur.
+INTERNAL_STAGES = ("qualification", "scenarios", "risques", "jury", "controle-offre")
+PRICED_STAGES = ("backend", "chiffrage")  # taux, grille, provision ; les hypothèses de l'offre sont dans chiffrage.json
+INTERNAL_TEXT = "étape facultative "  # choix d'une étape en mode hypothèses (journal.py)
 
 
 def normalize(text: str) -> str:
@@ -59,9 +65,16 @@ def read(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def answered(journal: dict) -> set[str]:
+    """Questions du journal déjà closes par une réponse de l'utilisateur."""
+    return {ref for entry in journal.get("entries", []) if entry.get("kind") == "reponse"
+            for ref in entry.get("refs", [])}
+
+
 def draft(path: Path) -> dict:
     errors: list[str] = []
-    report = {"input": str(path), "outputs": [], "items": 0, "origins": {}, "errors": errors, "warnings": []}
+    report = {"input": str(path), "outputs": [], "items": 0, "origins": {}, "internal": 0, "errors": errors,
+              "warnings": []}
     if path.exists():
         errors.append(f"{path} existe déjà : --draft ne réécrit pas un registre")
         return report
@@ -95,9 +108,16 @@ def draft(path: Path) -> dict:
         add("HYP", text, "chiffrage.json", impact="chiffrage")
     for text in estimate.get("exclusions", []):
         add("EXC", text, "chiffrage.json", impact="chiffrage")
-    journal = read(base / "workflow.json") or {}
+    journal = read(from_data(base, "workflow.json")) or {}
     for entry in journal.get("entries", []):
         if entry.get("kind") in ("hypothese", "question"):
+            if entry["kind"] == "question" and entry["id"] in answered(journal):
+                continue
+            stage = entry.get("stage")
+            if stage in INTERNAL_STAGES or entry["text"].startswith(INTERNAL_TEXT) \
+                    or entry["kind"] == "hypothese" and stage in PRICED_STAGES:
+                report["internal"] += 1
+                continue
             add("HYP" if entry["kind"] == "hypothese" else "QUE", entry["text"], f"journal {entry['id']}",
                 [r for r in entry.get("refs", []) if isinstance(r, str)] or None)
     if not items:
@@ -108,7 +128,7 @@ def draft(path: Path) -> dict:
                if (base / name).exists()}, "items": items,
             "_draft": "Brouillon d'assumptions.py --draft. Reformuler chaque question pour le client, ajouter les "
                       "prérequis (accès, données, interlocuteurs) et les questions sur les clauses à risque du "
-                      "dépouillement, retirer les doublons."}
+                      "dépouillement, retirer les doublons et ce qui doit rester interne (le registre va à l'acheteur)."}
     invalid = validate(spec, __file__)
     if invalid:
         errors.extend(invalid)

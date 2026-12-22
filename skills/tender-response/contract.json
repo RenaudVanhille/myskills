@@ -914,6 +914,7 @@
                 "outputs",
                 "items",
                 "origins",
+                "internal",
                 "errors",
                 "warnings"
               ],
@@ -935,6 +936,10 @@
                   "additionalProperties": {
                     "type": "integer"
                   }
+                },
+                "internal": {
+                  "type": "integer",
+                  "description": "notes internes du journal laissées hors du registre"
                 },
                 "errors": {
                   "type": "array",

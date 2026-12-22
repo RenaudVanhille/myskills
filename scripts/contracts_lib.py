@@ -29,7 +29,7 @@ LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "d
                                "mission-workspace", "mockup-to-html", "operations-dossier", "process-diagram", "regulatory-compliance",
                                "requirements-catalog", "risk-register", "sector-reference", "software-selection",
                                "solution-estimate", "spec-pack", "tender-response", "test-plan", "threat-model",
-                               "transition-roadmap", "well-architected-review"],
+                               "transition-roadmap", "urbanization-map", "well-architected-review"],
              "workflow_chart.py": ["decision-log"],
              "drawio_xml.py": ["drawio-diagram", "cloud-architecture", "urbanization-map", "process-diagram"],
              "diagram_layout.py": ["drawio-diagram", "cloud-architecture", "excalidraw-diagram"]}

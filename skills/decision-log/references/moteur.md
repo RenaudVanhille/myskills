@@ -72,6 +72,14 @@ S'il change ensuite, `status` avertit (« fichiers extérieurs modifiés après
 validation », repris par `mission.py status`) : montrez-le à l'utilisateur,
 qui décide du retour.
 
+## Document reçu en cours de route
+
+`status` compare `documents/` à ce que chaque étape a lu à son démarrage
+(« documents reçus changés ») : rectificatif, réponses de l'acheteur, pièce
+remplacée. Dites-le tout de suite à l'utilisateur ; s'il en tient compte,
+`review --decision retour` sur l'étape citée la première (`documents` le plus
+souvent) : convertir le seul document changé, puis suivre `impacts.redo`.
+
 ## Mission
 
 - Nouvelle avant-vente ou revue hors mission : `mission.py init DOSSIER
