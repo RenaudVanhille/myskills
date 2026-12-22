@@ -141,8 +141,8 @@ def label_of(state: dict, stage_id: str) -> str:
     return found.get("label") or stage_id
 
 
-def optional(state: dict, stage_id: str) -> bool:
-    return any(s["id"] == stage_id and s.get("facultative") for s in (state.get("definition") or {}).get("stages", []))
+def optional(state: dict, stage_id: str, field: str = "facultative") -> bool:
+    return any(s["id"] == stage_id and s.get(field) for s in (state.get("definition") or {}).get("stages", []))
 
 
 def shown_status(state: dict, stage: dict) -> str:
@@ -184,6 +184,8 @@ def next_steps(state: dict) -> list[dict]:
             elif optional(state, name) and auto:
                 steps.append({"who": "agent", "stage": name,
                               "text": f"décider de l'étape facultative {label} (mode hypothèses)"})
+            elif optional(state, name, "on_request"):
+                steps.append({"who": "agent", "stage": name, "text": f"passer {label}, sauf si vous la demandez"})
             elif optional(state, name):
                 steps.append({"who": "vous", "stage": name, "text": f"dire si vous voulez l'étape facultative {label}"})
             else:

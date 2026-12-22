@@ -50,6 +50,11 @@ dans chaque lot), les taux et ce qu'il corrige.
 
     uv run scripts/estimate_build.py chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots front.lots.json --lots api.lots.json]
 
+Plusieurs scénarios de solution : `--draft --option B --like scenario-a.json`
+reprend du premier chiffrage les valeurs communes (taux, horizon, budget,
+pilotage, provision, run) et les lots des composants identiques, pour que deux
+scénarios se comparent (solutions_compare.py).
+
 Réemploi : un lot qui réutilise un autre lot ou un existant (`reuse` : from,
 percent, basis) voit sa charge baisser de la part réutilisée ; le taux de
 réemploi est donné. Points à challenger : marges cumulées (pilotage,
@@ -195,7 +200,28 @@ CADRAGE = {"name": "Cadrage et architecture détaillée", "phase": "cadrage", "r
 MONEY = re.compile(r"(\d[\d  .]*)\s*(?:€|euros?|eur)\s*(?:par|/)\s*(mois|an)", re.I)
 
 
-def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dict], lots: list[Path] | None = None) -> dict:
+# Valeurs communes à deux scénarios de solution : reprises par --draft --like, contrôlées par solutions_compare.py.
+SHARED = ("currency", "horizon", "rates", "hours_per_day", "budget", "overheads", "contingency", "run", "scenarios",
+          "ai_cost")
+
+
+def common_lots(like: dict, like_option: dict, option: dict) -> tuple[set[str], list[dict]]:
+    """Composants identiques (id, libellé, rôle, technologie) dans les deux options, et leurs lots dans l'autre
+    chiffrage : même travail, même charge. Un réemploi qui vise un lot non repris est retiré. Même option
+    (chiffrage final parti de son scénario) : tous les lots, transverses compris."""
+    def key(comp: dict) -> tuple:
+        return tuple(plain(comp.get(k, "")) for k in ("id", "label", "role", "tech"))
+    others = {key(c) for c in like_option["components"]}
+    same = {c["id"] for c in option["components"] if key(c) in others}
+    whole = like_option["id"] == option["id"]
+    lots = [w for w in like["work"] if whole or w.get("component") in same]
+    kept = {w["id"] for w in lots}
+    lots = [{k: v for k, v in w.items() if k != "reuse" or v.get("from", w["id"]) in kept} for w in lots]
+    return {w.get("component") for w in lots}, lots
+
+
+def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dict], lots: list[Path] | None = None,
+          like: Path | None = None) -> dict:
     """Écrit le brouillon de chiffrage.json ; rapport court (lots, charges à estimer)."""
     errors: list[str] = []
     warnings: list[str] = []
@@ -226,6 +252,11 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
             errors.append(f"--lots : {file} sans liste work (<nom>.lots.json de ui_breakdown.py ou api_breakdown.py)")
             continue
         experts.append((file, data))
+    other = None
+    if like:
+        other, invalid = read_spec(like, __file__)
+        errors += [f"--like : {e}" for e in invalid]
+        other_option = None if errors or not arch else pick_option(other, arch, errors, [])[0]
     if errors or not option:
         return report
     catalog = [r for r in (cat or {}).get("requirements", []) if r.get("status") != "retiree"]
@@ -258,9 +289,21 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
                         "d'abaque, à relire")
     if errors:
         return report
+    from_same = False
+    if other:
+        expert = {w.get("component") for w in work if "_from" in w}
+        same, reused = common_lots(other, other_option, option)
+        reused = [w for w in reused if not w.get("component") or w["component"] not in expert]
+        from_same = other_option["id"] == option["id"]
+        work = [w for w in work if "_from" in w or w.get("component") not in same]
+        work += [{**w, "_from": (like.name, w["id"])} for w in reused]
+        if reused:
+            warnings.append(f"--like : {len(reused)} lot(s) repris de {like.name} avec leurs charges"
+                            + (" (même option), à affiner" if from_same else ", ceux des composants communs ; restent "
+                               "les lots propres à l'option et les lots transverses"))
     # Un poste déjà couvert par un lot d'expert (plan de recette, tests de charge...) n'est pas ajouté une 2e fois.
     names = " ".join(plain(w["name"]) for w in work)
-    transverse = [CADRAGE] + [rule["draft"] for rule in rules
+    transverse = [] if from_same else [CADRAGE] + [rule["draft"] for rule in rules
                               if rule.get("draft") and applies(rule, catalog, option, bool(lines))
                               and not (rule.get("pattern") and re.search(rule["pattern"], names))]
     # Réalisation et intégration toutes chiffrées (lots des experts) : les lots transverses à ratio en
@@ -305,6 +348,12 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
             "_draft": f"Brouillon de estimate_build.py --draft : charges (effort) à estimer, taux (rates) à donner ; "
                       f"valeurs usuelles à revoir : pilotage {DEFAULTS['pilotage']} %, provision "
                       f"{DEFAULTS['contingency']} %, run {DEFAULTS['run']} % de la réalisation."}
+    if other:
+        spec.update({k: other[k] for k in SHARED if k in other})
+        if from_same:
+            spec.update({k: other[k] for k in ("context", "hosting", "infra", "assumptions", "exclusions") if k in other})
+        elif other.get("hosting", {}).get("qualifications"):  # exigence commune ; l'hébergeur reste celui de l'option
+            spec["hosting"] = {k: v for k, v in other["hosting"].items() if k != "provider"}
     if lines:
         spec["infra"] = lines
     if from_data(base, "phases.json").is_file():  # phases de livraison demandées (phases_build.py)
@@ -317,7 +366,7 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
             value = int(re.sub(r"[  .]", "", amount))
             budget.setdefault("monthly" if period.lower() == "mois" else "build", value)
             refs.append(r["id"])
-    if budget:
+    if budget and "budget" not in spec:
         spec["budget"] = {**budget, "refs": sorted(set(refs))}
     invalid = validate({**spec, "work": [{**w, "effort": w["effort"] or {"x": 1}} for w in work]}, __file__)
     if invalid:
@@ -732,6 +781,26 @@ def scenarios(spec: dict, found: dict, profile, errors: list[str], warnings: lis
     return results
 
 
+def compute(spec: dict, base: Path, rules: list[dict], abaques: dict, sources: list[str],
+            errors: list[str], warnings: list[str]) -> dict:
+    """Chiffrage d'une description validée, sans rien écrire (aussi appelé par solutions_compare.py) : catalogue,
+    option et son statut, hébergeurs, résultat de l'analyse (found, None en cas d'erreur), réemploi."""
+    reuse = apply_reuse(spec, errors)
+    arch = load_json(base, spec.get("architecture", "options.json"), "architecture",
+                     "architecture-options", "options_build.py", errors, warnings)
+    cat = load_json(base, spec.get("requirements", "exigences.json"), "requirements",
+                    "requirements-catalog", "req_build.py", errors, warnings)
+    catalog = {r["id"]: r for r in (cat or {}).get("requirements", []) if isinstance(r, dict) and "id" in r}
+    option, status = pick_option(spec, arch, errors, warnings) if arch else (None, "")
+    providers, checked = load_providers(base, spec, errors, warnings)
+    found = analyse(spec, catalog, option, providers, checked, errors, warnings, rules) if option else None
+    if found and not errors:
+        found["reuse"] = reuse
+        found["challenge"] = challenge(spec, found, catalog, abaques.get("challenge", {}), reuse, sources, warnings)
+    return {"arch": arch, "catalog": catalog, "option": option, "status": status, "providers": providers,
+            "found": found, "reuse": reuse}
+
+
 def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict, phases: dict | None, md: Path,
                 errors: list[str], warnings: list[str] | None = None) -> dict | None:
     """Notes typées du chiffrage : chiffrage (évalue l'option), une note par tâche (porte sur ses exigences,
@@ -877,6 +946,9 @@ def main() -> int:
     parser.add_argument("--infra", type=Path, help="avec --draft : lignes d'infrastructure de cost_build.py --infra")
     parser.add_argument("--lots", type=Path, action="append", default=[],
                         help="avec --draft : lots d'un expert (ui_breakdown.py, api_breakdown.py), répétable")
+    parser.add_argument("--like", type=Path,
+                        help="avec --draft : chiffrage d'une autre option, dont reprendre les valeurs communes et les "
+                             "lots des composants identiques (scénarios comparables)")
     parser.add_argument("--frontend", type=Path, help="avec --draft : comme --lots, lots de ui_breakdown.py")
     parser.add_argument("--abaques", type=Path, help="abaques propres (seuils des points à challenger), après ceux "
                                                      "de l'utilisateur et de la mission")
@@ -900,7 +972,8 @@ def main() -> int:
         print(json.dumps({"input": str(args.spec), "errors": invalid, "warnings": []}, ensure_ascii=False))
         return 1
     if args.draft:
-        report = draft(args.spec, args.option, args.infra, rules, args.lots + ([args.frontend] if args.frontend else []))
+        report = draft(args.spec, args.option, args.infra, rules, args.lots + ([args.frontend] if args.frontend else []),
+                       args.like)
         print(json.dumps(report, ensure_ascii=False))
         return 1 if report["errors"] else 0
     # Dans une mission (mission.json au-dessus de la description) : son vault et le dossier du workflow par défaut.
@@ -921,18 +994,9 @@ def main() -> int:
     if invalid:
         print(json.dumps({"input": str(args.spec), "errors": invalid, "warnings": []}, ensure_ascii=False))
         return 1
-    reuse = apply_reuse(spec, errors)
-    arch = load_json(base, spec.get("architecture", "options.json"), "architecture",
-                     "architecture-options", "options_build.py", errors, warnings)
-    cat = load_json(base, spec.get("requirements", "exigences.json"), "requirements",
-                    "requirements-catalog", "req_build.py", errors, warnings)
-    catalog = {r["id"]: r for r in (cat or {}).get("requirements", []) if isinstance(r, dict) and "id" in r}
-    option, status = pick_option(spec, arch, errors, warnings) if arch else (None, "")
-    providers, checked = load_providers(base, spec, errors, warnings)
-    found = analyse(spec, catalog, option, providers, checked, errors, warnings, rules) if option else None
-    if found and not errors:
-        found["reuse"] = reuse
-        found["challenge"] = challenge(spec, found, catalog, abaques.get("challenge", {}), reuse, sources, warnings)
+    result = compute(spec, base, rules, abaques, sources, errors, warnings)
+    catalog, option, status, providers, found, reuse = (
+        result[k] for k in ("catalog", "option", "status", "providers", "found", "reuse"))
     report = {"input": str(args.spec), "outputs": [], "option": option["id"] if option else None,
               "currency": spec.get("currency", "€"), "vault": None, "errors": errors, "warnings": warnings}
     if errors or not found:
