@@ -504,6 +504,16 @@
    "match": "Estime et compare le coût de fonctionnement mensuel d'options d'architecture cloud (AWS, Azure, Google Cloud, OVHcloud, Scaleway, ou prix propres) : consommations par option (calcul, conteneurs, base de données, stockage, réseau, journaux), plages horaires, remise d'engagement, production et hors production, calculées par script sur une grille de prix locale. Signale les prix à vérifier, le hors production allumé en continu et les postes oubliés. À utiliser pour un coût de run, une estimation FinOps, comparer des options sur leur coût d'hébergement ou préparer les lignes d'infrastructure d'un chiffrage."
   },
   {
+   "name": "data-migration",
+   "level": "complexe",
+   "description": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière.",
+   "inputs": [
+    "Modèles de données source et cible (modele.json de data-model ; pour une base existante, tiré de son SQL par model_import.py)",
+    "Description JSON du plan (reprise.json), écrite d'abord par migration_build.py --draft : correspondance, règles, données écartées, volumes, répétitions, bascule"
+   ],
+   "match": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière. Le script propose la correspondance et refuse un champ oublié. À utiliser pour un plan de reprise de données ou de bascule, pas pour décider du sort des applications (migration-assessment)."
+  },
+  {
    "name": "data-model",
    "level": "moyen",
    "description": "Modèle de données conceptuel et logique tiré des exigences, du glossaire et des interfaces : entités, champs typés, clés, relations 1-1, 1-n, n-n, données personnelles et de santé repérées.",

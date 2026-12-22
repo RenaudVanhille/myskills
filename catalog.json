@@ -1038,7 +1038,7 @@
       "scripts": [
         {
           "name": "cloud_build.py",
-          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués ; sans groupe, en colonnes dans le sens des flux plutôt que sur une seule ligne, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
+          "role": "Construit le schéma draw.io (mise en page des groupes imbriqués en colonnes dans le sens des flux, repliée sur plusieurs rangées plutôt que sur une seule ligne, flèches qui contournent les services, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé."
         },
         {
           "name": "iac_import.py",
@@ -1085,6 +1085,36 @@
       ],
       "handoffs": [
         "architecture-options",
+        "solution-estimate",
+        "utilisateur"
+      ]
+    },
+    {
+      "skill": "data-migration",
+      "level": "complexe",
+      "description": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière. Le script propose la correspondance et refuse un champ oublié. À utiliser pour un plan de reprise de données ou de bascule, pas pour décider du sort des applications (migration-assessment).",
+      "path": "skills/data-migration",
+      "contract": "skills/data-migration/contract.json",
+      "inputs": [
+        "Modèles de données source et cible (modele.json de data-model ; pour une base existante, tiré de son SQL par model_import.py)",
+        "Description JSON du plan (reprise.json), écrite d'abord par migration_build.py --draft : correspondance, règles, données écartées, volumes, répétitions, bascule"
+      ],
+      "outputs": [
+        "<nom>.md : correspondance champ à champ, données non reprises, ordre de chargement, contrôles de rapprochement, répétitions, bascule heure par heure et retour arrière",
+        "<nom>.csv : correspondance, séparateur point-virgule, relue par le script"
+      ],
+      "scripts": [
+        {
+          "name": "migration_build.py",
+          "role": "Avec --draft, rapproche par les noms les entités et champs des modèles source et cible et liste les restes à traiter ; sinon contrôle le plan : chaque entité et champ source repris ou écarté avec sa raison, champs cible obligatoires alimentés, types compatibles avec la règle, tables de transcodage, dédoublonnage, données personnelles protégées en répétition ; calcule l'ordre et la durée de chargement, la bascule et le dernier moment du retour arrière ; déduit les contrôles de rapprochement ; écrit <nom>.md et <nom>.csv."
+        }
+      ],
+      "requires": [
+        "data-model"
+      ],
+      "handoffs": [
+        "data-model",
+        "data-protection",
         "solution-estimate",
         "utilisateur"
       ]
@@ -1403,11 +1433,11 @@
       "scripts": [
         {
           "name": "drawio_build.py",
-          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, puis le vérifie comme check_drawio.py."
+          "role": "Construit le .drawio aux styles de la charte à partir de la description JSON, sans position à donner (formes placées dans le sens des flèches, sur plusieurs rangées si besoin), puis le vérifie comme check_drawio.py."
         },
         {
           "name": "check_drawio.py",
-          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
+          "role": "Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme, schéma étalé sur une ligne) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change."
         },
         {
           "name": "drawio_read.py",
@@ -1470,7 +1500,7 @@
       "scripts": [
         {
           "name": "excalidraw_build.py",
-          "role": "Construit la scène Excalidraw à partir de la description JSON."
+          "role": "Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py)."
         }
       ],
       "requires": [

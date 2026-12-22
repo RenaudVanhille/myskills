@@ -1,0 +1,74 @@
+{
+ "title": "Ancienne application",
+ "entities": [
+  {
+   "name": "Client",
+   "fields": [
+    {
+     "name": "num_client",
+     "type": "integer",
+     "key": true
+    },
+    {
+     "name": "nom",
+     "type": "string",
+     "required": true,
+     "personal": "identite"
+    },
+    {
+     "name": "e_mail",
+     "type": "string",
+     "personal": "contact"
+    },
+    {
+     "name": "etat",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "fax",
+     "type": "string"
+    }
+   ]
+  },
+  {
+   "name": "Dossier",
+   "fields": [
+    {
+     "name": "num",
+     "type": "integer",
+     "key": true
+    },
+    {
+     "name": "client_num",
+     "type": "integer",
+     "ref": "Client",
+     "required": true
+    },
+    {
+     "name": "ouvert_le",
+     "type": "date",
+     "required": true
+    },
+    {
+     "name": "montant",
+     "type": "decimal"
+    }
+   ]
+  },
+  {
+   "name": "JournalTechnique",
+   "fields": [
+    {
+     "name": "id",
+     "type": "integer",
+     "key": true
+    },
+    {
+     "name": "message",
+     "type": "text"
+    }
+   ]
+  }
+ ]
+}

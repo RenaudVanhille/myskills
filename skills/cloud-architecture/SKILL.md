@@ -17,7 +17,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Niveau** : moyen (modèle standard).
 - **Entrées** : Décision de diagram-brief : public et destination ; Description JSON de l'architecture : title, provider (aws, azure, gcp, k8s ou hébergeur souverain : ovh, outscale, cloud-temple, scaleway, s3ns, bleu, numspot, sur-site), qualifications, view, items (groupes imbriqués et services typés), flows, objectives ; ou du code d'infrastructure (Terraform, CloudFormation, Bicep, docker-compose, manifestes Kubernetes) que iac_import.py traduit en description.
 - **Sorties** : <sujet>.drawio en XML clair, avec les icônes officielles AWS, Azure, GCP ou Kubernetes (formes génériques de la charte pour les hébergeurs souverains), à côté de sa description <sujet>.json ; Vue network (ou --matrix) : <sujet>.flows.md, la matrice des flux ; Après export : <sujet>.drawio.png (une image par page), .svg ou .pdf.
-- **`cloud_build.py`** : Construit le schéma draw.io (mise en page des groupes imbriqués ; sans groupe, en colonnes dans le sens des flux plutôt que sur une seule ligne, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`cloud_build.py`** : Construit le schéma draw.io (mise en page des groupes imbriqués en colonnes dans le sens des flux, repliée sur plusieurs rangées plutôt que sur une seule ligne, flèches qui contournent les services, icônes officielles livrées dans draw.io, flux, titre, RPO/RTO, légende), puis le vérifie avec check_drawio.py du skill drawio-diagram s'il est installé. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **`iac_import.py`** : Écrit la description de cloud_build.py depuis le code d'infrastructure : ressources Terraform (AWS, Azure, Google), CloudFormation (AWS, YAML ou JSON) et Bicep (Azure), services docker-compose et manifestes Kubernetes deviennent services typés, réseaux et namespaces des groupes, références et dépendances des flux ; la description est validée contre le schéma d'entrée de cloud_build.py et construite à blanc avant d'être écrite. Rapport JSON (0 succès, 1 erreur).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `drawio-diagram` (`check_drawio.py`, facultatif : sans lui, avertissement) : vérifier le .drawio produit.
@@ -56,7 +56,7 @@ Fichier `<sujet>.json` :
     {"type": "region", "label": "eu-west-3", "items": [
       {"type": "vpc", "label": "VPC prod", "items": [
         {"type": "public-subnet", "label": "Public", "items": [{"id": "alb", "type": "alb"}]},
-        {"type": "private-subnet", "label": "Privé", "layout": "column", "items": [
+        {"type": "private-subnet", "label": "Privé", "items": [
           {"id": "api", "type": "ecs", "label": "API commandes", "count": 3},
           {"id": "db", "type": "aurora"}]}]}]}
   ],
@@ -91,11 +91,11 @@ Fichier `<sujet>.json` :
   vRack). Liste : `--types ovh`. `"qualifications": ["secnumcloud"]`
   déclare ce qu'exigent les exigences ; `wa_check.py` signale un hébergeur
   qui ne l'a pas.
-- **Disposition** : les enfants d'un groupe sont en ligne (`"layout":
-  "column"` pour les empiler, `"wrap": 3` pour une grille). Régions et
-  zones de disponibilité s'empilent par défaut. Rangez les services dans
-  l'ordre des flux : le script aligne un service sur ceux qu'il appelle et
-  fait passer sous les autres une flèche qui en traverserait un.
+- **Disposition** : ne la donnez pas. Le script range chaque groupe en
+  colonnes dans le sens des flux, replie sur plusieurs rangées ce qui serait
+  étalé sur une ligne et fait contourner les services aux flèches ; décrivez
+  donc tous les flux. Pour l'imposer à un groupe : `"layout"` (`row`,
+  `column`) ou `"wrap": 3` (grille).
 - **Flux** : `from`, `to` (identifiants de services ou de groupes),
   `label` (un verbe), `protocol`, `port`, `style` (`sync` par défaut,
   `async`, `replication`), `both: true` pour une double flèche,
@@ -154,8 +154,8 @@ Ou en un seul appel avec la construction : `cloud_build.py SUJET.json
 
 N'ouvrez l'image que si `review_image` est vrai (lisibilité douteuse selon
 le contrôle) : flèche qui traverse une icône ou un libellé, libellés qui
-se chevauchent, groupe trop large. Changez l'ordre des services, `layout`
-ou `wrap`, ou découpez en pages, puis reconstruisez. Si quelqu'un a retouché
+se chevauchent, groupe trop large, schéma étalé sur une ligne. Retirez les
+`layout` et `wrap` donnés, ou découpez en pages, puis reconstruisez. Si quelqu'un a retouché
 le `.drawio` à la main, c'est lui qui fait foi : modifiez-le avec
 `drawio-diagram`.
 

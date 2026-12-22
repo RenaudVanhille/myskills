@@ -1,0 +1,79 @@
+{
+ "title": "Nouvelle application",
+ "entities": [
+  {
+   "name": "Client",
+   "fields": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": true
+    },
+    {
+     "name": "ancien_numero",
+     "type": "integer",
+     "unique": true
+    },
+    {
+     "name": "nom",
+     "type": "string",
+     "required": true,
+     "personal": "identite"
+    },
+    {
+     "name": "email",
+     "type": "string",
+     "required": true,
+     "personal": "contact"
+    },
+    {
+     "name": "statut",
+     "type": "string",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "Dossier",
+   "fields": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": true
+    },
+    {
+     "name": "ouvert_le",
+     "type": "datetime",
+     "required": true
+    },
+    {
+     "name": "montant",
+     "type": "decimal"
+    }
+   ]
+  },
+  {
+   "name": "Preference",
+   "fields": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": true
+    },
+    {
+     "name": "langue",
+     "type": "string"
+    }
+   ]
+  }
+ ],
+ "relations": [
+  {
+   "from": "Client",
+   "to": "Dossier",
+   "kind": "1-n",
+   "label": "ouvre",
+   "required": true
+  }
+ ]
+}

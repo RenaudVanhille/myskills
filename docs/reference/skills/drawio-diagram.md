@@ -23,7 +23,7 @@ Crée (à partir d'une description courte) ou modifie un schéma draw.io (.drawi
 
 ### `drawio_build.py`
 
-Construit le .drawio aux styles de la charte à partir de la description JSON, puis le vérifie comme check_drawio.py.
+Construit le .drawio aux styles de la charte à partir de la description JSON, sans position à donner (formes placées dans le sens des flèches, sur plusieurs rangées si besoin), puis le vérifie comme check_drawio.py.
 
 ```text
 uv run scripts/drawio_build.py SUJET.json [--out SUJET.drawio] [--export png|svg] | --schema
@@ -40,7 +40,7 @@ Codes de sortie : 0 schéma produit sans erreur ; 1 description illisible ou err
 
 ### `check_drawio.py`
 
-Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change.
+Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme, schéma étalé sur une ligne) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change.
 
 ```text
 uv run scripts/check_drawio.py [--pretty] SCHEMA.drawio [...]
@@ -81,7 +81,7 @@ Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui su
 - **drawio-pretty** : Un .drawio compressé est signalé ; --pretty le réécrit en XML indenté, puis ne le touche plus (même fichier à chaque passage).
 - **entrees-invalides** : Chaque script refuse une description non conforme au schéma d'entrée de son contrat, avec le chemin de l'erreur.
 - **drawio-reprise** : Reprise d'un .drawio existant : description courte tirée du XML clair ou compressé, rôles déduits des styles, positions ou grille, reconstruction à l'identique ; flèches sans extrémité et icônes de fournisseur signalées, description existante protégée.
-- **drawio-lisibilite** : Lisibilité estimée sans rendu : libellé trop long, flèches croisées, flèche sous une forme ; review_image vrai, alors qu'un schéma propre le laisse à faux.
+- **schemas-sur-une-ligne** : Un schéma ne s'étale pas sur une ligne : grille donnée sur une rangée refaite, éléments sans position placés dans leur zone, groupes cloud sans disposition repliés ; un .drawio étalé est signalé, puis repris par drawio_read.py --grid ; zone inconnue refusée.
 
 ## Fichiers
 

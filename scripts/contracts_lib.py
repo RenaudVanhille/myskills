@@ -24,14 +24,15 @@ LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "d
                                   "drawio-diagram", "mockup-to-html"],
              "external_skill.py": ["check-prerequisites", "markdown-publish", "architecture-review"],
              "text_tools.py": ["api-contract", "architecture-deck", "architecture-dossier", "architecture-options", "architecture-review",
-                               "c4-architecture", "capacity-sizing", "cloud-cost", "data-model", "data-protection", "decision-log",
+                               "c4-architecture", "capacity-sizing", "cloud-cost", "data-migration", "data-model", "data-protection", "decision-log",
                                "design-system", "domain-design", "ecodesign-review", "markdown-publish", "meeting-notes", "migration-assessment",
                                "mission-workspace", "mockup-to-html", "operations-dossier", "process-diagram", "regulatory-compliance",
                                "requirements-catalog", "risk-register",
                                "solution-estimate", "spec-pack", "tender-response", "test-plan", "threat-model",
                                "transition-roadmap", "well-architected-review"],
              "workflow_chart.py": ["decision-log"],
-             "drawio_xml.py": ["drawio-diagram", "cloud-architecture", "urbanization-map", "process-diagram"]}
+             "drawio_xml.py": ["drawio-diagram", "cloud-architecture", "urbanization-map", "process-diagram"],
+             "diagram_layout.py": ["drawio-diagram", "cloud-architecture", "excalidraw-diagram"]}
 # Modules et données partagés à source unique : une seule copie, dans le skill porteur ; les autres skills
 # les chargent par skill_paths (require_module, require_file) et les déclarent dans requires.
 # Fichier de scripts/lib/ -> (skill porteur, source dans shared/ ou None si elle vit dans le skill).

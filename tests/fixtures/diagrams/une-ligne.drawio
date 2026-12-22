@@ -1,0 +1,79 @@
+<mxfile host="myskills">
+  <diagram id="p-Portail sinistres : une rangée donnée" name="Portail sinistres : une rangée donnée">
+    <mxGraphModel grid="1" gridSize="10" page="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="client" value="Assuré" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#1f2937;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="0" width="40" height="70" />
+        </mxCell>
+        <mxCell id="web" value="Portail web [React]" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#dbeafe;strokeColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="300" y="0" width="189.6" height="80" />
+        </mxCell>
+        <mxCell id="api" value="API sinistres [Java]" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#dbeafe;strokeColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="600" y="0" width="198" height="80" />
+        </mxCell>
+        <mxCell id="bus" value="Évènements" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#f3e8ff;strokeColor=#7e22ce;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="900" y="0" width="180" height="80" />
+        </mxCell>
+        <mxCell id="moteur" value="Moteur d'indemnisation" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#dbeafe;strokeColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1200" y="0" width="214.8" height="80" />
+        </mxCell>
+        <mxCell id="db" value="Dossiers" style="shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#dcfce7;strokeColor=#15803d;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1500" y="0" width="180" height="80" />
+        </mxCell>
+        <mxCell id="ged" value="GED groupe" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#f3f4f6;strokeColor=#6b7280;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="1800" y="0" width="180" height="80" />
+        </mxCell>
+        <mxCell id="banque" value="Banque" style="rounded=1;dashed=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=14;fillColor=#f3f4f6;strokeColor=#6b7280;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2100" y="0" width="180" height="80" />
+        </mxCell>
+        <mxCell id="client-web" value="déclare" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="client" target="web">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="web-api" value="transmet" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="web" target="api">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="api-bus" value="publie" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="api" target="bus">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="bus-moteur" value="déclenche" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="bus" target="moteur">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="api-db" value="enregistre" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="api" target="db">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="api-ged" value="dépose les pièces" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="api" target="ged">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="moteur-banque" value="ordonne le paiement" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="moteur" target="banque">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="moteur-db" value="met à jour" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#374151;fontSize=12;endArrow=block;endFill=1;" edge="1" parent="1" source="moteur" target="db">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="title" value="Portail sinistres : une rangée donnée" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1f2937;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="70" y="-60" width="444" height="30" />
+        </mxCell>
+        <mxCell id="legend-title" value="Légende" style="text;html=1;fontStyle=1;align=left;fontColor=#1f2937;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="0" width="120" height="20" />
+        </mxCell>
+        <mxCell id="legend-person" value="Personne" style="labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=8;shape=umlActor;html=1;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#1f2937;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="32" width="30" height="20" />
+        </mxCell>
+        <mxCell id="legend-system" value="Notre système" style="labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=8;rounded=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=12;fillColor=#dbeafe;strokeColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="64" width="30" height="20" />
+        </mxCell>
+        <mxCell id="legend-queue" value="File, évènement" style="labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=8;shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=12;fillColor=#f3e8ff;strokeColor=#7e22ce;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="96" width="30" height="20" />
+        </mxCell>
+        <mxCell id="legend-db" value="Stockage" style="labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=8;shape=cylinder3;boundedLbl=1;size=12;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=12;fillColor=#dcfce7;strokeColor=#15803d;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="128" width="30" height="20" />
+        </mxCell>
+        <mxCell id="legend-external" value="Système externe" style="labelPosition=right;verticalLabelPosition=middle;align=left;spacingLeft=8;rounded=1;dashed=1;whiteSpace=wrap;html=1;fontColor=#1f2937;fontSize=12;fillColor=#f3f4f6;strokeColor=#6b7280;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="2360" y="160" width="30" height="20" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

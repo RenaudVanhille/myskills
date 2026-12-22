@@ -1,0 +1,203 @@
+{
+ "title": "Portail des dossiers",
+ "sources": [
+  {
+   "id": "ANC",
+   "model": "source.json"
+  }
+ ],
+ "target_model": "cible.json",
+ "strategy": {
+  "mode": "big-bang",
+  "why": "un seul site, arrêt possible le week-end"
+ },
+ "throughput": 100000,
+ "mappings": [
+  {
+   "target": "Client",
+   "source": "ANC.Client",
+   "volume": 120000,
+   "filter": "clients actifs depuis 5 ans",
+   "rejects": "fichier de rejets remis au service client",
+   "fields": [
+    {
+     "to": "id",
+     "rule": "genere"
+    },
+    {
+     "to": "ancien_numero",
+     "from": [
+      "num_client"
+     ],
+     "rule": "copie"
+    },
+    {
+     "to": "nom",
+     "from": [
+      "nom"
+     ],
+     "rule": "copie"
+    },
+    {
+     "to": "email",
+     "from": [
+      "e_mail"
+     ],
+     "rule": "conversion",
+     "detail": "minuscules, espaces retirés",
+     "if_empty": "rejet, à compléter par le service client"
+    },
+    {
+     "to": "statut",
+     "from": [
+      "etat"
+     ],
+     "rule": "transcodage",
+     "values": {
+      "A": "actif",
+      "S": "suspendu"
+     }
+    }
+   ],
+   "ignored": [
+    {
+     "field": "fax",
+     "why": "plus utilisé"
+    }
+   ]
+  },
+  {
+   "target": "Dossier",
+   "source": "ANC.Dossier",
+   "volume": 380000,
+   "fields": [
+    {
+     "to": "id",
+     "from": [
+      "num"
+     ],
+     "rule": "calcul",
+     "detail": "identifiant dérivé du numéro, table de correspondance gardée"
+    },
+    {
+     "to": "client_id",
+     "from": [
+      "client_num"
+     ],
+     "rule": "calcul",
+     "detail": "identifiant du client de même ancien numéro"
+    },
+    {
+     "to": "ouvert_le",
+     "from": [
+      "ouvert_le"
+     ],
+     "rule": "copie"
+    },
+    {
+     "to": "montant",
+     "from": [
+      "montant"
+     ],
+     "rule": "copie"
+    }
+   ],
+   "checks": [
+    "10 dossiers tirés au sort relus par un gestionnaire"
+   ]
+  }
+ ],
+ "not_migrated": [
+  {
+   "entity": "ANC.JournalTechnique",
+   "why": "archivé hors de l'application"
+  }
+ ],
+ "new_only": [
+  {
+   "entity": "Preference",
+   "why": "saisie par le client à sa première connexion"
+  }
+ ],
+ "rehearsals": [
+  {
+   "name": "Répétition 1",
+   "data": "anonymisees",
+   "goal": "valider les règles"
+  },
+  {
+   "name": "Répétition 2",
+   "data": "reelles",
+   "full_volume": true,
+   "goal": "mesurer la durée",
+   "protection": "environnement isolé, purge sous 48 h"
+  }
+ ],
+ "cutover": {
+  "window_hours": 24,
+  "steps": [
+   {
+    "id": "B1",
+    "title": "Arrêt des saisies",
+    "kind": "arret",
+    "hours": 1,
+    "owner": "Exploitation"
+   },
+   {
+    "id": "B2",
+    "title": "Extraction",
+    "kind": "extraction",
+    "hours": 2,
+    "after": [
+     "B1"
+    ],
+    "owner": "Équipe reprise"
+   },
+   {
+    "id": "B3",
+    "title": "Chargement",
+    "kind": "chargement",
+    "hours": 6,
+    "after": [
+     "B2"
+    ],
+    "owner": "Équipe reprise"
+   },
+   {
+    "id": "B4",
+    "title": "Contrôles",
+    "kind": "controle",
+    "hours": 3,
+    "after": [
+     "B3"
+    ],
+    "owner": "Métier"
+   },
+   {
+    "id": "B5",
+    "title": "Décision",
+    "kind": "go-no-go",
+    "hours": 0.5,
+    "after": [
+     "B4"
+    ],
+    "owner": "Comité"
+   },
+   {
+    "id": "B6",
+    "title": "Ouverture",
+    "kind": "ouverture",
+    "hours": 1,
+    "after": [
+     "B5"
+    ],
+    "owner": "Exploitation"
+   }
+  ],
+  "rollback": {
+   "until": "B5",
+   "hours": 2,
+   "how": "réouverture de l'ancienne application, restée intacte"
+  }
+ }
+}
