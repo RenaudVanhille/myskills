@@ -19,6 +19,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - Règles de complétude (postes attendus) : references/postes-attendus.json, complétées par celles de l'utilisateur (MYSKILLS_REGLES, sinon ~/.myskills/regles.json) et de la mission (references.regles de mission.json), schéma shared/schemas/rules.schema.json
 - Pour la calibration : missions passées comparables désignées dans mission.json (analogues), lues seulement, mission par mission
 - Abaques donnés avant le lancement (shared/schemas/abaques.schema.json) : ~/.myskills/abaques.json ou MYSKILLS_ABAQUES, references.abaques de mission.json, --abaques ; section challenge pour les seuils des points à challenger ; sans eux, seuils par défaut à calibrer
+- Si plusieurs scénarios de solution sont demandés : une description scenario-&lt;id&gt;.json par option à comparer, au même format
 
 ## Sorties
 
@@ -30,6 +31,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - &lt;nom&gt;.parcours.json (avec journeys) : coût par parcours, hypothèse et poste, avec références, relu par le script, aussi en section du chiffrage ; parcours.md (journeys_view.py) : workflow, coût et points d'attention par parcours, pour la restitution
 - &lt;nom&gt;.phases.json (avec releases) : réalisation par phase de livraison et par hypothèse, tâches de chaque phase, relu par le script, aussi en section du chiffrage et du plan de charge ; repris par le planning (transition-roadmap)
 - &lt;nom&gt;.totaux.json (avec rates) : réalisation (dont provision, contingency), fonctionnement mensuel et coût complet sur l'horizon par hypothèse de production, relu par le script ; repris par la restitution (readout.py --totals) pour le coût complet et le retour sur investissement
+- scenarios.md (solutions_compare.py) : comparaison chiffrée des scénarios de solution, détail de chacun dans scenarios/ ; variantes.md avec --final, une fois l'option retenue chiffrée
 
 ## Scripts
 
@@ -38,7 +40,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 Vérifie profils, composants de l'option (options.json), exigences (exigences.json) et hébergeur de chaque ligne d'infrastructure (catalogue, qualifications SecNumCloud, HDS...) ; calcule charge espérée par lot (trois points), fourchette P10-P90, pilotage, provision, infrastructure, run et coût total, pour trois hypothèses de production (sans IA, avec IA, dev IA natif) et le coût IA du développement (jetons : médiane et P10-P90 par hypothèse et par lot, fiabilité, budget IA) ; signale exigences sans lot, composants non chiffrés, postes attendus absents (règles de complétude), estimations incertaines, budget dépassé, écarts aux missions analogues ; applique le réemploi déclaré et relève les points à challenger (seuils des abaques, sinon par défaut) ; avec journeys, répartit la réalisation par parcours utilisateur et par poste, avec ses références, postes partagés au prorata, somme contrôlée ; avec releases (phases de livraison), répartit la réalisation par phase (phase de la tâche, sinon celles de ses exigences ; tâches partagées, pilotage, provision et IA au prorata), somme contrôlée ; écrit chiffrage, CSV, plan de charge sans montant (seul sans taux), &lt;nom&gt;.ia.json et &lt;nom&gt;.parcours.json, puis les relit. Avec --grid : la grille de chiffrage en vigueur, à rappeler avant le chiffrage. Avec --draft : brouillon de la description (lots par composant, transverses, valeurs usuelles, budget, infrastructure de cloud-cost, lots des experts --lots, transverses par ratio) ; le modèle n'écrit que les charges.
 
 ```text
-uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] | chiffrage.json --grid [--abaques ABAQUES.json] | --schema
+uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] [--like scenario-a.json] | chiffrage.json --grid [--abaques ABAQUES.json] | --schema
 ```
 
 | Option | Effet |
@@ -52,6 +54,7 @@ uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques A
 | `--vault` | vault Obsidian où écrire aussi le chiffrage, selon son ontologie : une note chiffrage (évalue l'option) et une note par lot (porte sur ses exigences) |
 | `--folder` | dossier des notes dans le vault, celui du workflow (Workflows/&lt;titre&gt;) ; avec --vault |
 | `--lots` | avec --draft : lots d'un expert au format des lots (work), répétable : frontend de ui_breakdown.py (mockup-to-html), backend d'api_breakdown.py (api-contract) ; ils remplacent le lot global de chaque composant qu'ils couvrent, leurs réemplois (reuse.from) suivent la renumérotation |
+| `--like` | avec --draft : chiffrage d'une autre option (scenario-a.json), dont le brouillon reprend les valeurs communes (taux, horizon, budget, pilotage, provision, run) et les lots des composants identiques, pour des scénarios comparables |
 | `--frontend` | avec --draft : comme --lots (lots frontend de ui_breakdown.py), gardé pour les appels existants |
 | `--abaques` | abaques propres (shared/schemas/abaques.schema.json, section challenge : seuils des points à challenger), après ceux de l'utilisateur (~/.myskills/abaques.json ou MYSKILLS_ABAQUES) et de la mission (references.abaques) |
 | `--grid` | grille de chiffrage en vigueur (abaques lus ou valeurs par défaut, postes attendus, dates des hypothèses IA et des jetons, taux, horizon, budget de chiffrage.json s'il existe) en une phrase (summary), à rappeler et faire confirmer à l'utilisateur avant le chiffrage ; ne chiffre rien |
@@ -75,6 +78,23 @@ uv run scripts/journeys_view.py chiffrage.parcours.json [--out parcours.md] [--s
 | `--schema` | affiche le schéma JSON de l'entrée sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 parcours.md écrit et relu ; 1 entrée invalide, somme des parcours différente de la réalisation, hypothèse inconnue ou export en échec.
+
+### `solutions_compare.py`
+
+Sur demande de plusieurs scénarios de solution : chiffre chaque scenario-&lt;id&gt;.json (une option, même calcul qu'estimate_build.py), refuse des scénarios non comparables (devise, horizon, taux), signale un même travail chiffré différemment, des marges différentes ou une note de coût contredite, puis écrit la comparaison : réalisation, fonctionnement, coût total, écarts, année de bascule, hypothèses de production, exigences non couvertes. Avec --final : même comparaison où l'option retenue porte son chiffrage final.
+
+```text
+uv run scripts/solutions_compare.py DOSSIER [--final chiffrage.json] [--out scenarios.md] | --schema
+```
+
+| Option | Effet |
+| --- | --- |
+| `DOSSIER` | dossier des scenario-*.json (donnees/ d'un workflow) ; les descriptions peuvent aussi être citées une à une, de 2 à 5 |
+| `--final` | chiffrage final de l'option retenue : remplace son scénario et impose ses taux, son horizon et sa devise aux autres, sans réécrire leurs fichiers |
+| `--out` | Markdown produit (défaut : scenarios.md, ou variantes.md avec --final ; depuis donnees/, à la racine du workflow) |
+| `--schema` | affiche le schéma JSON d'un scénario sur une ligne, puis s'arrête |
+
+Codes de sortie : 0 comparaison écrite (avertissements possibles) ; 1 moins de deux scénarios, description invalide, scénarios non comparables ; aucun fichier produit.
 
 ## Liens avec les autres skills et agents
 

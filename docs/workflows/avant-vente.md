@@ -2,11 +2,11 @@
 
 # Réponse à un appel d'offres, des documents reçus à l'offre
 
-Workflow `avant-vente` : 28 étapes, dont 21 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `avant-vente` : 29 étapes, dont 22 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.
+Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -37,30 +37,31 @@ flowchart TD
   subgraph z_solutioning["Solutioning"]
     s_progiciel["9. Choix de progiciel<br/><small>architecture-workflow</small>"]
     s_architectures["10. Options d'architecture<br/><small>architecture-workflow</small>"]
-    s_schemas["11. Décision et schémas<br/><small>schema-designer</small>"]
-    s_reprise["12. Reprise des données<br/><small>architecture-workflow</small>"]
-    s_solution_ia["13. Partie IA de la solution<br/><small>architecture-workflow</small>"]
-    s_maquettes["14. Maquettes d'écrans, revue UX et lots frontend<br/><small>ui-designer</small>"]
-    s_revue["15. Revue d'architecture<br/><small>architecture-reviewer</small>"]
-    s_exploitation["16. Exploitation et réversibilité<br/><small>architecture-workflow</small>"]
+    s_scenarios["11. Scénarios chiffrés<br/><small>solution-estimator</small>"]
+    s_schemas["12. Décision et schémas<br/><small>schema-designer</small>"]
+    s_reprise["13. Reprise des données<br/><small>architecture-workflow</small>"]
+    s_solution_ia["14. Partie IA de la solution<br/><small>architecture-workflow</small>"]
+    s_maquettes["15. Maquettes d'écrans, revue UX et lots frontend<br/><small>ui-designer</small>"]
+    s_revue["16. Revue d'architecture<br/><small>architecture-reviewer</small>"]
+    s_exploitation["17. Exploitation et réversibilité<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_chiffrage["Chiffrage"]
-    s_backend["17. Découpage et lots backend<br/><small>backend-estimator</small>"]
-    s_chiffrage["18. Chiffrage de l'option retenue<br/><small>solution-estimator</small>"]
-    s_risques["19. Registre des risques et provision<br/><small>solution-estimator</small>"]
+    s_backend["18. Découpage et lots backend<br/><small>backend-estimator</small>"]
+    s_chiffrage["19. Chiffrage de l'option retenue<br/><small>solution-estimator</small>"]
+    s_risques["20. Registre des risques et provision<br/><small>solution-estimator</small>"]
   end
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_conformite["20. Matrice de conformité<br/><small>architecture-workflow</small>"]
-    s_planning["21. Planning et conduite du changement<br/><small>architecture-workflow</small>"]
-    s_ecoconception["22. Écoconception et empreinte carbone<br/><small>architecture-reviewer</small>"]
-    s_registre["23. Hypothèses, exclusions et questions<br/><small>architecture-workflow</small>"]
-    s_note_offre["24. Note de synthèse de l'offre<br/><small>architecture-workflow</small>"]
-    s_memoire["25. Mémoire technique<br/><small>architecture-workflow</small>"]
-    s_jury["26. Jury blanc<br/><small>tender-evaluator</small>"]
-    s_soutenance["27. Support de soutenance<br/><small>architecture-workflow</small>"]
-    s_controle_offre["28. Contrôle de l'offre avant envoi<br/><small>architecture-workflow</small>"]
+    s_conformite["21. Matrice de conformité<br/><small>architecture-workflow</small>"]
+    s_planning["22. Planning et conduite du changement<br/><small>architecture-workflow</small>"]
+    s_ecoconception["23. Écoconception et empreinte carbone<br/><small>architecture-reviewer</small>"]
+    s_registre["24. Hypothèses, exclusions et questions<br/><small>architecture-workflow</small>"]
+    s_note_offre["25. Note de synthèse de l'offre<br/><small>architecture-workflow</small>"]
+    s_memoire["26. Mémoire technique<br/><small>architecture-workflow</small>"]
+    s_jury["27. Jury blanc<br/><small>tender-evaluator</small>"]
+    s_soutenance["28. Support de soutenance<br/><small>architecture-workflow</small>"]
+    s_controle_offre["29. Contrôle de l'offre avant envoi<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_depouillement
@@ -77,7 +78,9 @@ flowchart TD
   s_dimensionnement --> s_architectures
   s_progiciel --> s_architectures
   s_secteur --> s_architectures
+  s_architectures --> s_scenarios
   s_architectures --> s_schemas
+  s_scenarios --> s_schemas
   s_schemas --> s_reprise
   s_architectures --> s_solution_ia
   s_documents --> s_maquettes
@@ -123,20 +126,20 @@ flowchart TD
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
   class s_depouillement,s_qualification,s_exigences,s_dimensionnement,s_domaines,s_secteur,s_phases,s_progiciel,s_architectures,s_reprise,s_solution_ia,s_exploitation,s_conformite,s_planning,s_registre,s_note_offre,s_memoire,s_soutenance,s_controle_offre moteur
-  class s_documents,s_schemas,s_maquettes,s_revue,s_backend,s_chiffrage,s_risques,s_ecoconception,s_jury agent
-  class s_depouillement,s_qualification,s_domaines,s_secteur,s_phases,s_progiciel,s_reprise,s_solution_ia,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_risques,s_conformite,s_planning,s_ecoconception,s_note_offre,s_memoire,s_jury,s_soutenance facultative
+  class s_documents,s_scenarios,s_schemas,s_maquettes,s_revue,s_backend,s_chiffrage,s_risques,s_ecoconception,s_jury agent
+  class s_depouillement,s_qualification,s_domaines,s_secteur,s_phases,s_progiciel,s_scenarios,s_reprise,s_solution_ia,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_risques,s_conformite,s_planning,s_ecoconception,s_note_offre,s_memoire,s_jury,s_soutenance facultative
 ```
 
-En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
+En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer ; une étape sur demande est sautée s'il n'en parle pas). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 2. Dépouillement de l'appel d'offres, 4. Catalogue des exigences, 14. Maquettes d'écrans, revue UX et lots frontend
+- 2. Dépouillement de l'appel d'offres, 4. Catalogue des exigences, 15. Maquettes d'écrans, revue UX et lots frontend
 - 3. Qualification go / no-go, 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Référentiel du secteur, 8. Phases de livraison, 9. Choix de progiciel
-- 11. Décision et schémas, 13. Partie IA de la solution
-- 12. Reprise des données, 15. Revue d'architecture, 16. Exploitation et réversibilité, 17. Découpage et lots backend, 20. Matrice de conformité
-- 19. Registre des risques et provision, 21. Planning et conduite du changement, 22. Écoconception et empreinte carbone
-- 24. Note de synthèse de l'offre, 25. Mémoire technique
-- 26. Jury blanc, 27. Support de soutenance
+- 11. Scénarios chiffrés, 14. Partie IA de la solution
+- 13. Reprise des données, 16. Revue d'architecture, 17. Exploitation et réversibilité, 18. Découpage et lots backend, 21. Matrice de conformité
+- 20. Registre des risques et provision, 22. Planning et conduite du changement, 23. Écoconception et empreinte carbone
+- 25. Note de synthèse de l'offre, 26. Mémoire technique
+- 27. Jury blanc, 28. Support de soutenance
 
 ## Étapes
 
@@ -149,27 +152,28 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 5. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 4 |
 | 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
 | 7. Référentiel du secteur (facultative) | Cadrage | moyen | `architecture-workflow` | `sector-reference` | `secteur.md`, `donnees/secteur.termes.json` | 4 |
-| 8. Phases de livraison (facultative) | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/phases.json`, `phases.md` | 4 |
+| 8. Phases de livraison (sur demande) | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/phases.json`, `phases.md` | 4 |
 | 9. Choix de progiciel (facultative) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4 |
 | 10. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 3, 6, 5, 9, 7 |
-| 11. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 10 |
-| 12. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 11 |
-| 13. Partie IA de la solution (facultative) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 10 |
-| 14. Maquettes d'écrans, revue UX et lots frontend (facultative) | Solutioning | moyen | `ui-designer` | `mockup-to-html`, `design-system` | `design-system.json`, `pages/*.json`, `donnees/revue-ux.json`, `decoupage.md`, `donnees/decoupage.lots.json` | 1 |
-| 15. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 11 |
-| 16. Exploitation et réversibilité (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 11 |
-| 17. Découpage et lots backend (facultative) | Chiffrage | moyen | `backend-estimator` | `api-contract` | `donnees/decoupage-back.lots.json`, `decoupage-back.md` | 11 |
-| 18. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 11, 14, 17, 8, 9, 12, 13 |
-| 19. Registre des risques et provision (facultative) | Chiffrage | moyen | `solution-estimator` | `risk-register` | `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json` | 18 |
-| 20. Matrice de conformité (facultative) | Restitution | moyen | `architecture-workflow` | `tender-response` | `donnees/conformite.json`, `conformite.md`, `conformite.xlsx` | 11 |
-| 21. Planning et conduite du changement (facultative) | Restitution | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/planning.json`, `planning.md` | 18 |
-| 22. Écoconception et empreinte carbone (facultative) | Restitution | moyen | `architecture-reviewer` | `ecodesign-review` | `donnees/ecoconception.json`, `ecoconception.md` | 15, 18 |
-| 23. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 20, 18, 19, 15 |
-| 24. Note de synthèse de l'offre (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `donnees/synthese-offre.json`, `note-offre.md` | 23 |
-| 25. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 23, 16, 21, 22, 12, 13 |
-| 26. Jury blanc (facultative) | Restitution | complexe | `tender-evaluator` | `tender-response` | `donnees/jury.json`, `jury-blanc.md` | 25 |
-| 27. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 25, 24 |
-| 28. Contrôle de l'offre avant envoi | Restitution | simple | `architecture-workflow` | `tender-response` | `controle-offre.md` | 23, 24, 25, 26, 27 |
+| 11. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 10 |
+| 12. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 10, 11 |
+| 13. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 12 |
+| 14. Partie IA de la solution (facultative) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 10 |
+| 15. Maquettes d'écrans, revue UX et lots frontend (facultative) | Solutioning | moyen | `ui-designer` | `mockup-to-html`, `design-system` | `design-system.json`, `pages/*.json`, `donnees/revue-ux.json`, `decoupage.md`, `donnees/decoupage.lots.json` | 1 |
+| 16. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 12 |
+| 17. Exploitation et réversibilité (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 12 |
+| 18. Découpage et lots backend (facultative) | Chiffrage | moyen | `backend-estimator` | `api-contract` | `donnees/decoupage-back.lots.json`, `decoupage-back.md` | 12 |
+| 19. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 12, 15, 18, 8, 9, 13, 14 |
+| 20. Registre des risques et provision (facultative) | Chiffrage | moyen | `solution-estimator` | `risk-register` | `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json` | 19 |
+| 21. Matrice de conformité (facultative) | Restitution | moyen | `architecture-workflow` | `tender-response` | `donnees/conformite.json`, `conformite.md`, `conformite.xlsx` | 12 |
+| 22. Planning et conduite du changement (facultative) | Restitution | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/planning.json`, `planning.md` | 19 |
+| 23. Écoconception et empreinte carbone (facultative) | Restitution | moyen | `architecture-reviewer` | `ecodesign-review` | `donnees/ecoconception.json`, `ecoconception.md` | 16, 19 |
+| 24. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 21, 19, 20, 16 |
+| 25. Note de synthèse de l'offre (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `donnees/synthese-offre.json`, `note-offre.md` | 24 |
+| 26. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 24, 17, 22, 23, 13, 14 |
+| 27. Jury blanc (facultative) | Restitution | complexe | `tender-evaluator` | `tender-response` | `donnees/jury.json`, `jury-blanc.md` | 26 |
+| 28. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 26, 25 |
+| 29. Contrôle de l'offre avant envoi | Restitution | simple | `architecture-workflow` | `tender-response` | `controle-offre.md` | 24, 25, 26, 27, 28 |
 
 ### 1. Documents en Markdown
 
@@ -264,7 +268,17 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 2 ou 3 options notées et justifiées, refs des composants ; provider et type pour une option cloud ; avec le POS du SI (pos, ou vault:<chemin>), le placement de chaque option et la note du critère urbanisation. Une redondance signalée se corrige (remplacer l'existant) ou se justifie (coexists), et ce choix se note au journal. Un constat Well-Architected d'une option cloud nourrit ses notes : composant ajouté, ou écart accepté avec sa raison dans wa_accept ; une gravité haute ne reste jamais sans réponse. Après l'étape domaines, une option reprend les components et flows du style retenu ou recommandé (donnees/domaines.styles.json), une autre l'alternative la plus proche ; leurs composants gardent contexts. À la revue, présenter l'option recommandée et le choix à faire. Les options tiennent le dimensionnement (donnees/dimensionnement.result.json : pointe, stockage, disponibilité) : les notes de performance et de coût le citent, une option qui ne le tient pas le dit.
 
-### 11. Décision et schémas
+### 11. Scénarios chiffrés
+
+- **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/dimensionnement.json`, `donnees/phases.json`
+- **Livrables** : `donnees/scenario-*.json`, `scenarios.md`
+- **Livrables possibles** : `scenarios/*.md`
+- **Contrôle** : solution-estimate : solutions_compare.py donnees : zéro erreur (devise, horizon et taux communs) ; chaque avertissement corrigé, ou justifié dans assumptions du scénario
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire seulement si l'utilisateur a demandé plusieurs scénarios chiffrés, ou si le règlement exige une variante chiffrée)
+
+Étape sur demande : faite seulement si l'utilisateur veut plusieurs scénarios de solution chiffrés ; sinon la sauter sans poser la question, le chiffrage de l'option retenue suffit. Si le règlement exige une variante chiffrée, le dire à l'utilisateur et lui demander. Un scénario est une option de donnees/options.json (de 2 à 5, celles que l'utilisateur nomme, sinon toutes) ; une solution qui n'y est pas s'y ajoute d'abord par un retour sur l'étape architectures. Grille de chiffrage, taux, horizon et budget se demandent ici, en une seule question (estimate_build.py donnees/scenario-a.json --grid, phrase summary), et valent pour tous les scénarios et pour le chiffrage final. solution-estimator, au niveau de l'étape, écrit le premier par estimate_build.py donnees/scenario-a.json --draft --option A, puis chaque autre par --draft --option B --like donnees/scenario-a.json, qui reprend les valeurs communes et les lots des composants identiques : il n'estime que ce qui diffère, au composant, sans découpage par les experts. Infrastructure : hypothèses avec leur base, ou cost_build.py --infra. solutions_compare.py chiffre et compare, n'écrivez aucun montant. À la revue, présenter la réalisation, le coût total et l'année de bascule de chaque scénario, puis demander lequel retenir : ce choix va dans donnees/decision.json à l'étape suivante.
+
+### 12. Décision et schémas
 
 - **Entrées** : `donnees/options.json`, `donnees/exigences.json`
 - **Livrables** : `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png`
@@ -278,7 +292,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 donnees/decision.json reprend le choix fait par l'utilisateur à la revue précédente : option, by, ses mots dans why, date, refs. options_build.py --decision n'écrit que l'ADR et la traçabilité de l'option retenue : donnees/options.json et options.md validés ne changent pas. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer, un modèle de menaces à architecture-reviewer.
 
-### 12. Reprise des données
+### 13. Reprise des données
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `documents/**/*`
 - **Livrables** : `donnees/reprise.json`, `reprise.md`
@@ -288,7 +302,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Correspondance des champs, règles, qualité, répétitions, bascule et retour arrière. Un volume, une fenêtre d'arrêt ou une règle absents des documents se demandent, sinon ce sont des hypothèses notées au journal. La charge de reprise va au chiffrage, le décommissionnement au planning.
 
-### 13. Partie IA de la solution
+### 14. Partie IA de la solution
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`
 - **Livrables** : `donnees/ia.json`, `ia.md`
@@ -298,7 +312,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Seulement si la solution du client contient un modèle d'IA générative. Tarifs relevés sur la page du fournisseur et datés, sinon demandés. Le coût mensuel du modèle va dans les coûts récurrents du chiffrage ; les seuils d'évaluation sont des engagements : ne promettre que ce qui sera mesuré.
 
-### 14. Maquettes d'écrans, revue UX et lots frontend
+### 15. Maquettes d'écrans, revue UX et lots frontend
 
 - **Entrées** : `maquettes/*`, `sources/attachments/*`
 - **Livrables** : `design-system.json`, `pages/*.json`, `donnees/revue-ux.json`, `decoupage.md`, `donnees/decoupage.lots.json`
@@ -309,7 +323,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée quand le dossier de consultation contient des maquettes d'écrans (images de documents/ ou extraites dans sources/attachments/) : l'utilisateur dit s'il la veut. Mêmes règles que le workflow maquettes : descriptions dans pages/, jamais de HTML à la main ; constats UX retenus avec l'utilisateur ; donnees/decoupage.lots.json repris par le chiffrage (--lots).
 
-### 15. Revue d'architecture
+### 16. Revue d'architecture
 
 - **Entrées** : `donnees/options.json`, `donnees/exigences.json`, `donnees/decision.json`, `adr-architecture.md`, `schemas/option-*.cloud.json`
 - **Livrables** : `donnees/revue.json`, `revue.md`
@@ -320,7 +334,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée après la décision : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json reprend l'option retenue (source vers donnees/options.json et son id), les exigences et l'ADR ; les scénarios de qualité, risques et compromis demandent du jugement et passent à architecture-reviewer, lancé au niveau de l'étape (moyen) sur le brouillon arch_review.py donnees/revue.json --draft (scénarios tirés des exigences de qualité), qui rend donnees/revue.json ; il ne remonte au niveau complexe que s'il bute. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. La revue Well-Architected de l'option est celle de l'étape architectures (schemas/option-<id>.wa.md, validé) : la lire telle quelle, sans relancer wa_check.py sur la description (il réécrirait ce livrable validé et bloquerait les étapes suivantes).
 
-### 16. Exploitation et réversibilité
+### 17. Exploitation et réversibilité
 
 - **Entrées** : `donnees/options.json`, `donnees/decision.json`, `donnees/ao.json`, `donnees/exigences.json`
 - **Livrables** : `donnees/exploitation.json`, `exploitation.md`
@@ -331,7 +345,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée dans la même question que la revue, quand l'appel d'offres demande des engagements de service, une infogérance ou une maintenance : sinon skip. Un service par composant de l'option retenue ; disponibilité, RPO, RTO et astreinte repris de l'appel d'offres et des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse et va au registre. Le mémoire reprend ses engagements dans memoire/maintenance.md. Si le cahier des charges demande une réversibilité, écrire aussi donnees/reversibilite.json avec le préavis et la période de transition du contrat.
 
-### 17. Découpage et lots backend
+### 18. Découpage et lots backend
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`
 - **Livrables** : `donnees/decoupage-back.lots.json`, `decoupage-back.md`
@@ -341,18 +355,19 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée dans la même question que le chiffrage : faite si l'utilisateur veut le chiffrage, sautée avec lui. Elle passe à backend-estimator (niveau moyen), lancé en parallèle des autres étapes prêtes, avec le dossier, l'option retenue et les chemins de api_build.py et api_breakdown.py ; api/api.json de l'étape schémas est repris s'il existe, jamais réécrit. Le chiffrage reprend ses lots (--lots donnees/decoupage-back.lots.json) sans refaire le découpage. Avant le découpage, la grille de chiffrage est rappelée et confirmée comme à l'étape chiffrage (estimate_build.py donnees/chiffrage.json --grid, même question que les taux, l'horizon et le budget) : elle n'est pas redemandée au chiffrage.
 
-### 18. Chiffrage de l'option retenue
+### 19. Chiffrage de l'option retenue
 
-- **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement.json`, `donnees/phases.json`, `donnees/progiciels.json`, `donnees/reprise.json`, `donnees/ia.json`
+- **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement.json`, `donnees/phases.json`, `donnees/progiciels.json`, `donnees/reprise.json`, `donnees/ia.json`, `donnees/scenario-*.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
-- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `donnees/chiffrage.phases.json`
+- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `donnees/chiffrage.phases.json`, `variantes.md`
 - **Contrôle** : capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
+- **Contrôle** : si l'étape scenarios est faite : solution-estimate : solutions_compare.py donnees --final donnees/chiffrage.json : variantes.md, même comparaison avec le chiffrage final
 - **En mode hypothèses** : faite (une offre se chiffre ; taux, horizon, budget et grille non donnés deviennent des hypothèses)
 
-Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Progiciel retenu, reprise de données et partie IA, si ces étapes sont faites, ont chacun leurs postes (licences, charge de reprise, coût mensuel du modèle), sans les compter deux fois.
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : une variante n'entre dans l'offre que si l'utilisateur la propose au client. Progiciel retenu, reprise de données et partie IA, si ces étapes sont faites, ont chacun leurs postes (licences, charge de reprise, coût mensuel du modèle), sans les compter deux fois.
 
-### 19. Registre des risques et provision
+### 20. Registre des risques et provision
 
 - **Entrées** : `donnees/ao.json`, `donnees/exigences.json`, `donnees/chiffrage.json`, `donnees/chiffrage.totaux.json`, `donnees/revue.json`
 - **Livrables** : `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json`
@@ -362,7 +377,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée après le chiffrage : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/risques.json tient un risque par cause, tiré des clauses à risque du dépouillement, des hypothèses et points à challenger du chiffrage et, si elle est déjà validée, de la revue d'architecture ; rate est le taux moyen du chiffrage, scenario l'hypothèse de production retenue. À la revue, présenter la provision calculée et la comparer à celle du chiffrage (contingency) : si elles diffèrent, proposer de la reporter. Si l'utilisateur l'accepte, retour sur chiffrage (review --decision retour), contingency reprend percent, puis risques est repassé au contrôle ; un seul aller-retour. En mode hypothèses, ne pas reprendre le chiffrage : noter l'écart comme hypothèse à valider. Le registre et la provision restent internes : ni le mémoire, ni la note, ni la soutenance ne les citent ; un risque à faire porter par une question, une réserve ou une hypothèse de l'offre va au registre des hypothèses.
 
-### 20. Matrice de conformité
+### 21. Matrice de conformité
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`
 - **Livrables** : `donnees/conformite.json`, `conformite.md`, `conformite.xlsx`
@@ -372,7 +387,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative : à faire quand l'acheteur demande une matrice de conformité ou un cadre de réponse. Le brouillon tire chaque réponse des écarts de l'option retenue ; n'écrire que la justification des réponses partielles et non conformes, pour l'acheteur. Une réponse qui contredit l'option se tranche avec l'utilisateur et se note au journal.
 
-### 21. Planning et conduite du changement
+### 22. Planning et conduite du changement
 
 - **Entrées** : `donnees/chiffrage.json`, `donnees/chiffrage.phases.json`, `donnees/chiffrage.charges.csv`
 - **Livrables** : `donnees/planning.json`, `planning.md`
@@ -384,7 +399,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, juste après le chiffrage : l'utilisateur dit s'il veut un planning (start) ou non (skip, avec ses mots) ; à proposer quand le règlement demande un planning prévisionnel ou que des phases de livraison existent. Demander en une seule question la taille de l'équipe (ETP), l'hypothèse de production retenue et la date de démarrage (dépouillement : date de démarrage ou de notification, sinon hypothèse notée au journal). Le brouillon fait un chantier par phase de livraison suivi de son jalon de mise en service, la date cible de la phase en échéance (due), sinon un chantier par activité du chiffrage ; relire durées et dépendances (deux activités en parallèle se partagent l'équipe : allonger leurs durées, chevaucher deux phases si l'équipe le permet), ajouter la date de fin imposée (deadline, dépouillement). Le script calcule dates, marges, chemin critique et diagramme de Gantt Mermaid (planning.md, lu par Obsidian ; image locale par diagram-export) ; une échéance dépassée se présente à la revue avec le chemin critique à raccourcir. planning.md est repris par le mémoire technique (section Méthodologie et planning). Si le client demande des formations ou un accompagnement, écrire aussi donnees/changement.json (publics et effectifs donnés par le client) ; ses jours de formateur se comparent au chiffrage.
 
-### 22. Écoconception et empreinte carbone
+### 23. Écoconception et empreinte carbone
 
 - **Entrées** : `donnees/ao.json`, `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement-option.result.json`
 - **Livrables** : `donnees/ecoconception.json`, `ecoconception.md`
@@ -395,7 +410,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, à proposer quand le dépouillement a un critère environnemental (thème environnement). Évaluer les critères du RGESN sur ce que l'offre s'engage à faire, pas sur une intention : un critère que la solution chiffrée ne tient pas est non-conforme ou en-cours, avec son action. L'empreinte est une estimation de l'usage seul : l'écrire telle quelle. Le mémoire reprend le taux, les engagements et l'empreinte dans memoire/environnement.md ; la déclaration et l'empreinte vont en annexe.
 
-### 23. Hypothèses, exclusions et questions
+### 24. Hypothèses, exclusions et questions
 
 - **Entrées** : `donnees/exigences.json`, `donnees/chiffrage.json`, `donnees/ao.json`, `donnees/risques.json`, `workflow.json`
 - **Livrables** : `donnees/registre.json`, `registre.md`, `questions-client.md`
@@ -404,7 +419,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision.
 
-### 24. Note de synthèse de l'offre
+### 25. Note de synthèse de l'offre
 
 - **Entrées** : `donnees/ao.json`, `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `chiffrage.md`, `donnees/*.totaux.json`, `donnees/*.parcours.json`, `planning.md`, `registre.md`
 - **Livrables** : `donnees/synthese-offre.json`, `note-offre.md`
@@ -414,7 +429,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative : la note d'une page qui ouvre l'offre et la soutenance. Écrire donnees/synthese-offre.json (--schema de readout.py) pour l'acheteur, audience commercial : summary (ce que vous proposez et pourquoi vous), value (la proposition de valeur dans ses mots, tirée du dépouillement et des exigences), differentiators (au plus quatre, chacun vérifiable dans un livrable validé), need, solution, benefits reliés aux exigences, delay (planning validé), les trois risques majeurs avec leur parade, decisions (ce que l'acheteur doit trancher, sinon la validation de l'offre) et next_steps. gains seulement si l'acheteur chiffre ses gains ou si une hypothèse est notée au journal, chacun avec sa source. Les montants viennent du chiffrage validé (donnees/*.totaux.json, repris par le script) : n'en écrivez aucun. readout.py met en page note-offre.md, ne l'écrivez pas.
 
-### 25. Mémoire technique
+### 26. Mémoire technique
 
 - **Entrées** : `donnees/ao.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `conformite.md`, `registre.md`, `chiffrage.md`, `revue.md`, `exploitation.md`, `planning.md`, `ecoconception.md`, `empreinte.md`, `progiciels.md`, `reprise.md`, `ia.md`, `reversibilite.md`, `changement.md`
 - **Livrables** : `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md`
@@ -425,7 +440,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; progiciels.md, ia.md et leurs notes sont des analyses internes : en tirer les arguments, sans les joindre ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages.
 
-### 26. Jury blanc
+### 27. Jury blanc
 
 - **Entrées** : `donnees/ao.json`, `memoire-technique.md`
 - **Livrables** : `donnees/jury.json`, `jury-blanc.md`
@@ -434,7 +449,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative, après le mémoire : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots) ; sans mémoire ni dépouillement, la sauter. La notation passe à tender-evaluator, dans un contexte neuf : seulement ao.json et le mémoire, sans dire comment l'offre a été écrite. Il ne modifie rien. À la revue, présenter la note estimée, la note atteignable et les trois améliorations qui rapportent le plus. Celles que l'utilisateur retient font l'objet d'un retour sur memoire (review --decision retour), puis le jury est repris une seule fois. En mode hypothèses, ne pas reprendre le mémoire : noter les améliorations proposées. Le jury blanc reste interne.
 
-### 27. Support de soutenance
+### 28. Support de soutenance
 
 - **Entrées** : `donnees/ao.json`, `memoire/*.md`, `donnees/synthese-offre.json`, `donnees/*.totaux.json`, `donnees/*.parcours.json`, `options.md`, `adr-architecture.md`, `schemas/*.png`
 - **Livrables** : `presentation.md`
@@ -443,7 +458,7 @@ Le brouillon reprend les questions des exigences, les hypothèses et exclusions 
 
 Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit).
 
-### 28. Contrôle de l'offre avant envoi
+### 29. Contrôle de l'offre avant envoi
 
 - **Entrées** : `donnees/ao.json`, `donnees/*.totaux.json`, `memoire-technique.md`, `note-offre.md`, `presentation.md`
 - **Livrables** : `controle-offre.md`

@@ -74,6 +74,19 @@ reprendre ; à sa nouvelle validation, seules les étapes qui en dépendent et
 dont une entrée a changé sont reprises. Chaque choix, hypothèse, question et
 validation est noté au journal (`D-001`, `D-002`...).
 
+## Chiffrer plusieurs scénarios de solution
+
+Par défaut, seule l'option retenue est chiffrée. Pour comparer des coûts
+avant de choisir, demandez-le : « chiffre-moi les trois scénarios » ou
+« compare le coût du progiciel et du développement spécifique ». L'étape
+« Scénarios chiffrés » (workflows `avant-vente` et `architecture`) se place
+alors entre les options et la décision : chaque option est chiffrée avec les
+mêmes taux et le même horizon, et `scenarios.md` compare réalisation,
+fonctionnement, coût total et année où un scénario plus cher à construire
+devient moins cher. Sans demande de votre part, l'étape est sautée sans
+question. Après le chiffrage détaillé de l'option retenue, `variantes.md`
+reprend la même comparaison avec ses chiffres définitifs.
+
 ## Avancer seul : le mode hypothèses
 
 Pour obtenir vite une première version complète (une avant-vente par

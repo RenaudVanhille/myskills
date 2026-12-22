@@ -31,7 +31,8 @@ LIB_USERS = {"local_tools.py": ["accessibility-audit", "check-prerequisites", "d
                                "solution-estimate", "spec-pack", "tender-response", "test-plan", "threat-model",
                                "transition-roadmap", "well-architected-review"],
              "workflow_chart.py": ["decision-log"],
-             "drawio_xml.py": ["drawio-diagram", "cloud-architecture", "urbanization-map", "process-diagram"]}
+             "drawio_xml.py": ["drawio-diagram", "cloud-architecture", "urbanization-map", "process-diagram"],
+             "diagram_layout.py": ["drawio-diagram", "cloud-architecture", "excalidraw-diagram"]}
 # Modules et données partagés à source unique : une seule copie, dans le skill porteur ; les autres skills
 # les chargent par skill_paths (require_module, require_file) et les déclarent dans requires.
 # Fichier de scripts/lib/ -> (skill porteur, source dans shared/ ou None si elle vit dans le skill).

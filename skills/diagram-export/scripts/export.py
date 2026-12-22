@@ -21,17 +21,23 @@ signale les erreurs. Affiche un rapport JSON. Usage :
 
 import argparse
 import base64
+import contextlib
 import json
 import mimetypes
 import os
 import platform
 import re
+import secrets
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import struct
 import tempfile
+import time
 from contextlib import contextmanager
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -43,6 +49,8 @@ from script_report import print_report  # noqa: E402
 LIKEC4 = "likec4@1"
 MERMAID_BLOCK = re.compile(r"^```mermaid[ \t]*\n(.*?)^```", re.M | re.S)
 DEAD_PROXY = local_tools.DEAD_PROXY
+# Journal interne de Chromium (dbus, gpu...) : jamais la cause de l'échec, et il la cache.
+CHROMIUM_LOG = re.compile(r"\[\d+:\d{4}/\d+\.\d+:")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 NO_SANDBOX = local_tools.NO_SANDBOX
 
@@ -51,20 +59,55 @@ class ExportError(Exception):
     pass
 
 
+class ExportStuck(ExportError):
+    pass
+
+
+def stop(proc: subprocess.Popen) -> None:
+    """Arrête l'outil et, hors Windows, les processus qu'il a lancés (groupe à part)."""
+    if os.name == "nt":
+        proc.kill()
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+
+
 def run(cmd: list[str], cwd: Path | None = None, timeout: int = 300,
-        env: dict | None = None) -> None:
+        env: dict | None = None, stuck: str = "", transient: str = "") -> None:
+    """Lance un outil. ExportStuck, à relancer : message `stuck`, après lequel l'outil ne rend plus la main (le délai
+    n'est pas attendu), ou sortie en erreur avec le message `transient`."""
     # Pas de vérification de mise à jour de draw.io Desktop pendant l'export.
     env = {**os.environ, "DRAWIO_DISABLE_UPDATE": "true", **(env or {})}
-    try:
-        proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise ExportError(f"Délai dépassé : {Path(cmd[0]).name}")
+    with tempfile.TemporaryDirectory(prefix="myskills-sortie-") as folder:
+        log = Path(folder) / "sortie.txt"
+
+        def text() -> str:
+            return log.read_text(encoding="utf-8", errors="replace")
+
+        with log.open("wb") as sink:
+            proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=sink,
+                                    start_new_session=os.name != "nt")
+        deadline = time.monotonic() + timeout
+        try:
+            while proc.poll() is None:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=0.5 if stuck else timeout)
+                if proc.poll() is None and stuck and stuck in text():
+                    raise ExportStuck(f"{Path(cmd[0]).name} bloqué : {stuck}")
+                if proc.poll() is None and time.monotonic() > deadline:
+                    raise ExportError(f"Délai dépassé : {Path(cmd[0]).name}")
+        finally:
+            if proc.poll() is None:
+                stop(proc)
+        output = text()
     if proc.returncode != 0:
-        output = ANSI.sub("", proc.stderr + proc.stdout)
+        output = ANSI.sub("", output)
+        if transient and transient in output:
+            raise ExportStuck(f"{Path(cmd[0]).name} : {transient}")
         lines = [l for l in output.splitlines()
                  if l.strip() and not l.lstrip().startswith("at ") and "node_modules" not in l
-                 and not re.search(r"\b(INFO|DEBUG)\b", l)]
+                 and not re.search(r"\b(INFO|DEBUG)\b", l) and not CHROMIUM_LOG.match(l)]
         raise ExportError("\n".join(lines[-8:]) or f"{Path(cmd[0]).name} : code {proc.returncode}")
 
 
@@ -97,12 +140,81 @@ def cache_dir() -> Path:
 
 # --- draw.io -----------------------------------------------------------------
 
-# Premier numéro de page de --page-index : 0 avant draw.io Desktop 27.0.2, 1 depuis. Un export en
-# base 0 refusé (« pages are numbered from 1 ») fait passer en base 1 pour le reste du traitement.
-PAGE_BASE = [0]
+def page_first(xml: str, index: int) -> str:
+    """Le même fichier, la page index (à partir de 0) mise en tête : draw.io exporte la première sans --page-index,
+    dont la numérotation change selon la version (de 0 avant 27.0.2, de 1 depuis, où 0 rend la page 1 sans erreur)."""
+    root = ET.fromstring(xml)
+    page = root.findall("diagram")[index]
+    root.remove(page)
+    root.insert(0, page)
+    return ET.tostring(root, encoding="unicode")
+
+
+# Sur une machine chargée, la capture d'une image agrandie (--scale) échoue par moments : draw.io écrit ce
+# message et ne s'arrête jamais (capturePage sans reprise d'erreur, vu en 33.0.6). L'export est relancé, avec
+# une pause de plus en plus longue pour laisser finir les autres traitements.
+DRAWIO_STUCK = "UnknownVizError"
+DRAWIO_CRASH = "Renderer process gone"
+DRAWIO_TRIES = 6
+
+
+def run_drawio(cmd: list[str], env: dict) -> None:
+    for attempt in range(1, DRAWIO_TRIES + 1):
+        try:
+            return run(cmd, env=env, stuck=DRAWIO_STUCK, transient=DRAWIO_CRASH)
+        except ExportStuck:
+            if attempt == DRAWIO_TRIES:
+                raise ExportError(f"draw.io n'a pas réussi à capturer l'image en {DRAWIO_TRIES} essais (machine trop "
+                                  "chargée ?) : relancez l'export, ou réduisez --scale")
+            time.sleep(attempt * 2)
+
+
+@contextmanager
+def virtual_display():
+    """Écran virtuel pour draw.io sous Linux sans écran : variables d'environnement à lui donner.
+
+    Xvfb choisit lui-même un numéro libre (-displayfd). `xvfb-run -a` le cherche avant de lancer
+    Xvfb : deux exports simultanés peuvent prendre le même, et draw.io perd son écran ou se bloque.
+    """
+    server = shutil.which("Xvfb")
+    if platform.system() != "Linux" or os.environ.get("DISPLAY") or not server:
+        yield {}
+        return
+    with tempfile.TemporaryDirectory(prefix="myskills-ecran-") as folder:
+        # Accès réservé à ce traitement : cookie valable pour tout numéro d'écran (FamilyWild).
+        name = b"MIT-MAGIC-COOKIE-1"
+        cookie = struct.pack(">HHHH", 0xFFFF, 0, 0, len(name)) + name + struct.pack(">H", 16) + secrets.token_bytes(16)
+        auth = Path(folder) / "Xauthority"
+        auth.write_bytes(cookie)
+        reader, writer = os.pipe()
+        try:
+            proc = subprocess.Popen([server, "-displayfd", str(writer), "-screen", "0", "1280x1024x24", "-nolisten", "tcp",
+                                     "-auth", str(auth)], pass_fds=[writer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        finally:
+            os.close(writer)
+        try:
+            ready = select.select([reader], [], [], 60)[0]
+            number = os.read(reader, 16).decode().strip() if ready else ""
+            if not number:
+                raise ExportError("Écran virtuel (Xvfb) non démarré")
+            yield {"DISPLAY": f":{number}", "XAUTHORITY": str(auth)}
+        finally:
+            os.close(reader)
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
 
 
 def export_drawio(src: Path, out: Path, fmt: str, scale: float, transparent: bool) -> list[Path]:
+    """Une image par page ; un seul écran virtuel pour toutes les pages."""
+    with virtual_display() as screen:
+        return export_pages(src, out, fmt, scale, transparent, screen)
+
+
+def export_pages(src: Path, out: Path, fmt: str, scale: float, transparent: bool, screen: dict) -> list[Path]:
     """Une image par page : <nom>.drawio.png pour la première, <nom>-2.drawio.png...
     pour les suivantes ; un seul PDF avec toutes les pages."""
     xml = src.read_text(encoding="utf-8")
@@ -120,20 +232,15 @@ def export_drawio(src: Path, out: Path, fmt: str, scale: float, transparent: boo
                 cmd.append("--transparent")
         tail = ["--no-sandbox"] if NO_SANDBOX else []
         tail.append(str(src))
-        if platform.system() == "Linux" and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
-            cmd = ["xvfb-run", "-a"] + cmd
         offline = {k: DEAD_PROXY for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy")}
-        offline |= {"NO_PROXY": "", "no_proxy": ""}
+        offline |= {"NO_PROXY": "", "no_proxy": "", **screen}
 
-        def page() -> list[str]:
-            return ["--all-pages"] if fmt == "pdf" else ["--page-index", str(index - 1 + PAGE_BASE[0])]
-        try:
-            run(cmd + page() + tail, env=offline)
-        except ExportError as error:
-            if fmt == "pdf" or PAGE_BASE[0] or "numbered from 1" not in str(error):
-                raise
-            PAGE_BASE[0] = 1
-            run(cmd + page() + tail, env=offline)
+        with tempfile.TemporaryDirectory() as folder:
+            if index > 1:
+                source = Path(folder) / src.name
+                source.write_text(page_first(xml, index - 1), encoding="utf-8")
+                tail[-1] = str(source)
+            run_drawio(cmd + (["--all-pages"] if fmt == "pdf" else []) + tail, offline)
         if not target.is_file():
             raise ExportError("draw.io n'a rien produit (fichier vide ou XML invalide ?)")
         if fmt == "png":

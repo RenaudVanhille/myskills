@@ -118,6 +118,7 @@ GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais t
 LAUNCH_FILE = "launch.json"
 SPLIT_ONLY = ("UV_NO_CACHE", LAUNCH_ENV)
 MAX_BODY = 8192
+DISCARD_MAX = 200 * 1024 * 1024  # corps d'une requête refusée : lu et jeté jusque-là
 STATIC = HERE.parent / "static"
 LIBS = {"marked.js": "marked.umd.js", "purify.js": "purify.min.js", "mermaid.js": "mermaid.min.js"}
 KINDS = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
@@ -287,7 +288,7 @@ class Gate(BaseHTTPRequestHandler):
             return False
         length = int(self.headers.get("Content-Length") or 0)
         if length > opencode_routes.MAX_BODY:
-            self.close_connection = True
+            self.discard(relay.Body(self.rfile, length))
             self.json(413, {"error": "corps trop gros"})
             return False
         body = self.rfile.read(length) if length else None
@@ -362,18 +363,32 @@ class Gate(BaseHTTPRequestHandler):
 
     def upload(self, files: Files, args: dict) -> None:
         """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
-        if not self.page_request("X-Myskills-Depot"):
-            return self.json(403, {"error": "dépôt refusé : envoyez les fichiers depuis la page de la mission"})
         if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
             return self.json(411, {"error": "taille du fichier attendue"})
         length = int(self.headers.get("Content-Length") or 0)
-        if length > self.upload_max:
-            self.close_connection = True
-        path = files.store(args.get("nom", ""), args.get("dossier", ""), self.rfile, length, self.upload_max)
+        body = relay.Body(self.rfile, length)
+        if not self.page_request("X-Myskills-Depot"):
+            self.discard(body)
+            return self.json(403, {"error": "dépôt refusé : envoyez les fichiers depuis la page de la mission"})
+        try:
+            path = files.store(args.get("nom", ""), args.get("dossier", ""), body, length, self.upload_max)
+        except (FilesError, OSError):
+            self.discard(body)
+            raise
         log("depot", taille=length)
         if self.bus is not None:  # le document apparaît tout de suite dans le panneau des fichiers d'OpenCode
             self.bus.publish(arbre.payloads([(path, "add")], self.repo.work))
         return self.json(201, {"path": path})
+
+    def discard(self, body: relay.Body) -> None:
+        """Corps d'une requête refusée, lu et jeté avant la réponse : fermer la connexion pendant l'envoi le ferait
+        échouer sans que l'appelant lise le motif. Au-delà de DISCARD_MAX, la connexion est fermée après la réponse."""
+        left = DISCARD_MAX
+        while left > 0 and (chunk := body.read(min(65536, left))):
+            left -= len(chunk)
+        if body.left:
+            self.close_connection = True
 
     def page_request(self, header: str) -> bool:
         """Requête du script de la page (en-tête propre, même origine) : pas d'une autre page du navigateur."""

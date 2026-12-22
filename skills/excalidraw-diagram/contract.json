@@ -12,7 +12,7 @@
   "scripts": [
     {
       "name": "excalidraw_build.py",
-      "role": "Construit la scène Excalidraw à partir de la description JSON.",
+      "role": "Construit la scène Excalidraw à partir de la description JSON, sans position à donner (même mise en page que drawio_build.py).",
       "usage": "uv run scripts/excalidraw_build.py SCHEMA.json [--out SCHEMA.excalidraw] [--export png|svg] | --schema",
       "options": {
         "SCHEMA.json": "description du schéma",
@@ -150,6 +150,10 @@
                     "fontSize": {
                       "type": "integer",
                       "minimum": 8
+                    },
+                    "zone": {
+                      "type": "string",
+                      "description": "id du cadre (role zone) qui contient l'élément ; un cadre sans x ni y s'ajuste à son contenu"
                     }
                   }
                 }
