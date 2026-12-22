@@ -134,7 +134,11 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 - Les agents orchestrent et valident ; la logique métier vit dans les
   skills. Avant de créer un skill ou un agent, réutiliser ou étendre un
   existant (`catalog.json`, fiches de `docs/reference/`).
-- Outils au strict nécessaire, aucun accès web **(vérifiée)**. Commandes
+- Outils au strict nécessaire, aucun accès web **(vérifiée)**, sauf un agent
+  de recherche (`access: web` dans son contrat, aujourd'hui
+  `product-scout`) : le web est alors son seul outil, sans fichiers,
+  commandes ni skills **(vérifiée)**, et son appelant ne lui donne qu'une
+  fiche contrôlée par un script, jamais un contenu du client. Commandes
   shell autorisées : champ `commands` de l'agent source, plus la lecture
   commune (`READ_ALLOW`, `READ_DENY` de `scripts/agents_lib.py`).
 - **Niveaux** : chaque skill, agent et étape de workflow déclare son `level`

@@ -659,7 +659,7 @@ def _neighbour_rules(failures: list, contracts: dict) -> None:
 
 def _agent_rules(failures: list, notices: list) -> None:
     """Agents : nom, import et export séparés, pas de web, budget, niveaux, commandes."""
-    from agents_lib import parse_agent, render_agent, source_agents, split_list
+    from agents_lib import WEB_TOOLS, parse_agent, render_agent, source_agents, split_list, web_only
 
     for src in source_agents():
         meta = parse_agent(src)[0]
@@ -668,6 +668,17 @@ def _agent_rules(failures: list, notices: list) -> None:
             failures.append(f"agent {name} : nom en minuscules avec tirets attendu")
         if skills & IMPORT_SKILLS and skills & EXPORT_SKILLS:
             failures.append(f"agent {name} : importe et exporte, séparez en deux agents")
+        if web_only(name):
+            # Le web ou les documents, jamais les deux : ni skill ni commande, et rien que le web dans chaque outil.
+            if skills or meta.get("commands"):
+                failures.append(f"agent {name} : accès web avec des skills ou des commandes, séparez en deux agents")
+            for flavor, wanted in WEB_TOOLS.items():
+                head = render_agent(src, flavor).split("---\n")[1].splitlines()
+                extra = [line for line in head if line not in wanted
+                         and not line.startswith(("name: ", "description: ", "model: "))]
+                if extra or not set(wanted) <= set(head):
+                    failures.append(f"agent {name} : autre outil que le web ({flavor}) : {', '.join(extra)}")
+            continue
         for flavor in ("claude", "copilot"):
             tools = next((line for line in render_agent(src, flavor).splitlines() if line.startswith("tools:")), "")
             if "web" in tools.lower():
