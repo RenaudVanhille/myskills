@@ -219,7 +219,7 @@ sessions:
   hostAliases: []     # ex. [{ip: 10.0.0.10, hostnames: [gitlab.exemple.local]}, {ip: 10.1.0.5, hostnames: [litellm.exemple.local]}]
   clusterDns: false
   # Recherche web de progiciels, faite par la porte et validée par l'utilisateur, fiche par fiche (l'agent n'a jamais
-  # le web) : llm.provider foundry seulement, modèle foundry.models.moyen. À ouvrir aussi mission par mission, par le
+  # le web), avec le modèle de niveau moyen, un Claude : Foundry, ou LiteLLM par /v1/messages. À ouvrir aussi mission par mission, par le
   # topic GitLab recherche-web. Les requêtes de recherche passent par le fournisseur du modèle, facturées en plus.
   webSearch:
     enabled: false

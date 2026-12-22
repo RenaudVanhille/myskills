@@ -239,8 +239,6 @@ def main() -> int:
     # Recherche web et bases de composants : réglage à la porte seule, bases en lecture seule chez l'agent seul.
     more = json.loads(json.dumps(CONFIG))
     more["hub"]["backend"].update(web_search={"model": "claude-sonnet-5-5"}, components_claim="myskills-composants")
-    expect("recherche web acceptée avec LiteLLM", any("web_search" in e for e in hub_server.check(more, OUT)))
-    del more["hub"]["backend"]["session_env"]
     expect(f"recherche web ou bases refusées : {hub_server.check(more, OUT)}", hub_server.check(more, OUT) == [])
     items = dict((k, v) for k, v in hub_server.Hub(more, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1)
                  if k == "deployments")

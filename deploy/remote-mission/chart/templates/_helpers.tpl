@@ -35,8 +35,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $b := $v.litellm.budget | default dict -}}
 {{- if and $b.enabled (not (include "myskills.foundry" .)) }}{{ $budget := dict "api" ($b.adminUrl | default (trimSuffix "/v1" (trimSuffix "/" $v.litellm.url))) "max_usd" $b.maxUsd "key_env" "LITELLM_API_KEY" }}{{ if $b.duration }}{{ $_ := set $budget "duration" $b.duration }}{{ end }}{{ $_ := set $backend "budget" $budget }}{{ end -}}
 {{- if $v.sessions.webSearch.enabled }}
-{{- if not (include "myskills.foundry" .) }}{{ fail "sessions.webSearch : llm.provider foundry seulement (recherche web de l'API d'Anthropic)" }}{{ end }}
-{{- $_ := set $backend "web_search" (dict "model" $v.foundry.models.moyen "max_searches" (int $v.sessions.webSearch.maxSearches) "max_runs" (int $v.sessions.webSearch.maxRuns)) }}{{ end -}}
+{{- $_ := set $backend "web_search" (dict "model" (ternary $v.foundry.models.moyen $v.litellm.models.moyen (not (empty (include "myskills.foundry" .)))) "max_searches" (int $v.sessions.webSearch.maxSearches) "max_runs" (int $v.sessions.webSearch.maxRuns)) }}{{ end -}}
 {{- if $v.sessions.components.enabled }}{{ $_ := set $backend "components_claim" (printf "%s-composants" (include "myskills.name" .)) }}{{ end -}}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
 {{- if $v.caSecret }}{{ $_ := set $backend "ca_secret" $v.caSecret }}{{ end -}}

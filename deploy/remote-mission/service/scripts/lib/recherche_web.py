@@ -9,7 +9,8 @@ posée à côté de candidats.json pour l'agent.
 
 Trois accords : l'administrateur (hub.backend.web_search, variable WEB_SEARCH de la session), un mainteneur de la mission
 (topic GitLab recherche-web, ou missions.<nom>.web_search ; relu par le hub à chaque appel, en-tête X-Myskills-Web) et
-l'utilisateur, recherche par recherche. Fournisseur à l'API d'Anthropic seulement (Azure AI Foundry).
+l'utilisateur, recherche par recherche. Modèle Claude, par l'API Messages : Azure AI Foundry, ou LiteLLM (/v1/messages)
+avec la clé de la session. Une réponse donnée sans recherche web réelle est refusée (le modèle répondrait de mémoire).
 Bibliothèque standard seulement.
 """
 
@@ -67,13 +68,11 @@ def opened(config: dict, mission: str) -> bool:
 
 
 def problems(config: dict) -> list[str]:
-    """Contrôles hors schéma : la recherche demande l'API d'Anthropic (Foundry), pas LiteLLM."""
+    """Contrôle hors schéma : mission ouverte sans réglage du hub."""
     backend = config["hub"]["backend"]
     if not backend.get("web_search"):
         return [f"missions/{name}/web_search : hub.backend.web_search absent de la configuration du hub"
                 for name, mission in config.get("missions", {}).items() if mission.get("web_search")]
-    if "LITELLM_BASE_URL" in (backend.get("session_env") or {}):
-        return ["hub/backend/web_search : recherche web possible avec Azure AI Foundry seulement, pas avec LiteLLM"]
     return []
 
 
@@ -225,7 +224,7 @@ def ask(route: dict, options: dict, system: str, brief: str) -> str:
               "user_location": {"type": "approximate", "country": "FR"}},
              {"type": "web_fetch_20250910", "name": "web_fetch", "max_uses": searches, "max_content_tokens": 20000}]
     messages: list[dict] = [{"role": "user", "content": brief}]
-    target, end = urlparse(route["upstream"]), time.monotonic() + SECONDS
+    target, end, searched = urlparse(route["upstream"]), time.monotonic() + SECONDS, False
     for _ in range(CALLS):
         left = end - time.monotonic()
         if left <= 0:
@@ -243,6 +242,10 @@ def ask(route: dict, options: dict, system: str, brief: str) -> str:
             blocks, stop = read_stream(response)
         finally:
             conn.close()
+        # Résultats en liste ; une erreur du moteur est un objet. Sans aucun résultat, la réponse viendrait de la mémoire.
+        searched = searched or any(b.get("type") == "web_search_tool_result" and isinstance(b.get("content"), list) for b in blocks)
+        if stop == "end_turn" and not searched:
+            raise ValueError("le modèle a répondu sans chercher sur le web : outil de recherche absent ou refusé chez le fournisseur")
         if stop == "end_turn":
             return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         if stop != "pause_turn":
@@ -371,13 +374,13 @@ def build(raw: str, routes: list[dict], source: Path, repo, log, names: list[str
     agent = source / "src" / "agents" / "product-scout.md"
     try:
         options = json.loads(raw)
-        route = next((r for r in routes if r["tools"] == "anthropic" and options["model"] in r["models"]), None)
+        route = next((r for r in routes if options["model"] in r["models"]), None)
         body = agent.read_text(encoding="utf-8").split("\n---\n", 1)[1]
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         log("avertissement", message=f"recherche web désactivée : {type(error).__name__}")
         return None
     if route is None or not script.is_file():
-        log("avertissement", message="recherche web désactivée : modèle de la recherche absent des fournisseurs à l'API "
-                                     "d'Anthropic (Azure AI Foundry), ou skill software-selection absent de l'image")
+        log("avertissement", message="recherche web désactivée : modèle de la recherche absent des fournisseurs de la "
+                                     "session, ou skill software-selection absent de l'image")
         return None
     return Search(options, route, script, body.split("\n## Niveaux", 1)[0].strip(), repo, log, names)

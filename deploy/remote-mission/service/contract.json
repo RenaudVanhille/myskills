@@ -566,7 +566,7 @@
                           "required": [
                             "model"
                           ],
-                          "description": "Recherche web de progiciels faite par la porte (lib/recherche_web.py), absente par défaut : l'agent écrit une fiche générique, l'utilisateur la relit et l'envoie, un appel neuf au modèle ne reçoit qu'elle. Azure AI Foundry seulement. À ouvrir aussi mission par mission : topic GitLab recherche-web, ou missions.<nom>.web_search.",
+                          "description": "Recherche web de progiciels faite par la porte (lib/recherche_web.py), absente par défaut : l'agent écrit une fiche générique, l'utilisateur la relit et l'envoie, un appel neuf au modèle ne reçoit qu'elle. Modèle Claude par l'API Messages (Azure AI Foundry, ou LiteLLM par /v1/messages). À ouvrir aussi mission par mission : topic GitLab recherche-web, ou missions.<nom>.web_search.",
                           "properties": {
                             "model": {
                               "type": "string",

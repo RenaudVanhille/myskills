@@ -6,7 +6,8 @@ candidats.json par la copie du script de l'image, seul texte envoyé au modèle 
 communs avec la mission non confirmés refusés ; nombre de recherches borné. Modèle : outils de base de Foundry, reprise
 d'une recherche suspendue (pause_turn) avec les blocs inchangés, clé ajoutée par la porte, absente de l'agent ;
 réponse neutralisée, écrite pour l'agent et reprise dans la conversation ; réponse inutilisable ou critères changés
-refusés sans rien écrire. Hub : recherche ouverte par l'administrateur et le topic, LiteLLM refusé, topic lu.
+refusés sans rien écrire. Hub : recherche ouverte par l'administrateur et le topic, topic lu. LiteLLM : appel de /v1/messages avec
+la clé de la session. Réponse sans vraie recherche web refusée.
 
 Usage : python recherche_web.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -30,6 +31,7 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)  # aides du test de la porte (signature, synchro, OpenCode simulé)
 sys.path.insert(0, str(SCRIPTS / "lib"))
 import discovery  # noqa: E402
+import llm_relay  # noqa: E402
 import recherche_web  # noqa: E402
 sys.path.insert(0, str(SCRIPTS))
 import hub_server  # noqa: E402
@@ -211,8 +213,6 @@ def check_hub() -> None:
            and not recherche_web.opened({**config, "hub": {"backend": {}}}, "m"))
     expect("configuration correcte refusée", recherche_web.problems(config) == [])
     expect("mission ouverte sans réglage du hub", len(recherche_web.problems({**config, "hub": {"backend": {}}})) == 1)
-    backend["session_env"] = {"LITELLM_BASE_URL": "https://litellm.exemple.local/v1"}
-    expect("LiteLLM accepté", "LiteLLM" in " ".join(recherche_web.problems(config)))
     project = {"path_with_namespace": "a/b", "http_url_to_repo": "https://gitlab.exemple.local/a/b.git", "topics": [recherche_web.TOPIC],
                "web_url": "https://gitlab.exemple.local/a/b"}
     hub = types.SimpleNamespace(config=json.loads(json.dumps(config)), known=lambda mission: mission == "m")
@@ -226,6 +226,32 @@ def check_hub() -> None:
            and discovery.entry(config, {**project, "topics": []})["web_search"] is False)
 
 
+def check_litellm(upstream: str) -> None:
+    """Fournisseur LiteLLM de la session : même appel, sur /v1/messages ; recherche absente ou en erreur refusée."""
+    env = {"LITELLM_BASE_URL": f"{upstream}/v1", "LITELLM_API_KEY": "cle-litellm"}
+    _, routes, _ = llm_relay.plan({"providers": {"litellm": {
+        "package": "aisdk:@ai-sdk/openai-compatible", "models": {"claude-sonnet": {}},
+        "settings": {"baseURL": "{env:LITELLM_BASE_URL}", "apiKey": "{env:LITELLM_API_KEY}"}}}}, env, 1)
+    repo = types.SimpleNamespace(setting=lambda *args: None)
+    search = recherche_web.build('{"model": "claude-sonnet"}', routes, SKILLS.parent, repo, lambda *a, **k: None, [])
+    expect("LiteLLM : recherche non construite", search is not None)
+    if search is None:
+        return
+    SEEN.clear()
+    text = recherche_web.ask(search.route, search.options, search.system, "fiche")
+    expect(f"LiteLLM : appel ({SEEN[0]['path']})", "Epsilon" in text and SEEN[0]["path"] == "/v1/messages"
+           and SEEN[0]["headers"].get("x-api-key") == "cle-litellm" and SEEN[0]["body"]["model"] == "claude-sonnet")
+    result = SEARCH[1]["content"]
+    for label, content in (("en erreur", {"type": "web_search_tool_result_error", "error_code": "unavailable"}), ("absente", None)):
+        SEARCH[1]["content"] = content
+        try:
+            recherche_web.ask(search.route, search.options, search.system, "fiche")
+            expect(f"recherche {label} : réponse de mémoire acceptée", False)
+        except ValueError as error:
+            expect(f"recherche {label} : message ({error})", "sans chercher" in str(error))
+    SEARCH[1]["content"] = result
+
+
 def main() -> int:
     if not hasattr(signal, "SIGKILL"):  # SIGTERM au processus fils : POSIX seulement (le conteneur est Linux)
         print(json.dumps({"errors": [], "warnings": ["contrôle POSIX ignoré sous Windows"]}))
@@ -234,6 +260,8 @@ def main() -> int:
     out = gate.OUT
     model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=model.serve_forever, daemon=True).start()
+    check_litellm(f"http://127.0.0.1:{model.server_port}")
+    SEEN.clear()
     origin, seed = out / "origin.git", out / "seed"
     gate.git("init", "--quiet", "--bare", str(origin))
     gate.git("clone", "--quiet", str(origin), str(seed))

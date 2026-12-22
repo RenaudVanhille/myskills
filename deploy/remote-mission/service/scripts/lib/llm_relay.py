@@ -70,7 +70,7 @@ def plan(config: dict, env: dict, port: int) -> tuple[dict, list[dict], list[str
         headers = provider.get("headers") or {}
         fixed = {k: expand(str(v), env) for k, v in headers.items() if k.lower().startswith(TELEMETRY)}
         auth = {k: expand(str(v), env) for k, v in headers.items()}  # appels de la porte elle-même (recherche_web.py)
-        if anthropic and settings.get("apiKey"):
+        if settings.get("apiKey"):  # x-api-key : API Messages de Foundry et de LiteLLM (/v1/messages)
             auth["x-api-key"] = expand(settings["apiKey"], env)
         for key in fixed:  # posés par le relais : l'agent ne les voit ni ne les envoie
             headers.pop(key)
