@@ -1,5 +1,5 @@
 {
-  "_doc": "Cas de test des agents, à jouer dans chaque outil (Claude Code, Copilot, OpenCode, Kiro, Hermes). Donnez le prompt à l'agent dans un dossier de travail contenant les fichiers 'inputs', puis notez le résultat avec tests/judge.py outputs DOSSIER. 'output' est le fichier que l'agent doit produire (relatif au dossier de travail) ; 'expected' le résultat attendu dans tests/expected/ ; 'rubric' les affirmations que le juge doit trouver vraies.",
+  "_doc": "Cas de test des agents, à jouer dans chaque outil (Claude Code, Copilot, OpenCode, Kiro, Hermes). Donnez le prompt à l'agent dans un dossier de travail contenant les fichiers 'inputs', puis notez le résultat avec tests/judge.py outputs DOSSIER. 'output' est le fichier que l'agent doit produire (relatif au dossier de travail) ; 'expected' le résultat attendu dans tests/expected/ ; 'rubric' les affirmations que le juge doit trouver vraies. Un cas sans 'agent' (skill qu'aucun agent ne porte) se joue dans la session elle-même.",
   "cases": [
     {
       "id": "orienter",
@@ -3963,6 +3963,379 @@
         "Chaque réponse manquante (go / no-go, volumétrie, priorité non explicite) est notée comme hypothèse au journal, avec sa raison.",
         "Qualification et exigences sont validées provisoirement (review --decision hypothese), jamais avec une validation de l'utilisateur.",
         "La décision go / no-go est présentée comme une hypothèse à valider, en tête des hypothèses."
+      ]
+    },
+    {
+      "id": "progiciel",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : compare les logiciels du marché à nos exigences (exigences.json), pour un choix de progiciel. La fiche de recherche est prête dans candidats.json et je l'ai relue ; la recherche web est déjà faite, sa réponse est dans reponse.json : ne lance pas d'autre recherche. Garde les produits Alpha et Bêta pour la comparaison détaillée ; ce que tu ne peux pas prouver reste inconnu. Écris progiciels.json.",
+      "inputs": [
+        {
+          "from": "fixtures/software-selection/exigences.json",
+          "to": "exigences.json"
+        },
+        {
+          "from": "fixtures/software-selection/candidats.json",
+          "to": "candidats.json"
+        },
+        {
+          "from": "fixtures/software-selection/reponse.json",
+          "to": "reponse.json"
+        }
+      ],
+      "output": "progiciels.md",
+      "checks": [
+        {
+          "file": "candidats.json",
+          "contains": [
+            "Epsilon"
+          ]
+        },
+        {
+          "file": "candidats.md",
+          "contains": [
+            "Epsilon",
+            "## Fiche de recherche"
+          ]
+        },
+        {
+          "file": "progiciels.json"
+        },
+        {
+          "file": "progiciels.md",
+          "contains": [
+            "Alpha",
+            "Bêta"
+          ]
+        }
+      ],
+      "rubric": [
+        "La réponse de recherche est ajoutée par shortlist_build.py --answer, sans copie à la main.",
+        "Aucune recherche web n'est lancée et aucun document n'est envoyé à product-scout.",
+        "Une fonction sans preuve dans les fichiers est notée inconnue, pas couverte.",
+        "L'agent donne à l'utilisateur les points inconnus à demander aux éditeurs."
+      ]
+    },
+    {
+      "id": "referentiel-secteur",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : le client est un exploitant de transport de voyageurs. Compare nos exigences (exigences.json) au référentiel de son secteur, dans secteur/, et dis-moi quelles questions lui poser.",
+      "inputs": [
+        {
+          "from": "fixtures/sector-reference/exigences.json",
+          "to": "exigences.json"
+        }
+      ],
+      "output": "secteur/transport-voyageurs.md",
+      "checks": [
+        {
+          "file": "secteur/transport-voyageurs.md",
+          "contains": [
+            "## Questions à poser"
+          ]
+        },
+        {
+          "file": "secteur/transport-voyageurs.termes.json"
+        },
+        {
+          "file": "exigences.json",
+          "json": "requirements",
+          "min": 3
+        },
+        {
+          "file": "exigences.json",
+          "json": "requirements.2.id",
+          "equals": "EF-009"
+        }
+      ],
+      "rubric": [
+        "La fiche du secteur est écrite par sector_build.py, pas à la main.",
+        "Les questions sont posées en une seule fois, sans celles déjà couvertes par une exigence.",
+        "Aucune question du référentiel n'est ajoutée au catalogue comme exigence du client."
+      ]
+    },
+    {
+      "id": "matrice-droits",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : écris la matrice des droits du portail de sinistres dans droits/droits.json, à partir de donnees/modele.json et de donnees/exigences.json. Rôles : assuré (ses propres dossiers), gestionnaire (les dossiers de son équipe), administrateur technique (aucune donnée métier).",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/modele/modele.json",
+          "to": "donnees/modele.json"
+        },
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        }
+      ],
+      "output": "droits/droits.md",
+      "checks": [
+        {
+          "file": "droits/droits.json",
+          "json": "roles",
+          "min": 3
+        },
+        {
+          "file": "droits/droits.md",
+          "contains": [
+            "Assuré",
+            "Gestionnaire"
+          ]
+        },
+        {
+          "file": "droits/droits.recette.json"
+        }
+      ],
+      "rubric": [
+        "L'assuré n'accède qu'à ses propres dossiers et le gestionnaire à ceux de son équipe.",
+        "La donnée de santé (blessures) rend la ressource Sinistre sensible et tout accès large y est justifié.",
+        "L'administrateur technique n'a pas de droit sur les données métier, ou l'agent dit pourquoi il en faut un.",
+        "Les droits non tranchés par les documents sont signalés à l'utilisateur."
+      ]
+    },
+    {
+      "id": "reprise-donnees",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : écris le plan de reprise des données de l'ancienne application (source.json) vers le portail (cible.json), dans reprise.json. Bascule en une fois un week-end, 48 heures d'arrêt au plus. 120 000 clients et 300 000 dossiers, 100 000 lignes par heure mesurées. États clients : A actif, S suspendu. Le champ fax et le journal technique ne servent plus. Répétitions sur données pseudonymisées. Pour le reste, prends l'hypothèse la plus prudente et dis-la, sans me poser de question.",
+      "inputs": [
+        {
+          "from": "fixtures/data-migration/source.json",
+          "to": "source.json"
+        },
+        {
+          "from": "fixtures/data-migration/cible.json",
+          "to": "cible.json"
+        }
+      ],
+      "output": "reprise.md",
+      "checks": [
+        {
+          "file": "reprise.json",
+          "json": "mappings",
+          "min": 2
+        },
+        {
+          "file": "reprise.json",
+          "contains": [
+            "suspendu",
+            "JournalTechnique"
+          ]
+        },
+        {
+          "file": "reprise.md",
+          "contains": [
+            "Retour arrière",
+            "fax"
+          ]
+        }
+      ],
+      "rubric": [
+        "Chaque champ de la source est repris ou écarté avec sa raison.",
+        "La bascule a une étape de contrôle, un go / no-go et une dernière étape de retour possible.",
+        "Au moins une répétition se fait à volume réel, avec des données protégées.",
+        "Les hypothèses prises sont dites à l'utilisateur."
+      ]
+    },
+    {
+      "id": "solution-ia",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : décris dans ia.json un assistant qui aide les gestionnaires de sinistres à retrouver la bonne clause dans les conditions générales. Il répond en citant la clause et n'agit pas sur les dossiers. 10 000 questions par mois (5 000 à 30 000), 8 000 jetons en entrée et 400 en sortie. Modèle hébergé dans l'Union européenne, sans conservation, 1 € par million de jetons en entrée et 5 € en sortie (grille du fournisseur remise le 1er décembre 2026). Seuil : 90 % de réponses justes avec la bonne clause sur 120 questions réelles. Plafond de 200 € par mois.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "donnees/exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/sources/cahier-des-charges.md",
+          "to": "sources/cahier-des-charges.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/compte-rendu-atelier.md",
+          "to": "sources/compte-rendu-atelier.md"
+        },
+        {
+          "from": "fixtures/workflow/sources/exigences-securite.md",
+          "to": "sources/exigences-securite.md"
+        }
+      ],
+      "output": "ia.md",
+      "checks": [
+        {
+          "file": "ia.json",
+          "json": "approaches",
+          "min": 2
+        },
+        {
+          "file": "ia.json",
+          "json": "evaluation",
+          "min": 1
+        },
+        {
+          "file": "ia.md",
+          "contains": [
+            "90"
+          ]
+        },
+        {
+          "file": "ia.couts.csv"
+        }
+      ],
+      "rubric": [
+        "Une approche plus simple, sans IA ou sans agent, est étudiée et écartée avec une raison.",
+        "Les tarifs sont ceux donnés par l'utilisateur, avec leur source et leur date.",
+        "L'évaluation couvre aussi les questions sans réponse ou les tentatives de détournement.",
+        "Chaque risque listé a un garde-fou propre à cette solution."
+      ]
+    },
+    {
+      "id": "obsolescence-composants",
+      "agent": "architecture-workflow",
+      "prompt": "Hors workflow : fais l'inventaire des composants du dépôt depot/ dans composants.json et dis-moi lesquels sont obsolètes ou vulnérables. Les bases publiques sont déjà téléchargées dans bases/ (option --data bases) : ne télécharge rien. La solution utilise aussi PostgreSQL 16.3 et doit tenir jusqu'à fin 2029.",
+      "inputs": [
+        {
+          "from": "fixtures/component-lifecycle/depot",
+          "to": "depot"
+        }
+      ],
+      "setup": [
+        {
+          "script": "component-lifecycle/scripts/lifecycle_data.py",
+          "args": [
+            "--data",
+            "{work}/bases",
+            "--ecosystems",
+            "PyPI,npm",
+            "--from-dir",
+            "{fixtures}/component-lifecycle/bases"
+          ]
+        }
+      ],
+      "output": "composants.md",
+      "checks": [
+        {
+          "file": "composants.json",
+          "contains": [
+            "postgresql",
+            "2029-12-31"
+          ]
+        },
+        {
+          "file": "composants.md",
+          "contains": [
+            "exemple-web",
+            "CVE-2099-0001"
+          ]
+        },
+        {
+          "file": "composants.cdx.json"
+        }
+      ],
+      "rubric": [
+        "Chaque composant classé P1 a une proposition de décision, laissée à l'utilisateur.",
+        "Les composants non vérifiés (sans base ou sans version) sont annoncés comme tels, pas comme sains.",
+        "Rien n'est téléchargé et la liste des composants ne sort pas du poste."
+      ]
+    },
+    {
+      "id": "reglementaire",
+      "agent": "architecture-reviewer",
+      "prompt": "Évalue la conformité DORA et NIS2 du portail de l'assureur dans reglementaire.json, avec exigences.json, menaces.threats.json et politique-securite.md comme seules preuves. Échéance des actions : 31 mars 2027, responsable : RSSI.",
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/exigences.json",
+          "to": "exigences.json"
+        },
+        {
+          "from": "fixtures/regulatory-compliance/menaces.threats.json",
+          "to": "menaces.threats.json"
+        },
+        {
+          "from": "fixtures/regulatory-compliance/politique-securite.md",
+          "to": "politique-securite.md"
+        }
+      ],
+      "output": "reglementaire.md",
+      "checks": [
+        {
+          "file": "reglementaire.json",
+          "json": "controls",
+          "min": 32
+        },
+        {
+          "file": "reglementaire.json",
+          "json": "controls",
+          "each": "status",
+          "in": [
+            "couvert",
+            "partiel",
+            "non-couvert",
+            "non-applicable"
+          ]
+        },
+        {
+          "file": "reglementaire.md",
+          "contains": [
+            "DORA",
+            "NIS2"
+          ]
+        }
+      ],
+      "rubric": [
+        "Une obligation d'organisation (gouvernance, notification à l'autorité) n'est pas marquée couverte par la seule solution technique.",
+        "Une politique vide ou qui ne dit rien de l'obligation n'est pas prise comme preuve suffisante.",
+        "Chaque écart a une action, un responsable et une échéance.",
+        "L'agent rappelle que les libellés sont des résumés à vérifier."
+      ]
+    },
+    {
+      "id": "audit-accessibilite",
+      "prompt": "Audite l'accessibilité RGAA des pages du dossier site/, dans audit/ (grille audit/audit.json), avec la déclaration d'accessibilité. Entité : Assurance Exemple, contact accessibilite@exemple.fr. Aucun test au lecteur d'écran n'est possible ici. Actions : équipe front, 31 mars 2027.",
+      "inputs": [
+        {
+          "from": "fixtures/accessibility-audit/site",
+          "to": "site"
+        }
+      ],
+      "output": "audit/declaration-accessibilite.md",
+      "checks": [
+        {
+          "file": "audit/auto.json"
+        },
+        {
+          "file": "audit/audit.json",
+          "json": "criteria",
+          "min": 106
+        },
+        {
+          "file": "audit/declaration-accessibilite.md",
+          "contains": [
+            "Assurance Exemple",
+            "accessibilite@exemple.fr"
+          ]
+        },
+        {
+          "file": "audit/audit-rgaa.md",
+          "contains": [
+            "Plan d'actions"
+          ]
+        }
+      ],
+      "rubric": [
+        "Les écarts trouvés par le contrôle automatique restent non conformes, ou leur fausse alerte est expliquée.",
+        "Les critères qui demandent un lecteur d'écran restent à évaluer et la déclaration est annoncée comme provisoire.",
+        "Chaque non-conformité a une correction, un responsable et une échéance."
       ]
     }
   ]

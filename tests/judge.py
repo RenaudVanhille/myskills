@@ -246,7 +246,7 @@ def claude_grid(model: str, case: dict, folder: Path) -> list[dict]:
 
 def score_case(judge: Judge, case: dict, folder: Path) -> dict:
     """Note d'un cas : contrôles sans modèle, puis grille et fidélité si le juge est un modèle."""
-    result = {"id": case["id"], "agent": case["agent"]}
+    result = {"id": case["id"], "agent": case.get("agent", "session")}
     checks = run_checks(case, folder)
     passed, total = sum(c["ok"] for c in checks), len(checks)
     if checks:
