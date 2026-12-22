@@ -2258,7 +2258,7 @@
         },
         {
           "name": "offer_check.py",
-          "role": "Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema)."
+          "role": "Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près ou à un montant donné par l'acheteur (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), aucune mention interne (provision pour risques, jury blanc, hypothèse de production), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema)."
         },
         {
           "name": "jury_review.py",

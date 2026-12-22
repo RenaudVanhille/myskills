@@ -120,6 +120,12 @@
       "why": "avec --readout : schéma de synthese.json, angle du public, coût complet et retour sur investissement calculés comme dans la synthèse"
     },
     {
+      "skill": "architecture-dossier",
+      "script": "dossier_build.py",
+      "optional": true,
+      "why": "avec --tender : recaler sur le support les liens des sections du mémoire (memoire/)"
+    },
+    {
       "skill": "solution-estimate",
       "script": "journeys_view.py",
       "optional": true,

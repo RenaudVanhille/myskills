@@ -734,3 +734,12 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,11,0.1078,22,16424,413087,2540,0,29,,sonnet=0.108,
 2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,6,0.0523,12,6265,188860,1776,0,17,,sonnet=0.052,
 2026-12-22T23:15:14,avant-vente-trois-pr,1cae8f8,bout-en-bout-avant-vente,architecture-workflow,agent,False,85,5.3168,168,184420,3159090,24560,11,244,0.48,opus=2.596 sonnet=2.720,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/chiffrage,architecture-workflow,agent,True,10,0.4554,16,47658,281308,3104,1,90,,sonnet=0.455,myskills:solution-estimator=1
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/risques+planning+ecoconception,architecture-workflow,agent,True,14,0.8572,20,44652,404441,6115,3,140,,sonnet=0.857,general-purpose=1 myskills:architecture-reviewer=1 myskills:solution-estimator=1
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/registre,architecture-workflow,agent,True,15,0.2011,24,44426,519204,3807,0,37,,sonnet=0.201,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/note-offre+memoire,architecture-workflow,agent,True,15,0.2783,26,56142,609643,7694,0,59,,sonnet=0.278,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/jury,architecture-workflow,agent,True,2,0.7771,4,3767,95072,1196,1,8,,opus=0.605 sonnet=0.172,myskills:tender-evaluator=1
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/controle-offre,architecture-workflow,agent,True,11,0.144,18,36398,343639,1857,0,21,,sonnet=0.144,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,10,0.145,18,34614,341675,2428,0,25,,sonnet=0.145,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/soutenance,architecture-workflow,agent,True,12,0.1504,20,33499,382961,2834,0,29,,sonnet=0.150,
+2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/fin,architecture-workflow,agent,True,7,0.106,10,29567,167216,1535,0,15,,sonnet=0.106,

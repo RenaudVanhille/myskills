@@ -44,6 +44,7 @@ Codes de sortie : 0 presentation.md écrit ; 1 options.json, decision.json, cata
 
 - Utilise [`architecture-options`](architecture-options.md) (`options_build.py`, obligatoire) : mêmes scores, contrôles et schéma d'options.json que la comparaison validée.
 - Utilise [`architecture-dossier`](architecture-dossier.md) (`readout.py`, facultatif) : avec --readout : schéma de synthese.json, angle du public, coût complet et retour sur investissement calculés comme dans la synthèse.
+- Utilise [`architecture-dossier`](architecture-dossier.md) (`dossier_build.py`, facultatif) : avec --tender : recaler sur le support les liens des sections du mémoire (memoire/).
 - Utilise [`solution-estimate`](solution-estimate.md) (`journeys_view.py`, facultatif) : avec --readout et --journeys : valider le chiffrage par parcours repris dans le support.
 - Utilise [`tender-response`](tender-response.md) (`tender_build.py`, facultatif) : avec --tender : valider ao.json (critères, poids, thèmes) contre son schéma.
 - Passe la main à [`markdown-publish`](markdown-publish.md) : faire produire le .pptx de presentation.md par l'agent externe concepteur-deck (pptx_publish.py prépare la demande, puis --check vérifie).
@@ -52,7 +53,7 @@ Codes de sortie : 0 presentation.md écrit ; 1 options.json, decision.json, cata
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **soutenance-criteres** : Support de soutenance d'une avant-vente : note de l'offre (readout.py, angle commercial, coût complet repris du chiffrage) en tête, critères de notation du dépouillement avec leur poids, une diapositive par critère noté tirée de memoire/ (critère sans section signalé), solution en annexe ; sans note de l'offre (motif sans fichier), le support commence aux critères.
+- **soutenance-criteres** : Support de soutenance d'une avant-vente : note de l'offre (readout.py, angle commercial, coût complet repris du chiffrage) en tête, critères de notation du dépouillement avec leur poids, une diapositive par critère noté tirée de memoire/ (critère sans section signalé), solution en annexe ; sans note de l'offre (motif sans fichier), le support commence aux critères ; liens d'une section recalés sur le support, planning repris à défaut de méthodologie.
 - **presentation** : Présentation assemblée depuis les fichiers validés du workflow, puis demande préparée pour l'agent externe concepteur-deck (doublure).
 
 ## Fichiers
