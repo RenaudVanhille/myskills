@@ -1,0 +1,22 @@
+{
+ "title": "X",
+ "sources": [],
+ "target_model": "cible.json",
+ "strategy": {
+  "mode": "bigbang",
+  "why": "x"
+ },
+ "mappings": [
+  {
+   "target": "Client",
+   "source": "ANC.Client",
+   "volume": -1,
+   "fields": [
+    {
+     "to": "id",
+     "rule": "genere"
+    }
+   ]
+  }
+ ]
+}

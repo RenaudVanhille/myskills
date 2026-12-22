@@ -2038,6 +2038,17 @@
       "absent": ["donnees/risques.md", "donnees/ecoconception.md", "donnees/empreinte.md", "donnees/reglementaire.md", "donnees/jury-blanc.md"],
       "contains": {"donnees/jury.json": ["\"tender\": \"ao.json\"", "\"memoire\": \"memoire-technique.md\""],
                    "plan-actions.md": ["| P1 | Procédure de notification des incidents majeurs", "| RSSI | 2027-03-31 |"]}
-    }
+    },
+    {"id": "data-migration", "skill": "data-migration", "_note": "Plan de reprise : brouillon rapproché par les noms, champs oubliés listés ; plan contrôlé (relation 1-n de la cible comprise), ordre et durée de chargement, bascule et retour arrière calculés ; champ oublié, inconnu, obligatoire non alimenté, copie de types incompatibles, données réelles sans protection et bascule sans décision refusés sans fichier.",
+      "steps": [
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{out}/b/reprise.json", "--draft", "--source", "ANC={fixtures}/data-migration/source.json", "--target", "{fixtures}/data-migration/cible.json"], "exit": 0, "report": {"errors": [], "mappings": 2}, "report_contains": {"warnings": "brouillon rapproché"}},
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{out}/b/reprise.json", "--draft", "--source", "ANC={fixtures}/data-migration/source.json", "--target", "{fixtures}/data-migration/cible.json"], "exit": 1, "report_contains": {"errors": "existe déjà"}},
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{fixtures}/data-migration/reprise.json", "--out-dir", "{out}"], "exit": 0, "report": {"errors": [], "warnings": [], "mappings": 2, "fields": 9, "volume": 500000, "load_hours": 5.0, "personal": 2, "cutover_hours": 13.5, "load_waves": [["Client"], ["Dossier"]]}},
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{fixtures}/data-migration/incoherent.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "champ source email inconnu ; vouliez-vous « e_mail » ?"}},
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{fixtures}/data-migration/sans-decision.json", "--out-dir", "{out}/s"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "aucune étape de décision"}},
+        {"script": "{skills}/data-migration/scripts/migration_build.py", "args": ["{fixtures}/data-migration/invalide.json"], "exit": 1, "report_contains": {"errors": "big-bang"}}
+      ],
+      "files": ["reprise.md", "reprise.csv", "b/reprise.json"],
+      "contains": {"reprise.md": ["| statut | etat | transcodage (A → actif, S → suspendu) |", "Somme de montant dans la source = somme de montant dans la cible", "Retour arrière possible jusqu'à la fin de B5 (H+12,5), en 2 h", "- fax : plus utilisé"], "b/reprise.json": ["Preference", "(obligatoire)"]}}
   ]
 }
