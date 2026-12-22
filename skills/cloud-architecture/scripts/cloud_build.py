@@ -36,7 +36,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
-from drawio_xml import (edge as new_edge, html, new_file, new_page, text_lines, text_width, vertex,  # noqa: E402
+from diagram_layout import anchors, arrange, route  # noqa: E402
+from drawio_xml import (edge as new_edge, html, new_file, new_page, text_lines, text_size, text_width, vertex,  # noqa: E402
                         waypoints, write)
 from skill_paths import absent, export_image, load_module  # noqa: E402
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
@@ -155,7 +156,8 @@ FLOWS = {
 }
 TITLE = "text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;fontColor=#1f2937;"
 NOTE = "rounded=0;whiteSpace=wrap;html=1;align=left;spacingLeft=8;fillColor=#fef3c7;strokeColor=#b45309;fontColor=#1f2937;fontSize=13;"
-PAD, HEADER, GAP, ICON_PAD = 24, 38, 40, 16
+PAD, HEADER, ICON_PAD = 24, 38, 16
+GAPS = {"x": 60, "y": 50, "band": 70}
 
 
 def slug(text: str) -> str:
@@ -172,7 +174,7 @@ class Builder:
         self.styles_used: set[str] = set()
         self.ids: set[str] = set()
         self.absolute: dict[str, tuple] = {}  # id -> (x, y, w, h, groupe) absolus, après placement
-        self.icon_sizes: dict[str, float] = {}
+        self.icon_sizes: dict[str, tuple] = {}
         self.parent_of: dict[str, str] = {}
 
     # --- résolution des types ------------------------------------------------
@@ -236,7 +238,7 @@ class Builder:
 
     # --- mesure et placement -------------------------------------------------
     def measure(self, item: dict, path: tuple) -> dict:
-        """Calcule la taille de chaque élément (récursif) ; renvoie un arbre de boîtes."""
+        """Taille de chaque service (récursif) ; renvoie un arbre de boîtes, que diagram_layout.arrange place."""
         if "items" in item:
             gtype = self.resolve_group(item.get("type"), f"groupe « {item.get('label', '?')} »")
             gid = self.new_id(item, gtype.split(":")[-1])
@@ -248,36 +250,18 @@ class Builder:
             self.groups[gid] = {"type": gtype, "label": label or gtype, "boundary": boundary}
             sub_path = path + ((gid,) if boundary else ())
             children = [self.measure(child, sub_path) for child in item["items"]]
-            layout = item.get("layout") or ("column" if gtype in COLUMN else "row")
-            wrap = int(item.get("wrap") or 0)
-            if layout == "column":
-                wrap = 1
-            elif not wrap:
-                wrap = len(children) or 1
-            rows = [children[i:i + wrap] for i in range(0, len(children), wrap)] or [[]]
-            col_w = [max((r[c]["w"] for r in rows if c < len(r)), default=0) for c in range(wrap)]
-            row_h = [max((c["h"] for c in r), default=0) for r in rows]
-            y = HEADER
-            for r, row in enumerate(rows):
-                x = PAD
-                for c, child in enumerate(row):
-                    # Centré dans sa colonne et sa ligne : les flèches restent droites.
-                    child["x"] = x + (col_w[c] - child["w"]) / 2 if wrap > 1 or layout == "column" else x
-                    child["y"] = y + (row_h[r] - child["h"]) / 2
-                    x += (col_w[c] if wrap > 1 or layout == "column" else child["w"]) + GAP
-                y += row_h[r] + GAP
-            inner_w = max((sum(col_w[:len(r)]) + GAP * (len(r) - 1) if wrap > 1 or layout == "column"
-                           else sum(c["w"] for c in r) + GAP * (len(r) - 1)) for r in rows)
-            w = max(inner_w + 2 * PAD, text_width(label, 13) + 60, 160)
-            h = max(y - GAP + PAD, HEADER + 40)
+            layout, wrap = item.get("layout"), item.get("wrap")
+            if not layout and not wrap and gtype in COLUMN and any("children" in c for c in children):
+                layout = "column"
             style = GROUPS["boundary"] if self.view == "threats" and boundary else GROUPS[gtype]
             if state == "passive":
                 style += "opacity=60;textOpacity=80;"
             if item.get("chain"):
                 for a, b in zip(children, children[1:]):
                     self.spec.setdefault("_chain", []).append({"from": a["id"], "to": b["id"]})
-            return {"id": gid, "group": True, "label": label, "style": style, "w": w, "h": h, "children": children,
-                    "row": len(rows) == 1 and layout != "column"}
+            return {"id": gid, "group": True, "label": label, "style": style, "w": 160, "h": HEADER + 40,
+                    "min_w": max(text_width(label, 13) + 60, 160), "pad": PAD, "header": HEADER,
+                    "layout": layout, "wrap": wrap, "children": children}
 
         where = f"élément « {item.get('label') or item.get('id') or item.get('type')} »"
         ntype, info = self.resolve_node(item.get("type"), where)
@@ -292,14 +276,14 @@ class Builder:
             iw, ih = float(item.get("w", info["w"])), float(item.get("h", info["h"]))
             sw = max(iw, text_width(label, 12) + ICON_PAD, 90)
             sh = ih + text_lines(label) * 15 + 8
-            self.icon_sizes[nid] = ih
-            return {"id": nid, "label": label, "style": style, "w": sw, "h": sh, "icon": (iw, ih)}
+            self.icon_sizes[nid] = (iw, ih)
+            return {"id": nid, "label": label, "style": style, "w": sw, "h": sh, "mid": ih / 2, "icon": (iw, ih)}
         if ntype == "user":
-            self.icon_sizes[nid] = 50.0
+            self.icon_sizes[nid] = (30.0, 50.0)
             sw = max(60.0, text_width(label, 13) + ICON_PAD)
             return {"id": nid, "label": label, "style": style + "labelBackgroundColor=#ffffff;", "w": sw,
                     "h": 50 + text_lines(label) * 16 + 8,
-                    "icon": (30.0, 50.0)}
+                    "mid": 25.0, "icon": (30.0, 50.0)}
         w = float(item.get("w", max(140, text_width(label, 13) + 30)))
         h = float(item.get("h", max(60, text_lines(label) * 18 + 24)))
         if ntype == "internet":
@@ -331,26 +315,18 @@ class Builder:
         for child in [c for c in children if "children" not in c]:
             self.emit(root, child, box["id"], edges)
 
-    def detour(self, source: str, target: str) -> list[tuple[float, float]]:
-        """Points de passage d'un flux horizontal qui traverserait un autre service : il passe dessous."""
-        sx, sy, sw, sh, sg = self.absolute[source]
-        tx, ty, tw, th, tg = self.absolute[target]
-        if sg or tg:
-            return []
-        scy, tcy = sy + self.icon_h(source) / 2, ty + self.icon_h(target) / 2
-        if abs(scy - tcy) > 20:
-            return []
-        left, right = (sx + sw, tx) if sx < tx else (tx + tw, sx)
-        blocking = [(x, y, w, h) for nid, (x, y, w, h, g) in self.absolute.items()
-                    if not g and nid not in (source, target) and x < right and x + w > left and y <= scy <= y + h]
-        if not blocking:
-            return []
-        lane = max(y + h for _, y, _, h in blocking) + 12
-        start, end = (sx + sw + 10, tx - 10) if sx < tx else (sx - 10, tx + tw + 10)
-        return [(start, lane), (end, lane)]
+    def shapes(self) -> dict[str, dict]:
+        """Formes de la page pour le tracé des flèches : icône dessinée, et place prise avec son libellé."""
+        found = {}
+        for nid, (x, y, w, h, group) in self.absolute.items():
+            iw, ih = self.icon_sizes.get(nid, (w, h))
+            found[nid] = {"rect": (x + (w - iw) / 2, y, iw, ih), "area": (x, y, w, h), "group": group,
+                          "label_below": nid in self.icon_sizes}
+        return found
 
-    def icon_h(self, nid: str) -> float:
-        return self.icon_sizes.get(nid, self.absolute[nid][3])
+    def titles(self) -> list[tuple]:
+        """Titres des groupes, que les flèches évitent."""
+        return [(*self.absolute[g][:2], text_width(v["label"], 13) + 20, 26) for g, v in self.groups.items()]
 
     def crossing(self, a: str, b: str) -> list[str]:
         pa, pb = set(self.nodes[a]["path"]), set(self.nodes[b]["path"])
@@ -362,88 +338,41 @@ class Builder:
         return crossed
 
 
-def align(boxes: list, flows: list, y0: float, row: bool) -> None:
-    """Aligne verticalement un service posé dans une rangée sur les services auxquels il est relié
-    ailleurs (ex. Clients et CloudFront à hauteur de l'ALB) : les flèches restent droites."""
-    where = {}  # id -> (boîte, parent, est dans une rangée simple)
+def align(boxes: list, flows: list, y0: float) -> None:
+    """Aligne les services seuls dans leur colonne, au premier niveau, sur ceux auxquels ils sont reliés (Clients et
+    CloudFront à hauteur de l'ALB) : les flèches restent droites. Sans effet sur une page repliée."""
+    where, holder = {}, {}
 
-    def walk(items, parent, in_row):
+    def walk(items, top, y):
         for item in items:
-            where[item["id"]] = (item, parent, in_row)
-            walk(item.get("children", []), item, item.get("row", False))
-    walk(boxes, None, row)
+            where[item["id"]], holder[item["id"]] = (item, y + item["y"]), top or item["id"]
+            walk(item.get("children", []), top or item["id"], y + item["y"])
+    walk(boxes, None, 0.0)
 
-    def top(box):
-        y, parent = box.get("y", 0), where[box["id"]][1]
-        return y + (top(parent) if parent else 0)
+    def beside(a, b):
+        return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+    movable = {bx["id"]: bx for bx in boxes if not bx.get("children")
+               and not any(beside(bx, other) for other in boxes if other is not bx)}
+    bottom = max((bx["y"] + bx["h"] for bx in boxes), default=y0)
 
-    links = {}
-    for flow in flows:
-        a, b = str(flow.get("from")), str(flow.get("to"))
-        if a in where and b in where:
-            links.setdefault(a, []).append(b)
-            links.setdefault(b, []).append(a)
-    movable = {nid for nid, (box, _, in_row) in where.items() if in_row and not box.get("children") and nid in links}
-    placed = set(where) - movable
-    changed = True
-    # De proche en proche, depuis les services fixes (dans un groupe) : Clients -> CloudFront -> WAF -> ALB.
+    def half(box):
+        return (box["icon"][1] if box.get("icon") else box["h"]) / 2
+    placed, changed = {i for i in where if holder[i] not in movable}, True
+    # De proche en proche, depuis les groupes : Clients -> CloudFront -> WAF -> ALB.
     while changed:
         changed = False
-        for nid in sorted(movable - placed):
-            box, parent, _ = where[nid]
-            others = [where[o][0] for o in links[nid] if o in placed]
-            if not others:
+        for nid, box in movable.items():
+            if nid in placed:
                 continue
-            centre = sum(top(o) + (o["icon"][1] if o.get("icon") else o["h"]) / 2 for o in others) / len(others)
-            own = (box["icon"][1] if box.get("icon") else box["h"]) / 2
-            base = top(parent) if parent else 0
-            low = HEADER if parent else y0
-            high = parent["h"] - PAD - box["h"] if parent else float("inf")
-            box["y"] = max(low, min(high, centre - own - base))
+            others = [b if a == nid else a for a, b in ((str(f.get("from")), str(f.get("to"))) for f in flows)
+                      if nid in (a, b) and a != b]
+            centres = [where[o][1] + half(where[o][0]) for o in others if o in placed]
+            if not centres:
+                continue
+            box["y"] = max(y0, min(bottom - box["h"], sum(centres) / len(centres) - half(box)))
+            where[nid] = (box, box["y"])
             placed.add(nid)
             changed = True
-
-
-def ranks(boxes: list, flows: list) -> list[list[dict]]:
-    """Colonnes d'une description sans groupe, dans le sens des flux : chaque service une colonne après le plus
-    lointain de ceux qui l'appellent (boucles ignorées) ; dans une colonne, ordre de ses appelants pour limiter
-    les croisements ; un service sans flux va dans la première colonne."""
-    ids = [bx["id"] for bx in boxes]
-    after = {i: [] for i in ids}
-    for flow in flows:
-        a, b = str(flow.get("from")), str(flow.get("to"))
-        if a in after and b in after and a != b and b not in after[a]:
-            after[a].append(b)
-    # Arcs qui reviennent en arrière (boucles) écartés par un parcours en profondeur depuis les sources.
-    callers = {i for targets in after.values() for i in targets}
-    state, forward = {}, []
-
-    def visit(node: str) -> None:
-        state[node] = "en-cours"
-        for nxt in after[node]:
-            if state.get(nxt) != "en-cours":
-                forward.append((node, nxt))
-                if nxt not in state:
-                    visit(nxt)
-        state[node] = "fait"
-    for i in [i for i in ids if i not in callers] + ids:
-        if i not in state:
-            visit(i)
-    rank = {i: 0 for i in ids}
-    for _ in ids:  # chemin le plus long : relâchement des arcs restants, sans boucle
-        for a, b in forward:
-            rank[b] = max(rank[b], rank[a] + 1)
-    columns: list[list[dict]] = [[] for _ in range(max(rank.values(), default=0) + 1)]
-    position: dict[str, float] = {}
-    for col, column in enumerate(columns):
-        members = [bx for bx in boxes if rank[bx["id"]] == col]
-        before = {bx["id"]: [position[a] for a in ids if bx["id"] in after[a] and a in position] for bx in members}
-        members.sort(key=lambda bx: sum(before[bx["id"]]) / len(before[bx["id"]]) if before[bx["id"]]
-                     else ids.index(bx["id"]))
-        for index, bx in enumerate(members):
-            position[bx["id"]] = index
-        column += members
-    return [c for c in columns if c]
 
 
 def flow_label(flow: dict) -> str:
@@ -457,7 +386,7 @@ def build_page(spec: dict, view: str, name: str, errors: list, warnings: list) -
     b = Builder(spec, view, name, errors, warnings)
     diagram, root = new_page(f"p-{slug(name)}", name)
 
-    top = {"type": "zone", "items": spec.get("items", []), "layout": spec.get("layout", "row"),
+    top = {"type": "zone", "items": spec.get("items", []), "layout": spec.get("layout"),
            "wrap": spec.get("wrap"), "chain": spec.get("chain")}
     boxes = []
     for item in top["items"]:
@@ -473,36 +402,15 @@ def build_page(spec: dict, view: str, name: str, errors: list, warnings: list) -
         notes.insert(0, f"Hébergeur : {HOSTS[spec['provider']]['name']}")
     if notes:
         y0 += 50
-    x = 0.0
-    # Sans groupe ni disposition donnée (description tirée des options) : en colonnes dans le sens des flux,
-    # plutôt que tous les services sur une même ligne.
-    if "layout" not in spec and not spec.get("wrap") and len(boxes) > 3 \
-            and not any("children" in bx for bx in boxes) and spec.get("flows"):
-        top["layout"] = "flow"
-    if top["layout"] == "flow":
-        columns = ranks(boxes, spec.get("flows", []))
-        column_of = {bx["id"]: n for n, c in enumerate(columns) for bx in c}
-        heights = [sum(bx["h"] for bx in c) + 1.5 * GAP * (len(c) - 1) for c in columns]
-        for column, height in zip(columns, heights):
-            width = max(bx["w"] for bx in column)
-            y = y0 + (max(heights) - height) / 2
-            for bx in column:
-                bx["x"], bx["y"] = x + (width - bx["w"]) / 2, y
-                y += bx["h"] + 1.5 * GAP
-            x += width + 3 * GAP
-    elif top["layout"] == "column":
-        y = y0
-        width = max((bx["w"] for bx in boxes), default=0)
-        for bx in boxes:
-            bx["x"], bx["y"] = (width - bx["w"]) / 2, y
-            y += bx["h"] + 2 * GAP
-    else:
-        column_of = {}
-        height = max((bx["h"] for bx in boxes), default=0)
-        for bx in boxes:
-            bx["x"], bx["y"] = x, y0 + (height - bx["h"]) / 2
-            x += bx["w"] + 2.5 * GAP
-    align(boxes, spec.get("flows", []), y0, top["layout"] == "row")
+    # Disposition choisie par le script (diagram_layout.py) quand la description n'en impose pas : colonnes dans
+    # le sens des flux, repliées sur plusieurs rangées plutôt que tout sur une même ligne.
+    every = list(spec.get("flows", [])) + spec.pop("_chain", [])
+    layout = top["layout"] if top["layout"] != "flow" else None
+    arrange(boxes, [(str(f.get("from")), str(f.get("to")), 0 if view in ("network", "threats") else
+                     text_width(flow_label(f), 11)) for f in every], GAPS, layout, top["wrap"])
+    for bx in boxes:
+        bx["y"] += y0
+    align(boxes, every, y0)
     right = max((bx["x"] + bx["w"] for bx in boxes), default=400)
 
     title = spec.get("title")
@@ -516,8 +424,8 @@ def build_page(spec: dict, view: str, name: str, errors: list, warnings: list) -
     for bx in boxes:
         b.place(bx)
 
-    flows, edges = [], {}
-    for index, flow in enumerate(list(spec.get("flows", [])) + spec.pop("_chain", []), 1):
+    flows, edges, drawn = [], {}, []
+    for index, flow in enumerate(every, 1):
         source, target = str(flow.get("from")), str(flow.get("to"))
         if source not in b.ids or target not in b.ids:
             missing = source if source not in b.ids else target
@@ -541,26 +449,26 @@ def build_page(spec: dict, view: str, name: str, errors: list, warnings: list) -
         style = FLOWS[kind][0]
         if flow.get("both"):
             style += "startArrow=block;startFill=1;"
-        points = b.detour(source, target) if source in b.absolute and target in b.absolute else []
-        if not points and column_of.get(target, -1) > column_of.get(source, -1) >= 0:
-            # En colonnes : de la droite de l'appelant à la gauche de l'appelé, chaque flèche à part.
-            style += "exitX=1;exitY=0.5;entryX=0;entryY=0.5;"
-        if points:
-            # Sortie et entrée sur les côtés, sinon draw.io sort par le bas, à travers le libellé.
-            rightward = points[0][0] < points[1][0]
-            style += f"exitX={1 if rightward else 0};exitY=0.5;entryX={0 if rightward else 1};entryY=0.5;"
         # Deux services du même groupe : le flux appartient au groupe (sous les libellés des services).
         parent = b.parent_of.get(source, "1")
         if parent != b.parent_of.get(target) or source in b.groups or target in b.groups:
             parent = "1"
-        px0, py0 = b.absolute[parent][:2] if parent != "1" else (0, 0)
-        node, geometry = new_edge(None, f"f{number}-{source}-{target}", html(label), style, source, target, parent)
-        if points:
-            waypoints(geometry, [(px - px0, py - py0) for px, py in points])
-        edges.setdefault(parent, []).append(node)
+        drawn.append((number, source, target, label, style, parent))
         flows.append({"n": number, "from": source, "to": target, "label": str(flow.get("label", "")),
                       "protocol": flow.get("protocol", ""), "port": flow.get("port", ""),
                       "encrypted": flow.get("encrypted"), "crosses": crosses, "style": kind})
+
+    for (number, source, target, label, style, parent), way in zip(
+            drawn, route(b.shapes(), [(d[1], d[2]) for d in drawn], b.titles(),
+                         [text_size(d[3], 11) if d[3] else (0, 0) for d in drawn])):
+        px0, py0 = b.absolute[parent][:2] if parent != "1" else (0, 0)
+        node, geometry = new_edge(None, f"f{number}-{source}-{target}", html(label),
+                                  style + (anchors(way) if way else ""), source, target, parent)
+        if way and way["points"]:
+            waypoints(geometry, [(px - px0, py - py0) for px, py in way["points"]])
+        if way and way.get("label"):
+            geometry.set("x", f"{way['label']:g}")
+        edges.setdefault(parent, []).append(node)
 
     for bx in boxes:
         b.emit(root, bx, "1", edges)

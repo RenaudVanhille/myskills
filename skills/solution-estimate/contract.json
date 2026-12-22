@@ -10,7 +10,8 @@
     "Grille du coût IA du développement (references/jetons-ia.json, versionnée et datée : millions de jetons par jour de l'équipe en fourchette, poids des phases et des complexités, part de chaque niveau de travail, modèle par niveau, tarifs par modèle, mélange entrée, cache, sortie mesuré sur le dépôt, taux de change), lue par le script, jamais de tarif en ligne",
     "Règles de complétude (postes attendus) : references/postes-attendus.json, complétées par celles de l'utilisateur (MYSKILLS_REGLES, sinon ~/.myskills/regles.json) et de la mission (references.regles de mission.json), schéma shared/schemas/rules.schema.json",
     "Pour la calibration : missions passées comparables désignées dans mission.json (analogues), lues seulement, mission par mission",
-    "Abaques donnés avant le lancement (shared/schemas/abaques.schema.json) : ~/.myskills/abaques.json ou MYSKILLS_ABAQUES, references.abaques de mission.json, --abaques ; section challenge pour les seuils des points à challenger ; sans eux, seuils par défaut à calibrer"
+    "Abaques donnés avant le lancement (shared/schemas/abaques.schema.json) : ~/.myskills/abaques.json ou MYSKILLS_ABAQUES, references.abaques de mission.json, --abaques ; section challenge pour les seuils des points à challenger ; sans eux, seuils par défaut à calibrer",
+    "Si plusieurs scénarios de solution sont demandés : une description scenario-<id>.json par option à comparer, au même format"
   ],
   "outputs": [
     "<nom>.md : chiffrage pour la revue (synthèse, budget, hypothèses sans IA, avec IA et IA natif, coût IA du développement, lots, phases, profils, infrastructure, run, coût total par année, points à challenger et réemploi, couverture, hypothèses, exclusions)",
@@ -20,13 +21,14 @@
     "<nom>.ia.json : coût IA du développement (jetons des agents et assistants, en dollars et dans la devise : médiane et fourchette P10-P90 à 80 %, par hypothèse et par lot, fiabilité des hypothèses, confiance de tenir le budget IA), relu par le script ; repris par spec-pack dans livraison.md",
     "<nom>.parcours.json (avec journeys) : coût par parcours, hypothèse et poste, avec références, relu par le script, aussi en section du chiffrage ; parcours.md (journeys_view.py) : workflow, coût et points d'attention par parcours, pour la restitution",
     "<nom>.phases.json (avec releases) : réalisation par phase de livraison et par hypothèse, tâches de chaque phase, relu par le script, aussi en section du chiffrage et du plan de charge ; repris par le planning (transition-roadmap)",
-    "<nom>.totaux.json (avec rates) : réalisation (dont provision, contingency), fonctionnement mensuel et coût complet sur l'horizon par hypothèse de production, relu par le script ; repris par la restitution (readout.py --totals) pour le coût complet et le retour sur investissement"
+    "<nom>.totaux.json (avec rates) : réalisation (dont provision, contingency), fonctionnement mensuel et coût complet sur l'horizon par hypothèse de production, relu par le script ; repris par la restitution (readout.py --totals) pour le coût complet et le retour sur investissement",
+    "scenarios.md (solutions_compare.py) : comparaison chiffrée des scénarios de solution, détail de chacun dans scenarios/ ; variantes.md avec --final, une fois l'option retenue chiffrée"
   ],
   "scripts": [
     {
       "name": "estimate_build.py",
       "role": "Vérifie profils, composants de l'option (options.json), exigences (exigences.json) et hébergeur de chaque ligne d'infrastructure (catalogue, qualifications SecNumCloud, HDS...) ; calcule charge espérée par lot (trois points), fourchette P10-P90, pilotage, provision, infrastructure, run et coût total, pour trois hypothèses de production (sans IA, avec IA, dev IA natif) et le coût IA du développement (jetons : médiane et P10-P90 par hypothèse et par lot, fiabilité, budget IA) ; signale exigences sans lot, composants non chiffrés, postes attendus absents (règles de complétude), estimations incertaines, budget dépassé, écarts aux missions analogues ; applique le réemploi déclaré et relève les points à challenger (seuils des abaques, sinon par défaut) ; avec journeys, répartit la réalisation par parcours utilisateur et par poste, avec ses références, postes partagés au prorata, somme contrôlée ; avec releases (phases de livraison), répartit la réalisation par phase (phase de la tâche, sinon celles de ses exigences ; tâches partagées, pilotage, provision et IA au prorata), somme contrôlée ; écrit chiffrage, CSV, plan de charge sans montant (seul sans taux), <nom>.ia.json et <nom>.parcours.json, puis les relit. Avec --grid : la grille de chiffrage en vigueur, à rappeler avant le chiffrage. Avec --draft : brouillon de la description (lots par composant, transverses, valeurs usuelles, budget, infrastructure de cloud-cost, lots des experts --lots, transverses par ratio) ; le modèle n'écrit que les charges.",
-      "usage": "uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] | chiffrage.json --grid [--abaques ABAQUES.json] | --schema",
+      "usage": "uv run scripts/estimate_build.py chiffrage.json [--out-dir DOSSIER] [--abaques ABAQUES.json] [--vault VAULT --folder DOSSIER_DU_VAULT] | chiffrage.json --draft [--option ID] [--infra couts.infra.json] [--lots LOTS.json ...] [--like scenario-a.json] | chiffrage.json --grid [--abaques ABAQUES.json] | --schema",
       "options": {
         "chiffrage.json": "description du chiffrage ; requirements, architecture et providers sont relatifs à ce fichier",
         "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
@@ -37,6 +39,7 @@
         "--vault": "vault Obsidian où écrire aussi le chiffrage, selon son ontologie : une note chiffrage (évalue l'option) et une note par lot (porte sur ses exigences)",
         "--folder": "dossier des notes dans le vault, celui du workflow (Workflows/<titre>) ; avec --vault",
         "--lots": "avec --draft : lots d'un expert au format des lots (work), répétable : frontend de ui_breakdown.py (mockup-to-html), backend d'api_breakdown.py (api-contract) ; ils remplacent le lot global de chaque composant qu'ils couvrent, leurs réemplois (reuse.from) suivent la renumérotation",
+        "--like": "avec --draft : chiffrage d'une autre option (scenario-a.json), dont le brouillon reprend les valeurs communes (taux, horizon, budget, pilotage, provision, run) et les lots des composants identiques, pour des scénarios comparables",
         "--frontend": "avec --draft : comme --lots (lots frontend de ui_breakdown.py), gardé pour les appels existants",
         "--abaques": "abaques propres (shared/schemas/abaques.schema.json, section challenge : seuils des points à challenger), après ceux de l'utilisateur (~/.myskills/abaques.json ou MYSKILLS_ABAQUES) et de la mission (references.abaques)",
         "--grid": "grille de chiffrage en vigueur (abaques lus ou valeurs par défaut, postes attendus, dates des hypothèses IA et des jetons, taux, horizon, budget de chiffrage.json s'il existe) en une phrase (summary), à rappeler et faire confirmer à l'utilisateur avant le chiffrage ; ne chiffre rien"
@@ -3356,6 +3359,1457 @@
       "exit_codes": {
         "0": "parcours.md écrit et relu",
         "1": "entrée invalide, somme des parcours différente de la réalisation, hypothèse inconnue ou export en échec"
+      }
+    },
+    {
+      "name": "solutions_compare.py",
+      "role": "Sur demande de plusieurs scénarios de solution : chiffre chaque scenario-<id>.json (une option, même calcul qu'estimate_build.py), refuse des scénarios non comparables (devise, horizon, taux), signale un même travail chiffré différemment, des marges différentes ou une note de coût contredite, puis écrit la comparaison : réalisation, fonctionnement, coût total, écarts, année de bascule, hypothèses de production, exigences non couvertes. Avec --final : même comparaison où l'option retenue porte son chiffrage final.",
+      "usage": "uv run scripts/solutions_compare.py DOSSIER [--final chiffrage.json] [--out scenarios.md] | --schema",
+      "options": {
+        "DOSSIER": "dossier des scenario-*.json (donnees/ d'un workflow) ; les descriptions peuvent aussi être citées une à une, de 2 à 5",
+        "--final": "chiffrage final de l'option retenue : remplace son scénario et impose ses taux, son horizon et sa devise aux autres, sans réécrire leurs fichiers",
+        "--out": "Markdown produit (défaut : scenarios.md, ou variantes.md avec --final ; depuis donnees/, à la racine du workflow)",
+        "--schema": "affiche le schéma JSON d'un scénario sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Chaque scénario est une description d'estimate_build.py (même schéma), avec son option.",
+        "same_as": "solution-estimate/estimate_build.py",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "required": [
+            "work"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "context": {
+              "type": "string",
+              "description": "Périmètre du chiffrage, repris en tête de chiffrage.md."
+            },
+            "requirements": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Catalogue d'exigences, relatif au .json (défaut : exigences.json)."
+            },
+            "architecture": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Description des options d'architecture-options, relative au .json (défaut : options.json)."
+            },
+            "option": {
+              "type": "string",
+              "pattern": "^[A-Z]$",
+              "description": "Option chiffrée (défaut : la décision de options.json, sinon sa recommandation)."
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Devise affichée (défaut : €)."
+            },
+            "horizon": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "description": "Années de fonctionnement du coût total (défaut : 3)."
+            },
+            "hosting": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Hébergeur par défaut des lignes d'infrastructure et qualifications exigées (secnumcloud, hds...).",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$",
+                  "description": "Identifiant du catalogue des hébergeurs (aws, ovh, cloud-temple, s3ns...)."
+                },
+                "qualifications": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+$"
+                  },
+                  "description": "Qualifications que chaque ligne cloud ou service doit avoir."
+                },
+                "refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "description": "Exigences qui imposent l'hébergeur ou les qualifications."
+                }
+              }
+            },
+            "providers": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Catalogue des hébergeurs propre au projet, relatif au .json : complète le catalogue commun (shared/providers.json)."
+            },
+            "rates": {
+              "type": "object",
+              "description": "Taux journalier de chaque profil (chef-de-projet, architecte, developpeur...). Sans ce champ : charges seules (jours, heures), sans montant.",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 1
+              }
+            },
+            "hours_per_day": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 24,
+              "description": "Heures par jour pour convertir les charges (défaut : 7)."
+            },
+            "work": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "phase",
+                  "effort"
+                ],
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "phase": {
+                    "enum": [
+                      "cadrage",
+                      "conception",
+                      "realisation",
+                      "integration",
+                      "tests",
+                      "deploiement",
+                      "migration",
+                      "conduite-changement",
+                      "pilotage"
+                    ]
+                  },
+                  "component": {
+                    "type": "string",
+                    "description": "Composant de l'option que le lot réalise."
+                  },
+                  "refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                    },
+                    "description": "Exigences que le lot porte (en plus de celles du composant)."
+                  },
+                  "effort": {
+                    "type": "object",
+                    "description": "Charge par profil en jours : nombre, ou [mini, probable, maxi].",
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "array"
+                      ],
+                      "minimum": 0,
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "complexity": {
+                    "enum": [
+                      "faible",
+                      "moyenne",
+                      "elevee",
+                      "tres-elevee"
+                    ],
+                    "description": "Complexité de la tâche (défaut : déduite de sa charge espérée)."
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Hypothèse propre au lot."
+                  },
+                  "ai": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Facteur propre au lot, qui remplace celui de sa phase (code ancien, sujet réglementé...) ; la raison va dans note.",
+                    "properties": {
+                      "avec-ia": {
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 3
+                      },
+                      "ia-natif": {
+                        "type": "number",
+                        "minimum": 0.05,
+                        "maximum": 3
+                      }
+                    }
+                  },
+                  "reuse": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "percent",
+                      "basis"
+                    ],
+                    "description": "Réemploi : part de la charge déjà faite par un autre lot (from) ou par un existant (sans from) ; la charge saisie est celle sans réemploi, le script la réduit.",
+                    "properties": {
+                      "from": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$",
+                        "description": "Lot réutilisé (identifiant d'un lot de ce chiffrage)."
+                      },
+                      "percent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 90,
+                        "description": "Part de la charge épargnée, en %."
+                      },
+                      "basis": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Ce qui est réutilisé et pourquoi (même gabarit, composant commun, existant du client)."
+                      }
+                    }
+                  },
+                  "post": {
+                    "enum": [
+                      "front",
+                      "back",
+                      "donnees",
+                      "tests",
+                      "transverse"
+                    ],
+                    "description": "Poste du lot dans le coût par parcours (défaut : tiré de la phase et du composant)."
+                  },
+                  "release": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$",
+                    "description": "Phase de livraison de la tâche (identifiant de releases) ; sans elle, déduite de ses exigences, sinon tâche partagée au prorata."
+                  }
+                }
+              }
+            },
+            "overheads": {
+              "type": "array",
+              "description": "Pilotage, qualité, architecture transverse : pourcentage de la charge des lots, au taux d'un profil.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "percent",
+                  "profile"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "percent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "profile": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "contingency": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "Provision pour risques, en % du coût de réalisation."
+            },
+            "infra": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "unit_cost",
+                  "period",
+                  "basis"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "component": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "enum": [
+                      "production",
+                      "hors-production",
+                      "toutes"
+                    ]
+                  },
+                  "kind": {
+                    "enum": [
+                      "cloud",
+                      "licence",
+                      "materiel",
+                      "service",
+                      "autre"
+                    ]
+                  },
+                  "quantity": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "unit_cost": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "period": {
+                    "enum": [
+                      "mois",
+                      "an",
+                      "unique"
+                    ]
+                  },
+                  "basis": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "D'où vient le prix : grille tarifaire et date, devis, hypothèse de dimensionnement."
+                  },
+                  "provider": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+$",
+                    "description": "Hébergeur de la ligne (défaut : hosting.provider, sinon le provider de l'option)."
+                  }
+                }
+              }
+            },
+            "run": {
+              "type": "array",
+              "description": "Maintenance et exploitation par an : jours d'un profil, ou pourcentage de la réalisation hors provision.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "profile": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "days_per_year": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "percent_of_build": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                }
+              }
+            },
+            "scenarios": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Hypothèses de production comparées à la charge saisie (sans IA) : valeurs qui remplacent celles de references/hypotheses-ia.json, avec leur base.",
+              "properties": {
+                "avec-ia": {
+                  "$ref": "#/$defs/scenario"
+                },
+                "ia-natif": {
+                  "$ref": "#/$defs/scenario"
+                }
+              }
+            },
+            "budget": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Plafonds à tenir ; un dépassement est signalé.",
+              "properties": {
+                "build": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "monthly": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Fonctionnement par mois : infrastructure et run."
+                },
+                "tco": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  }
+                },
+                "ai": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Budget du coût IA du développement (jetons), dans la devise du chiffrage : le rapport donne la confiance de le tenir."
+                }
+              }
+            },
+            "assumptions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "exclusions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "ai_cost": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Coût IA du développement (jetons des agents) : valeurs qui remplacent celles de references/jetons-ia.json, avec leur base ; measured: true quand les jetons par jour viennent d'un lot pilote.",
+              "properties": {
+                "tokens_per_day": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Millions de jetons par jour de l'équipe, par hypothèse.",
+                  "properties": {
+                    "avec-ia": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "description": "[mini, probable, maxi]"
+                    },
+                    "ia-natif": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "description": "[mini, probable, maxi]"
+                    }
+                  }
+                },
+                "phases": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Poids de chaque phase (0 : pas d'IA).",
+                  "properties": {
+                    "cadrage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "conception": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "realisation": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "integration": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "tests": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "deploiement": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "migration": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "conduite-changement": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "pilotage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    }
+                  }
+                },
+                "complexity": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Poids de chaque complexité de lot.",
+                  "properties": {
+                    "faible": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "moyenne": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "elevee": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "tres-elevee": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    }
+                  }
+                },
+                "levels": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Part des jetons par niveau de travail (somme 1), par hypothèse.",
+                  "properties": {
+                    "avec-ia": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "simple": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "moyen": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "complexe": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "ia-natif": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "simple": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "moyen": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "complexe": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "models": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Modèle de chaque niveau (clé de prices).",
+                  "properties": {
+                    "simple": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "moyen": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "complexe": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "prices": {
+                  "type": "object",
+                  "description": "Tarifs par modèle, en dollars par million de jetons.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "input",
+                      "cache_write",
+                      "cache_read",
+                      "output"
+                    ],
+                    "properties": {
+                      "input": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cache_write": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cache_read": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "output": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "description": "Dollars par million de jetons."
+                  }
+                },
+                "mix": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Parts des jetons en entrée, écriture et lecture du cache, sortie (somme 1).",
+                  "properties": {
+                    "input": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cache_write": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cache_read": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "output": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "exchange_rate": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Unités de la devise du chiffrage pour un dollar."
+                },
+                "measured": {
+                  "type": "boolean"
+                },
+                "basis": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "checked": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
+              }
+            },
+            "journeys": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Parcours utilisateurs (UJ) : coût de chacun, poste par poste avec ses références, postes partagés répartis au prorata ; la somme redonne la réalisation.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "refs"
+                ],
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "persona": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "refs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                    },
+                    "description": "Exigences du parcours : un lot qui en porte se rattache au parcours, au prorata des exigences communes."
+                  },
+                  "screens": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "Écrans du parcours : un lot qui nomme l'écran s'y rattache (lots frontend de ui_breakdown.py)."
+                  },
+                  "work": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9]*([-_.][A-Za-z0-9]+)*$"
+                    },
+                    "description": "Lots rattachés d'office au parcours."
+                  },
+                  "path": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "Étapes du parcours, dans l'ordre : son schéma de workflow (défaut : composants touchés)."
+                  },
+                  "risks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "assumptions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "dependencies": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "releases": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Phases de livraison facultatives (phases.json de phases_build.py, requirements-catalog), relatif à la description : réalisation répartie par phase (PH1, PH2...)."
+            }
+          },
+          "$defs": {
+            "providers": {
+              "type": "object",
+              "required": [
+                "providers"
+              ],
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "description": "Catalogue des hébergeurs (shared/providers.json ou fichier du champ providers).",
+              "properties": {
+                "checked": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "providers": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^[a-z0-9-]+$": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "jurisdiction",
+                        "qualifications"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "jurisdiction": {
+                          "enum": [
+                            "ue",
+                            "hors-ue"
+                          ]
+                        },
+                        "qualifications": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]+$"
+                          }
+                        },
+                        "pending": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9-]+$"
+                          }
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "diagram": {
+                          "type": "object",
+                          "description": "hébergeur dessinable avec les formes génériques ; labels : noms de ses services"
+                        }
+                      }
+                    }
+                  }
+                },
+                "diagram": {
+                  "type": "object",
+                  "description": "vocabulaire de schéma des hébergeurs sans icônes (cloud_build.py)"
+                }
+              }
+            },
+            "scenario": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "type": "string"
+                },
+                "factors": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Facteur appliqué à la charge sans IA, par phase (0,75 : 25 % de charge en moins).",
+                  "properties": {
+                    "cadrage": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "conception": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "realisation": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "integration": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "tests": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "deploiement": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "migration": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "conduite-changement": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    },
+                    "pilotage": {
+                      "type": "number",
+                      "minimum": 0.05,
+                      "maximum": 3
+                    }
+                  }
+                },
+                "gain_uncertainty": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2,
+                  "description": "Incertitude relative sur le gain (écart type : 0,5 pour un gain de 25 % donne ± 12,5 points), commune à tous les lots : elle élargit la fourchette."
+                },
+                "setup_percent": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 50,
+                  "description": "Adoption (outillage, garde-fous, formation), en % de la charge des lots sans IA."
+                },
+                "setup_profile": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Profil de l'adoption (défaut : taux moyen des lots)."
+                },
+                "tooling_per_day": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Licences et jetons par jour de travail des lots, de l'adoption et du run en jours."
+                },
+                "run_factor": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 3,
+                  "description": "Facteur appliqué au run (maintenance et exploitation)."
+                },
+                "contingency": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Provision propre à l'hypothèse (défaut : contingency)."
+                },
+                "basis": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "D'où viennent les valeurs : mesure de l'équipe, lot pilote, offre, hypothèse."
+                }
+              }
+            },
+            "scenarios": {
+              "type": "object",
+              "required": [
+                "scenarios"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "checked": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "scenarios": {
+                  "type": "object",
+                  "required": [
+                    "sans-ia",
+                    "avec-ia",
+                    "ia-natif"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "sans-ia": {
+                      "$ref": "#/$defs/scenario"
+                    },
+                    "avec-ia": {
+                      "$ref": "#/$defs/scenario"
+                    },
+                    "ia-natif": {
+                      "$ref": "#/$defs/scenario"
+                    }
+                  }
+                }
+              }
+            },
+            "ai_grid": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Grille par défaut (references/jetons-ia.json).",
+              "properties": {
+                "tokens_per_day": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Millions de jetons par jour de l'équipe, par hypothèse.",
+                  "properties": {
+                    "avec-ia": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "description": "[mini, probable, maxi]"
+                    },
+                    "ia-natif": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "description": "[mini, probable, maxi]"
+                    }
+                  }
+                },
+                "phases": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Poids de chaque phase (0 : pas d'IA).",
+                  "properties": {
+                    "cadrage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "conception": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "realisation": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "integration": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "tests": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "deploiement": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "migration": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "conduite-changement": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "pilotage": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 3
+                    }
+                  }
+                },
+                "complexity": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Poids de chaque complexité de lot.",
+                  "properties": {
+                    "faible": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "moyenne": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "elevee": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    },
+                    "tres-elevee": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 5
+                    }
+                  }
+                },
+                "levels": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Part des jetons par niveau de travail (somme 1), par hypothèse.",
+                  "properties": {
+                    "avec-ia": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "simple": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "moyen": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "complexe": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "ia-natif": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "simple": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "moyen": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "complexe": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    }
+                  }
+                },
+                "models": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Modèle de chaque niveau (clé de prices).",
+                  "properties": {
+                    "simple": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "moyen": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "complexe": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "prices": {
+                  "type": "object",
+                  "description": "Tarifs par modèle, en dollars par million de jetons.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "input",
+                      "cache_write",
+                      "cache_read",
+                      "output"
+                    ],
+                    "properties": {
+                      "input": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cache_write": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "cache_read": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "output": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "description": "Dollars par million de jetons."
+                  }
+                },
+                "mix": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Parts des jetons en entrée, écriture et lecture du cache, sortie (somme 1).",
+                  "properties": {
+                    "input": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cache_write": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "cache_read": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "output": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "exchange_rate": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Unités de la devise du chiffrage pour un dollar."
+                },
+                "measured": {
+                  "type": "boolean"
+                },
+                "basis": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "checked": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "exchange_rates": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              "required": [
+                "checked",
+                "tokens_per_day",
+                "phases",
+                "complexity",
+                "levels",
+                "models",
+                "prices",
+                "mix",
+                "basis"
+              ]
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Scénarios chiffrés (jours, réalisation, fonctionnement par an, coût total, budget, exigences indispensables non couvertes), le moins cher, les années de bascule, fichiers produits, erreurs et avertissements.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "outputs",
+            "currency",
+            "scenarios",
+            "cheapest",
+            "crossings",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "currency": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "null sans taux journaliers"
+            },
+            "scenarios": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "option",
+                  "name",
+                  "days",
+                  "build",
+                  "annual",
+                  "tco",
+                  "budget_over",
+                  "uncovered_must"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "option": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "days": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "build": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "annual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "tco": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "budget_over": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "uncovered_must": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "cheapest": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "scénario au coût total le plus bas (à la charge la plus basse sans taux)"
+            },
+            "crossings": {
+              "type": "array",
+              "description": "scénario plus cher à construire que than, moins cher après years années",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "scenario",
+                  "than",
+                  "years"
+                ],
+                "properties": {
+                  "scenario": {
+                    "type": "string"
+                  },
+                  "than": {
+                    "type": "string"
+                  },
+                  "years": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "comparaison écrite (avertissements possibles)",
+        "1": "moins de deux scénarios, description invalide, scénarios non comparables ; aucun fichier produit"
       }
     }
   ],

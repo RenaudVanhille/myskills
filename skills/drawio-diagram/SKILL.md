@@ -16,8 +16,8 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Niveau** : moyen (modèle standard).
 - **Entrées** : Décision de diagram-brief et description JSON du schéma : title, audience, elements (ou pages) ; Ou un .drawio existant à modifier.
 - **Sorties** : <sujet>.drawio en XML clair, à côté de sa description <sujet>.json ; Après export : <sujet>.drawio.png, .svg ou .pdf ; Depuis un .drawio existant : sa description courte <sujet>.json (drawio_read.py), à éditer puis reconstruire.
-- **`drawio_build.py`** : Construit le .drawio aux styles de la charte à partir de la description JSON, puis le vérifie comme check_drawio.py. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
-- **`check_drawio.py`** : Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change. Rapport JSON (0 succès, 1 erreur).
+- **`drawio_build.py`** : Construit le .drawio aux styles de la charte à partir de la description JSON, sans position à donner (formes placées dans le sens des flèches, sur plusieurs rangées si besoin), puis le vérifie comme check_drawio.py. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`check_drawio.py`** : Vérifie un fichier draw.io avant export : structure, charte, chevauchements, et lisibilité estimée sans rendu (libellé trop long pour sa forme, flèches qui se croisent, flèche sous une forme, schéma étalé sur une ligne) ; dit s'il faut relire l'image exportée (review_image). Signale un fichier compressé ou écrit sur une seule ligne ; avec --pretty, le réécrit en XML clair et indenté, seulement s'il change. Rapport JSON (0 succès, 1 erreur).
 - **`drawio_read.py`** : Tire d'un .drawio existant (XML clair ou compressé) la description JSON courte de drawio_build.py : rôle de chaque forme déduit de son style, identifiants, libellés sans HTML et positions (ou grille approchée), flèches avec libellé et style ; vérifie la description contre le schéma de drawio_build.py avant de l'écrire. Le modèle édite cette description au lieu du XML. Rapport JSON (0 succès, 1 erreur).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `diagram-export` (`export.py`, facultatif : sans lui, avertissement) : --export : rendre l'image dans le même appel que la construction.
@@ -33,11 +33,11 @@ description sert aux deux) :
   "title": "Paiement : conteneurs",
   "audience": "technique",
   "elements": [
-    {"id": "client", "role": "person", "label": "Client", "row": 0, "col": 0},
-    {"id": "shop", "role": "zone", "label": "Boutique", "x": 270, "y": -40, "w": 540, "h": 340},
-    {"id": "api", "role": "system", "label": "API paiement [Java]", "row": 0, "col": 1},
-    {"id": "db", "role": "db", "label": "Paiements", "row": 1, "col": 1},
-    {"id": "bank", "role": "external", "label": "Banque", "row": 0, "col": 3},
+    {"id": "client", "role": "person", "label": "Client"},
+    {"id": "shop", "role": "zone", "label": "Boutique"},
+    {"id": "api", "role": "system", "label": "API paiement [Java]", "zone": "shop"},
+    {"id": "db", "role": "db", "label": "Paiements", "zone": "shop"},
+    {"id": "bank", "role": "external", "label": "Banque"},
     {"from": "client", "to": "api", "label": "paie"},
     {"from": "api", "to": "db", "label": "enregistre"},
     {"from": "api", "to": "bank", "label": "débite", "style": "async"}
@@ -49,11 +49,16 @@ description sert aux deux) :
   `alert`, `zone` (cadre en tirets, toujours derrière) et `note` (texte
   libre) ; le rôle donne le style de la charte. `shape` (`rectangle`,
   `ellipse`, `diamond`) force une forme.
-- **Placement** : `row` et `col` (grille de 300 × 180 px, décimales
-  permises), ou `x` et `y` en pixels ; taille 180 × 80 par défaut, ou `w`
-  et `h`. Flux de gauche à droite.
+- **Placement** : ne donnez aucune position, le script place les formes dans
+  le sens des flèches, sur plusieurs rangées si le schéma est long, et fait
+  contourner les formes aux flèches. `"zone": "<id>"` range un élément dans
+  un cadre, qui s'ajuste à son contenu. Pour imposer une disposition
+  particulière : `row` et `col` sur toutes les formes (grille de 300 ×
+  180 px, refaite si elle s'étale sur une ligne), ou `x` et `y` en
+  pixels. Taille 180 × 80 par défaut, ou `w` et `h`.
 - **Flèches** : `from`, `to`, `label` (un verbe), `style: "async"` pour des
-  tirets. draw.io les trace et les garde attachées aux formes.
+  tirets. Elles restent attachées aux formes. Décrivez toutes les relations :
+  ce sont elles qui donnent la mise en page.
 - **Libellés** : `\n` pour aller à la ligne.
 - **Plusieurs vues** : `"pages": [{"name": "Contexte", "title": "...",
   "elements": [...]}, ...]`, une page draw.io par vue.
@@ -83,7 +88,8 @@ uv run scripts/drawio_build.py SCHEMA.json --out SCHEMA.drawio --export png
 
 `drawio_read.py` lit chaque page (XML clair ou compressé), garde les
 identifiants, les libellés et les positions (`--grid` : une grille `row`,
-`col` approchée, pour que `drawio_build.py` refasse la mise en page), déduit
+`col` approchée ; `drawio_build.py` refait la mise en page d'un schéma étalé
+sur une ligne), déduit
 le rôle de chaque forme de son style et reprend les flèches. Il refuse
 d'écraser une description existante sans `--force`. Avertissements : flèche
 sans forme à une extrémité (ignorée), forme sans libellé, icônes de
@@ -115,8 +121,9 @@ Ou en un seul appel avec la construction : `drawio_build.py SUJET.json
 Le PNG `SUJET.drawio.png` garde le XML : il se rouvre dans draw.io. Le
 script estime la lisibilité (libellé trop long, flèches qui se croisent ou
 passent sous une forme) : n'ouvrez l'image que si `review_image` est vrai,
-pour juger les avertissements « lisibilité ». Ajustez `row`, `col`, `w` ou
-`h`, reconstruisez et réexportez.
+pour juger les avertissements « lisibilité ». « Schéma étalé sur une ligne » :
+retirez les positions de la description. Sinon, découpez en pages ou
+regroupez des éléments, reconstruisez et réexportez.
 
 Pour Confluence, livrez les deux fichiers : le `.drawio`, à importer dans la
 macro draw.io de la page pour le modifier, et le `.drawio.png`, à insérer
