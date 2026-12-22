@@ -97,7 +97,9 @@ def page(definition: dict) -> str:
         lines.append("")
     lines += ["## Déroulé", "", flowchart(definition), "",
               "En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à "
-              "un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). "
+              "un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer"
+              + (" ; une étape sur demande est sautée s'il n'en parle pas"
+                 if any(s.get("on_request") for s in stages) else "") + "). "
               "Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. "
               "Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.", ""]
     parallel = [w for w in waves(stages) if len(w) > 1]
@@ -110,7 +112,8 @@ def page(definition: dict) -> str:
               "| --- | --- | --- | --- | --- | --- | --- |"]
     for i, stage in enumerate(stages):
         after = ", ".join(stage_label(stages, d).split(".")[0] for d in requires(stages, i)) or "début"
-        label = f"{i + 1}. {stage['label']}" + (" (facultative)" if stage.get("facultative") else "")
+        label = f"{i + 1}. {stage['label']}" + (" (sur demande)" if stage.get("on_request") else
+                                                 " (facultative)" if stage.get("facultative") else "")
         lines.append(f"| {cell(label)} | {zone.get(stage.get('phase'), '')} | {LEVELS.get(stage['level'], stage['level'])} | "
                      f"`{stage.get('agent', ENGINE)}` | {cell(stage.get('skills', []))} | "
                      f"{cell(stage.get('deliverables', []))} | {after} |")

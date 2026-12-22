@@ -1,0 +1,171 @@
+{
+ "title": "Plateforme : groupes sans disposition",
+ "provider": "azure",
+ "items": [
+  {
+   "id": "u",
+   "type": "users",
+   "label": "Clients"
+  },
+  {
+   "id": "fd",
+   "type": "front-door"
+  },
+  {
+   "type": "subscription",
+   "label": "Production",
+   "items": [
+    {
+     "type": "vnet",
+     "label": "VNet prod",
+     "items": [
+      {
+       "type": "subnet",
+       "label": "Entrée",
+       "items": [
+        {
+         "id": "agw",
+         "type": "application-gateway"
+        }
+       ]
+      },
+      {
+       "type": "subnet",
+       "label": "Applications",
+       "items": [
+        {
+         "id": "web",
+         "type": "app-service",
+         "label": "Portail"
+        },
+        {
+         "id": "api",
+         "type": "aks",
+         "label": "API"
+        },
+        {
+         "id": "fn",
+         "type": "functions",
+         "label": "Traitements"
+        }
+       ]
+      },
+      {
+       "type": "subnet",
+       "label": "Données",
+       "items": [
+        {
+         "id": "sql",
+         "type": "sql-database",
+         "label": "Base"
+        },
+        {
+         "id": "redis",
+         "type": "service",
+         "label": "Cache"
+        },
+        {
+         "id": "st",
+         "type": "storage-account",
+         "label": "Documents"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "resource-group",
+     "label": "Transverse",
+     "items": [
+      {
+       "id": "kv",
+       "type": "key-vault"
+      },
+      {
+       "id": "mon",
+       "type": "service",
+       "label": "Supervision"
+      },
+      {
+       "id": "sb",
+       "type": "service-bus",
+       "label": "Bus"
+      },
+      {
+       "id": "acr",
+       "type": "service",
+       "label": "Registre"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "erp",
+   "type": "external",
+   "label": "ERP"
+  }
+ ],
+ "flows": [
+  {
+   "from": "u",
+   "to": "fd",
+   "label": "HTTPS"
+  },
+  {
+   "from": "fd",
+   "to": "agw",
+   "label": "HTTPS"
+  },
+  {
+   "from": "agw",
+   "to": "web",
+   "label": "route"
+  },
+  {
+   "from": "agw",
+   "to": "api",
+   "label": "route"
+  },
+  {
+   "from": "web",
+   "to": "api",
+   "label": "appelle"
+  },
+  {
+   "from": "api",
+   "to": "sql",
+   "label": "lit et écrit"
+  },
+  {
+   "from": "api",
+   "to": "redis",
+   "label": "cache"
+  },
+  {
+   "from": "api",
+   "to": "sb",
+   "label": "publie"
+  },
+  {
+   "from": "sb",
+   "to": "fn",
+   "label": "déclenche"
+  },
+  {
+   "from": "fn",
+   "to": "st",
+   "label": "dépose"
+  },
+  {
+   "from": "fn",
+   "to": "erp",
+   "label": "transmet"
+  },
+  {
+   "from": "api",
+   "to": "kv",
+   "label": "secrets"
+  }
+ ]
+}

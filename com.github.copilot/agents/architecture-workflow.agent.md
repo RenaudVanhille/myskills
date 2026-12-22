@@ -37,7 +37,7 @@ Généré depuis `src/agents/architecture-workflow.contract.json`, qui fait foi.
 | `schema-designer` | l'utilisateur veut pour l'option retenue un schéma C4, cloud aux icônes officielles ou réseau | options.md et options.json ; l'option retenue et ses noms de composants ; le dossier schemas/ ; la note de l'option dans le vault |
 | `document-publisher` | le dossier d'architecture doit être livré en Word, HTML, XWiki ou présenté en PowerPoint | exigences.md, options.md, adr-architecture.md et les PNG, ou presentation.md (deck_build.py, skill architecture-deck) pour PowerPoint ; l'outil cible ; le gabarit .potx de la marque, s'il est connu |
 | `architecture-reviewer` | une revue d'architecture (ATAM, traçabilité, code comparé à l'architecture), un modèle de menaces STRIDE, une revue Well-Architected, une évaluation RGESN ou DORA et NIS2 est demandé, pour l'option retenue ou à une étape du workflow | options.json et l'option retenue, exigences.json et adr-architecture.md pour une revue d'architecture ; la description JSON cloud (schemas/option-<id>.cloud.json ou schemas/architecture.json) ; le dossier schemas/ ; la note de l'option dans le vault |
-| `solution-estimator` | l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques) | exigences.json, options.json et decision.json ; les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal ; la note de l'option dans le vault |
+| `solution-estimator` | l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques), ou plusieurs scénarios chiffrés (étape scenarios) | exigences.json, options.json et decision.json ; les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal ; la note de l'option dans le vault |
 | `tender-evaluator` | le mémoire technique doit être noté comme par l'acheteur (étape jury) | donnees/ao.json et memoire-technique.md ; le fichier de notation donnees/jury.json |
 
 Les demandes que tu reçois et celles que tu envoies suivent le **message de
@@ -92,7 +92,8 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    `session.advice` à `conseillee`, dis en une ligne, avec `session.why`,
    que c'est un bon moment pour ouvrir une nouvelle session et y reprendre
    le workflow de ce dossier ; ne l'écris nulle part.
-3. **Une étape à faire** : si `next` dit qu'elle est facultative, demande
+3. **Une étape à faire** : si `next` la dit sur demande, saute-la sans
+   question sauf si elle a été demandée ; s'il la dit facultative, demande
    à l'utilisateur s'il la veut ; sinon, ou s'il la veut, `start DOSSIER
    ETAPE` ; s'il n'en veut pas, `skip DOSSIER ETAPE --text "<ses mots>"`
    et passe à la suivante. Après `start`, suis le champ

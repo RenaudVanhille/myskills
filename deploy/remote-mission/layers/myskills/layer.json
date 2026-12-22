@@ -25,9 +25,9 @@
     "cloud-existant": "Infrastructure existante"
   },
   "nature_cards": {
-    "avant-vente": {"description": "Répondre à un appel d’offres : dépouillement, exigences, solution, chiffrage, planning et mémoire technique.", "family": "Avant-vente et cadrage", "steps": "7 à 19 étapes", "deliverables": "Dossier de réponse, chiffrage, Gantt", "icon": "briefcase"},
+    "avant-vente": {"description": "Répondre à un appel d’offres : dépouillement, exigences, solution, chiffrage, planning et mémoire technique.", "family": "Avant-vente et cadrage", "steps": "7 à 25 étapes", "deliverables": "Dossier de réponse, chiffrage, Gantt", "icon": "briefcase"},
     "cadrage": {"description": "Des ateliers aux exigences : processus métier, données, interfaces, dimensionnement et plan de recette.", "family": "Avant-vente et cadrage", "steps": "3 à 11 étapes", "deliverables": "Exigences, processus, recette", "icon": "compass"},
-    "architecture": {"description": "Des documents du projet à deux ou trois options d’architecture comparées, puis aux schémas.", "family": "Architecture et cloud", "steps": "2 à 9 étapes", "deliverables": "Options, schémas, dossier", "icon": "layers"},
+    "architecture": {"description": "Des documents du projet à deux ou trois options d’architecture comparées, puis aux schémas.", "family": "Architecture et cloud", "steps": "2 à 10 étapes", "deliverables": "Options, schémas, dossier", "icon": "layers"},
     "migration-cloud": {"description": "D’un inventaire d’applications à la trajectoire : évaluation 6R, vagues, architecture cible et coûts.", "family": "Architecture et cloud", "steps": "2 à 7 étapes", "deliverables": "Trajectoire, vagues, coûts", "icon": "cloud"},
     "conformite": {"description": "Sécurité, RGPD et hébergement d’une solution décrite : menaces, revue Well-Architected, dossier.", "family": "Architecture et cloud", "steps": "2 à 5 étapes", "deliverables": "Dossier de conformité", "icon": "shield"},
     "maquettes": {"description": "Des maquettes d’écrans aux pages HTML, avec revue d’ergonomie et chiffrage du front.", "family": "Architecture et cloud", "steps": "1 à 4 étapes", "deliverables": "Pages HTML, design system", "icon": "monitor"},
