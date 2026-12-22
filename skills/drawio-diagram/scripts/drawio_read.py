@@ -118,8 +118,23 @@ def read_page(model: ET.Element, name: str, grid: bool, warnings: list[str]) -> 
                         "(cloud_build.py), qui garde les icônes ; drawio_build.py les remplace par la charte")
     if grid and nodes:
         left, top = min(n["x"] for n in nodes), min(n["y"] for n in nodes)
+        zones = [z for z in nodes if z["role"] == "zone"]
         for n in nodes:
-            if n["role"] != "zone":
+            # Le cadre le plus petit autour de la forme ; drawio_build.py le redessine autour de son contenu.
+            around = [(z["w"] * z["h"], z["id"]) for z in zones if z is not n and z["w"] * z["h"] > n["w"] * n["h"]
+                      and z["x"] <= n["x"] + n["w"] / 2 <= z["x"] + z["w"]
+                      and z["y"] <= n["y"] + n["h"] / 2 <= z["y"] + z["h"]]
+            if around:
+                n["zone"] = min(around)[1]
+        held = {n.get("zone") for n in nodes}
+        for n in nodes:
+            if n["role"] == "zone" and n["id"] in held:
+                n["frame"] = True
+        for n in nodes:
+            if n["role"] == "zone" and n.pop("frame", False):
+                for key in ("x", "y", "w", "h"):
+                    n.pop(key)
+            elif n["role"] != "zone":
                 n["row"], n["col"] = round((n["y"] - top) / STEP_Y), round((n["x"] - left) / STEP_X)
                 for key in ("x", "y", "w", "h"):
                     n.pop(key)

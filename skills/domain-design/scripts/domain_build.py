@@ -396,18 +396,13 @@ def styles(spec: dict, found: dict) -> dict:
 
 
 def carte(spec: dict) -> dict:
-    """Description drawio_build.py de la carte : une colonne par sous-domaine, ses contextes l'un sous l'autre."""
+    """Description drawio_build.py de la carte, sans position : drawio_build.py place les contextes dans le sens des relations."""
     subs = {s["id"]: s for s in spec["subdomains"]}
-    cols = {s["id"]: i for i, s in enumerate(spec["subdomains"])}
-    rows: dict[str, int] = {}
     elements = []
     for c in spec["contexts"]:
         sub = subs[c["subdomain"]]
-        row = rows.get(sub["id"], 0)
-        rows[sub["id"]] = row + 1
         label = f"{c['name']}\n{sub['name']} ({KINDS[sub['kind']]})" + (f"\n{c['team']}" if c.get("team") else "")
-        elements.append({"id": c["id"], "role": "alert" if c.get("needs") else "system", "label": label,
-                         "col": cols[sub["id"]], "row": row})
+        elements.append({"id": c["id"], "role": "alert" if c.get("needs") else "system", "label": label})
     for r in spec.get("relations", []):
         if "chemins-separes" in r["patterns"]:
             continue
