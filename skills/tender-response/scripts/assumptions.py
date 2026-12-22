@@ -27,6 +27,14 @@ hypothèses prises pour chiffrer) n'y entrent pas : `internal` les compte. Le
 modèle complète, reformule pour le client et tranche.
 
     uv run scripts/assumptions.py registre.json --draft
+
+Avec --questions, seules les questions au client sont traitées, dès les
+exigences connues et sans attendre le chiffrage : brouillon tiré des
+exigences, du journal et des clauses à risque haut du dépouillement, puis
+`questions-a-envoyer.md`. Le registre reprend ensuite ce fichier
+(questions.json, à côté de lui), avec les statuts et les réponses.
+
+    uv run scripts/assumptions.py questions.json --questions [--draft]
 """
 
 import argparse
@@ -71,7 +79,7 @@ def answered(journal: dict) -> set[str]:
             for ref in entry.get("refs", [])}
 
 
-def draft(path: Path) -> dict:
+def draft(path: Path, only_questions: bool = False) -> dict:
     errors: list[str] = []
     report = {"input": str(path), "outputs": [], "items": 0, "origins": {}, "internal": 0, "errors": errors,
               "warnings": []}
@@ -94,23 +102,36 @@ def draft(path: Path) -> dict:
             item["impact"] = impact
         if prefix == "QUE":
             item["status"] = "a-envoyer"
+            if only_questions:
+                item["original"] = text.strip()
         item["origin"] = origin
         items.append(item)
         source = origin.split(" ")[0].removesuffix(".json")
         report["origins"][source] = report["origins"].get(source, 0) + 1
 
+    asked = {} if only_questions else read(base / "questions.json") or {}
+    for item in asked.get("items", []):  # questions déjà préparées pour le client : statut et réponse gardés
+        items.append({k: v for k, v in item.items() if k != "original"})
+        seen |= {normalize(item["text"]), normalize(item.get("original", ""))}
+        numbers["QUE"] = max(numbers["QUE"], int(item["id"].split("-")[1]))
+        report["origins"]["questions"] = report["origins"].get("questions", 0) + 1
     catalog = read(base / "exigences.json") or {}
     for req in catalog.get("requirements", []):
         for question in req.get("questions", []):
             add("QUE", question, "exigences.json", [req["id"]], "solution")
-    estimate = read(base / "chiffrage.json") or {}
+    if only_questions:
+        for clause in (read(base / "ao.json") or {}).get("clauses", []):
+            if clause.get("level") == "haute":
+                add("QUE", f"Clause à préciser : {clause['text']}", "ao.json",  # sa note reste interne
+                    [clause["id"]], "contractuel")
+    estimate = {} if only_questions else read(base / "chiffrage.json") or {}
     for text in estimate.get("assumptions", []):
         add("HYP", text, "chiffrage.json", impact="chiffrage")
     for text in estimate.get("exclusions", []):
         add("EXC", text, "chiffrage.json", impact="chiffrage")
     journal = read(from_data(base, "workflow.json")) or {}
     for entry in journal.get("entries", []):
-        if entry.get("kind") in ("hypothese", "question"):
+        if entry.get("kind") in (("question",) if only_questions else ("hypothese", "question")):
             if entry["kind"] == "question" and entry["id"] in answered(journal):
                 continue
             stage = entry.get("stage")
@@ -121,12 +142,17 @@ def draft(path: Path) -> dict:
             add("HYP" if entry["kind"] == "hypothese" else "QUE", entry["text"], f"journal {entry['id']}",
                 [r for r in entry.get("refs", []) if isinstance(r, str)] or None)
     if not items:
-        report["warnings"].append("aucune hypothèse, exclusion ni question trouvée dans exigences.json, "
+        report["warnings"].append("aucune question trouvée dans exigences.json, ao.json et workflow.json"
+                                  if only_questions else
+                                  "aucune hypothèse, exclusion ni question trouvée dans exigences.json, "
                                   "chiffrage.json et workflow.json : registre à écrire")
-    spec = {"title": "Hypothèses, exclusions, prérequis et questions",
+    spec = {"title": "Questions au client" if only_questions else "Hypothèses, exclusions, prérequis et questions",
             **{field: name for field, name in (("tender", "ao.json"), ("requirements", "exigences.json"))
                if (base / name).exists()}, "items": items,
-            "_draft": "Brouillon d'assumptions.py --draft. Reformuler chaque question pour le client, ajouter les "
+            "_draft": "Brouillon d'assumptions.py --questions. Reformuler chaque question pour l'acheteur (text ; "
+                      "original reste tel quel), une demande par question, regrouper les doublons, retirer ce que "
+                      "les documents disent déjà et ce qui révélerait la stratégie de l'offre." if only_questions else
+                      "Brouillon d'assumptions.py --draft. Reformuler chaque question pour le client, ajouter les "
                       "prérequis (accès, données, interlocuteurs) et les questions sur les clauses à risque du "
                       "dépouillement, retirer les doublons et ce qui doit rester interne (le registre va à l'acheteur)."}
     invalid = validate(spec, __file__)
@@ -178,6 +204,8 @@ def main() -> int:
     parser.add_argument("--out-dir", type=Path, help="dossier des fichiers produits (défaut : celui du .json)")
     parser.add_argument("--today", help="date du jour pour le temps restant (AAAA-MM-JJ, défaut : aujourd'hui)")
     parser.add_argument("--draft", action="store_true", help="écrire le brouillon depuis les livrables du dossier")
+    parser.add_argument("--questions", action="store_true",
+                        help="seulement les questions au client, sans attendre le chiffrage (questions-a-envoyer.md)")
     parser.add_argument("--schema", action="store_true",
                         help="affiche le schéma JSON du registre sur une ligne, puis s'arrête")
     args = parser.parse_args()
@@ -187,7 +215,7 @@ def main() -> int:
     if not args.spec:
         parser.error("registre JSON attendu")
     if args.draft:
-        report = draft(args.spec)
+        report = draft(args.spec, args.questions)
         print(json.dumps(report, ensure_ascii=False))
         return 1 if report["errors"] else 0
     errors: list[str] = []
@@ -217,6 +245,8 @@ def main() -> int:
         ids.add(item["id"])
         if item["kind"] != kind:
             errors.append(f"{at} : nature {item['kind']} pour un identifiant {item['id'].split('-')[0]}- ({kind})")
+        if args.questions and kind != "question":
+            errors.append(f"{at} : {kind} dans un fichier de questions ; elle va au registre")
         if kind != "question" and (item.get("status") or item.get("answer")):
             errors.append(f"{at} : status et answer ne valent que pour une question")
         if kind == "question":
@@ -254,12 +284,17 @@ def main() -> int:
     refs = lambda i: f" ({', '.join(i['refs'])})" if i.get("refs") else ""  # noqa: E731
     open_questions = [i for i in items if i["kind"] == "question" and i.get("status", "a-envoyer") in ("a-envoyer", "envoyee")]
     when = f" avant le {limit['date']}" + (f" à {limit['time']}" if limit and limit.get("time") else "") if limit else ""
-    questions_md = beside(out_dir / "questions-client.md")
-    lines = ["# Questions au client", "", f"Fichier généré par `assumptions.py` depuis `{args.spec.name}`. "
-             f"{len(open_questions)} question(s) à poser{when}.", ""]
-    lines += [f"{n}. {i['text']}{refs(i)}" + (" *(envoyée)*" if i.get("status") == "envoyee" else "")
+    questions_md = beside(out_dir / ("questions-a-envoyer.md" if args.questions else "questions-client.md"))
+    made = "" if args.questions else f"Fichier généré par `assumptions.py` depuis `{args.spec.name}`. "
+    lines = ["# Questions au client", "", f"{made}{len(open_questions)} question(s) à poser{when}.", ""]
+    # Le fichier à envoyer part tel quel chez l'acheteur : nos identifiants (exigences, risques) restent dans le JSON.
+    lines += [f"{n}. {i['text']}{'' if args.questions else refs(i)}" + (" *(envoyée)*" if i.get("status") == "envoyee" else "")
               for n, i in enumerate(open_questions, 1)] or ["Aucune question en attente."]
     questions_md.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    if args.questions:
+        report["outputs"] = [str(questions_md)]
+        print(json.dumps(report, ensure_ascii=False))
+        return 0
     register_md = beside(out_dir / f"{args.spec.stem}.md")
     lines = [f"# {spec.get('title') or 'Hypothèses, exclusions et prérequis'}", "",
              f"Fichier généré par `assumptions.py` depuis `{args.spec.name}`, qui fait foi : à reprendre dans l'offre."]

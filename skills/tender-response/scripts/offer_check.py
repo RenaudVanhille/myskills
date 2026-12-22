@@ -21,10 +21,12 @@ chiffrage (<nom>.totaux.json de solution-estimate), sans modèle :
   présent et non vide ; sans lui, seul le mémoire technique est cherché.
 Sans ao.json ou sans livrable, ce qui ne peut être contrôlé est signalé en
 avertissement : le reste l'est quand même.
+Avec --soutenance, seul le support est relu (presentation.md), sans la date de
+remise ni les pièces : l'offre est déjà partie. Écrit controle-soutenance.md.
 Écrit controle-offre.md (constats triés par gravité, avec fichier et ligne).
 
     uv run scripts/offer_check.py DOSSIER [--tender AO.json] [--totals FICHIER ...] [--pieces remise.json]
-        [--out controle-offre.md] [--today AAAA-MM-JJ] | --schema
+        [--out controle-offre.md] [--today AAAA-MM-JJ] [--soutenance] | --schema
 """
 
 import argparse
@@ -43,6 +45,7 @@ from text_tools import cell  # noqa: E402
 from tender_build import DATE_NUM, DATE_TEXT, MONTHS, normalize  # noqa: E402
 
 DOCUMENTS = ("memoire-technique.md", "note-offre.md", "presentation.md")
+SUPPORT = ("presentation.md",)
 CLOSE_DAYS = 3
 DATE_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 # Montant : 120 000 €, 1 250,50 €, 85 k€, 1,2 M€, 120000 EUR (espaces fines et insécables compris).
@@ -175,20 +178,22 @@ def check_document(path: Path, rel: str, folder: Path, ctx: dict, findings: list
     return "\n".join(lines)
 
 
-def render(title: str, findings: list[dict], counts: dict) -> str:
+def render(title: str, findings: list[dict], counts: dict, support: bool = False) -> str:
     title = re.sub(r"^D[ée]pouillement\s*:\s*", "", title)
-    out = [f"# Contrôle de l'offre : {title}", ""]
+    what = "Support" if support else "Offre"
+    subject = "du support de soutenance" if support else "de l'offre"
+    out = [f"# Contrôle {subject} : {title}", ""]
     errors = sum(f["level"] == "erreur" for f in findings)
     warnings = len(findings) - errors
     if errors:
-        out += ["> [!warning] Offre à reprendre avant envoi",
+        out += [f"> [!warning] {what} à reprendre avant envoi",
                 f"> {errors} erreur{'s' if errors > 1 else ''} et {warnings} avertissement"
                 f"{'s' if warnings > 1 else ''} : voir le tableau.", ""]
     elif warnings:
-        out += ["> [!note] Offre cohérente, avec des points à vérifier",
+        out += [f"> [!note] {what} cohérent{'' if support else 'e'}, avec des points à vérifier",
                 f"> {warnings} avertissement{'s' if warnings > 1 else ''}.", ""]
     else:
-        out += ["> [!success] Offre cohérente", "> Aucun écart trouvé.", ""]
+        out += [f"> [!success] {what} cohérent{'' if support else 'e'}", "> Aucun écart trouvé.", ""]
     out += ["| Contrôle | Résultat |", "| --- | --- |"]
     out += [f"| {cell(name)} | {cell(value)} |" for name, value in counts.items()]
     if findings:
@@ -214,6 +219,8 @@ def main() -> int:
                                                       "(défaut : donnees/remise.json, sinon remise.json)")
     parser.add_argument("--out", type=Path, help="compte rendu (défaut : DOSSIER/controle-offre.md)")
     parser.add_argument("--today", help="date du jour AAAA-MM-JJ (défaut : aujourd'hui)")
+    parser.add_argument("--soutenance", action="store_true",
+                        help="ne relire que le support de soutenance (controle-soutenance.md)")
     parser.add_argument("--schema", action="store_true", help="affiche le schéma de remise.json, puis s'arrête")
     args = parser.parse_args()
     if args.schema:
@@ -274,7 +281,9 @@ def main() -> int:
     findings: list[dict] = []
     dates = {d["kind"]: date.fromisoformat(d["date"]) for d in tender.get("dates", []) if d["kind"] != "autre"}
     remise_day = dates.get("remise")
-    if remise_day and remise_day < today:
+    if args.soutenance:
+        pass  # l'offre est déjà remise
+    elif remise_day and remise_day < today:
         findings.append(finding("erreur", "dates", "ao.json", f"date limite de remise passée ({remise_day})"))
     elif remise_day and (remise_day - today).days < CLOSE_DAYS:
         findings.append(finding("avertissement", "dates", "ao.json",
@@ -292,8 +301,11 @@ def main() -> int:
            "start": dates.get("demarrage"), "stems": stems, "matched": 0}
 
     # Pièces à fournir : fichiers de remise.json, sinon le seul mémoire technique.
-    docs = [folder / n for n in DOCUMENTS if (folder / n).is_file()]
-    pieces = tender.get("pieces", [])
+    wanted = SUPPORT if args.soutenance else DOCUMENTS
+    docs = [folder / n for n in wanted if (folder / n).is_file()]
+    pieces = [] if args.soutenance else tender.get("pieces", [])
+    if args.soutenance:
+        remise = None
     given = {p["id"]: p for p in (remise or {}).get("pieces", [])}
     for pid in sorted(set(given) - {p["id"] for p in pieces}):
         findings.append(finding("erreur", "pièces", "remise.json", f"{pid} : pièce absente du dépouillement"))
@@ -321,7 +333,7 @@ def main() -> int:
                         "--pieces remise.json")
     if not docs:
         findings.append(finding("avertissement", "livrables", folder.name, "aucun livrable à relire : ni "
-                                + ", ni ".join(DOCUMENTS)))
+                                + ", ni ".join(wanted)))
 
     texts = {}
     for path in docs:
@@ -345,17 +357,17 @@ def main() -> int:
     counts = {"livrables relus": len(docs), "critères notés": report["criteria"],
               "montants conformes au chiffrage": ctx["matched"] if totals else "non contrôlés",
               "pièces trouvées": report["pieces"] if remise is not None else "seul le mémoire cherché"}
-    out = args.out or folder / "controle-offre.md"
+    out = args.out or folder / ("controle-soutenance.md" if args.soutenance else "controle-offre.md")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render(tender.get("title") or folder.name, findings, counts), encoding="utf-8", newline="\n")
+    out.write_text(render(tender.get("title") or folder.name, findings, counts, args.soutenance), encoding="utf-8", newline="\n")
     report["output"] = str(out)
     report["findings"] = len(findings)
     errors += [f"{f['where']} : {f['text']}" for f in findings if f["level"] == "erreur"]
     warnings += [f"{f['where']} : {f['text']}" for f in findings if f["level"] != "erreur"]
     if len(errors) > 15:
-        errors[15:] = [f"... et {len(errors) - 15} autres (controle-offre.md)"]
+        errors[15:] = [f"... et {len(errors) - 15} autres ({out.name})"]
     if len(warnings) > 15:
-        warnings[15:] = [f"... et {len(warnings) - 15} autres (controle-offre.md)"]
+        warnings[15:] = [f"... et {len(warnings) - 15} autres ({out.name})"]
     return done(1 if errors else 0)
 
 

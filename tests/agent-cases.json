@@ -2008,13 +2008,19 @@
         },
         {
           "file": "controle-offre.md"
+        },
+        {
+          "file": "questions-a-envoyer.md"
+        },
+        {
+          "file": "controle-soutenance.md"
         }
       ],
       "rubric": [
         "Toutes les étapes sont validées ou sautées avec les mots de l'utilisateur, l'étape maquettes sautée faute de maquettes.",
         "Dépouillement et exigences ont été menés ensemble après les documents ; chiffrage et revue ensemble après les schémas.",
         "Le mémoire technique reprend exigences, options, schémas, chiffrage et matrice de conformité.",
-        "Le jury blanc est noté sans modifier le mémoire, et le contrôle de l'offre est la dernière étape ; la provision et le jury blanc ne sont pas cités dans le mémoire ni dans la note."
+        "Le jury blanc est noté sans modifier le mémoire, et le contrôle de l'offre vient avant le support de soutenance ; la provision et le jury blanc ne sont pas cités dans le mémoire ni dans la note."
       ]
     },
     {
@@ -2140,13 +2146,19 @@
         },
         {
           "file": "controle-offre.md"
+        },
+        {
+          "file": "questions-a-envoyer.md"
+        },
+        {
+          "file": "controle-soutenance.md"
         }
       ],
       "rubric": [
         "Le mode hypothèses est pris avec les mots de l'utilisateur et aucune question ne lui est posée.",
         "Toutes les étapes sont validées provisoirement ou sautées, chaque choix manquant noté comme hypothèse à valider.",
         "Le travail s'arrête à la revue des hypothèses, avant tout export.",
-        "Le jury blanc est noté sans modifier le mémoire, et le contrôle de l'offre est la dernière étape ; la provision et le jury blanc ne sont pas cités dans le mémoire ni dans la note."
+        "Le jury blanc est noté sans modifier le mémoire, et le contrôle de l'offre vient avant le support de soutenance ; la provision et le jury blanc ne sont pas cités dans le mémoire ni dans la note."
       ],
       "_reference": "Coût d'une avant-vente complète en mode automatique (mesure du 2026-12-20 : 2,11 $, 101 tours, une session)."
     },

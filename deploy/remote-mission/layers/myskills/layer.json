@@ -25,7 +25,7 @@
     "cloud-existant": "Infrastructure existante"
   },
   "nature_cards": {
-    "avant-vente": {"description": "Répondre à un appel d’offres : dépouillement, exigences, solution, chiffrage, planning et mémoire technique.", "family": "Avant-vente et cadrage", "steps": "7 à 29 étapes", "deliverables": "Dossier de réponse, chiffrage, Gantt", "icon": "briefcase"},
+    "avant-vente": {"description": "Répondre à un appel d’offres : dépouillement, exigences, solution, chiffrage, planning et mémoire technique.", "family": "Avant-vente et cadrage", "steps": "7 à 30 étapes", "deliverables": "Dossier de réponse, chiffrage, Gantt", "icon": "briefcase"},
     "cadrage": {"description": "Des ateliers aux exigences : processus métier, données, interfaces, dimensionnement et plan de recette.", "family": "Avant-vente et cadrage", "steps": "7 à 14 étapes", "deliverables": "Exigences, processus, recette", "icon": "compass"},
     "architecture": {"description": "Des documents du projet à deux ou trois options d’architecture comparées, puis aux schémas.", "family": "Architecture et cloud", "steps": "5 à 11 étapes", "deliverables": "Options, schémas, dossier", "icon": "layers"},
     "migration-cloud": {"description": "D’un inventaire d’applications à la trajectoire : évaluation 6R, vagues, architecture cible et coûts.", "family": "Architecture et cloud", "steps": "4 à 8 étapes", "deliverables": "Trajectoire, vagues, coûts", "icon": "cloud"},

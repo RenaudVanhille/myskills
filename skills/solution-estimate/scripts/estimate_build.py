@@ -559,6 +559,25 @@ def run_lines(spec: dict, known: _Refs, base_cost: float) -> list[dict]:
     return run
 
 
+def service_gaps(spec: dict, base: Path) -> list[str]:
+    """Engagements d'exploitation promis (operations-dossier, à côté du chiffrage) sans ligne qui les paie."""
+    def read(name: str) -> dict:
+        try:
+            data = json.loads(from_data(base, name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    lines = " ".join(plain(x.get("name", "")) for key in ("work", "run", "infra") for x in spec.get(key, []))
+    gaps = []
+    hours = (read("exploitation.json").get("oncall") or {}).get("hours")
+    if hours in ("24/7", "heures étendues") and "astreinte" not in lines:
+        gaps.append(f"exploitation.json promet une astreinte {hours} : aucune ligne « astreinte » dans run")
+    if read("reversibilite.json") and "reversibilite" not in lines:
+        gaps.append("reversibilite.json promet une réversibilité : aucun lot ni ligne « réversibilité »")
+    return gaps
+
+
 def coverage(spec: dict, known: _Refs, infra: list[dict], uncertain: list[str], rules: list[dict],
              warnings: list[str]) -> tuple[list[str], list[str], list[str], list[dict]]:
     """Exigences sans lot, composants sans ligne, lots incertains et postes oubliés, chacun signalé."""
@@ -797,6 +816,7 @@ def compute(spec: dict, base: Path, rules: list[dict], abaques: dict, sources: l
     if found and not errors:
         found["reuse"] = reuse
         found["challenge"] = challenge(spec, found, catalog, abaques.get("challenge", {}), reuse, sources, warnings)
+    warnings += service_gaps(spec, base)
     return {"arch": arch, "catalog": catalog, "option": option, "status": status, "providers": providers,
             "found": found, "reuse": reuse}
 
