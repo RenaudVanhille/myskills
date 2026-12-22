@@ -2098,6 +2098,19 @@
       ],
       "files": ["changement.md", "changement.csv", "t/changement-trous.md"], "absent": ["c/changement-incoherent.md", "i/changement-invalide.md"],
       "contains": {"changement.md": ["| Instruire un dossier | en salle | 7 h | 45 | 5 | 09/08/2027 | 29/08/2027 | 5 | 45 |"], "t/changement-trous.md": ["Gestionnaires : aucun relais désigné", "Aucun accompagnement après la mise en service"]}
+    },
+    {"id": "ai-solution", "skill": "ai-solution", "_note": "Solution à base d'IA : brouillon avec les risques à traiter, jamais réécrit ni construit tel quel ; coût calculé, seuils comparés ; trous relevés et --strict ; références inconnues et description invalide refusées sans fichier.",
+      "steps": [
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{out}/ia.json", "--draft", "--sources", "--actions", "--title", "Assistant"], "exit": 0, "report": {"errors": []}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{out}/ia.json", "--draft"], "exit": 1, "report_contains": {"errors": "existe déjà"}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{out}/ia.json"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "need : à écrire"}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{fixtures}/ai-solution/ia.json", "--out-dir", "{out}/ok", "--requirements", "{fixtures}/references/ao/exigences.json"], "exit": 0, "report": {"uses": 1, "monthly.low": 32.0, "monthly.expected": 64.0, "monthly.high": 192.0, "findings": [], "errors": [], "warnings": []}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{fixtures}/ai-solution/ia-trous.json", "--out-dir", "{out}/t", "--strict"], "exit": 1, "report_contains": {"findings": "sans retour ni validation humaine", "errors": "gravité haute"}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{fixtures}/ai-solution/incoherent.json", "--out-dir", "{out}/c", "--requirements", "{fixtures}/references/ao/exigences.json"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « courant »"}},
+        {"script": "{skills}/ai-solution/scripts/ai_build.py", "args": ["{fixtures}/ai-solution/invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "guardrails"}}
+      ],
+      "files": ["ia.json", "ok/ia.md", "ok/ia.couts.csv", "t/ia-trous.md"], "absent": ["c/incoherent.md", "i/invalide.md"],
+      "contains": {"ia.json": ["LLM03", "ASI01"], "ok/ia.md": ["| réponse juste et clause citée | Trouver une clause | 120 | relecture humaine | au moins 90 % | 93 : tenu |", "Soit 768 € par an"], "t/ia-trous.md": ["seuil non tenu", "agent sans plafond de dépense", "LLM03 Pouvoir d'agir excessif : aucun garde-fou", "hors de l'Union"]}
     }
   ]
 }

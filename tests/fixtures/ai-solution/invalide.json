@@ -1,0 +1,13 @@
+{
+ "title": "X",
+ "need": "y",
+ "approaches": [
+  {
+   "kind": "rag",
+   "why": "z"
+  }
+ ],
+ "models": [],
+ "uses": [],
+ "evaluation": []
+}
