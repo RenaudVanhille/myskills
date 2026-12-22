@@ -1,0 +1,62 @@
+{
+ "result": [
+  {
+   "name": "python",
+   "aliases": [],
+   "identifiers": [
+    {
+     "type": "purl",
+     "id": "pkg:docker/library/python"
+    }
+   ],
+   "releases": [
+    {
+     "name": "3.9",
+     "isEol": true,
+     "eolFrom": "2025-10-31",
+     "latest": {
+      "name": "3.9.25"
+     }
+    },
+    {
+     "name": "3.13",
+     "isEol": false,
+     "eolFrom": "2029-10-31",
+     "latest": {
+      "name": "3.13.18"
+     }
+    }
+   ]
+  },
+  {
+   "name": "postgresql",
+   "aliases": [
+    "postgres"
+   ],
+   "identifiers": [
+    {
+     "type": "purl",
+     "id": "pkg:docker/library/postgres"
+    }
+   ],
+   "releases": [
+    {
+     "name": "14",
+     "isEol": true,
+     "eolFrom": "2026-11-12",
+     "latest": {
+      "name": "14.23"
+     }
+    },
+    {
+     "name": "16",
+     "isEol": false,
+     "eolFrom": "2028-11-09",
+     "latest": {
+      "name": "16.14"
+     }
+    }
+   ]
+  }
+ ]
+}

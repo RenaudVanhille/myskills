@@ -1,0 +1,29 @@
+{
+ "id": "GHSA-2",
+ "aliases": [],
+ "summary": "Avis fictif GHSA-2",
+ "database_specific": {
+  "severity": "LOW"
+ },
+ "affected": [
+  {
+   "package": {
+    "ecosystem": "PyPI",
+    "name": "exemple-web"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "3.0"
+      }
+     ]
+    }
+   ],
+   "versions": [
+    "3.0"
+   ]
+  }
+ ]
+}
