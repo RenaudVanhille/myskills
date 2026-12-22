@@ -115,6 +115,7 @@
     "exigences",
     "dimensionnement",
     "domaines (facultative)",
+    "progiciel (facultative)",
     "architectures",
     "scenarios (facultative)",
     "schemas",
@@ -125,7 +126,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Revue d'architecture Chiffrage de l'option retenue Dossier d'architecture technique architecture-dossier proposer des architectures options d'architecture cahier des charges"
+   "match": "Documents en Markdown Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Choix de progiciel software-selection Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Revue d'architecture Chiffrage de l'option retenue Dossier d'architecture technique architecture-dossier proposer des architectures options d'architecture cahier des charges"
   },
   {
    "name": "avant-vente",
@@ -184,6 +185,7 @@
     "domaines (facultative)",
     "secteur (facultative)",
     "modele-donnees",
+    "progiciel (facultative)",
     "architectures",
     "interfaces",
     "droits (facultative)",
@@ -193,7 +195,7 @@
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Référentiel du secteur sector-reference Modèle de données data-model Options d'architecture architecture-options urbanization-map well-architected-review Interfaces et séquences api-contract mermaid-diagram Matrice des droits access-matrix Plan de recette test-plan Passage au développement (spécifications) spec-pack"
+   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Référentiel du secteur sector-reference Modèle de données data-model Choix de progiciel software-selection Options d'architecture architecture-options urbanization-map well-architected-review Interfaces et séquences api-contract mermaid-diagram Matrice des droits access-matrix Plan de recette test-plan Passage au développement (spécifications) spec-pack"
   },
   {
    "name": "cloud-existant",
@@ -814,13 +816,13 @@
   {
    "name": "software-selection",
    "level": "complexe",
-   "description": "Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs.",
+   "description": "Recherche, présélectionne puis compare des logiciels du marché (progiciels, SaaS), et au besoin un développement spécifique, face aux exigences : fiche pour une recherche sur internet, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs.",
    "inputs": [
     "Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)",
     "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
     "Description JSON de la comparaison (progiciels.json), écrite d'abord par selection_build.py --draft : évaluation par exigence et par produit avec sa preuve, coûts tirés des devis, dépendance"
    ],
-   "match": "Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options)."
+   "match": "Recherche, présélectionne puis compare des logiciels du marché (progiciels, SaaS), et au besoin un développement spécifique, face aux exigences : fiche pour une recherche sur internet, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options)."
   },
   {
    "name": "solution-estimate",

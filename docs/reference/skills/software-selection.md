@@ -4,7 +4,7 @@
 
 [Tous les agents et skills](../README.md)
 
-Présélectionne puis compare des progiciels ou services SaaS du marché, et au besoin un développement spécifique, face aux exigences : fiche de recherche, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).
+Recherche, présélectionne puis compare des logiciels du marché (progiciels, SaaS), et au besoin un développement spécifique, face aux exigences : fiche pour une recherche sur internet, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs. À utiliser pour choisir un progiciel, une analyse d'écarts ou un arbitrage acheter ou développer, pas pour comparer des architectures (architecture-options).
 
 **Niveau** : complexe (concevoir, analyser, modèle puissant).
 
