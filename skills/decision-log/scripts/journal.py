@@ -16,7 +16,7 @@ replié.
 Règles appliquées par le script, pas par le modèle :
 - une étape ne démarre que si toutes celles dont elle dépend sont validées
   (ou, facultatives dans la définition, sautées à la demande de
-  l'utilisateur) : par défaut l'étape précédente, sinon celles de son champ
+  l'utilisateur, même commencées si elles se révèlent sans objet) : par défaut l'étape précédente, sinon celles de son champ
   `after` dans la définition ; des étapes prêtes en même temps (`ready`)
   peuvent se faire en parallèle ;
 - seule une étape en revue peut être validée, et seulement si ses fichiers
@@ -74,6 +74,11 @@ appel (livrables de la définition) : un tour de moins par étape.
 que ses scripts produisent entièrement à partir des étapes validées
 (support de soutenance) : démarrée, contrôlée et soumise en un appel.
 
+Avec un champ `plan` dans la définition, les étapes facultatives se choisissent
+en une seule fois, quand les étapes de `plan.after` sont franchies : `plan
+DOSSIER` les liste avec leur règle, `plan --start a,b --skip c,d --text` note
+les choix. D'ici là, elles ne sont ni prêtes ni proposées une à une.
+
 `upgrade DOSSIER` remet un workflow ouvert avec une version antérieure au
 niveau des scripts actuels, sans rien perdre (les entrées des versions
 remplacées des étapes validées passent à l'archive) : la définition gardée dans
@@ -93,6 +98,7 @@ skill `agent-handoff` (check_message.py), qui les note au journal par
     uv run scripts/journal.py init DOSSIER [--title TITRE] [--stages a,b,c | --definition NOM|DEF.json] [--vault VAULT [--folder F]]
     uv run scripts/journal.py start DOSSIER ETAPE [--submit]
     uv run scripts/journal.py skip DOSSIER ETAPE --text "mots de l'utilisateur"
+    uv run scripts/journal.py plan DOSSIER [--start a,b] [--skip c,d] [--text "mots de l'utilisateur"]
     uv run scripts/journal.py log DOSSIER ETAPE --kind choix|hypothese|question|reponse --text T [--why J] [--refs A,B] [--by agent|utilisateur]
     uv run scripts/journal.py submit DOSSIER ETAPE [--files F ...]
     uv run scripts/journal.py review DOSSIER ETAPE --decision valide|retour --text "mots de l'utilisateur" [--refs A,B]
@@ -127,7 +133,7 @@ from lib.skill_paths import SKILLS, absent, find_script, require_module  # noqa:
 from lib.spec_schema import check, input_schema, print_schema, validate  # noqa: E402
 from lib import id_renames, source_docs  # noqa: E402
 from lib.text_tools import DATA_DIR, data_file, unlink_notes  # noqa: E402
-from lib.workflow_chart import causes, label_of, next_steps, optional, phase_errors, progress_chart, shown_status, steps_lines  # noqa: E402,E501
+from lib.workflow_chart import causes, held, label_of, next_steps, optional, phase_errors, plan_due, progress_chart, shown_status, steps_lines, wanted  # noqa: E402,E501
 from lib.workflow_upgrade import changed, merge_definition  # noqa: E402
 from vault_sync import DEFAULT_MEMORY, EVENTS, KIND_LABELS, STATUS_LABELS, answers, decisions_of, open_hypotheses, open_questions, review_note, safe_folder, safe_name, stage_note, sync, vault_ontology  # noqa: E402,E501
 
@@ -399,6 +405,10 @@ def load_definition(value: str, errors: list[str]) -> dict | None:
                         f"script inconnu « {entry['script']} » du skill {entry['skill']} ({', '.join(known)})"
                         + (f" ; vouliez-vous « {close[0]} » ?" if close else "") if known
                         else absent(entry["skill"], entry["script"])))
+    plan = definition.get("plan")
+    for number, need in enumerate(plan.get("after") or [] if isinstance(plan, dict) else []):
+        if need not in ids:
+            invalid.append(f"plan/after/{number} : « {need} » n'est pas une étape ({', '.join(map(str, ids))})")
     if not invalid:
         invalid += [f"stages : {e}" for e in phase_errors(definition["stages"])]
     errors += [f"{path.name} : {e}" for e in invalid]
@@ -515,10 +525,12 @@ def impacts(state: dict, stage: dict, entry: str) -> dict:
 
 
 def ready(state: dict) -> list[str]:
-    """Étapes qui peuvent démarrer maintenant : toutes celles dont elles dépendent sont franchies."""
+    """Étapes qui peuvent démarrer maintenant : toutes celles dont elles dépendent sont franchies, et une étape
+    facultative n'attend plus le choix groupé (held)."""
+    waiting = held(state)
     status = {s["id"]: s["status"] for s in state["stages"]}
     return [s["id"] for s in state["stages"] if s["status"] in ("a-faire", "a-reprendre")
-            and all(status[a] in DONE for a in ancestors(state, s["id"]))]
+            and s["id"] not in waiting and all(status[a] in DONE for a in ancestors(state, s["id"]))]
 
 
 def deliverables(folder: Path, definition: dict, errors: list[str]) -> list[str]:
@@ -614,10 +626,19 @@ def run_checks(folder: Path, state: dict, stage: dict, errors: list[str]) -> lis
 def next_action(state: dict) -> tuple[str | None, str]:
     """Étape courante et prochaine action attendue, déduites de l'état seul."""
     auto = in_hypotheses(state)
+    waiting = held(state)
+    if plan_due(state) and not any(s["status"] in ("en-cours", "en-revue") for s in state["stages"]):
+        return waiting[0], ("proposer en une seule question toutes les étapes facultatives, avec votre avis sur chacune "
+                            "(plan DOSSIER les liste avec leur règle), puis noter ses choix : plan DOSSIER --start a,b "
+                            "--skip c,d --text \"<ses mots>\"")
     for stage in state["stages"]:
         status, name = stage["status"], stage["id"]
         if status in DONE:
             continue
+        if name in waiting:
+            continue
+        if status == "a-faire" and wanted(state, name):
+            return name, f"démarrer l'étape {name} (start), retenue par l'utilisateur au choix groupé"
         if status in ("a-faire", "a-reprendre"):
             definition = stage_definition(state, name) or {}
             if definition.get("facultative") and auto and status == "a-faire":
@@ -1097,7 +1118,7 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
     elif args.command == "skip" and not args.text:
         errors.append("skip : --text (les mots de l'utilisateur qui renonce à l'étape"
                       + (", ou en mode hypothèses la raison du saut)" if in_hypotheses(state) else ")"))
-    elif stage["status"] not in ("a-faire", "a-reprendre") + (("sautee",) if args.command == "start" else ()):
+    elif stage["status"] not in ("a-faire", "a-reprendre") + (("sautee",) if args.command == "start" else ("en-cours",)):
         errors.append(f"{stage['id']} est {STATUS_LABELS[stage['status']]}, pas à "
                       + ("démarrer" if args.command == "start" else "sauter"))
     elif args.command == "skip":
@@ -1109,7 +1130,8 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
         return entry
     else:
         definition = stage_definition(state, stage["id"]) or {}
-        if in_hypotheses(state) and definition.get("facultative") and stage["status"] in ("a-faire", "sautee"):
+        if in_hypotheses(state) and definition.get("facultative") and stage["status"] in ("a-faire", "sautee") \
+                and not wanted(state, stage["id"]):
             # Étape facultative choisie sans l'utilisateur : son choix est une hypothèse à valider.
             add_entry(state, stage["id"], "hypothese", "agent",
                       f"étape facultative {label_of(state, stage['id'])} menée sans demande de l'utilisateur",
@@ -1123,6 +1145,53 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
         if (documents := received(folder, state, stage["id"])) is not None:
             stage["received"] = documents
     return None
+
+
+def plan_stages(args, state: dict, errors: list[str]) -> str | None:
+    """Choix groupé des étapes facultatives. Sans --start ni --skip : liste celles qui restent à décider, avec leur
+    règle, sans rien écrire. Sinon note les choix de l'utilisateur : une étape refusée est sautée tout de suite, une
+    étape retenue démarrera sans nouvelle question, une étape non citée se décidera à son tour."""
+    left = [s for s in state["stages"] if s["status"] == "a-faire" and optional(state, s["id"])
+            and not wanted(state, s["id"])]
+    start, skip = split(args.start), split(args.skip)
+    if not start and not skip:
+        if args.text:
+            errors.append("plan : --text accompagne --start ou --skip (étapes facultatives, séparées par des virgules)")
+            raise Refused
+        args.plan = {"choices": []}
+        for stage in left:
+            definition = stage_definition(state, stage["id"])
+            rule = definition.get("auto") or {}
+            args.plan["choices"].append({"id": stage["id"], "label": label_of(state, stage["id"]),
+                                         **({"rule": rule["why"]} if rule.get("why") else {}),
+                                         **({"on_request": True} if definition.get("on_request") else {})})
+        return None
+    open_ = {s["id"]: s for s in state["stages"] if s["status"] == "a-faire" and optional(state, s["id"])}
+    for option, names in (("--start", start), ("--skip", skip)):
+        for name in names:
+            if name not in open_:
+                close = difflib.get_close_matches(name, open_, n=1)
+                errors.append(f"plan {option} : « {name} » n'est pas une étape facultative à décider "
+                              f"({', '.join(open_) or 'aucune'})" + (f" ; vouliez-vous « {close[0]} » ?" if close else ""))
+    if both := sorted(set(start) & set(skip)):
+        errors.append(f"plan : étape(s) à la fois dans --start et --skip : {', '.join(both)}")
+    if not args.text:
+        errors.append("plan : --text (les mots de l'utilisateur qui choisit)")
+    if errors:
+        raise Refused
+    kept = [s["id"] for s in state["stages"]
+            if s["id"] in start or (wanted(state, s["id"]) and s["id"] not in skip)]
+    where = ((state.get("definition") or {}).get("plan") or {}).get("after") or [(start + skip)[0]]
+    entry = add_entry(state, where[-1], "choix", "utilisateur", "étapes facultatives retenues : "
+                      + (", ".join(label_of(state, s) for s in kept) or "aucune") + f" ; {args.text}")
+    state["plan"] = {"start": kept, "text": args.text, "date": now(), "entry": entry}
+    for name in skip:
+        open_[name]["status"] = "sautee"
+        supersede(state, name, add_entry(state, name, "saut", "utilisateur", args.text))
+    args.plan = {"start": kept, "skip": skip, "later": [
+        s["id"] for s in left if s["status"] == "a-faire" and s["id"] not in kept
+        and not optional(state, s["id"], "on_request")]}
+    return entry
 
 
 def submit(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> str | None:
@@ -1403,6 +1472,8 @@ def _run(args, errors: list[str], warnings: list[str]) -> tuple[dict | None, str
         return state, set_mode(args, state, errors)
     if args.command == "confirm":
         return state, confirm(args, folder, state, errors)
+    if args.command == "plan":
+        return state, plan_stages(args, state, errors)
 
     stage = stage_of(state, args.stage, errors)
     if not stage:
@@ -1474,6 +1545,11 @@ def main() -> int:
                                            "ouvertes et rend définitives les validations provisoires")
     final.add_argument("folder", type=Path)
     final.add_argument("--text", help="les mots de l'utilisateur")
+    plan = sub.add_parser("plan", help="choix groupé des étapes facultatives : sans option, les liste avec leur règle")
+    plan.add_argument("folder", type=Path)
+    plan.add_argument("--start", help="étapes retenues, séparées par des virgules")
+    plan.add_argument("--skip", help="étapes refusées, sautées tout de suite")
+    plan.add_argument("--text", help="les mots de l'utilisateur")
     for name in ("start", "skip", "log", "submit", "review", "check"):
         command = sub.add_parser(name)
         command.add_argument("folder", type=Path)
@@ -1534,7 +1610,8 @@ def main() -> int:
         if args.command not in ("check", "upgrade"):
             with locked(args.folder):
                 state, entry = run(args, errors, warnings)
-                if state and not errors and (args.command != "status" or getattr(args, "annotations", None)):
+                listing = args.command == "status" or (args.command == "plan" and entry is None)
+                if state and not errors and (not listing or getattr(args, "annotations", None)):
                     save(args.folder, state)
                 memory = synchronize(args.folder, state, warnings) if state and not errors else None
                 final = args.command == "confirm" or (args.command == "review" and args.decision in ("valide", "hypothese"))
@@ -1572,6 +1649,8 @@ def main() -> int:
                   else f"soumettre {args.stage} (submit)")
     startable = ready(state) if state and not errors else []
     others = [s for s in startable if s != current]
+    if state and plan_due(state) and current not in held(state):
+        action += " ; demander aussi le choix groupé des étapes facultatives (plan DOSSIER)"
     if others:
         action += f" ; en parallèle, étape(s) prête(s) : {', '.join(others)}"
     # L'étape à produire, seulement quand l'agent en a besoin : au démarrage (celle démarrée) ou à la reprise.
@@ -1579,12 +1658,14 @@ def main() -> int:
         current_stage = args.stage
     else:
         current_stage = current if state and current and args.command in ("init", "status") and \
+            current not in held(state) and \
             next(s for s in state["stages"] if s["id"] == current)["status"] != "en-revue" else None
     todo = bool(current_stage)
     # Rapport court, lu à chaque commande : statut par étape (dans l'ordre), champs vides omis.
     optional = {"entry": entry, "changes": getattr(args, "changes", None),
                 "stage": stage_definition(state, current_stage) if todo else None,
                 "ask": ((state.get("definition") or {}).get("ask") or None) if state and args.command == "init" else None,
+                "plan": getattr(args, "plan", None),
                 "memory": memory, "checks": checks, "upgrade": upgraded, "archived": getattr(args, "archived", None),
                 "commit": getattr(args, "commit", None),
                 "session": fresh_session(state, args.stage, args.decision, (getattr(args, "impacts", None) or {})

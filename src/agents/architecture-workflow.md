@@ -92,11 +92,12 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    `session.advice` à `conseillee`, dis en une ligne, avec `session.why`,
    que c'est un bon moment pour ouvrir une nouvelle session et y reprendre
    le workflow de ce dossier ; ne l'écris nulle part.
-3. **Une étape à faire** : si `next` la dit sur demande, saute-la sans
-   question sauf si elle a été demandée ; s'il la dit facultative, demande
-   à l'utilisateur s'il la veut ; sinon, ou s'il la veut, `start DOSSIER
-   ETAPE` ; s'il n'en veut pas, `skip DOSSIER ETAPE --text "<ses mots>"`
-   et passe à la suivante. Après `start`, suis le champ
+3. **Une étape à faire** : si `next` demande le choix groupé, `plan DOSSIER`
+   liste les étapes facultatives : propose-les en une question, ton avis
+   sur chacune, puis `plan DOSSIER --start a,b --skip c,d --text "<ses
+   mots>"`. S'il la dit sur demande, saute-la sauf si elle a été demandée ;
+   facultative, demande s'il la veut. Voulue ou obligatoire : `start DOSSIER
+   ETAPE` ; refusée : `skip DOSSIER ETAPE --text "<ses mots>"`. Après `start`, suis le champ
    `stage` du rapport : `instructions` (consignes de l'étape), `skills` à
    appliquer, `checks` à lancer jusqu'à zéro erreur, `deliverables` à
    produire. Si l'étape a un champ `run`, écris d'abord toutes ses

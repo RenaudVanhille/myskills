@@ -94,15 +94,21 @@ def flowchart(stages: list[dict], title: str, detail, classes: list[tuple[str, s
     return "\n".join(lines + ["```"])
 
 
+WANTED = "retenue"
+
+
 def causes(state: dict) -> dict[str, str]:
     """Pourquoi chaque étape à reprendre l'est, d'après sa dernière entrée de retour ou d'invalidation du journal :
     retour de l'utilisateur sur l'étape, ou entrée modifiée par la nouvelle validation d'une étape amont ; et
-    « provisoire » pour une étape validée en mode hypothèses, pas encore confirmée."""
+    « provisoire » pour une étape validée en mode hypothèses, pas encore confirmée, « retenue » pour une étape
+    facultative choisie d'avance (journal.py plan), pas encore démarrée."""
     entries = {e["id"]: e for e in state.get("entries", [])}
     found = {}
     for stage in state.get("stages", []):
         if stage.get("status") == "validee" and stage.get("provisional"):
             found[stage["id"]] = "provisoire"
+        if stage.get("status") == "a-faire" and wanted(state, stage["id"]):
+            found[stage["id"]] = WANTED
         if stage.get("status") != "a-reprendre":
             continue
         last = next((e for e in reversed(state.get("entries", []))
@@ -125,7 +131,7 @@ def progress_chart(stages: list[dict], status: dict[str, str], title: str,
     def detail(stage: dict) -> str:
         kind = "facultative" if stage.get("facultative") else "obligatoire"
         cause = (why or {}).get(stage["id"])
-        shown = "à décider" if stage.get("facultative") and status[stage["id"]] == "a-faire" \
+        shown = "à décider" if stage.get("facultative") and status[stage["id"]] == "a-faire" and cause != WANTED \
             else PROGRESS_LABELS[status[stage["id"]]]
         return f"{kind} · {shown}" + (f" · {cause}" if cause else "")
 
@@ -145,9 +151,42 @@ def optional(state: dict, stage_id: str, field: str = "facultative") -> bool:
     return any(s["id"] == stage_id and s.get(field) for s in (state.get("definition") or {}).get("stages", []))
 
 
+def wanted(state: dict, stage_id: str) -> bool:
+    """Étape facultative que l'utilisateur a retenue d'avance, au choix groupé (journal.py plan)."""
+    return stage_id in (state.get("plan") or {}).get("start", [])
+
+
+def held(state: dict) -> list[str]:
+    """Étapes facultatives qui attendent le choix groupé (champ `plan` de la définition) : ni proposées ni prêtes tant
+    qu'il n'est pas fait. Vide en mode hypothèses, sans champ `plan`, ou une fois le choix fait. Les étapes de
+    `plan.after` et celles dont elles dépendent, qui donnent de quoi choisir, se décident à leur tour ; une étape sur
+    demande ne se propose jamais."""
+    definition = state.get("definition") or {}
+    after = (definition.get("plan") or {}).get("after", [])
+    if not after or state.get("plan") or (state.get("mode") or {}).get("name") == "hypotheses":
+        return []
+    stages = definition["stages"]
+    index = {s["id"]: i for i, s in enumerate(stages)}
+    before, todo = set(), list(after)
+    while todo:
+        stage_id = todo.pop()
+        if stage_id in index and stage_id not in before:
+            before.add(stage_id)
+            todo += requires(stages, index[stage_id])
+    return [s["id"] for s in state.get("stages", []) if s["status"] == "a-faire" and s["id"] not in before
+            and optional(state, s["id"]) and not optional(state, s["id"], "on_request")]
+
+
+def plan_due(state: dict) -> bool:
+    """Le choix groupé des étapes facultatives est à demander : les étapes de `plan.after` sont validées ou sautées."""
+    status = {s["id"]: s["status"] for s in state.get("stages", [])}
+    return bool(held(state)) and all(status.get(a) in ("validee", "sautee", None)
+                                     for a in state["definition"]["plan"]["after"])
+
+
 def shown_status(state: dict, stage: dict) -> str:
     """Statut lisible : une étape facultative pas encore choisie est « à décider », pas « à faire »."""
-    if stage["status"] == "a-faire" and optional(state, stage["id"]):
+    if stage["status"] == "a-faire" and optional(state, stage["id"]) and not wanted(state, stage["id"]):
         return "à décider"
     if stage["status"] == "validee" and stage.get("provisional"):
         return "validée provisoirement (hypothèses à valider)"
@@ -168,7 +207,11 @@ def next_steps(state: dict) -> list[dict]:
 
     why = causes(state)
     auto = (state.get("mode") or {}).get("name") == "hypotheses"
+    waiting_plan = held(state)
     steps = []
+    if plan_due(state):
+        steps.append({"who": "vous", "stage": None, "text": "choisir en une fois les étapes facultatives à mener ("
+                      + (f"{len(waiting_plan)} proposées" if len(waiting_plan) > 1 else "1 proposée") + ")"})
     for stage in state.get("stages", []):
         name, current = stage["id"], stage["status"]
         label = f"« {label_of(state, name)} »"
@@ -177,10 +220,12 @@ def next_steps(state: dict) -> list[dict]:
                          if auto else {"who": "vous", "stage": name, "text": f"relire et valider {label}"})
         elif current == "en-cours":
             steps.append({"who": "agent", "stage": name, "text": f"produire {label}"})
-        elif current in ("a-faire", "a-reprendre") and free(name):
+        elif current in ("a-faire", "a-reprendre") and free(name) and name not in waiting_plan:
             if current == "a-reprendre":
                 cause = f" ({why[name]})" if name in why else ""
                 steps.append({"who": "agent", "stage": name, "text": f"reprendre {label}{cause}"})
+            elif wanted(state, name):
+                steps.append({"who": "agent", "stage": name, "text": f"démarrer {label}"})
             elif optional(state, name) and auto:
                 steps.append({"who": "agent", "stage": name,
                               "text": f"décider de l'étape facultative {label} (mode hypothèses)"})

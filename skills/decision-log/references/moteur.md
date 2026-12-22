@@ -3,12 +3,37 @@
 À lire seulement quand l'agent `architecture-workflow` le dit : plusieurs
 étapes prêtes en même temps, retour sur une étape validée, mission.
 
+## Choix groupé des étapes facultatives
+
+Une définition avec un champ `plan` (`avant-vente`) fait choisir les étapes
+facultatives en une fois, quand les étapes de `plan.after` sont franchies :
+
+1. `plan DOSSIER` : `plan.choices` donne chaque étape, son libellé et sa
+   `rule` (quand la faire).
+2. Une seule question : la liste en deux groupes, « à faire » et « à
+   laisser », selon ces règles et ce que disent le dépouillement et les
+   exigences, une raison courte par étape. Une étape `on_request` se cite à
+   part, sans avis.
+3. `plan DOSSIER --start a,b --skip c,d --text "<ses mots>"` : les refusées
+   sont sautées, les retenues démarrent à leur tour sans nouvelle question,
+   celles qu'il laisse en suspens (`plan.later`) se demandent à leur tour.
+
+Une étape retenue d'avance dont la `rule` n'est pas remplie (partie IA d'une
+solution sans IA, par exemple) bloquerait celles qui en dépendent : avant de
+la démarrer, demande s'il faut la sauter, en même temps que la prochaine
+revue. Commencée et sans objet, elle se saute aussi (`skip`, avec ses mots).
+
+Pendant l'attente, les étapes obligatoires prêtes avancent. Il change
+d'avis : `plan` à nouveau pour une étape pas encore commencée, `start` pour
+une étape sautée.
+
 ## Étapes en parallèle
 
 Quand `ready` liste plusieurs étapes (par exemple revue et chiffrage après
 les schémas) :
 
-1. Demander en une seule question celles qui sont facultatives.
+1. Demander en une seule question celles qui sont facultatives et pas
+   encore choisies.
 2. `start` chacune de celles retenues.
 3. Lancer en même temps un sous-agent par étape : l'agent de son champ
    `agent` s'il en a un (ses consignes), sinon un sous-agent, toujours au
