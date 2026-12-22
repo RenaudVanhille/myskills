@@ -1,0 +1,15 @@
+{
+ "title": "X",
+ "contract": {
+  "notice": 2
+ },
+ "assets": [
+  {
+   "id": "a",
+   "name": "A",
+   "kind": "donnee",
+   "format": "CSV"
+  }
+ ],
+ "steps": []
+}

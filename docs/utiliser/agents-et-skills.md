@@ -177,7 +177,7 @@ flowchart TD
 | `tender-response` | Appel d'offres : dépouillement, conformité, mémoire technique, contrôle de l'offre avant envoi |
 | `architecture-dossier` | Dossier d'architecture technique (DAT) assemblé depuis les livrables validés |
 | `architecture-deck` | Présentation du dossier d'architecture, rendue en PowerPoint |
-| `operations-dossier` | Dossier d'exploitation (DEX) : engagements, supervision, sauvegardes |
+| `operations-dossier` | Dossier d'exploitation (DEX) : engagements, supervision, sauvegardes ; plan de réversibilité |
 | `test-plan` | Plan de recette tiré des exigences, couverture contrôlée |
 | `spec-pack` | Spécifications autonomes pour le développement assisté par IA |
 | `markdown-publish` | Markdown vers Word, HTML, XWiki ou PowerPoint |

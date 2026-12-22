@@ -721,12 +721,13 @@
   {
    "name": "operations-dossier",
    "level": "moyen",
-   "description": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité cible, RPO, RTO, indisponibilité permise calculée), supervision et alertes, sauvegardes et tests de restauration, astreinte et escalade, fiches réflexes d'incident, opérations récurrentes, avec les trous de couverture relevés par des règles (service critique sans alerte ni fiche, sauvegarde incompatible avec le RPO, exigence de disponibilité non tenue).",
+   "description": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité, RPO, RTO, indisponibilité permise calculée), alertes, sauvegardes, astreinte, fiches réflexes, avec les trous de couverture relevés par des règles.",
    "inputs": [
     "L'architecture retenue (options.json, description cloud ou dossier d'architecture) et le catalogue d'exigences (exigences.json), pour les services et leurs engagements",
-    "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes"
+    "Description JSON de l'exploitation (ops_build.py --schema) : services et engagements (disponibilité, RPO, RTO), alertes, sauvegardes, astreinte, fiches réflexes, opérations récurrentes",
+    "Pour la réversibilité : description JSON de la sortie (exit_build.py --schema) : cadre du contrat, éléments rendus, étapes, transfert de connaissances"
    ],
-   "match": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité cible, RPO, RTO, indisponibilité permise calculée), supervision et alertes, sauvegardes et tests de restauration, astreinte et escalade, fiches réflexes d'incident, opérations récurrentes, avec les trous de couverture relevés par des règles (service critique sans alerte ni fiche, sauvegarde incompatible avec le RPO, exigence de disponibilité non tenue). À utiliser pour préparer la mise en production ou le passage en exploitation, répondre au volet exploitabilité d'un appel d'offres, ou revoir l'exploitabilité d'une architecture."
+   "match": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité, RPO, RTO, indisponibilité permise calculée), alertes, sauvegardes, astreinte, fiches réflexes, avec les trous de couverture relevés par des règles. Écrit aussi le plan de réversibilité ou de sortie de contrat : ce qui est rendu et sous quel format, effacement, transfert de connaissances, durée calculée face au contrat. À utiliser pour préparer la mise en production, répondre aux volets exploitabilité et réversibilité d'un appel d'offres, ou revoir l'exploitabilité d'une architecture."
   },
   {
    "name": "process-diagram",

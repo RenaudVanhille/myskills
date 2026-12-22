@@ -2094,6 +2094,16 @@
         {"script": "{skills}/access-matrix/scripts/access_build.py", "args": ["{fixtures}/access-matrix/invalide.json"], "exit": 1, "report_contains": {"errors": "vouliez-vous « lire »"}}
       ],
       "files": ["droits.md", "droits.csv", "droits.recette.json"],
-      "contains": {"droits.md": ["| Paiement (donnée financière) | - | LC (son équipe) | LV (son entité) |", "| declarerSinistre | créer | Dossier | Assuré |"], "b/droits.json": ["\"sensitive\": \"sante\""]}}
+      "contains": {"droits.md": ["| Paiement (donnée financière) | - | LC (son équipe) | LV (son entité) |", "| declarerSinistre | créer | Dossier | Assuré |"], "b/droits.json": ["\"sensitive\": \"sante\""]}},
+    {"id": "exit-plan", "skill": "operations-dossier", "_note": "Plan de réversibilité : durée et chemin critique, charge par partie, trous relevés (format propriétaire, effacement, transfert, durées du Data Act), --strict ; cycle et description invalide refusés sans fichier.",
+      "steps": [
+        {"script": "{skills}/operations-dossier/scripts/exit_build.py", "args": ["{fixtures}/operations-dossier/reversibilite.json", "--out-dir", "{out}"], "exit": 0, "report": {"assets": 5, "weeks": 5.5, "critical": ["inventaire", "transfert", "bascule"], "days.sortant": 15, "days.repreneur": 24, "findings": [], "errors": [], "warnings": []}},
+        {"script": "{skills}/operations-dossier/scripts/exit_build.py", "args": ["{fixtures}/operations-dossier/reversibilite-trous.json", "--out-dir", "{out}/t", "--strict"], "exit": 1, "report_contains": {"findings": "format propriétaire", "errors": "gravité haute"}},
+        {"script": "{skills}/operations-dossier/scripts/exit_build.py", "args": ["{fixtures}/operations-dossier/reversibilite-cycle.json", "--out-dir", "{out}/c"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "étapes en cycle"}},
+        {"script": "{skills}/operations-dossier/scripts/exit_build.py", "args": ["{fixtures}/operations-dossier/reversibilite-invalide.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "vouliez-vous « donnees »"}}
+      ],
+      "files": ["reversibilite.md", "reversibilite.csv", "t/reversibilite-trous.md"], "absent": ["c/reversibilite-cycle.md", "i/reversibilite-invalide.md"],
+      "contains": {"reversibilite.md": ["| Exploitation en binôme | repreneur | S+1 | S+4 | oui |"], "t/reversibilite-trous.md": ["Data Act", "Aucun transfert de connaissances", "La sortie demande 5,5 semaines, le contrat en donne 5"]}
+    }
   ]
 }
