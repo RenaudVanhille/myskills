@@ -2082,6 +2082,15 @@
         {"script": "{skills}/software-selection/scripts/selection_build.py", "args": ["{fixtures}/software-selection/invalide.json"], "exit": 1, "report_contains": {"errors": "vouliez-vous « standard »"}}
       ],
       "files": ["progiciels.md", "progiciels.csv"],
-      "contains": {"progiciels.md": ["Bêta est écarté : EF-002, indispensable et non couverte", "| Alpha | EF-003 Exporter en tableur | la fonction existe-t-elle", "à montrer en démonstration"]}}
+      "contains": {"progiciels.md": ["Bêta est écarté : EF-002, indispensable et non couverte", "| Alpha | EF-003 Exporter en tableur | la fonction existe-t-elle", "à montrer en démonstration"]}},
+    {"id": "access-matrix", "skill": "access-matrix", "_note": "Matrice des droits : brouillon tiré des API et du modèle de données ; cumul interdit, accès large non justifié, rôle sans droit, exigence inconnue et opération sans rôle refusés sans fichier ; tests d'accès permis, refusés et hors périmètre.",
+      "steps": [
+        {"script": "{skills}/access-matrix/scripts/access_build.py", "args": ["{out}/b/droits.json", "--draft", "--api", "{fixtures}/api/api.json", "--model", "{fixtures}/modele/modele.json"], "exit": 0, "report": {"errors": [], "resources": 6, "operations": 3}},
+        {"script": "{skills}/access-matrix/scripts/access_build.py", "args": ["{fixtures}/access-matrix/droits.json", "--requirements", "{fixtures}/workflow/exigences.json", "--out-dir", "{out}"], "exit": 0, "report": {"errors": [], "warnings": [], "roles": 3, "resources": 2, "operations": 2, "tests": 16}},
+        {"script": "{skills}/access-matrix/scripts/access_build.py", "args": ["{fixtures}/access-matrix/incoherent.json", "--requirements", "{fixtures}/workflow/exigences.json", "--out-dir", "{out}/i"], "exit": 1, "report": {"outputs": []}, "report_contains": {"errors": "responsable / paiement : cumule créer et valider"}},
+        {"script": "{skills}/access-matrix/scripts/access_build.py", "args": ["{fixtures}/access-matrix/invalide.json"], "exit": 1, "report_contains": {"errors": "vouliez-vous « lire »"}}
+      ],
+      "files": ["droits.md", "droits.csv", "droits.recette.json"],
+      "contains": {"droits.md": ["| Paiement (donnée financière) | - | LC (son équipe) | LV (son entité) |", "| declarerSinistre | créer | Dossier | Assuré |"], "b/droits.json": ["\"sensitive\": \"sante\""]}}
   ]
 }

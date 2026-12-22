@@ -659,6 +659,35 @@
   ],
   "skills": [
     {
+      "skill": "access-matrix",
+      "level": "moyen",
+      "description": "Matrice des droits d'une solution : rôles, ressources, actions permises et leur périmètre (ses données, son équipe, tout), données sensibles, séparation des tâches et cumuls interdits, reliés aux exigences et aux opérations des API. Le script signale droit trop large, ressource sans responsable et opération sans rôle, et écrit les tests d'accès permis et refusés. À utiliser pour des habilitations, un RBAC ou « qui peut faire quoi », pas pour les menaces (threat-model).",
+      "path": "skills/access-matrix",
+      "contract": "skills/access-matrix/contract.json",
+      "inputs": [
+        "Description JSON de la matrice (droits.json), écrite d'abord par access_build.py --draft : rôles, ressources, droits et périmètre, séparation des tâches, opérations",
+        "Facultatif : api.json (api-contract) et modele.json (data-model) pour le brouillon, exigences.json (requirements-catalog) pour vérifier les références"
+      ],
+      "outputs": [
+        "<nom>.md : matrice rôles et ressources, droits à justifier, séparation des tâches, rôles par opération d'API, responsables",
+        "<nom>.csv : un droit par ligne, séparateur point-virgule, relu par le script",
+        "<nom>.recette.json : cas de test d'accès permis, refusés et hors périmètre, au format des cas de test-plan"
+      ],
+      "scripts": [
+        {
+          "name": "access_build.py",
+          "role": "Avec --draft, tire ressources, données personnelles et opérations d'api.json et modele.json ; sinon contrôle rôles, ressources, exigences et opérations cités, refuse un accès large à une donnée sensible sans raison, un cumul d'actions à séparer, une ressource ou une opération sans rôle ; écrit la matrice, le CSV et les cas de test d'accès."
+        }
+      ],
+      "requires": [],
+      "handoffs": [
+        "test-plan",
+        "api-contract",
+        "threat-model",
+        "utilisateur"
+      ]
+    },
+    {
       "skill": "accessibility-audit",
       "level": "moyen",
       "description": "Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions.",

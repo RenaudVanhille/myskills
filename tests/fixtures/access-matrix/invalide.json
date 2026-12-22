@@ -1,0 +1,20 @@
+{
+ "title": "X",
+ "roles": [],
+ "resources": [
+  {
+   "id": "a",
+   "name": "A"
+  }
+ ],
+ "grants": [
+  {
+   "role": "r",
+   "resource": "a",
+   "actions": [
+    "lir"
+   ],
+   "scope": "tous"
+  }
+ ]
+}

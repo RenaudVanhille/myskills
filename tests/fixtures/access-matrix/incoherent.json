@@ -1,0 +1,137 @@
+{
+ "title": "Portail sinistres",
+ "roles": [
+  {
+   "id": "assure",
+   "name": "Assuré",
+   "kind": "externe",
+   "description": "déclare et suit ses sinistres"
+  },
+  {
+   "id": "gestionnaire",
+   "name": "Gestionnaire",
+   "kind": "interne",
+   "description": "instruit les dossiers"
+  },
+  {
+   "id": "responsable",
+   "name": "Responsable",
+   "kind": "interne",
+   "description": "valide les paiements"
+  },
+  {
+   "id": "auditeur",
+   "name": "Auditeur",
+   "kind": "interne",
+   "description": "contrôle"
+  }
+ ],
+ "resources": [
+  {
+   "id": "dossier",
+   "name": "Dossier",
+   "sensitive": "personnelle",
+   "owner": "responsable"
+  },
+  {
+   "id": "paiement",
+   "name": "Paiement",
+   "sensitive": "financiere",
+   "owner": "responsable"
+  }
+ ],
+ "grants": [
+  {
+   "role": "assure",
+   "resource": "dossier",
+   "actions": [
+    "lire",
+    "creer"
+   ],
+   "scope": "propres",
+   "refs": [
+    "EF-999"
+   ]
+  },
+  {
+   "role": "gestionnaire",
+   "resource": "dossier",
+   "actions": [
+    "lire",
+    "modifier"
+   ],
+   "scope": "equipe",
+   "refs": [
+    "EF-003"
+   ]
+  },
+  {
+   "role": "responsable",
+   "resource": "dossier",
+   "actions": [
+    "lire"
+   ],
+   "scope": "entite",
+   "condition": "accès tracé"
+  },
+  {
+   "role": "gestionnaire",
+   "resource": "paiement",
+   "actions": [
+    "lire",
+    "creer"
+   ],
+   "scope": "equipe",
+   "refs": [
+    "EF-003"
+   ]
+  },
+  {
+   "role": "responsable",
+   "resource": "paiement",
+   "actions": [
+    "lire",
+    "valider",
+    "creer"
+   ],
+   "scope": "entite",
+   "why": "valide les paiements de son entité"
+  }
+ ],
+ "separations": [
+  {
+   "resource": "paiement",
+   "actions": [
+    "creer",
+    "valider"
+   ],
+   "why": "Éviter la fraude."
+  }
+ ],
+ "exclusive_roles": [
+  {
+   "roles": [
+    "gestionnaire",
+    "responsable"
+   ],
+   "why": "Un paiement passe par deux personnes."
+  }
+ ],
+ "operations": [
+  {
+   "id": "declarerSinistre",
+   "resource": "dossier",
+   "action": "creer"
+  },
+  {
+   "id": "suivreDossier",
+   "resource": "dossier",
+   "action": "lire"
+  },
+  {
+   "id": "supprimerDossier",
+   "resource": "dossier",
+   "action": "supprimer"
+  }
+ ]
+}

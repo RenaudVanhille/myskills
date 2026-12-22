@@ -1,0 +1,399 @@
+{
+  "skill": "access-matrix",
+  "level": "moyen",
+  "inputs": [
+    "Description JSON de la matrice (droits.json), écrite d'abord par access_build.py --draft : rôles, ressources, droits et périmètre, séparation des tâches, opérations",
+    "Facultatif : api.json (api-contract) et modele.json (data-model) pour le brouillon, exigences.json (requirements-catalog) pour vérifier les références"
+  ],
+  "outputs": [
+    "<nom>.md : matrice rôles et ressources, droits à justifier, séparation des tâches, rôles par opération d'API, responsables",
+    "<nom>.csv : un droit par ligne, séparateur point-virgule, relu par le script",
+    "<nom>.recette.json : cas de test d'accès permis, refusés et hors périmètre, au format des cas de test-plan"
+  ],
+  "scripts": [
+    {
+      "name": "access_build.py",
+      "role": "Avec --draft, tire ressources, données personnelles et opérations d'api.json et modele.json ; sinon contrôle rôles, ressources, exigences et opérations cités, refuse un accès large à une donnée sensible sans raison, un cumul d'actions à séparer, une ressource ou une opération sans rôle ; écrit la matrice, le CSV et les cas de test d'accès.",
+      "usage": "uv run scripts/access_build.py droits.json --draft [--api api.json] [--model modele.json] [--title TITRE] | droits.json [--requirements exigences.json] [--out-dir DOSSIER] | --schema",
+      "options": {
+        "droits.json": "matrice des droits",
+        "--draft": "écrit le brouillon, jamais par-dessus un fichier existant",
+        "--api": "avec --draft : description des interfaces (api-contract)",
+        "--model": "avec --draft : modèle de données (data-model)",
+        "--title": "avec --draft : titre de la matrice",
+        "--requirements": "exigences.json : exigences citées vérifiées",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
+        "--schema": "affiche le schéma JSON de la matrice sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Matrice des droits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "roles",
+            "resources",
+            "grants"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "description"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "interne",
+                      "externe",
+                      "technique",
+                      "public"
+                    ]
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "resources": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sensitive": {
+                    "enum": [
+                      "personnelle",
+                      "sante",
+                      "financiere",
+                      "confidentielle"
+                    ]
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "rôle qui accorde et retire les accès"
+                  }
+                }
+              }
+            },
+            "grants": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "role",
+                  "resource",
+                  "actions",
+                  "scope"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "resource": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "enum": [
+                        "lire",
+                        "creer",
+                        "modifier",
+                        "supprimer",
+                        "valider",
+                        "exporter",
+                        "administrer"
+                      ]
+                    }
+                  },
+                  "scope": {
+                    "enum": [
+                      "propres",
+                      "equipe",
+                      "entite",
+                      "tout"
+                    ]
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "raison d'un accès large"
+                  },
+                  "condition": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "double authentification, accès tracé, durée..."
+                  },
+                  "refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "exigences"
+                  }
+                }
+              }
+            },
+            "separations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "resource",
+                  "actions",
+                  "why"
+                ],
+                "properties": {
+                  "resource": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "actions": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "enum": [
+                        "lire",
+                        "creer",
+                        "modifier",
+                        "supprimer",
+                        "valider",
+                        "exporter",
+                        "administrer"
+                      ]
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "actions qu'un même rôle ne cumule pas"
+            },
+            "exclusive_roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "roles",
+                  "why"
+                ],
+                "properties": {
+                  "roles": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "rôles jamais donnés à la même personne"
+            },
+            "operations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "resource",
+                  "action"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "resource": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "action": {
+                    "enum": [
+                      "lire",
+                      "creer",
+                      "modifier",
+                      "supprimer",
+                      "valider",
+                      "exporter",
+                      "administrer"
+                    ]
+                  },
+                  "public": {
+                    "type": "boolean",
+                    "description": "sans connexion"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "raison d'une opération publique"
+                  }
+                }
+              },
+              "description": "opérations des API"
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Rôles, ressources, opérations, cas de test, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "roles",
+            "resources",
+            "operations",
+            "tests",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "roles": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "resources": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "operations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tests": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "brouillon ou matrice écrite ; ressource sans responsable ou sans exigence en avertissement",
+        "1": "description invalide, rôle, ressource ou exigence inconnu, droit en double, accès large non justifié, cumul interdit, ressource ou opération sans rôle ; aucun fichier produit"
+      }
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "test-plan",
+      "kind": "skill",
+      "when": "les cas d'accès rejoignent le plan de recette"
+    },
+    {
+      "to": "api-contract",
+      "kind": "skill",
+      "when": "une opération n'a pas de rôle ou doit cesser d'être publique"
+    },
+    {
+      "to": "threat-model",
+      "kind": "skill",
+      "when": "un accès large à une donnée sensible reste nécessaire : l'étudier comme menace"
+    },
+    {
+      "to": "utilisateur",
+      "kind": "utilisateur",
+      "when": "un droit ou un cumul n'est pas tranché par les documents"
+    }
+  ]
+}
