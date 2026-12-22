@@ -182,6 +182,20 @@ def gitattributes() -> dict[Path, str]:
     return {path: "\n".join(([head, ""] if head else []) + [GENERATED_MARK] + lines) + "\n"}
 
 
+def layer_steps() -> dict[Path, str]:
+    """Couche myskills des missions à distance : nombre d'étapes de chaque carte du hub (nature_cards.*.steps), compté
+    dans la définition du workflow de la nature (« 7 à 29 étapes » : obligatoires, puis toutes)."""
+    path = REPO / "deploy" / "remote-mission" / "layers" / "myskills" / "layer.json"
+    text = path.read_text(encoding="utf-8")
+    names = {"revue": "revue-dossier"}  # seule nature dont le workflow porte un autre nom (workspace.WORKFLOWS)
+    for nature in load(path)["nature_cards"]:
+        stages = load(REPO / "skills" / "decision-log" / "workflows" / f"{names.get(nature, nature)}.json")["stages"]
+        least = sum(not s.get("facultative") for s in stages)
+        steps = f"{least} à {len(stages)} étapes" if least < len(stages) else f"{len(stages)} étapes"
+        text = re.sub(rf'("{nature}": \{{"description": .*?"steps": ")[^"]*"', rf'\g<1>{steps}"', text)
+    return {path: text}
+
+
 def plugin_manifests() -> dict[Path, str]:
     """Manifestes Claude Code générés depuis plugin.json (Agent Plugins), qui fait foi :
     même nom, version, description et mots-clés partout."""

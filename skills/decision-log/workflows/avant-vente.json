@@ -315,7 +315,8 @@
       "label": "Choix de progiciel",
       "level": "complexe",
       "after": [
-        "exigences"
+        "exigences",
+        "depouillement"
       ],
       "facultative": true,
       "auto": {
@@ -339,7 +340,7 @@
         "donnees/progiciels.csv"
       ],
       "checks": [
-        "software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite, fiche relue par l'utilisateur, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json --answer .myskills-tmp/reponse.json : zéro erreur",
+        "software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite puis relue par l'utilisateur, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json --answer .myskills-tmp/reponse.json : zéro erreur",
         "software-selection : selection_build.py donnees/progiciels.json --draft --requirements donnees/exigences.json --products <retenus>, puis selection_build.py donnees/progiciels.json : zéro erreur, chaque couverture prouvée ou inconnue"
       ],
       "run": [
@@ -418,7 +419,8 @@
       "label": "Scénarios chiffrés",
       "level": "moyen",
       "after": [
-        "architectures"
+        "architectures",
+        "phases"
       ],
       "facultative": true,
       "on_request": true,
@@ -623,7 +625,7 @@
       "label": "Partie IA de la solution",
       "level": "complexe",
       "after": [
-        "architectures"
+        "schemas"
       ],
       "facultative": true,
       "auto": {
@@ -1233,6 +1235,10 @@
       "phase": "restitution",
       "label": "Note de synthèse de l'offre",
       "level": "moyen",
+      "after": [
+        "registre",
+        "planning"
+      ],
       "facultative": true,
       "auto": {
         "choice": "agent",

@@ -72,6 +72,7 @@ flowchart TD
   s_exigences --> s_secteur
   s_exigences --> s_phases
   s_exigences --> s_progiciel
+  s_depouillement --> s_progiciel
   s_exigences --> s_architectures
   s_qualification --> s_architectures
   s_domaines --> s_architectures
@@ -79,10 +80,11 @@ flowchart TD
   s_progiciel --> s_architectures
   s_secteur --> s_architectures
   s_architectures --> s_scenarios
+  s_phases --> s_scenarios
   s_architectures --> s_schemas
   s_scenarios --> s_schemas
   s_schemas --> s_reprise
-  s_architectures --> s_solution_ia
+  s_schemas --> s_solution_ia
   s_documents --> s_maquettes
   s_schemas --> s_revue
   s_schemas --> s_exploitation
@@ -104,6 +106,7 @@ flowchart TD
   s_risques --> s_registre
   s_revue --> s_registre
   s_registre --> s_note_offre
+  s_planning --> s_note_offre
   s_registre --> s_memoire
   s_exploitation --> s_memoire
   s_planning --> s_memoire
@@ -135,8 +138,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 Étapes prêtes en même temps, menées en parallèle :
 - 2. Dépouillement de l'appel d'offres, 4. Catalogue des exigences, 15. Maquettes d'écrans, revue UX et lots frontend
 - 3. Qualification go / no-go, 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Référentiel du secteur, 8. Phases de livraison, 9. Choix de progiciel
-- 11. Scénarios chiffrés, 14. Partie IA de la solution
-- 13. Reprise des données, 16. Revue d'architecture, 17. Exploitation et réversibilité, 18. Découpage et lots backend, 21. Matrice de conformité
+- 13. Reprise des données, 14. Partie IA de la solution, 16. Revue d'architecture, 17. Exploitation et réversibilité, 18. Découpage et lots backend, 21. Matrice de conformité
 - 20. Registre des risques et provision, 22. Planning et conduite du changement, 23. Écoconception et empreinte carbone
 - 25. Note de synthèse de l'offre, 26. Mémoire technique
 - 27. Jury blanc, 28. Support de soutenance
@@ -153,12 +155,12 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
 | 7. Référentiel du secteur (facultative) | Cadrage | moyen | `architecture-workflow` | `sector-reference` | `secteur.md`, `donnees/secteur.termes.json` | 4 |
 | 8. Phases de livraison (sur demande) | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/phases.json`, `phases.md` | 4 |
-| 9. Choix de progiciel (facultative) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4 |
+| 9. Choix de progiciel (facultative) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4, 2 |
 | 10. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 3, 6, 5, 9, 7 |
-| 11. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 10 |
+| 11. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 10, 8 |
 | 12. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 10, 11 |
 | 13. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 12 |
-| 14. Partie IA de la solution (facultative) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 10 |
+| 14. Partie IA de la solution (facultative) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 12 |
 | 15. Maquettes d'écrans, revue UX et lots frontend (facultative) | Solutioning | moyen | `ui-designer` | `mockup-to-html`, `design-system` | `design-system.json`, `pages/*.json`, `donnees/revue-ux.json`, `decoupage.md`, `donnees/decoupage.lots.json` | 1 |
 | 16. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 12 |
 | 17. Exploitation et réversibilité (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 12 |
@@ -169,7 +171,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 22. Planning et conduite du changement (facultative) | Restitution | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/planning.json`, `planning.md` | 19 |
 | 23. Écoconception et empreinte carbone (facultative) | Restitution | moyen | `architecture-reviewer` | `ecodesign-review` | `donnees/ecoconception.json`, `ecoconception.md` | 16, 19 |
 | 24. Hypothèses, exclusions et questions | Restitution | moyen | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/registre.json`, `registre.md`, `questions-client.md` | 21, 19, 20, 16 |
-| 25. Note de synthèse de l'offre (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `donnees/synthese-offre.json`, `note-offre.md` | 24 |
+| 25. Note de synthèse de l'offre (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier` | `donnees/synthese-offre.json`, `note-offre.md` | 24, 22 |
 | 26. Mémoire technique (facultative) | Restitution | moyen | `architecture-workflow` | `architecture-dossier`, `tender-response` | `memoire/comprehension.md`, `memoire/solution.md`, `memoire-technique.md` | 24, 17, 22, 23, 13, 14 |
 | 27. Jury blanc (facultative) | Restitution | complexe | `tender-evaluator` | `tender-response` | `donnees/jury.json`, `jury-blanc.md` | 26 |
 | 28. Support de soutenance (facultative) | Restitution | simple | `architecture-workflow` | `architecture-deck` | `presentation.md` | 26, 25 |
@@ -253,7 +255,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 - **Entrées** : `donnees/exigences.json`, `donnees/ao.json`
 - **Livrables** : `donnees/progiciels.json`, `progiciels.md`
 - **Livrables possibles** : `donnees/candidats.json`, `candidats.md`, `donnees/progiciels.csv`
-- **Contrôle** : software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite, fiche relue par l'utilisateur, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json --answer .myskills-tmp/reponse.json : zéro erreur
+- **Contrôle** : software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite puis relue par l'utilisateur, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json --answer .myskills-tmp/reponse.json : zéro erreur
 - **Contrôle** : software-selection : selection_build.py donnees/progiciels.json --draft --requirements donnees/exigences.json --products <retenus>, puis selection_build.py donnees/progiciels.json : zéro erreur, chaque couverture prouvée ou inconnue
 - **En mode hypothèses** : faite ou sautée par l'agent (à faire si le client demande un progiciel ou un SaaS, ou si le besoin est couvert par des produits du marché)
 

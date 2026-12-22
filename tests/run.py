@@ -22,6 +22,7 @@ Usage :
 import argparse
 import concurrent.futures
 import difflib
+import fnmatch
 import json
 import os
 import re
@@ -402,6 +403,33 @@ def _stage_failures(where: str, definition: dict, skills: dict, agents: dict) ->
     return failures
 
 
+# Entrées lues seulement si l'étape qui les produit est déjà faite : l'étape n'attend pas, et le dit dans sa consigne.
+SOFT_INPUTS = {("avant-vente", "risques", "donnees/revue.json"): "la revue, si elle est déjà validée",
+               ("conformite", "description", "donnees/exigences.json"): "le catalogue, s'il est déjà écrit"}
+
+
+def _input_failures(where: str, definition: dict) -> list[str]:
+    """Une étape qui lit le livrable d'une autre en dépend (after, directement ou non) : sinon elle peut démarrer
+    avant que le fichier existe."""
+    failures, needs, previous = [], {}, []
+    makers = [(path, stage["id"]) for stage in definition["stages"]
+              for path in stage.get("deliverables", []) + stage.get("optional", [])]
+    for stage in definition["stages"]:
+        direct = stage.get("after", previous)
+        needs[stage["id"]] = set(direct).union(*(needs.get(a, set()) for a in direct))
+        previous = [stage["id"]]
+    for stage in definition["stages"]:
+        for path in stage.get("inputs", []):
+            if (definition["name"], stage["id"], path) in SOFT_INPUTS:
+                continue
+            producers = {maker for made, maker in makers if fnmatch.fnmatch(made, path) or fnmatch.fnmatch(path, made)}
+            # Un fichier complété par plusieurs étapes : une seule de ses étapes suffit.
+            if producers - {stage["id"]} and not producers & (needs[stage["id"]] | {stage["id"]}):
+                failures.append(f"{where} : étape {stage['id']} lit {path}, produit par {', '.join(sorted(producers))}, "
+                                "sans en dépendre (after)")
+    return failures
+
+
 def _web_caller_failures(skills: dict, agents: dict) -> list[str]:
     """Appelant d'un agent web : un script de son contrat produit la fiche (brief) et lit la réponse (--answer)."""
     web = {name for name, contract in agents.items() if contract.get("access") == "web"}
@@ -451,6 +479,7 @@ def _workflow_failures(skills: dict, agents: dict, agent_cases: list[dict]) -> l
         if definition.get("name") != path.stem:
             failures.append(f"{where} : name = {definition.get('name')!r}, attendu {path.stem!r}")
         failures += _stage_failures(where, definition, skills, agents)
+        failures += _input_failures(where, definition)
     return failures
 
 
@@ -467,7 +496,7 @@ def _stale_files(skills: dict, agents: dict) -> list[str]:
         if contracts_lib.render_agent(contract) not in (ROOT / "src" / "agents" / f"{name}.md").read_text(encoding="utf-8"):
             stale.append(f"src/agents/{name}.md")
     for copy, text in {**contracts_lib.agent_enums(), **contracts_lib.shared_inputs(), **contracts_lib.generated_libs(),
-                       **contracts_lib.plugin_manifests(), **contracts_lib.gitattributes(),
+                       **contracts_lib.plugin_manifests(), **contracts_lib.gitattributes(), **contracts_lib.layer_steps(),
                        **agents_lib.reading_rules()}.items():
         if not copy.exists() or copy.read_text(encoding="utf-8") != text:
             stale.append(copy.relative_to(ROOT).as_posix())

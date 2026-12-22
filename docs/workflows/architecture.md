@@ -2,7 +2,7 @@
 
 # Des documents du projet aux schémas d'architecture
 
-Workflow `architecture` : 10 étapes, dont 5 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `architecture` : 11 étapes, dont 6 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
@@ -19,7 +19,7 @@ Workflow de l'agent architecture-workflow : documents en Markdown, catalogue d'e
 ---
 title: "Des documents du projet aux schémas d'architecture"
 ---
-flowchart LR
+flowchart TD
   subgraph z_lecture["Lecture du dossier"]
     s_documents["1. Documents en Markdown<br/><small>document-extractor</small>"]
   end
@@ -31,26 +31,29 @@ flowchart LR
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_architectures["5. Options d'architecture<br/><small>architecture-workflow</small>"]
-    s_scenarios["6. Scénarios chiffrés<br/><small>solution-estimator</small>"]
-    s_schemas["7. Décision et schémas<br/><small>schema-designer</small>"]
-    s_revue["8. Revue d'architecture<br/><small>architecture-reviewer</small>"]
+    s_progiciel["5. Choix de progiciel<br/><small>architecture-workflow</small>"]
+    s_architectures["6. Options d'architecture<br/><small>architecture-workflow</small>"]
+    s_scenarios["7. Scénarios chiffrés<br/><small>solution-estimator</small>"]
+    s_schemas["8. Décision et schémas<br/><small>schema-designer</small>"]
+    s_revue["9. Revue d'architecture<br/><small>architecture-reviewer</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_chiffrage["Chiffrage"]
-    s_chiffrage["9. Chiffrage de l'option retenue<br/><small>solution-estimator</small>"]
+    s_chiffrage["10. Chiffrage de l'option retenue<br/><small>solution-estimator</small>"]
   end
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_dossier["10. Dossier d'architecture technique<br/><small>architecture-workflow</small>"]
+    s_dossier["11. Dossier d'architecture technique<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_exigences
   s_exigences --> s_dimensionnement
   s_exigences --> s_domaines
+  s_exigences --> s_progiciel
   s_exigences --> s_architectures
   s_domaines --> s_architectures
   s_dimensionnement --> s_architectures
+  s_progiciel --> s_architectures
   s_architectures --> s_scenarios
   s_architectures --> s_schemas
   s_scenarios --> s_schemas
@@ -59,22 +62,22 @@ flowchart LR
   s_revue --> s_dossier
   s_chiffrage --> s_dossier
   s_documents ~~~ s_exigences
-  s_domaines ~~~ s_architectures
+  s_domaines ~~~ s_progiciel
   s_revue ~~~ s_chiffrage
   s_chiffrage ~~~ s_dossier
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_exigences,s_dimensionnement,s_domaines,s_architectures,s_dossier moteur
+  class s_exigences,s_dimensionnement,s_domaines,s_progiciel,s_architectures,s_dossier moteur
   class s_documents,s_scenarios,s_schemas,s_revue,s_chiffrage agent
-  class s_domaines,s_scenarios,s_revue,s_chiffrage,s_dossier facultative
+  class s_domaines,s_progiciel,s_scenarios,s_revue,s_chiffrage,s_dossier facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer ; une étape sur demande est sautée s'il n'en parle pas). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 3. Dimensionnement, 4. Domaines et style d'architecture
-- 8. Revue d'architecture, 9. Chiffrage de l'option retenue
+- 3. Dimensionnement, 4. Domaines et style d'architecture, 5. Choix de progiciel
+- 9. Revue d'architecture, 10. Chiffrage de l'option retenue
 
 ## Étapes
 
@@ -84,12 +87,13 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 2. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1 |
 | 3. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 2 |
 | 4. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2 |
-| 5. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2, 4, 3 |
-| 6. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 5 |
-| 7. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `architecture-deck`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 5, 6 |
-| 8. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 7 |
-| 9. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 7 |
-| 10. Dossier d'architecture technique (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-architecture.md` | 8, 9 |
+| 5. Choix de progiciel (sur demande) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 2 |
+| 6. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2, 4, 3, 5 |
+| 7. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 6 |
+| 8. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `architecture-deck`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 6, 7 |
+| 9. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 8 |
+| 10. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 8 |
+| 11. Dossier d'architecture technique (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-architecture.md` | 9, 10 |
 
 ### 1. Documents en Markdown
 
@@ -126,16 +130,27 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 Étape facultative, proposée après les exigences quand la solution couvre plusieurs domaines fonctionnels : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Sous-domaines, contextes bornés, langage et carte des contextes tirés des exigences, du glossaire et des processus métier, pas des données : sur un projet neuf, le modèle de données de chaque contexte vient après (data-model, champ context) ; sur un existant, le modèle actuel (model) mesure le couplage réel ; un facteur de la grille inconnu (équipes, maturité DevOps, cohérence exigée) se demande une seule fois, sans réponse il reste absent et la confiance baisse. À la revue, présenter le style recommandé (monolithe modulaire, mixte ou microservices), les contextes à extraire et la carte ; le style retenu par l'utilisateur va dans decision de donnees/domaines.json et se note au journal.
 
-### 5. Options d'architecture
+### 5. Choix de progiciel
 
-- **Entrées** : `donnees/exigences.json`, `documents/pos*`, `donnees/domaines.json`, `donnees/domaines.styles.json`, `donnees/dimensionnement.result.json`
+- **Entrées** : `donnees/exigences.json`
+- **Livrables** : `donnees/progiciels.json`, `progiciels.md`
+- **Livrables possibles** : `donnees/candidats.json`, `candidats.md`, `donnees/progiciels.csv`
+- **Contrôle** : software-selection : shortlist_build.py donnees/candidats.json --draft --requirements donnees/exigences.json, fiche écrite puis relue par l'utilisateur, recherche (agent product-scout avec le seul champ brief, ou l'utilisateur), puis shortlist_build.py donnees/candidats.json --answer .myskills-tmp/reponse.json : zéro erreur
+- **Contrôle** : software-selection : selection_build.py donnees/progiciels.json --draft --requirements donnees/exigences.json --products <retenus>, puis selection_build.py donnees/progiciels.json : zéro erreur, chaque couverture prouvée ou inconnue
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire seulement si l'utilisateur ou les documents demandent un progiciel ou un SaaS)
+
+Étape sur demande : faite seulement si l'utilisateur ou les documents parlent d'un progiciel, d'un SaaS ou d'acheter plutôt que développer ; sinon la sauter sans poser la question. La recherche web passe seulement par l'agent product-scout, lancé par l'agent du workflow lui-même et jamais par le sous-agent de l'étape (Claude Code limite les niveaux de sous-agents) : un sous-agent écrit la fiche et la rend, l'utilisateur la relit et l'accepte, product-scout ne reçoit que le champ brief, puis l'étape reprend avec --answer. Jamais un document, un chemin ni un nom du client ; sans cet agent ou sans accord, la fiche va à l'utilisateur. En mode hypothèses, aucune recherche web : la fiche attend la revue, noter au journal que les candidats restent à confirmer. Ce que le modèle croit savoir d'un produit reste inconnu tant que rien ne le prouve. À la revue, présenter le classement, les inconnus et le critère qui le renverserait. Le produit retenu devient une option de donnees/options.json, à côté d'au moins une autre ; ses inconnus vont aux questions ou au registre des hypothèses.
+
+### 6. Options d'architecture
+
+- **Entrées** : `donnees/exigences.json`, `documents/pos*`, `donnees/domaines.json`, `donnees/domaines.styles.json`, `donnees/dimensionnement.result.json`, `donnees/progiciels.json`
 - **Livrables** : `donnees/options.json`, `options.md`
 - **Livrables possibles** : `tracabilite.md`, `donnees/tracabilite.csv`, `schemas/option-*.cloud.json`, `schemas/option-*.wa.md`, `schemas/pos-option-*.json`
 - **Contrôle** : architecture-options : options_build.py donnees/options.json --draft d'abord (critères, qualifications exigées, hébergeurs qualifiés), puis options_build.py donnees/options.json (placement dans le POS et revue Well-Architected des piliers de chaque option cloud inclus)
 
 2 ou 3 options notées et justifiées, refs des composants ; provider et type pour une option cloud ; avec le POS du SI (pos, ou vault:<chemin>), le placement de chaque option et la note du critère urbanisation. Une redondance signalée se corrige (remplacer l'existant) ou se justifie (coexists), et ce choix se note au journal. Un constat Well-Architected d'une option cloud nourrit ses notes : composant ajouté, ou écart accepté avec sa raison dans wa_accept ; une gravité haute ne reste jamais sans réponse. Après l'étape domaines, une option reprend les components et flows du style retenu ou recommandé (donnees/domaines.styles.json), une autre l'alternative la plus proche ; leurs composants gardent contexts. À la revue, présenter l'option recommandée et le choix à faire. Les options tiennent le dimensionnement (donnees/dimensionnement.result.json : pointe, stockage, disponibilité) : les notes de performance et de coût le citent, une option qui ne le tient pas le dit.
 
-### 6. Scénarios chiffrés
+### 7. Scénarios chiffrés
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/dimensionnement.json`
 - **Livrables** : `donnees/scenario-*.json`, `scenarios.md`
@@ -144,7 +159,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 Étape sur demande : faite seulement si l'utilisateur veut plusieurs scénarios de solution chiffrés ; sinon la sauter sans poser la question, le chiffrage de l'option retenue suffit. Un scénario est une option de donnees/options.json (de 2 à 5, celles que l'utilisateur nomme, sinon toutes) ; une solution qui n'y est pas s'y ajoute d'abord par un retour sur l'étape architectures. Grille de chiffrage, taux, horizon et budget se demandent ici, en une seule question (estimate_build.py donnees/scenario-a.json --grid, phrase summary), et valent pour tous les scénarios et pour le chiffrage final. solution-estimator, au niveau de l'étape, écrit le premier par estimate_build.py donnees/scenario-a.json --draft --option A, puis chaque autre par --draft --option B --like donnees/scenario-a.json, qui reprend les valeurs communes et les lots des composants identiques : il n'estime que ce qui diffère, au composant, sans découpage par les experts. Infrastructure : hypothèses avec leur base, ou cost_build.py --infra. solutions_compare.py chiffre et compare, n'écrivez aucun montant. À la revue, présenter la réalisation, le coût total et l'année de bascule de chaque scénario, puis demander lequel retenir : ce choix va dans donnees/decision.json à l'étape suivante.
 
-### 7. Décision et schémas
+### 8. Décision et schémas
 
 - **Entrées** : `donnees/options.json`, `donnees/exigences.json`
 - **Livrables** : `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png`
@@ -159,7 +174,7 @@ Juste après les exigences, avant toute option : utilisateurs, charge et pointe,
 
 donnees/decision.json reprend le choix fait par l'utilisateur à la revue précédente : option, by, ses mots dans why, date, refs. options_build.py --decision n'écrit que l'ADR et la traçabilité de l'option retenue : donnees/options.json et options.md validés ne changent pas. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer, un modèle de menaces à architecture-reviewer. La présentation, facultative, se construit après les PNG, à partir des seuls fichiers validés, et ne se réécrit pas.
 
-### 8. Revue d'architecture
+### 9. Revue d'architecture
 
 - **Entrées** : `donnees/options.json`, `donnees/exigences.json`, `donnees/decision.json`, `adr-architecture.md`, `schemas/option-*.cloud.json`, `donnees/domaines.json`
 - **Livrables** : `donnees/revue.json`, `revue.md`
@@ -169,7 +184,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative, proposée après la décision : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json reprend l'option retenue (source vers donnees/options.json et son id), les exigences et l'ADR ; les scénarios de qualité, risques et compromis demandent du jugement et passent à architecture-reviewer, lancé au niveau de l'étape (moyen) sur le brouillon arch_review.py donnees/revue.json --draft (scénarios tirés des exigences de qualité), qui rend donnees/revue.json ; il ne remonte au niveau complexe que s'il bute. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal. La revue Well-Architected de l'option est celle de l'étape architectures (schemas/option-<id>.wa.md, validé) : la lire telle quelle, sans relancer wa_check.py sur la description (il réécrirait ce livrable validé et bloquerait les étapes suivantes).
 
-### 9. Chiffrage de l'option retenue
+### 10. Chiffrage de l'option retenue
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement.json`, `donnees/scenario-*.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
@@ -180,7 +195,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. solution-estimator est lancé au niveau de l'étape (moyen) sur le brouillon estimate_build.py donnees/chiffrage.json --draft (lots tirés des composants de l'option retenue), qu'il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : le dossier ne la reprend que si l'utilisateur le demande.
 
-### 10. Dossier d'architecture technique
+### 11. Dossier d'architecture technique
 
 - **Entrées** : `exigences.md`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `revue.md`, `chiffrage.md`, `journal.md`
 - **Livrables** : `synthese.md`, `dossier-architecture.md`

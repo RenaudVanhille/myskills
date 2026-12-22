@@ -22,6 +22,7 @@ le résultat : les outils installent le plugin depuis le dépôt.
     docs/reference/                       une fiche par agent et par skill, depuis les contrats
     docs/workflows/*.md                   une page par workflow avec son schéma, depuis leurs définitions JSON
     skills/agent-handoff/scripts/lib/routes.json  catalogue réduit au routage (route.py, agent orientation)
+    deploy/remote-mission/layers/myskills/layer.json  nombre d'étapes des cartes du hub, depuis les workflows
     .claude-plugin/*.json                 manifestes Claude Code, depuis plugin.json (version comprise)
 
 Usage : uv run scripts/build.py   (ou : python scripts/build.py)
@@ -32,7 +33,7 @@ import shutil
 
 from agents_lib import REPO, parse_agent, reading_rules, render_agent, source_agents, write_text
 from contracts_lib import (agent_contracts, agent_enums, build_catalog_json, build_routes,
-                           generated_libs, gitattributes,
+                           generated_libs, gitattributes, layer_steps,
                            plugin_manifests, render_agent as render_agent_contract, render_skill, replace_section,
                            shared_inputs, skill_contracts)
 from reference_docs import DOCS as REFERENCE, reference_docs
@@ -84,7 +85,8 @@ def main() -> None:
             skill, _, section = line.strip().partition(" ")
             write_text(REPO / "skills" / skill / "references" / "style.md", style_for(style, section))
 
-    for path, text in {**generated_libs(), **plugin_manifests(), **gitattributes(), **reading_rules()}.items():
+    for path, text in {**generated_libs(), **plugin_manifests(), **gitattributes(), **layer_steps(),
+                       **reading_rules()}.items():
         write_text(path, text)
 
     agents_meta = {parse_agent(src)[0]["name"]: parse_agent(src)[0] for src in source_agents()}

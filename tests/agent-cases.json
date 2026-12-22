@@ -1615,6 +1615,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "progiciel",
+            "--text",
+            "non demandée"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "architectures"
@@ -3299,6 +3309,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "progiciel",
+            "--text",
+            "non demandée"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "architectures"
@@ -3558,6 +3578,16 @@
             "domaines",
             "--text",
             "un seul domaine fonctionnel, pas de découpage"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "progiciel",
+            "--text",
+            "non demandée"
           ]
         },
         {
