@@ -1,0 +1,84 @@
+{
+ "title": "Portail sinistres",
+ "go_live": "2027-09-06",
+ "populations": [
+  {
+   "id": "gestionnaires",
+   "name": "Gestionnaires",
+   "size": 45,
+   "impact": "fort",
+   "changes": "dossier numérique, plus de saisie double",
+   "relays": "un référent par équipe"
+  },
+  {
+   "id": "responsables",
+   "name": "Responsables",
+   "size": 8,
+   "impact": "moyen",
+   "changes": "validation des paiements en ligne"
+  },
+  {
+   "id": "accueil",
+   "name": "Accueil",
+   "size": 12,
+   "impact": "faible",
+   "changes": "consultation d'un dossier"
+  }
+ ],
+ "trainings": [
+  {
+   "id": "dossier",
+   "name": "Instruire un dossier",
+   "populations": [
+    "gestionnaires"
+   ],
+   "format": "presentiel",
+   "hours": 7,
+   "group_size": 10,
+   "sessions_per_week": 2,
+   "preparation_days": 4,
+   "start": "2027-08-09"
+  },
+  {
+   "id": "validation",
+   "name": "Valider un paiement",
+   "populations": [
+    "responsables"
+   ],
+   "format": "distance",
+   "hours": 2,
+   "group_size": 8,
+   "start": "2027-08-30"
+  }
+ ],
+ "communications": [
+  {
+   "date": "2027-06-14",
+   "message": "Pourquoi le portail change",
+   "populations": [
+    "gestionnaires",
+    "responsables",
+    "accueil"
+   ],
+   "from": "direction des sinistres",
+   "channel": "réunion"
+  }
+ ],
+ "support": {
+  "what": "Un référent par équipe et une permanence quotidienne.",
+  "weeks": 4
+ },
+ "indicators": [
+  {
+   "name": "dossiers traités de bout en bout dans le portail",
+   "target": "90 % à un mois"
+  }
+ ],
+ "resistances": [
+  {
+   "what": "Perte de temps au début",
+   "answer": "objectifs allégés deux semaines"
+  }
+ ],
+ "fallback": "La direction reporte si moins de 80 % des gestionnaires sont formés."
+}

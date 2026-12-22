@@ -4,11 +4,13 @@
   "inputs": [
     "Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema)",
     "Facultatif : les vagues de migration (<nom>.waves.json de migration-assessment)",
-    "Facultatif : un chiffrage de solution-estimate (<nom>.phases.json ou <nom>.charges.csv) pour le brouillon du planning de réalisation (--draft --estimate)"
+    "Facultatif : un chiffrage de solution-estimate (<nom>.phases.json ou <nom>.charges.csv) pour le brouillon du planning de réalisation (--draft --estimate)",
+    "Pour la conduite du changement : description JSON des publics, formations et communications (change_build.py --schema)"
   ],
   "outputs": [
     "<nom>.md : synthèse (dates, durée, chemin critique), tableau des chantiers avec marges, diagramme de Gantt Mermaid",
-    "<nom>.csv : une ligne par chantier (dates, durée, lot, responsable, critique)"
+    "<nom>.csv : une ligne par chantier (dates, durée, lot, responsable, critique)",
+    "<changement>.md : plan de conduite du changement (publics, formations et charge, calendrier, accompagnement, points à régler) ; <changement>.csv : calendrier, relu"
   ],
   "scripts": [
     {
@@ -230,6 +232,387 @@
           }
         }
       }
+    },
+    {
+      "name": "change_build.py",
+      "role": "Contrôle les publics cités et les dates, calcule sessions, jours de formateur et jours passés en formation, vérifie que les formations tiennent avant la mise en service, relève les trous (règles CHG-01 à CHG-08 : public touché sans formation, message ou relais, rien après la mise en service, adoption non mesurée) et écrit le plan de conduite du changement.",
+      "usage": "uv run scripts/change_build.py changement.json [--out-dir DOSSIER] [--strict] | --schema",
+      "options": {
+        "changement.json": "description du changement",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--strict": "code 1 dès un constat de gravité haute (le plan est écrit quand même)",
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+      },
+      "input": {
+        "format": "json",
+        "description": "Publics, formations, communications, validés avant tout traitement, puis publics cités et dates.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^_": {}
+          },
+          "required": [
+            "title",
+            "go_live",
+            "populations"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "go_live": {
+              "type": "string",
+              "minLength": 1,
+              "description": "mise en service, AAAA-MM-JJ",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "populations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "size",
+                  "impact",
+                  "changes"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "impact": {
+                    "enum": [
+                      "fort",
+                      "moyen",
+                      "faible"
+                    ]
+                  },
+                  "changes": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "ce qui change dans leur travail"
+                  },
+                  "relays": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "relais de proximité"
+                  }
+                }
+              }
+            },
+            "trainings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "populations",
+                  "format",
+                  "hours",
+                  "start"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "populations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "format": {
+                    "enum": [
+                      "presentiel",
+                      "distance",
+                      "autoformation",
+                      "tutorat"
+                    ]
+                  },
+                  "hours": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "group_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "sauf autoformation"
+                  },
+                  "sessions_per_week": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "défaut 5"
+                  },
+                  "trainers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "formateurs par session, défaut 1"
+                  },
+                  "weeks": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "autoformation : semaines laissées, défaut 1"
+                  },
+                  "preparation_days": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "jours pour écrire le support"
+                  },
+                  "start": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  }
+                }
+              }
+            },
+            "communications": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "date",
+                  "message",
+                  "populations"
+                ],
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "populations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "channel": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "qui parle"
+                  }
+                }
+              }
+            },
+            "support": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^_": {}
+              },
+              "required": [
+                "what",
+                "weeks"
+              ],
+              "properties": {
+                "what": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "assistance renforcée"
+                },
+                "weeks": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "indicators": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "name",
+                  "target"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "target": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "resistances": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^_": {}
+                },
+                "required": [
+                  "what",
+                  "answer"
+                ],
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "fallback": {
+              "type": "string",
+              "minLength": 1,
+              "description": "qui décide de reporter, sur quel critère"
+            }
+          }
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Personnes, sessions, jours de formateur (préparation comprise), jours en formation, constats, fichiers écrits.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "people",
+            "sessions",
+            "trainer_days",
+            "learner_days",
+            "findings",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "people": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sessions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "trainer_days": {
+              "type": "number"
+            },
+            "learner_days": {
+              "type": "number"
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule",
+                  "severity",
+                  "text",
+                  "fix"
+                ],
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "severity": {
+                    "enum": [
+                      "haute",
+                      "moyenne"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fix": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "exit_codes": {
+        "0": "plan écrit, trous rendus dans findings",
+        "1": "description invalide, public inconnu ou date fausse : aucun fichier produit ; ou constat de gravité haute avec --strict"
+      }
     }
   ],
   "handoffs": [
@@ -237,6 +620,11 @@
       "to": "migration-assessment",
       "kind": "skill",
       "when": "les vagues de migration ne sont pas encore calculées"
+    },
+    {
+      "to": "solution-estimate",
+      "kind": "skill",
+      "when": "les jours de formateur de la conduite du changement doivent entrer dans le chiffrage"
     },
     {
       "to": "diagram-export",

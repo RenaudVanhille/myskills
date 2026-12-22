@@ -149,7 +149,7 @@ flowchart TD
 | `api-contract` | Contrats d'interface OpenAPI et AsyncAPI |
 | `access-matrix` | Matrice des droits : rôles, périmètres, séparation des tâches, tests d'accès |
 | `migration-assessment` | Évaluation 6R d'un portefeuille d'applications pour une migration |
-| `transition-roadmap` | Feuille de route de transition, chemin critique, Gantt |
+| `transition-roadmap` | Feuille de route de transition, chemin critique, Gantt ; conduite du changement |
 
 ### Revues
 

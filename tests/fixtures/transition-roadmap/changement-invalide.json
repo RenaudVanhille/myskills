@@ -1,0 +1,13 @@
+{
+ "title": "X",
+ "go_live": "septembre",
+ "populations": [
+  {
+   "id": "a",
+   "name": "A",
+   "size": 0,
+   "impact": "forte",
+   "changes": "x"
+  }
+ ]
+}
