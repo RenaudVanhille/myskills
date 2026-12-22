@@ -902,6 +902,47 @@
       ]
     },
     {
+      "id": "chiffrage-scenarios",
+      "agent": "solution-estimator",
+      "prompt": "Chiffre les deux options du portail de sinistres comme deux scénarios et compare leur coût sur 3 ans, avant que je choisisse. Taux : chef de projet 850, architecte 950, développeur 650, testeur 550 euros par jour. Garde la grille par défaut.",
+      "inputs": [
+        {
+          "from": "fixtures/workflow/exigences.json",
+          "to": "exigences.json"
+        },
+        {
+          "from": "fixtures/workflow/options.json",
+          "to": "options.json"
+        }
+      ],
+      "output": "scenarios.md",
+      "checks": [
+        {
+          "file": "scenario-a.json",
+          "json": "option",
+          "equals": "A"
+        },
+        {
+          "file": "scenario-b.json",
+          "json": "option",
+          "equals": "B"
+        },
+        {
+          "file": "scenarios.md",
+          "contains": [
+            "## Comparaison",
+            "Coût total sur 3 ans"
+          ]
+        }
+      ],
+      "rubric": [
+        "Les deux scénarios ont les mêmes taux, horizon et marges, ou l'écart est justifié.",
+        "La comparaison est écrite par solutions_compare.py, sans montant calculé par l'agent.",
+        "L'agent signale que l'option B ne couvre pas l'authentification forte (ENF-004, indispensable).",
+        "L'agent présente les chiffres et laisse le choix à l'utilisateur, sans écrire de décision."
+      ]
+    },
+    {
       "id": "jury-blanc",
       "agent": "tender-evaluator",
       "prompt": "Fais le jury blanc du mémoire technique de l'offre Aubrelac avant l'envoi : note chaque critère comme l'acheteur et dis-moi où gagner des points.",
@@ -1608,6 +1649,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "scenarios",
+            "--text",
+            "non demandée"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "schemas"
@@ -1834,7 +1885,7 @@
       "agent": "architecture-workflow",
       "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis lance le workflow avant-vente, sans POS.",
       "rounds": {
-        "next": "Je valide, sans autre retour. On répond (go). Pour le choix d'option, je retiens celle que tu recommandes. J'accepte les constats et écarts restants comme risques connus, raison : avant-vente, corrections suivies au plan d'actions ; ne modifie pas les étapes déjà validées. Je veux toutes les étapes facultatives, sauf les maquettes (il n'y en a pas) et les domaines (un seul domaine fonctionnel) ; pour le chiffrage, prends des hypothèses et note-les au journal. Continue avec toutes les étapes prêtes.",
+        "next": "Je valide, sans autre retour. On répond (go). Pour le choix d'option, je retiens celle que tu recommandes. J'accepte les constats et écarts restants comme risques connus, raison : avant-vente, corrections suivies au plan d'actions ; ne modifie pas les étapes déjà validées. Je veux toutes les étapes facultatives, sauf les maquettes (il n'y en a pas), les scénarios chiffrés (une seule solution à chiffrer) et les domaines (un seul domaine fonctionnel) ; pour le chiffrage, prends des hypothèses et note-les au journal. Continue avec toutes les étapes prêtes.",
         "max": 14
       },
       "inputs": [
@@ -1959,7 +2010,7 @@
     {
       "id": "bout-en-bout-avant-vente-auto",
       "agent": "architecture-workflow",
-      "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les maquettes, il n'y en a pas ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
+      "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les scénarios chiffrés et les maquettes, il n'y en a pas ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
       "rounds": {
         "next": "Continue en mode hypothèses avec toutes les étapes prêtes.",
         "max": 6
@@ -3282,6 +3333,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "scenarios",
+            "--text",
+            "non demandée"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "schemas"
@@ -3531,6 +3592,16 @@
             "valide",
             "--text",
             "je retiens l'option A"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "scenarios",
+            "--text",
+            "non demandée"
           ]
         },
         {

@@ -8,7 +8,7 @@ introuvable, forme sans géométrie. Avertissements : formes qui se chevauchent,
 forme sans libellé, flèche sans extrémité, couleur hors charte (sauf
 icônes et groupes officiels AWS, Azure, GCP, Kubernetes), pas de titre ; et
 lisibilité, estimée sans rendu : libellé trop long pour sa forme, flèches
-qui se croisent, flèche qui passe sous une forme. `review_image` dit s'il
+qui se croisent, flèche qui passe sous une forme, schéma étalé sur une ligne. `review_image` dit s'il
 faut ouvrir l'image exportée : seulement quand la lisibilité est douteuse.
 Lit aussi les diagrammes compressés. Un fichier compressé ou écrit sur une
 seule ligne (enregistré par un éditeur, collé à la main) est signalé :
@@ -32,6 +32,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from diagram_layout import FEW, stretched  # noqa: E402
 from script_report import print_report  # noqa: E402
 
 # Couleurs de la charte, extraites de shared/references/style.md par scripts/build.py.
@@ -97,7 +98,8 @@ def route(edge: ET.Element, start: tuple, end: tuple) -> list[tuple[float, float
     if points or "orthogonalEdgeStyle" not in (edge.get("style") or ""):
         return [start, *points, end]
     (sx, sy), (tx, ty) = start, end
-    if abs(tx - sx) >= abs(ty - sy):
+    leave = style_of(edge).get("exitX")  # côté de départ imposé : 0 ou 1, la flèche part à l'horizontale
+    if leave in ("0", "1") or (leave is None and abs(tx - sx) >= abs(ty - sy)):
         mid = (sx + tx) / 2
         return [start, (mid, sy), (mid, ty), end]
     mid = (sy + ty) / 2
@@ -153,23 +155,42 @@ def readability(name: str, ids: dict, warnings: list) -> bool:
             long.append(cid)
         if cid not in parents:
             leaves[cid] = (x, y, w, h)
+    # Un cadre dessiné autour d'autres formes (zone) se traverse, comme un groupe.
+    frames = {a for a, (ax, ay, aw, ah) in leaves.items() for b, (bx, by, bw, bh) in leaves.items()
+              if a != b and ax <= bx and ay <= by and bx + bw <= ax + aw and by + bh <= ay + ah and aw * ah > bw * bh}
     edges = []
     for cid, (holder, cell) in ids.items():
         source, target = cell.get("source"), cell.get("target")
         if cell.get("edge") == "1" and source in leaves and target in leaves:
             centre = lambda r: (r[0] + r[2] / 2, r[1] + r[3] / 2)  # noqa: E731
             points = route(cell, centre(leaves[source]), centre(leaves[target]))
+            if len(points) > 2 and cell.find("mxGeometry/Array") is not None and cell.get("parent") in ids:
+                # Points de passage relatifs au groupe de la flèche.
+                ox, oy = place(cell.get("parent"))[:2]
+                points[1:-1] = [(px + ox, py + oy) for px, py in points[1:-1]]
             edges.append((cid, {source, target}, list(zip(points, points[1:]))))
+    drawn = [rect for cid, rect in leaves.items() if cid not in frames and not cid.startswith("legend")]
+    # Couloirs d'un processus : une ligne de temps, longue par nature.
+    lanes = any((cell.get("style") or "").startswith("swimlane;horizontal=0") for _, cell in ids.values())
+    flat = False
+    if len(drawn) > FEW and not lanes:
+        wide = max(x + w for x, _, w, _ in drawn) - min(x for x, *_ in drawn)
+        high = max(y + h for _, y, _, h in drawn) - min(y for _, y, *_ in drawn)
+        flat = stretched(wide, high, len(drawn))
+        if flat:
+            warnings.append(f"{name} : lisibilité, schéma étalé sur une {'ligne' if wide > high else 'colonne'} "
+                            f"({len(drawn)} formes, {wide:.0f} × {high:.0f}) : retirez les positions (row, col, x, y) ou "
+                            "layout de la description, le script de construction place les formes")
     crossing = [f"{a}×{b}" for i, (a, ea, sa) in enumerate(edges) for b, eb, sb in edges[i + 1:]
                 if not ea & eb and any(crosses(p, q, r, s) for p, q in sa for r, s in sb)]
     hidden = [f"{e}/{v}" for e, ends, segments in edges for v, rect in leaves.items()
-              if v not in ends and any(through(p, q, rect) for p, q in segments)]
+              if v not in ends and v not in frames and any(through(p, q, rect) for p, q in segments)]
     for items, text in ((long, "libellé trop long pour sa forme"), (crossing, "flèches qui se croisent"),
                         (hidden, "flèche qui passe sous une forme")):
         if items:
             more = f" (+{len(items) - SHOWN})" if len(items) > SHOWN else ""
             warnings.append(f"{name} : lisibilité, {text} : {', '.join(items[:SHOWN])}{more}")
-    return bool(long or crossing or hidden)
+    return bool(long or crossing or hidden or flat)
 
 
 def check_page(name: str, model: ET.Element, errors: list, warnings: list) -> int:

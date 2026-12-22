@@ -961,6 +961,10 @@
                         "type": "boolean",
                         "description": "Étape facultative : à sa porte, l'utilisateur choisit de la faire (start) ou de la sauter (skip, avec ses mots)."
                       },
+                      "on_request": {
+                        "type": "boolean",
+                        "description": "Étape facultative faite seulement si l'utilisateur l'a demandée : l'agent la saute sans lui poser la question."
+                      },
                       "phase": {
                         "enum": [
                           "lecture",

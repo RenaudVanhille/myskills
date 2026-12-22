@@ -166,7 +166,7 @@ flowchart TD
 
 | Skill | Rôle |
 | --- | --- |
-| `solution-estimate` | Charge, planning de charge, coût IA du développement, fourchettes |
+| `solution-estimate` | Charge, planning de charge, coût IA du développement, fourchettes, scénarios de solution comparés |
 | `cloud-cost` | Coût de fonctionnement cloud mensuel des options |
 | `risk-register` | Registre des risques chiffrés, matrice et provision pour risques du chiffrage |
 
