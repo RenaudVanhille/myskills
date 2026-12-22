@@ -137,8 +137,10 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
 - Outils au strict nécessaire, aucun accès web **(vérifiée)**, sauf un agent
   de recherche (`access: web` dans son contrat, aujourd'hui
   `product-scout`) : le web est alors son seul outil, sans fichiers,
-  commandes ni skills **(vérifiée)**, et son appelant ne lui donne qu'une
-  fiche contrôlée par un script, jamais un contenu du client. Commandes
+  commandes ni skills **(vérifiée)**. Son appelant ne lui donne qu'une fiche
+  produite et contrôlée par un script de son contrat (champ `brief` du
+  rapport) **(vérifiée)**, relue par l'utilisateur ; sa réponse est contrôlée
+  et neutralisée par le même script. Commandes
   shell autorisées : champ `commands` de l'agent source, plus la lecture
   commune (`READ_ALLOW`, `READ_DENY` de `scripts/agents_lib.py`).
 - **Niveaux** : chaque skill, agent et étape de workflow déclare son `level`
@@ -166,7 +168,9 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   tiers ; un modèle local (Ollama) est permis ; tout autre fournisseur de
   modèle est un tiers.
 - **Non négociable** : aucun document, même en partie, ne part ailleurs que
-  vers les modèles du harness. Un modèle local ne vient que d'une source de
+  vers les modèles du harness. Une recherche web atteint un moteur tiers :
+  seuls des mots généraux du marché y vont, jamais un titre d'exigence, un
+  extrait ou un nom du client. Un modèle local ne vient que d'une source de
   `shared/model-sources.json` (hôte autorisé, révision épinglée, SHA-256,
   entrée ajoutée par `scripts/pin_model.py`), par `model_store.py`
   (`check-prerequisites`). Un script qui lit un document avec une

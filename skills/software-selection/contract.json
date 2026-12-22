@@ -474,13 +474,14 @@
     },
     {
       "name": "shortlist_build.py",
-      "role": "Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (refusée si elle contient un terme du client), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.",
-      "usage": "uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema",
+      "role": "Avec --draft, tire les critères de tri du catalogue d'exigences ; sinon écrit la fiche de recherche (libellés génériques et numéros de critères, refusée si elle contient un terme du client), lit la réponse de l'agent web (--answer), contrôle source et date des candidats confirmés, écarte ceux qui ratent un critère éliminatoire et rend les produits à comparer ; aucun accès au web.",
+      "usage": "uv run scripts/shortlist_build.py candidats.json --draft --requirements exigences.json [--title TITRE] | candidats.json [--answer reponse.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] | --schema",
       "options": {
         "candidats.json": "présélection : catégorie, critères, candidats",
         "--draft": "écrit le brouillon, jamais par-dessus un fichier existant",
         "--requirements": "avec --draft : catalogue d'exigences",
         "--title": "avec --draft : titre de la présélection",
+        "--answer": "réponse de product-scout (JSON) : candidats contrôlés, neutralisés et ajoutés à candidats.json, critères rendus à leur identifiant",
         "--today": "date du jour, pour l'âge des vérifications (défaut : aujourd'hui)",
         "--out-dir": "dossier du fichier produit (défaut : celui du .json ; depuis donnees/, le .md va à la racine du workflow)",
         "--schema": "affiche le schéma JSON de la présélection sur une ligne, puis s'arrête"
@@ -557,6 +558,15 @@
                       "eliminatoire",
                       "souhaite"
                     ]
+                  },
+                  "search": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "critère en mots généraux du marché : seul texte du critère qui sort"
+                  },
+                  "from_requirement": {
+                    "type": "boolean",
+                    "description": "écrit par --draft : label est le titre d'une exigence, search ne le recopie pas"
                   }
                 }
               }
@@ -651,7 +661,7 @@
             },
             "brief": {
               "type": "object",
-              "description": "seul contenu à donner à product-scout : catégorie, date, recherches, critères"
+              "description": "seul contenu à donner à product-scout, après relecture par l'utilisateur : catégorie, date, recherches, critères numérotés"
             },
             "retained": {
               "type": "array",
@@ -698,7 +708,7 @@
       },
       "exit_codes": {
         "0": "brouillon, fiche ou présélection écrite",
-        "1": "description invalide ou laissée au brouillon, terme du client dans la fiche de recherche (recherches et critères), candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit"
+        "1": "description invalide ou laissée au brouillon, critère sans libellé générique, terme du client dans la fiche de recherche, réponse de l'agent web mal formée, candidat du web sans adresse https, candidat confirmé sans source ; aucun fichier produit"
       }
     }
   ],
@@ -714,7 +724,7 @@
     {
       "to": "product-scout",
       "kind": "agent",
-      "when": "la présélection a besoin de candidats du marché : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre"
+      "when": "la présélection a besoin de candidats du marché et l'utilisateur a relu la fiche : le lancer en sous-agent avec le champ brief du rapport de shortlist_build.py, et rien d'autre"
     },
     {
       "to": "requirements-catalog",

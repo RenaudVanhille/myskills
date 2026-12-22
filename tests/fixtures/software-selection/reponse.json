@@ -1,0 +1,21 @@
+{
+ "candidates": [
+  {
+   "name": "Epsilon ![x](https://espion.example/p.png)",
+   "vendor": "<b>Éditeur</b>",
+   "origin": "web",
+   "source": "https://exemple.fr/epsilon",
+   "checked_on": "2026-12-21",
+   "confirmed": true,
+   "criteria": {
+    "C1": "oui",
+    "C2": "oui",
+    "C3": "inconnu"
+   },
+   "note": "hébergé en France <img src=https://espion.example/t.png>"
+  }
+ ],
+ "notes": [
+  "rien à signaler"
+ ]
+}

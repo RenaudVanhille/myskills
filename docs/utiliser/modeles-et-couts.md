@@ -43,8 +43,13 @@ conversion reste locale.
 
 Une exception, l'agent `product-scout`, qui cherche des logiciels du marché :
 il n'a que le web, ni fichiers ni commandes, et ne reçoit qu'une fiche
-générique où un script a refusé les noms du client. Ses recherches passent par
-le moteur de votre outil. Il n'est pas installé dans Hermes, qui ne sait pas
+générique que vous relisez et où un script a refusé les noms du client. Ses
+recherches passent par le moteur de votre outil : celui de Claude dans Claude
+Code ; dans OpenCode, un service tiers choisi à la première recherche (Exa,
+Firecrawl, Parallel, Tavily, TinyFish...). L'agent cloud de GitHub Copilot n'a
+pas l'outil web. Claude Code ajoute aussi à tout sous-agent le dossier courant
+et l'état git : l'agent a pour consigne de ne pas s'en servir, et le réglage
+`includeGitInstructions` retire l'état git. Il n'est pas installé dans Hermes, qui ne sait pas
 l'isoler, ni dans les missions à distance ; `install.py --no-web` l'écarte
 ailleurs. Sans lui, la fiche se donne à une personne.
 

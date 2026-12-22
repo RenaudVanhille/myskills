@@ -12,17 +12,20 @@
   {
    "id": "HEB",
    "label": "Données hébergées dans l'Union européenne",
-   "kind": "eliminatoire"
+   "kind": "eliminatoire",
+   "search": "données hébergées dans l'Union européenne"
   },
   {
    "id": "EF-002",
    "label": "Signer en ligne",
-   "kind": "eliminatoire"
+   "kind": "eliminatoire",
+   "search": "signature électronique en ligne"
   },
   {
    "id": "EF-001",
    "label": "Créer un dossier",
-   "kind": "souhaite"
+   "kind": "souhaite",
+   "search": "création de dossiers"
   }
  ],
  "candidates": [
