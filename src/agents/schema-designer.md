@@ -73,7 +73,8 @@ workflow, la commande les trace aussi au journal.
    description JSON courte (ou passe l'inventaire CSV tel quel pour un POS)
    et construis le fichier avec le script du skill (`drawio_build.py`,
    `excalidraw_build.py`, `pos_build.py`, `cloud_build.py`), jusqu'à zéro
-   erreur ; jamais de XML à la main. Pour modifier un `.drawio` existant,
+   erreur ; jamais de XML à la main. Ne donne aucune position ni `layout` :
+   le script place les formes d'après les flux, que tu décris tous. Pour modifier un `.drawio` existant,
    `drawio_read.py` en tire la description, que tu édites avant de
    reconstruire. Pour un
    schéma cloud AWS, Azure ou GCP, lance aussi `wa_check.py --scope

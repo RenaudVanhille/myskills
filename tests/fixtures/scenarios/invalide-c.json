@@ -1,0 +1,111 @@
+{
+ "title": "Scénario B : progiciel",
+ "option": "B",
+ "horizon": 3,
+ "rates": {
+  "chef-de-projet": 850,
+  "architecte": 950,
+  "developpeur": 650,
+  "testeur": 550
+ },
+ "work": [
+  {
+   "id": "L1",
+   "name": "Cadrage",
+   "phase": "cadrages",
+   "effort": {
+    "architecte": [
+     4,
+     5,
+     8
+    ]
+   }
+  },
+  {
+   "id": "L2",
+   "name": "Paramétrage du module portail",
+   "phase": "integration",
+   "component": "module",
+   "effort": {
+    "developpeur": [
+     15,
+     20,
+     35
+    ]
+   }
+  },
+  {
+   "id": "L3",
+   "name": "Connecteur vers l'outil de gestion",
+   "phase": "integration",
+   "component": "gestion",
+   "refs": [
+    "EF-003"
+   ],
+   "effort": {
+    "developpeur": [
+     10,
+     14,
+     20
+    ]
+   }
+  },
+  {
+   "id": "L4",
+   "name": "Recette",
+   "phase": "tests",
+   "effort": {
+    "testeur": [
+     8,
+     10,
+     15
+    ]
+   }
+  }
+ ],
+ "overheads": [
+  {
+   "id": "P1",
+   "name": "Pilotage",
+   "percent": 12,
+   "profile": "chef-de-projet"
+  }
+ ],
+ "contingency": 15,
+ "infra": [
+  {
+   "id": "I1",
+   "name": "Abonnement au module",
+   "component": "module",
+   "kind": "licence",
+   "unit_cost": 60000,
+   "period": "an",
+   "basis": "hypothèse : tarif public de l'éditeur, 2026"
+  }
+ ],
+ "run": [
+  {
+   "id": "R1",
+   "name": "Maintenance corrective et évolutive",
+   "percent_of_build": 15
+  },
+  {
+   "id": "R2",
+   "name": "Exploitation",
+   "profile": "developpeur",
+   "days_per_year": 24
+  }
+ ],
+ "budget": {
+  "monthly": 8000,
+  "refs": [
+   "ENF-005"
+  ]
+ },
+ "assumptions": [
+  "L'éditeur livre le module en version standard."
+ ],
+ "exclusions": [
+  "Développements spécifiques chez l'éditeur."
+ ]
+}
