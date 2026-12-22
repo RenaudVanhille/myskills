@@ -741,13 +741,13 @@
   {
    "name": "regulatory-compliance",
    "level": "moyen",
-   "description": "Conformité réglementaire d'une solution à DORA (résilience opérationnelle numérique du secteur financier) et NIS2 (cybersécurité des entités essentielles et importantes) : grille des obligations article par article, rapprochée des exigences, des menaces et des preuves, taux de couverture et plan d'actions des écarts.",
+   "description": "Conformité réglementaire européenne d'une solution : DORA (secteur financier), NIS2 (cybersécurité des entités essentielles et importantes), Data Act (données et changement de fournisseur cloud), Cyber Resilience Act (produits numériques), directive accessibilité et PCI DSS (paiement par carte).",
    "inputs": [
     "Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft",
-    "Référentiels (references/referentiels.json) : obligations résumées de DORA (règlement (UE) 2022/2554) et de NIS2 (directive (UE) 2022/2555), article par article, avec des mots-clés pour les indices du brouillon",
+    "Référentiels (references/referentiels.json) : obligations résumées de DORA, de NIS2, du Data Act, du Cyber Resilience Act, de la directive accessibilité (UE) 2019/882 et numéros d'exigence de PCI DSS, avec des mots-clés pour les indices du brouillon",
     "Facultatif : exigences.json (requirements-catalog) pour les indices et les preuves, <sujet>.threats.json (threat-model) pour les preuves par menace"
    ],
-   "match": "Conformité réglementaire d'une solution à DORA (résilience opérationnelle numérique du secteur financier) et NIS2 (cybersécurité des entités essentielles et importantes) : grille des obligations article par article, rapprochée des exigences, des menaces et des preuves, taux de couverture et plan d'actions des écarts. À utiliser pour une matrice de conformité DORA ou NIS2, pour une banque, une assurance ou une entité régulée, ou pour une exigence réglementaire d'appel d'offres."
+   "match": "Conformité réglementaire européenne d'une solution : DORA (secteur financier), NIS2 (cybersécurité des entités essentielles et importantes), Data Act (données et changement de fournisseur cloud), Cyber Resilience Act (produits numériques), directive accessibilité et PCI DSS (paiement par carte). Grille des obligations rapprochée des exigences, des menaces et des preuves, couverture et plan d'actions des écarts. À utiliser pour une matrice de conformité à l'un de ces textes ou une exigence réglementaire d'appel d'offres ; le RGPD relève de data-protection."
   },
   {
    "name": "requirements-catalog",

@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""Contrôle la conformité d'une solution à DORA et NIS2 : couverture des obligations, preuves, écarts.
+"""Contrôle la conformité d'une solution à DORA, NIS2, Data Act, CRA, accessibilité ou PCI DSS : couverture des obligations, preuves, écarts.
 
 Le modèle juge chaque obligation dans `reglementaire.json` (statut, raison,
 preuves) ; le script, et non le modèle :

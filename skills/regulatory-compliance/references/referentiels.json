@@ -1,6 +1,6 @@
 {
- "_source": "Libellés résumés, non officiels, des obligations du règlement (UE) 2022/2554 (DORA, applicable depuis le 17 janvier 2025) et de la directive (UE) 2022/2555 (NIS2), textes publiés au Journal officiel de l'Union européenne (EUR-Lex, réutilisation libre). Les actes délégués et normes techniques (RTS, ITS) et la transposition nationale de NIS2 précisent ces obligations : à vérifier pour chaque mission. Mots-clés : indices pour le brouillon, jamais une preuve.",
- "date": "2026-12-20",
+ "_source": "Libellés résumés, non officiels, tirés des textes publiés au Journal officiel de l'Union européenne (EUR-Lex, réutilisation libre) : règlements (UE) 2022/2554 (DORA), 2023/2854 (Data Act), 2024/2847 (Cyber Resilience Act), directives (UE) 2022/2555 (NIS2) et 2019/882 (accessibilité). PCI DSS : numéros d'exigence et résumés maison, sans texte de la norme. Les actes délégués et la transposition nationale précisent ces obligations : à vérifier pour chaque mission. Mots-clés : indices pour le brouillon, jamais une preuve.",
+ "date": "2026-12-21",
  "frameworks": {
   "dora": {
    "name": "DORA, règlement (UE) 2022/2554",
@@ -150,7 +150,7 @@
   },
   "nis2": {
    "name": "NIS2, directive (UE) 2022/2555",
-   "scope": "entités essentielles et importantes des secteurs listés en annexe de la directive, selon la transposition nationale",
+   "scope": "entités essentielles et importantes des secteurs listés en annexe de la directive, selon la transposition nationale (en France, loi sur la résilience adoptée définitivement le 15 décembre 2026 : promulgation, décrets et référentiel de l'ANSSI à vérifier à la date de la mission)",
    "controls": [
     {
      "id": "NIS2-20",
@@ -235,6 +235,338 @@
      "chapter": "Obligations d'information",
      "obligation": "Notification des incidents importants au CSIRT ou à l'autorité : alerte précoce sous 24 heures, notification sous 72 heures, rapport final sous un mois",
      "keywords": "notification|signalement|declaration|alerte"
+    }
+   ]
+  },
+  "data-act": {
+   "name": "Data Act, règlement (UE) 2023/2854",
+   "scope": "fabricants de produits connectés et fournisseurs de services liés, détenteurs de données, fournisseurs de services de traitement de données (cloud, dont SaaS) et leurs clients dans l'Union ; applicable depuis le 12 septembre 2025 (une modification est en négociation : l'omnibus numérique)",
+   "controls": [
+    {
+     "id": "DATA-3",
+     "article": "Art. 3",
+     "chapter": "Données des produits connectés",
+     "obligation": "Conception du produit et du service lié pour que l'utilisateur accède facilement, gratuitement et de façon sûre à ses données ; information avant le contrat",
+     "keywords": "acces aux donnees|export|objet connecte|capteur|iot"
+    },
+    {
+     "id": "DATA-4",
+     "article": "Art. 4",
+     "chapter": "Données des produits connectés",
+     "obligation": "Accès de l'utilisateur aux données facilement disponibles, sans retard et dans un format structuré ; usage par le détenteur limité au contrat",
+     "keywords": "acces aux donnees|export|portabil|format"
+    },
+    {
+     "id": "DATA-5",
+     "article": "Art. 5",
+     "chapter": "Données des produits connectés",
+     "obligation": "Partage des données avec un tiers à la demande de l'utilisateur",
+     "keywords": "tiers|partage|api|portabil"
+    },
+    {
+     "id": "DATA-8",
+     "article": "Art. 8",
+     "chapter": "Partage entre entreprises",
+     "obligation": "Conditions équitables, raisonnables, non discriminatoires et transparentes quand le partage est obligatoire",
+     "keywords": "partage|tarif|contrat|licence"
+    },
+    {
+     "id": "DATA-13",
+     "article": "Art. 13",
+     "chapter": "Clauses abusives",
+     "obligation": "Aucune clause abusive imposée unilatéralement sur l'accès aux données, leur usage ou la responsabilité",
+     "keywords": "clause|contrat|responsabilite"
+    },
+    {
+     "id": "DATA-14",
+     "article": "Art. 14",
+     "chapter": "Demandes des autorités publiques",
+     "obligation": "Mise à disposition de données à un organisme public qui justifie d'un besoin exceptionnel",
+     "keywords": "autorite|urgence|requisition"
+    },
+    {
+     "id": "DATA-23",
+     "article": "Art. 23",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Aucun obstacle au changement de fournisseur de traitement de données ni au retour sur site",
+     "keywords": "reversib|sortie|changement de fournisseur|portabil|verrouillage"
+    },
+    {
+     "id": "DATA-25",
+     "article": "Art. 25",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Clauses écrites de changement : préavis de deux mois au plus, transition de 30 jours au plus sauf impossibilité technique justifiée, assistance, continuité, récupération puis effacement des données",
+     "keywords": "reversib|sortie|preavis|contrat|efface|restitution"
+    },
+    {
+     "id": "DATA-26",
+     "article": "Art. 26",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Information sur les procédures de changement et registre en ligne des formats, structures de données et normes",
+     "keywords": "reversib|format|documentation|export"
+    },
+    {
+     "id": "DATA-28",
+     "article": "Art. 28",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Transparence sur le pays dont relève l'infrastructure et sur les mesures contre l'accès de gouvernements tiers",
+     "keywords": "localisation|hebergement|souverain|juridiction"
+    },
+    {
+     "id": "DATA-29",
+     "article": "Art. 29",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Frais de changement limités aux coûts directs, puis supprimés à compter du 12 janvier 2027",
+     "keywords": "frais|cout|sortie|transfert"
+    },
+    {
+     "id": "DATA-30",
+     "article": "Art. 30",
+     "chapter": "Changement de fournisseur",
+     "obligation": "Équivalence fonctionnelle facilitée pour l'infrastructure ; interfaces ouvertes et export lisible par machine pour les autres services",
+     "keywords": "interface|api|export|standard|interoperab"
+    },
+    {
+     "id": "DATA-32",
+     "article": "Art. 32",
+     "chapter": "Accès de gouvernements tiers",
+     "obligation": "Mesures techniques, organisationnelles et juridiques contre l'accès illicite de gouvernements tiers aux données non personnelles détenues dans l'Union",
+     "keywords": "souverain|extraterritorial|chiffr|localisation|juridiction"
+    }
+   ]
+  },
+  "cra": {
+   "name": "Cyber Resilience Act, règlement (UE) 2024/2847",
+   "scope": "fabricants, importateurs et distributeurs de produits comportant des éléments numériques mis sur le marché de l'Union, traitement de données à distance du produit compris ; notifications (art. 14) depuis le 11 septembre 2026, autres obligations au 11 décembre 2027 ; un service en ligne qui n'est pas lié à un produit relève plutôt de NIS2 : à qualifier",
+   "controls": [
+    {
+     "id": "CRA-13-1",
+     "article": "Art. 13 et annexe I, partie I",
+     "chapter": "Sécurité du produit",
+     "obligation": "Conception, développement et production conformes aux exigences essentielles, sur la base d'une évaluation des risques documentée et tenue à jour",
+     "keywords": "risque|securite des la conception|developpement securise"
+    },
+    {
+     "id": "CRA-13-2",
+     "article": "Annexe I, partie I",
+     "chapter": "Sécurité du produit",
+     "obligation": "Mise sur le marché sans vulnérabilité exploitable connue et avec une configuration sécurisée par défaut",
+     "keywords": "vulnerab|configuration|durciss|par defaut"
+    },
+    {
+     "id": "CRA-13-3",
+     "article": "Annexe I, partie I",
+     "chapter": "Sécurité du produit",
+     "obligation": "Contrôle des accès, confidentialité, intégrité, minimisation des données, disponibilité et journalisation",
+     "keywords": "acces|authentif|chiffr|integrit|journal|disponib"
+    },
+    {
+     "id": "CRA-13-4",
+     "article": "Art. 13, composants tiers",
+     "chapter": "Sécurité du produit",
+     "obligation": "Diligence sur les composants tiers intégrés, logiciels libres compris",
+     "keywords": "composant|bibliotheque|open source|logiciel libre|dependance"
+    },
+    {
+     "id": "CRA-13-5",
+     "article": "Annexe I, partie II",
+     "chapter": "Gestion des vulnérabilités",
+     "obligation": "Inventaire des composants (SBOM) dans un format courant et lisible par machine",
+     "keywords": "sbom|inventaire|composant|dependance"
+    },
+    {
+     "id": "CRA-13-6",
+     "article": "Annexe I, partie II",
+     "chapter": "Gestion des vulnérabilités",
+     "obligation": "Correction sans retard, mises à jour de sécurité sûres et gratuites, politique de divulgation coordonnée, contact de signalement",
+     "keywords": "correctif|mise a jour|vulnerab|divulgation"
+    },
+    {
+     "id": "CRA-13-7",
+     "article": "Art. 13, période d'assistance",
+     "chapter": "Gestion des vulnérabilités",
+     "obligation": "Période d'assistance annoncée, d'au moins cinq ans sauf durée d'usage plus courte",
+     "keywords": "support|maintenance|duree|fin de vie|obsolescence"
+    },
+    {
+     "id": "CRA-14",
+     "article": "Art. 14",
+     "chapter": "Notifications",
+     "obligation": "Notification des vulnérabilités activement exploitées et des incidents graves : alerte sous 24 heures, notification sous 72 heures, puis rapport final",
+     "keywords": "notification|signalement|incident|alerte"
+    },
+    {
+     "id": "CRA-19",
+     "article": "Art. 19 et 20",
+     "chapter": "Importateurs et distributeurs",
+     "obligation": "Vérification de la conformité, du marquage et de la documentation avant la mise à disposition",
+     "keywords": "import|distribut|revend"
+    },
+    {
+     "id": "CRA-24",
+     "article": "Art. 24",
+     "chapter": "Logiciels libres",
+     "obligation": "Pour un intendant de logiciels ouverts : politique de cybersécurité et coopération avec les autorités",
+     "keywords": "open source|logiciel libre|fondation"
+    },
+    {
+     "id": "CRA-28",
+     "article": "Art. 28 et 30",
+     "chapter": "Conformité",
+     "obligation": "Déclaration UE de conformité et marquage CE",
+     "keywords": "marquage|declaration de conformite"
+    },
+    {
+     "id": "CRA-31",
+     "article": "Art. 31",
+     "chapter": "Conformité",
+     "obligation": "Documentation technique établie avant la mise sur le marché et tenue à jour",
+     "keywords": "documentation|dossier technique"
+    },
+    {
+     "id": "CRA-32",
+     "article": "Art. 32",
+     "chapter": "Conformité",
+     "obligation": "Procédure d'évaluation de la conformité selon la classe du produit (par défaut, important, critique)",
+     "keywords": "evaluation|certification|organisme notifie"
+    }
+   ]
+  },
+  "accessibilite": {
+   "name": "Accessibilité des produits et services, directive (UE) 2019/882",
+   "scope": "fournisseurs de services aux consommateurs (commerce électronique, banque, communications, livres numériques, éléments des services de transport de voyageurs) et de certains produits (terminaux de paiement, distributeurs, bornes interactives) ; applicable depuis le 28 juin 2025, avec des périodes transitoires, selon la transposition nationale ; microentreprises de services exemptées ; l'audit de pages web relève du skill accessibility-audit",
+   "controls": [
+    {
+     "id": "EAA-4",
+     "article": "Art. 4 et annexe I",
+     "chapter": "Exigences d'accessibilité",
+     "obligation": "Service, site et application mobile perceptibles, utilisables, compréhensibles et robustes",
+     "keywords": "accessib|rgaa|wcag|handicap"
+    },
+    {
+     "id": "EAA-4b",
+     "article": "Annexe I, produits",
+     "chapter": "Exigences d'accessibilité",
+     "obligation": "Terminaux en libre-service et bornes utilisables par plusieurs canaux sensoriels",
+     "keywords": "borne|terminal|distributeur|automate"
+    },
+    {
+     "id": "EAA-4c",
+     "article": "Annexe I, services",
+     "chapter": "Exigences d'accessibilité",
+     "obligation": "Informations sur le service et documents électroniques accessibles, services d'assistance compris",
+     "keywords": "document|information|support|assistance"
+    },
+    {
+     "id": "EAA-4d",
+     "article": "Annexe I, exigences propres au service",
+     "chapter": "Exigences d'accessibilité",
+     "obligation": "Identification, sécurité, paiement, billets et informations en temps réel accessibles selon le type de service",
+     "keywords": "paiement|authentif|billet|temps reel|signature"
+    },
+    {
+     "id": "EAA-13",
+     "article": "Art. 13 et annexe V",
+     "chapter": "Obligations du prestataire",
+     "obligation": "Conformité du service démontrée et expliquée au public, tenue dans la durée, non-conformités corrigées et signalées",
+     "keywords": "declaration|conformite|publication"
+    },
+    {
+     "id": "EAA-14",
+     "article": "Art. 14",
+     "chapter": "Exceptions",
+     "obligation": "Modification fondamentale ou charge disproportionnée évaluée, documentée et réévaluée",
+     "keywords": "derogation|charge disproportionnee|exemption"
+    }
+   ]
+  },
+  "pci-dss": {
+   "name": "PCI DSS 4.0.1",
+   "scope": "toute organisation qui stocke, traite ou transmet des données de carte de paiement, ou qui peut agir sur leur sécurité ; norme contractuelle du PCI SSC, pas un texte de loi : numéros d'exigence seulement, le texte officiel fait foi ; le périmètre se réduit en confiant la saisie de la carte à un prestataire certifié",
+   "controls": [
+    {
+     "id": "PCI-1",
+     "article": "Exigence 1",
+     "chapter": "Réseau",
+     "obligation": "Filtrage et cloisonnement du réseau autour des données de carte",
+     "keywords": "reseau|pare-feu|cloisonn|segment"
+    },
+    {
+     "id": "PCI-2",
+     "article": "Exigence 2",
+     "chapter": "Réseau",
+     "obligation": "Configurations durcies, aucun réglage d'usine",
+     "keywords": "configuration|durciss|par defaut"
+    },
+    {
+     "id": "PCI-3",
+     "article": "Exigence 3",
+     "chapter": "Données de carte",
+     "obligation": "Données de carte stockées réduites au nécessaire et protégées",
+     "keywords": "carte|stock|chiffr|tokeni|conservation"
+    },
+    {
+     "id": "PCI-4",
+     "article": "Exigence 4",
+     "chapter": "Données de carte",
+     "obligation": "Chiffrement fort des transmissions",
+     "keywords": "chiffr|tls|transmission"
+    },
+    {
+     "id": "PCI-5",
+     "article": "Exigence 5",
+     "chapter": "Vulnérabilités",
+     "obligation": "Protection contre les logiciels malveillants",
+     "keywords": "antivirus|malveillant|edr"
+    },
+    {
+     "id": "PCI-6",
+     "article": "Exigence 6",
+     "chapter": "Vulnérabilités",
+     "obligation": "Développement et maintenance sécurisés, scripts des pages de paiement maîtrisés",
+     "keywords": "developpement|correctif|page de paiement|script"
+    },
+    {
+     "id": "PCI-7",
+     "article": "Exigence 7",
+     "chapter": "Accès",
+     "obligation": "Accès limités au besoin d'en connaître",
+     "keywords": "acces|habilitation|droits"
+    },
+    {
+     "id": "PCI-8",
+     "article": "Exigence 8",
+     "chapter": "Accès",
+     "obligation": "Identification de chacun et authentification à plusieurs facteurs",
+     "keywords": "authentif|mfa|identif"
+    },
+    {
+     "id": "PCI-9",
+     "article": "Exigence 9",
+     "chapter": "Accès",
+     "obligation": "Accès physique aux données de carte limité",
+     "keywords": "physique|locaux|terminal"
+    },
+    {
+     "id": "PCI-10",
+     "article": "Exigence 10",
+     "chapter": "Surveillance",
+     "obligation": "Accès et actions journalisés et surveillés",
+     "keywords": "journal|log|supervision|trace"
+    },
+    {
+     "id": "PCI-11",
+     "article": "Exigence 11",
+     "chapter": "Surveillance",
+     "obligation": "Tests de sécurité réguliers : analyses, intrusion, détection de modification",
+     "keywords": "intrusion|vulnerab|test"
+    },
+    {
+     "id": "PCI-12",
+     "article": "Exigence 12",
+     "chapter": "Organisation",
+     "obligation": "Politique de sécurité, périmètre revu, prestataires suivis, réponse aux incidents",
+     "keywords": "politique|prestataire|incident|formation"
     }
    ]
   }

@@ -160,7 +160,7 @@ flowchart TD
 | `well-architected-review` | Revue Well-Architected AWS, Azure, Google Cloud |
 | `data-protection` | RGPD : registre des traitements et analyse d'impact (AIPD) |
 | `ecodesign-review` | Écoconception RGESN 2024 : déclaration, plan d'actions, empreinte carbone des options |
-| `regulatory-compliance` | Conformité DORA et NIS2 : obligations, preuves, couverture, plan d'actions |
+| `regulatory-compliance` | Conformité DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS : obligations, preuves, couverture, plan d'actions |
 
 ### Chiffrage
 
