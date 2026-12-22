@@ -25,6 +25,7 @@ Chiffre une solution à partir du catalogue d'exigences et de l'option d'archite
 - chiffrage.charges.md et chiffrage.charges.csv : plan de charge sans montant (tâche, complexité, jours, heures, par hypothèse) ; seuls produits sans taux journaliers
 - chiffrage.ia.json : coût IA du développement (jetons des agents, en dollars et dans la devise, médiane et fourchette P10-P90 par hypothèse et par lot, fiabilité), relu par le script, repris par spec-pack
 - chiffrage.parcours.json (avec journeys) : coût par parcours utilisateur, poste par poste avec ses références, somme égale à la réalisation, relu par le script ; repris par journeys_view.py en restitution
+- Si plusieurs scénarios sont demandés, scenario-&lt;id&gt;.json, scenarios.md et le détail de chacun dans scenarios/ : comparaison chiffrée des options
 - Si demandé, risques.json, risques.md et risques.provision.json : registre des risques, matrice et provision (P80) à comparer à contingency
 
 ## Ne fait jamais
