@@ -1,7 +1,7 @@
 {
   "name": "avant-vente",
   "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
+  "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, questions au client avant leur date limite, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, contrôle de l'offre avant envoi, puis support de soutenance ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "le POS du SI (plan d'occupation des sols : JSON ou CSV d'urbanization-map, ou note avec son tableau), s'il n'est ni dans documents/ ni dans le vault ; sans POS, l'hypothèse se note au journal à l'étape architectures"
@@ -146,6 +146,46 @@
       "after": [
         "documents"
       ]
+    },
+    {
+      "id": "questions",
+      "phase": "cadrage",
+      "label": "Questions au client",
+      "level": "moyen",
+      "after": [
+        "exigences",
+        "depouillement"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si la date limite des questions n'est pas passée (dépouillement) et qu'une réponse changerait la solution ou le prix"
+      },
+      "skills": [
+        "tender-response"
+      ],
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/ao.json"
+      ],
+      "deliverables": [
+        "donnees/questions.json",
+        "questions-a-envoyer.md"
+      ],
+      "checks": [
+        "tender-response : assumptions.py donnees/questions.json --questions --draft, puis assumptions.py donnees/questions.json --questions : zéro erreur ; jours restants (deadline) lus dans le rapport"
+      ],
+      "run": [
+        {
+          "skill": "tender-response",
+          "script": "assumptions.py",
+          "args": [
+            "donnees/questions.json",
+            "--questions"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, dès les exigences validées pour tenir la date limite des questions : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots) ; date passée, sauter. Le brouillon reprend les questions des exigences, du journal et les clauses à risque haut ; reformuler chacune pour l'acheteur, garder celles dont la réponse change la solution, le prix ou un engagement, sans dévoiler la stratégie de l'offre (les questions et leurs réponses sont souvent publiées à tous les candidats). À la revue, donner d'abord les jours restants : l'utilisateur envoie questions-a-envoyer.md lui-même. Le travail continue sans attendre, sur des hypothèses notées au journal. Les réponses de l'acheteur se déposent dans documents/ : retour sur l'étape documents, puis reprise des seules étapes touchées ; dans donnees/questions.json, la question passe à repondue avec sa réponse. Le registre reprend ce fichier."
     },
     {
       "id": "dimensionnement",
@@ -894,7 +934,8 @@
         "phases",
         "progiciel",
         "reprise",
-        "solution-ia"
+        "solution-ia",
+        "exploitation"
       ],
       "facultative": true,
       "auto": {
@@ -916,6 +957,8 @@
         "donnees/progiciels.json",
         "donnees/reprise.json",
         "donnees/ia.json",
+        "donnees/exploitation.json",
+        "donnees/reversibilite.json",
         "donnees/scenario-*.json"
       ],
       "deliverables": [
@@ -975,7 +1018,7 @@
           "if": "donnees/scenario-*.json"
         }
       ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : une variante n'entre dans l'offre que si l'utilisateur la propose au client. Progiciel retenu, reprise de données et partie IA, si ces étapes sont faites, ont chacun leurs postes (licences, charge de reprise, coût mensuel du modèle), sans les compter deux fois."
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Si l'étape phases est faite, le brouillon reprend donnees/phases.json (releases) : chaque tâche va à la phase de ses exigences, release la fixe quand une tâche livre une seule phase ; le chiffrage donne alors la réalisation par phase (donnees/chiffrage.phases.json). Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. En avant-vente, solution-estimator est lancé au niveau de l'étape (moyen) : le brouillon et les lots des experts font le découpage, il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Le brouillon reprend les lots des étapes backend et maquettes faites : estimate_build.py donnees/chiffrage.json --draft --lots donnees/decoupage-back.lots.json [--lots donnees/decoupage.lots.json] ; le backend n'est redécoupé que si l'étape backend est sautée. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape scenarios est faite, le brouillon part du scénario retenu (--draft --option <option> --like donnees/scenario-<id>.json, avec les --lots des experts s'il y en a), sans redemander grille, taux, horizon ni budget ; le contrôle réécrit la comparaison avec le chiffrage final dans variantes.md, où les autres scénarios restent chiffrés. variantes.md est interne : une variante n'entre dans l'offre que si l'utilisateur la propose au client. Progiciel retenu, reprise de données, partie IA et exploitation, si ces étapes sont faites, ont chacun leurs postes (licences, charge de reprise, coût mensuel du modèle, astreinte, support et réversibilité), sans les compter deux fois ; estimate_build.py avertit d'une astreinte ou d'une réversibilité promise sans ligne."
     },
     {
       "id": "risques",
@@ -1192,6 +1235,7 @@
       "label": "Hypothèses, exclusions et questions",
       "level": "moyen",
       "after": [
+        "questions",
         "conformite",
         "chiffrage",
         "risques",
@@ -1203,6 +1247,7 @@
       ],
       "inputs": [
         "donnees/exigences.json",
+        "donnees/questions.json",
         "donnees/chiffrage.json",
         "donnees/ao.json",
         "donnees/risques.json",
@@ -1228,7 +1273,7 @@
           ]
         }
       ],
-      "instructions": "Le brouillon reprend les questions des exigences, les hypothèses et exclusions du chiffrage et du journal. Reformuler chaque question pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision."
+      "instructions": "Le brouillon reprend les questions déjà préparées (donnees/questions.json, avec statuts et réponses), celles apparues depuis dans les exigences et le journal, les hypothèses et exclusions du chiffrage et du journal ; les notes internes en sont écartées (internal), en retirer ce qui resterait interne : le registre va à l'acheteur. Reformuler chaque question nouvelle pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision."
     },
     {
       "id": "note-offre",
@@ -1407,58 +1452,6 @@
       "instructions": "Étape facultative, après le mémoire : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots) ; sans mémoire ni dépouillement, la sauter. La notation passe à tender-evaluator, dans un contexte neuf : seulement ao.json et le mémoire, sans dire comment l'offre a été écrite. Il ne modifie rien. À la revue, présenter la note estimée, la note atteignable et les trois améliorations qui rapportent le plus. Celles que l'utilisateur retient font l'objet d'un retour sur memoire (review --decision retour), puis le jury est repris une seule fois. En mode hypothèses, ne pas reprendre le mémoire : noter les améliorations proposées. Le jury blanc reste interne."
     },
     {
-      "id": "soutenance",
-      "phase": "restitution",
-      "label": "Support de soutenance",
-      "level": "simple",
-      "after": [
-        "memoire",
-        "note-offre"
-      ],
-      "facultative": true,
-      "auto": {
-        "choice": "agent",
-        "why": "à faire si le règlement prévoit une soutenance"
-      },
-      "skills": [
-        "architecture-deck"
-      ],
-      "inputs": [
-        "donnees/ao.json",
-        "memoire/*.md",
-        "donnees/synthese-offre.json",
-        "donnees/*.totaux.json",
-        "donnees/*.parcours.json",
-        "options.md",
-        "adr-architecture.md",
-        "schemas/*.png"
-      ],
-      "deliverables": [
-        "presentation.md"
-      ],
-      "checks": [
-        "architecture-deck : deck_build.py . --tender donnees/ao.json --readout donnees/synthese-offre*.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (note de l'offre en tête si elle existe, critères de notation et leur poids, une diapositive par critère noté tirée de memoire/, solution en annexe ; le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)"
-      ],
-      "run": [
-        {
-          "skill": "architecture-deck",
-          "script": "deck_build.py",
-          "args": [
-            ".",
-            "--tender",
-            "donnees/ao.json",
-            "--readout",
-            "donnees/synthese-offre*.json",
-            "--journeys",
-            "donnees/*.parcours.json",
-            "--totals",
-            "donnees/*.totaux.json"
-          ]
-        }
-      ],
-      "instructions": "Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json). Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit)."
-    },
-    {
       "id": "controle-offre",
       "phase": "restitution",
       "label": "Contrôle de l'offre avant envoi",
@@ -1467,8 +1460,7 @@
         "registre",
         "note-offre",
         "memoire",
-        "jury",
-        "soutenance"
+        "jury"
       ],
       "skills": [
         "tender-response"
@@ -1477,8 +1469,7 @@
         "donnees/ao.json",
         "donnees/*.totaux.json",
         "memoire-technique.md",
-        "note-offre.md",
-        "presentation.md"
+        "note-offre.md"
       ],
       "deliverables": [
         "controle-offre.md"
@@ -1498,7 +1489,73 @@
           ]
         }
       ],
-      "instructions": "Dernière étape, avant tout export ou envoi : le script relit mémoire, note et support contre le dépouillement et le chiffrage. Si l'utilisateur a préparé les fichiers des pièces à fournir, écrire d'abord donnees/remise.json (offer_check.py --schema : fichiers de chaque pièce, scenario offert) ; sinon les pièces hors mémoire sont signalées, à vérifier par lui. Une erreur dans un livrable validé se corrige par un retour sur son étape, jamais en le modifiant ici. Une erreur qui ne se corrige pas (date limite passée, par exemple) se présente à l'utilisateur ; s'il l'accepte, noter sa raison au journal (en mode hypothèses, l'hypothèse) puis journal.py submit : controle-offre.md garde le constat."
+      "instructions": "Dernière étape avant tout export ou envoi (le support de soutenance vient après, avec son propre contrôle) : le script relit mémoire et note contre le dépouillement et le chiffrage. Si l'utilisateur a préparé les fichiers des pièces à fournir, écrire d'abord donnees/remise.json (offer_check.py --schema : fichiers de chaque pièce, scenario offert) ; sinon les pièces hors mémoire sont signalées, à vérifier par lui. Une erreur dans un livrable validé se corrige par un retour sur son étape, jamais en le modifiant ici. Une erreur qui ne se corrige pas (date limite passée, par exemple) se présente à l'utilisateur ; s'il l'accepte, noter sa raison au journal (en mode hypothèses, l'hypothèse) puis journal.py submit : controle-offre.md garde le constat."
+    },
+    {
+      "id": "soutenance",
+      "phase": "restitution",
+      "label": "Support de soutenance",
+      "level": "simple",
+      "after": [
+        "memoire",
+        "note-offre",
+        "controle-offre"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le règlement prévoit une soutenance"
+      },
+      "skills": [
+        "architecture-deck",
+        "tender-response"
+      ],
+      "inputs": [
+        "donnees/ao.json",
+        "memoire/*.md",
+        "donnees/synthese-offre.json",
+        "donnees/*.totaux.json",
+        "donnees/*.parcours.json",
+        "options.md",
+        "adr-architecture.md",
+        "schemas/*.png"
+      ],
+      "deliverables": [
+        "presentation.md"
+      ],
+      "checks": [
+        "architecture-deck : deck_build.py . --tender donnees/ao.json --readout donnees/synthese-offre*.json --journeys donnees/*.parcours.json --totals donnees/*.totaux.json (note de l'offre en tête si elle existe, critères de notation et leur poids, une diapositive par critère noté tirée de memoire/, solution en annexe ; le .pptx passe ensuite par document-publisher, qui le délègue à l'agent externe concepteur-deck et vérifie le rendu)",
+        "tender-response : offer_check.py . --soutenance (critères, montants, liens et restes de brouillon du support) : zéro erreur"
+      ],
+      "run": [
+        {
+          "skill": "architecture-deck",
+          "script": "deck_build.py",
+          "args": [
+            ".",
+            "--tender",
+            "donnees/ao.json",
+            "--readout",
+            "donnees/synthese-offre*.json",
+            "--journeys",
+            "donnees/*.parcours.json",
+            "--totals",
+            "donnees/*.totaux.json"
+          ]
+        },
+        {
+          "skill": "tender-response",
+          "script": "offer_check.py",
+          "args": [
+            ".",
+            "--soutenance"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, quand le règlement prévoit une soutenance (date de nature soutenance dans donnees/ao.json) ; elle vient après le contrôle de l'offre, la soutenance suivant en général la remise. Le support se construit par le script à partir des seuls fichiers validés et ne se réécrit pas : la note de l'offre en tête si elle existe, les critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère tirée de sa section du mémoire, la solution en annexe. Un critère sans section du mémoire est signalé. Rien à écrire : démarrer, contrôler et soumettre en un appel (journal.py start DOSSIER soutenance --submit).",
+      "optional": [
+        "controle-soutenance.md"
+      ]
     }
   ]
 }

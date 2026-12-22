@@ -133,12 +133,13 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Réponse à un appel d'offres, des documents reçus à l'offre",
-   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, support de soutenance et contrôle de l'offre avant envoi ; une porte de revue par étape.",
+   "description": "Workflow d'avant-vente de l'agent architecture-workflow : documents du dossier de consultation en Markdown, dépouillement (dates limites, critères pondérés, pièces, clauses à risque) et qualification go / no-go menés en parallèle du catalogue d'exigences, questions au client avant leur date limite, référentiel du secteur, découpage en domaines et phases de livraison facultatifs, choix de progiciel facultatif, 2 ou 3 options de solution, leur chiffrage comparé en scénarios sur demande et la décision, puis reprise de données et partie IA facultatives, matrice de conformité, chiffrage de la solution et revue en parallèle, registre des risques et provision facultatifs, planning de réalisation facultatif (Gantt), registre des hypothèses et questions au client, écoconception facultative, mémoire technique dans l'ordre des critères, jury blanc facultatif, contrôle de l'offre avant envoi, puis support de soutenance ; une porte de revue par étape.",
    "stages": [
     "documents",
     "depouillement (facultative)",
     "qualification (facultative)",
     "exigences",
+    "questions (facultative)",
     "dimensionnement",
     "domaines (facultative)",
     "secteur (facultative)",
@@ -162,13 +163,13 @@
     "note-offre (facultative)",
     "memoire (facultative)",
     "jury (facultative)",
-    "soutenance (facultative)",
-    "controle-offre"
+    "controle-offre",
+    "soutenance (facultative)"
    ],
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Référentiel du secteur sector-reference Phases de livraison requirements-catalog Choix de progiciel software-selection Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Reprise des données data-migration Partie IA de la solution ai-solution Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Exploitation et réversibilité operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning et conduite du changement transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Support de soutenance architecture-deck Contrôle de l'offre avant envoi tender-response"
+   "match": "Documents en Markdown Dépouillement de l'appel d'offres tender-response Qualification go / no-go tender-response decision-log Catalogue des exigences requirements-catalog Questions au client tender-response Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design data-model Référentiel du secteur sector-reference Phases de livraison requirements-catalog Choix de progiciel software-selection Options d'architecture architecture-options urbanization-map well-architected-review Scénarios chiffrés Décision et schémas Reprise des données data-migration Partie IA de la solution ai-solution Maquettes d'écrans, revue UX et lots frontend Revue d'architecture Exploitation et réversibilité operations-dossier Découpage et lots backend Chiffrage de l'option retenue Registre des risques et provision Matrice de conformité tender-response Planning et conduite du changement transition-roadmap diagram-export Écoconception et empreinte carbone Hypothèses, exclusions et questions tender-response decision-log Note de synthèse de l'offre architecture-dossier Mémoire technique architecture-dossier tender-response Jury blanc Contrôle de l'offre avant envoi tender-response Support de soutenance architecture-deck tender-response"
   },
   {
    "name": "cadrage",

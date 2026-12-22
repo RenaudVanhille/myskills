@@ -2234,9 +2234,9 @@
       "outputs": [
         "ao.md : dépouillement (calendrier et échéances, critères pondérés, pièces à fournir à cocher, format de réponse, clauses à risque par niveau)",
         "conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)",
-        "questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre",
+        "questions-a-envoyer.md : premières questions au client, dès les exigences ; questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre",
         "qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal",
-        "controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne",
+        "controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne ; controle-soutenance.md : même contrôle du seul support",
         "jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi"
       ],
       "scripts": [

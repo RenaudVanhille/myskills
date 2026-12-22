@@ -52,7 +52,7 @@ Déposez vos documents dans `documents/` et dites-le à l'agent.
 ## 4. Lire `journal.md`
 
 `journal.md` s'ouvre sur « À faire maintenant », puis liste les étapes. Pour
-une avant-vente : 29 étapes, dont 22 facultatives que l'agent vous proposera
+une avant-vente : 30 étapes, dont 23 facultatives que l'agent vous proposera
 au fil de l'eau. Extrait au démarrage :
 
 ```text

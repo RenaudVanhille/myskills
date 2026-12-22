@@ -22,9 +22,9 @@ Prépare la réponse à un appel d'offres à partir du dossier de consultation e
 
 - ao.md : dépouillement (calendrier et échéances, critères pondérés, pièces à fournir à cocher, format de réponse, clauses à risque par niveau)
 - conformite.md, conformite.csv et conformite.xlsx : matrice de conformité (réponse par exigence, justification, composants, source)
-- questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre
+- questions-a-envoyer.md : premières questions au client, dès les exigences ; questions-client.md : questions à poser avant la date limite ; registre.md et registre.csv : hypothèses, exclusions, prérequis et réponses du client, à reprendre dans l'offre
 - qualification.md : grille notée, note sur 100, recommandation go / no-go et décision, tracée au journal
-- controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne
+- controle-offre.md : contrôle de l'offre avant envoi (critères notés traités, montants égaux au chiffrage, dates, liens, restes de brouillon, pièces à fournir), constats triés par gravité avec fichier et ligne ; controle-soutenance.md : même contrôle du seul support
 - jury-blanc.md : note technique estimée et atteignable, critères triés par points perdus, forces prouvées par citation, faiblesses, améliorations à faire avant l'envoi
 
 ## Scripts
@@ -71,7 +71,7 @@ Codes de sortie : 0 matrice écrite et relue (contradictions avec l'option en av
 Tient le registre des hypothèses, exclusions, prérequis et questions au client : nature tirée du préfixe, références vérifiées dans exigences.json et ao.json, réponse exigée d'une question répondue, questions à envoyer comptées avant la date limite du dépouillement ; écrit questions-client.md et le registre à reprendre dans l'offre (Markdown, CSV relu) ; avec --draft, écrit d'abord le registre depuis exigences.json, chiffrage.json et le journal.
 
 ```text
-uv run scripts/assumptions.py registre.json [--out-dir DOSSIER] [--today AAAA-MM-JJ] | registre.json --draft | --schema
+uv run scripts/assumptions.py registre.json [--out-dir DOSSIER] [--today AAAA-MM-JJ] | registre.json --draft | questions.json --questions [--draft] | --schema
 ```
 
 | Option | Effet |
@@ -80,6 +80,7 @@ uv run scripts/assumptions.py registre.json [--out-dir DOSSIER] [--today AAAA-MM
 | `--out-dir` | dossier des fichiers produits (défaut : celui du .json) |
 | `--today` | date du jour pour le temps restant (défaut : aujourd'hui) |
 | `--draft` | écrit le brouillon depuis les livrables du dossier, jamais par-dessus un fichier existant |
+| `--questions` | seulement les questions au client, dès les exigences et sans attendre le chiffrage : écrit questions-a-envoyer.md ; avec --draft, brouillon tiré des exigences, du journal et des clauses à risque haut ; le registre reprend ensuite questions.json |
 | `--schema` | affiche le schéma JSON du registre sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 registre et questions écrits (date limite proche ou passée en avertissement) ; 1 registre invalide, nature contraire au préfixe, référence inconnue ou question répondue sans réponse.
@@ -108,7 +109,7 @@ Codes de sortie : 0 qualification écrite (décision absente ou non tracée en a
 Contrôle la cohérence d'une offre avant envoi, sans modèle : chaque critère noté (hors prix) traité dans le mémoire technique et le support de soutenance, chaque montant cité près d'un mot de coût égal à un total du chiffrage à l'arrondi affiché près (hypothèse offerte vérifiée), aucune date de démarrage ou de livraison avant la remise des offres, date limite passée ou proche, aucun lien local ni wikilien cassé, aucun reste de brouillon (TODO, à compléter), chaque pièce à fournir avec son fichier présent et non vide (remise.json) ; écrit controle-offre.md. Rapport JSON (0 succès, 1 erreur ; remise.json validé, `--schema` affiche son JSON Schema).
 
 ```text
-uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] [--pieces remise.json] [--out controle-offre.md] [--today AAAA-MM-JJ] | --schema
+uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] [--pieces remise.json] [--out controle-offre.md] [--today AAAA-MM-JJ] [--soutenance] | --schema
 ```
 
 | Option | Effet |
@@ -119,6 +120,7 @@ uv run scripts/offer_check.py DOSSIER [--tender ao.json] [--totals FICHIER ...] 
 | `--pieces` | remise.json : fichiers de chaque pièce à fournir et hypothèse offerte (scenario) (défaut : donnees/remise.json, sinon remise.json) ; sans lui, seul le mémoire technique est cherché |
 | `--out` | compte rendu (défaut : DOSSIER/controle-offre.md) |
 | `--today` | date du jour pour la date limite de remise (défaut : aujourd'hui) |
+| `--soutenance` | ne relit que le support (presentation.md), sans date de remise ni pièces, et écrit controle-soutenance.md |
 | `--schema` | affiche le schéma JSON de remise.json sur une ligne, puis s'arrête |
 
 Codes de sortie : 0 offre cohérente (avertissements possibles, dont dépouillement ou livrable absent), controle-offre.md écrit ; 1 entrée invalide (dépouillement, totaux ou remise.json) ou constat bloquant (critère non traité, montant absent du chiffrage, date avant la remise, lien cassé, reste de brouillon, pièce manquante).
