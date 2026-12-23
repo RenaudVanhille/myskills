@@ -102,6 +102,7 @@ import commentaires  # noqa: E402
 import demarrage  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
+import ecriture  # noqa: E402
 import egress  # noqa: E402
 import livrables  # noqa: E402
 import llm_relay  # noqa: E402
@@ -799,10 +800,7 @@ def write_launch(folder: Path, command: list[str], cwd: Path, env: dict) -> None
     dossier et variables, jamais la clé de la session ni l'état git (GATE_ONLY)."""
     spec = {"command": command, "cwd": str(cwd), "env": {k: v for k, v in env.items() if k not in SPLIT_ONLY},
             "generation": time.time_ns()}
-    temp = folder / f".{LAUNCH_FILE}.tmp"
-    temp.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    temp.chmod(0o644)
-    os.replace(temp, folder / LAUNCH_FILE)
+    ecriture.write_json(folder / LAUNCH_FILE, spec, 0o644)
 
 
 def apply_telemetry(env: dict, folder: Path) -> None:

@@ -69,7 +69,7 @@ et sur sa branche.
 
 | Composant | Code | Responsabilité |
 | --- | --- | --- |
-| Aiguillage | `Handler.dispatch` | hôte du hub (accueil, connexion) ou hôte `s-<id>` (entrée, relais) ; tout autre hôte : 404 |
+| Aiguillage | `ROUTES`, `Handler.dispatch` | hôte du hub (accueil, connexion) ou hôte `s-<id>` (entrée, relais) ; tout autre hôte : 404 |
 | Connexion GitLab | `lib/oauth.py` (`GitLabLogin`, `Signer`), `Hub.who` | OAuth avec state et PKCE, connexion de `login_hours`, cookie `__Host-msk` signé |
 | Accueil et formulaires | `Handler`, `lib/hub_pages.py` | pages HTML (CSP stricte, gabarit et styles dans `hub_pages`), même origine et jeton anti-CSRF sur chaque POST |
 | Droits et découverte | `lib/access.py`, `lib/discovery.py` | missions par topic avec le jeton de l'utilisateur ; rôle Reporter pour voir, Developer pour ouvrir, lu avec le jeton `read_api` du hub |
@@ -78,7 +78,7 @@ et sur sa branche.
 | Actions longues | `lib/operations.py` | ouvrir, publier, arrêter, supprimer en tâche de fond, une à la fois par session |
 | Relecteurs, commentaires, passations | `lib/relecteurs.py`, `lib/passations.py` | invitations et passations gardées dans le volume du hub ; les commentaires restent chez la porte |
 | Administration | `lib/administration.py` | occupation et mise en pause pour `hub.admins`, sans le contenu des missions |
-| Deux exemplaires | `lib/bail.py`, `lib/memoire.py` | bail Kubernetes : un seul actif ; connexions et état repris, chiffrés |
+| Deux exemplaires | `lib/bail.py`, `lib/memoire.py`, `lib/ecriture.py` | bail Kubernetes : un seul actif ; connexions et état repris, chiffrés ; fichiers écrits d'un coup |
 | Mesures | `lib/mesures.py` | `/metrics` pour Prometheus, port à part |
 | Avancement, coûts | `lib/avancement.py`, `lib/budget.py` | étape de chaque mission ; clé LiteLLM et budget par session, facultatifs |
 | Sorties | `lib/egress.py`, `egress_proxy.py` | domaines ouverts par mission, relais de sortie facultatif : [règles](../exploitation/securite.md#sorties-par-nom-de-domaine-relais-de-sortie) |

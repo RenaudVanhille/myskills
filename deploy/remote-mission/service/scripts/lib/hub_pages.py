@@ -503,6 +503,11 @@ def operation_steps(steps: list[str], index: int, done: bool) -> str:
     return f'<ol class="boot" aria-label="Étapes">{"".join(rows)}</ol>'
 
 
+def csrf_field(token: str) -> str:
+    """Champ caché du jeton anti-CSRF (déjà échappé), attendu dans chaque formulaire POST du hub."""
+    return f'<input type="hidden" name="csrf" value="{token}">'
+
+
 def skeleton(element_id: str, lines: int = 1) -> str:
     """Emplacement animé en attendant une donnée lente (avancement, coût), remplacé par htmx (hx-swap-oob)."""
     bars = "".join('<span class="sk"></span>' for _ in range(lines))

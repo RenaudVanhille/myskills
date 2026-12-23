@@ -6,12 +6,12 @@ propriétaire les relit, puis les transmet dans la conversation ou les écarte. 
 Bibliothèque standard seulement.
 """
 
-import json
-import os
 import secrets
 import threading
 import time
 from pathlib import Path
+
+import ecriture
 
 FILE = "myskills-commentaires.json"
 NEW, SENT, DROPPED = "nouveau", "transmis", "ecarte"
@@ -20,17 +20,11 @@ _lock = threading.Lock()
 
 
 def _read(state: Path) -> list[dict]:
-    try:
-        data = json.loads((state / FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [c for c in data if isinstance(c, dict)] if isinstance(data, list) else []
+    return [c for c in ecriture.read_json(state / FILE, []) if isinstance(c, dict)]
 
 
 def _write(state: Path, items: list[dict]) -> None:
-    temp = state / f".{FILE}.tmp"
-    temp.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, state / FILE)
+    ecriture.write_json(state / FILE, items)
 
 
 def listing(state: Path) -> list[dict]:
