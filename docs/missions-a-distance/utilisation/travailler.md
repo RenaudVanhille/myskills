@@ -115,6 +115,8 @@ changement, écarts, impacts et chiffrage) ou une **restitution** (présenter la
 Décrivez votre demande : une nouvelle conversation s'ouvre et l'agent vérifie d'abord que les étapes dont il part sont
 validées. L'agent ne doit pas être en train de travailler.
 
+![Lancer une suite](captures/29-suite.png)
+
 ## Télécharger le projet complet
 
 **Projet complet** (page des fichiers, réservé au propriétaire de la session) télécharge **tous** les

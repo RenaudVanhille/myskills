@@ -9,8 +9,8 @@ cluster AKS **privé** (API sans adresse publique) : nœuds sans adresse publiqu
 Cilium pour les NetworkPolicy, adresses d'entrée et de sortie fixes, NSG qui ne laisse entrer en 443 que les plages
 de `hub_allowed_ips`, zone Azure DNS (hub et `*.sessions`), identité de cert-manager limitée à la zone (certificats
 Let's Encrypt par DNS-01, sans secret), images tirées de l'ACR par l'identité des nœuds. Le pipeline GitLab déploie le
-chart par l'agent GitLab pour Kubernetes, qui ouvre lui-même la connexion depuis le cluster, et arrête ou démarre le
-cluster hors des heures d'usage. Dans le cluster, le chart pose le même déploiement que ci-dessous.
+chart par l'API d'Azure (runCommand), sans rien joindre dans le réseau privé, et arrête ou démarre le cluster hors des
+heures d'usage. Dans le cluster, le chart pose le même déploiement que ci-dessous.
 
 ```mermaid
 ---
@@ -21,7 +21,7 @@ flowchart LR
     ing["Contrôleur d'Ingress (hub et *.sessions)"]
     hub["Hub et sessions (chart Helm, namespace myskills)"]
     cm["cert-manager (workload identity)"]
-    agk["Agent GitLab pour Kubernetes"]
+    rc["Pod runCommand (helm, kubectl)"]
     api["API du cluster (adresse privée seulement)"]
   end
   subgraph g2["Groupe de ressources des missions"]
@@ -31,7 +31,7 @@ flowchart LR
   end
   u(["Navigateur (plages hub_allowed_ips)"])
   acr[("ACR existant (AcrPull des nœuds)")]
-  gl["GitLab (OAuth, API, git, KAS)"]
+  gl["GitLab (OAuth, API, git)"]
   ci["Pipeline GitLab (id_token, Entra ID)"]
   le["Let's Encrypt"]
   llm["LiteLLM ou Foundry"]
@@ -39,8 +39,8 @@ flowchart LR
   pip -->|"443"| ing
   ing -->|"hub.host et s-ID"| hub
   hub -->|"sessions : crée, endort, supprime"| api
-  agk -->|"connexion sortante (KAS)"| gl
-  agk -->|"helm upgrade du pipeline"| api
+  rc -->|"helm upgrade (droits du namespace)"| api
+  ci -->|"runCommand (API d'Azure, id_token)"| rc
   ci -->|"déclenche"| gl
   ci -->|"pousse les images (kaniko)"| acr
   cm -->|"défi DNS-01"| dnsz
@@ -56,7 +56,7 @@ flowchart LR
   class dnsz,acr db
   class gl,ci,le,llm external
   class u person
-  class pip,ing,hub,cm,agk,api,out system
+  class pip,ing,hub,cm,rc,api,out system
 ```
 
 Image : [`deploiement/aks.png`](../../../deploy/remote-mission/docs/deploiement/aks.png)
@@ -67,7 +67,9 @@ Par session : Secret, deux PVC, Deployment à une réplique (`Recreate`) et Serv
 root, sans capacité ni jeton de compte de service, volumes au groupe 10000 (`fsGroup`) ; sans DNS : les
 adresses de GitLab et des modèles sont dans `/etc/hosts` (`sessions.hostAliases`, `dnsPolicy: None`).
 NetworkPolicy : une session n'est joignable que par le hub et ne sort que vers GitLab et les modèles.
-Le compte de service du hub crée et supprime ces objets sans pouvoir lire les Secrets.
+Le compte de service du hub crée et supprime ces objets sans pouvoir lire les Secrets. Facultatifs, absents du schéma :
+le relais de sortie, le [second exemplaire du hub](../exploitation/kubernetes.md#deux-exemplaires-du-hub) et les
+mesures.
 
 ```mermaid
 ---

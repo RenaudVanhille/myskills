@@ -10,10 +10,10 @@ model {
       aiguillage = component "Aiguillage" "Hôte du hub ou hôte s-<id> d'une session" {
         technology "Handler.dispatch"
       }
-      connexion = component "Connexion GitLab" "State, PKCE, jeton OAuth en mémoire, cookie msk signé" {
+      connexion = component "Connexion GitLab" "State, PKCE, jeton OAuth chiffré dans le volume du hub, cookie msk signé" {
         technology "OAuth PKCE"
       }
-      accueil = component "Accueil et formulaires" "Missions, ouvrir, reprendre, publier, arrêter, supprimer" {
+      accueil = component "Accueil et formulaires" "Missions, sessions, relecteurs, passations, suites, administration" {
         technology "HTML, CSRF"
       }
       droits = component "Droits et découverte" "Missions par topic, rôle Reporter ou Developer, jeton read_api du hub" {
@@ -31,11 +31,14 @@ model {
       synchro = component "Synchro" "Copie puis publication, jeton de l'utilisateur chiffré avec la clé de la session (relay.seal) ; état de sauvegarde" {
         technology "/_gate/synchro, /_gate/etat"
       }
-      controle = component "Contrôle périodique" "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)" {
+      controle = component "Contrôle périodique" "Rétention, droits retirés, veille après inactivité" {
         technology "sweep"
       }
       backend = component "Backend des sessions" "Crée, réveille, endort et supprime Deployment et volumes ; étiquettes = état" {
         technology "k8s_sessions.py"
+      }
+      bail = component "Exemplaire actif" "Facultatif : deux exemplaires, un seul actif ; connexions reprises, chiffrées" {
+        technology "bail.py, memoire.py"
       }
     }
     porte = container "Porte de la session" "Vérifie la signature du hub, filtre OpenCode, garde l'état git, le jeton et la clé du modèle, publie vers GitLab" {
@@ -117,7 +120,11 @@ model {
   }
   missions.hub.controle -> missions.hub.droits "revérifie les propriétaires"
   missions.hub.controle -> missions.hub.backend "supprime, endort"
-  missions.hub.backend -> plateforme "crée apps ou Deployments, volumes, secrets" {
+  missions.hub.backend -> plateforme "crée Deployments, volumes, secrets" {
+    technology "API Kubernetes"
+  }
+  missions.hub.connexion -> missions.hub.bail "garde les connexions"
+  missions.hub.bail -> plateforme "bail, étiquette que vise le Service" {
     technology "API Kubernetes"
   }
   missions.porte.signature -> missions.porte.depot "/_gate/synchro, /_gate/etat"

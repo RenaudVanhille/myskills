@@ -49,7 +49,7 @@
   {
    "from": "hub",
    "to": "pf",
-   "label": "crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)",
+   "label": "crée volumes w-<id> et g-<id>, secrets, pod à deux conteneurs (porte, agent)",
    "kind": "call"
   },
   {

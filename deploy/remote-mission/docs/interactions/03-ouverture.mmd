@@ -17,7 +17,7 @@ sequenceDiagram
   end
   u->>hub: POST /sessions (mission, CSRF)
   hub->>gl: droit d'écriture : rôle Developer (jeton read_api du hub)
-  hub->>pf: crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)
+  hub->>pf: crée volumes w-<id> et g-<id>, secrets, pod à deux conteneurs (porte, agent)
   hub-->>u: 303 https://s-<id>.<domaine>/_hub/entrer?ticket (60 s)
   u->>hub: GET /_hub/entrer?ticket (hôte de la session)
   hub-->>u: 303 / et cookie __Host-msk_s lié à (session, utilisateur)

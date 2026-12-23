@@ -9,7 +9,7 @@ signé HMAC avec la clé de la session.
 
 ### 1. Connexion par GitLab
 
-Le jeton OAuth (portées `read_api write_repository`) reste dans la mémoire du hub et, chiffré avec une clé dérivée de `HUB_SECRET`, dans son volume (`hub.keepLogins`) ; il sert à lister les missions et à publier. Un redémarrage du hub garde les connexions et les sessions.
+Le jeton OAuth (portées `read_api write_repository`) reste dans le hub, en mémoire et, chiffré avec une clé dérivée de `HUB_SECRET`, dans son volume (`hub.keepLogins`) ; il sert à lister les missions et à publier. Un redémarrage du hub garde les connexions et les sessions.
 
 ```mermaid
 ---
@@ -36,7 +36,7 @@ sequenceDiagram
   gl-->>hub: jeton OAuth de l'utilisateur
   hub->>gl: GET /user
   gl-->>hub: login, nom, courriel de commit
-  Note over hub: connexion en mémoire : jeton, au plus login_hours, journal connexion
+  Note over hub: connexion gardée au plus login_hours, chiffrée dans le volume du hub
   hub-->>u: 303 / et cookie __Host-msk signé (HttpOnly, SameSite Lax)
   u->>hub: GET /
   hub->>gl: GET /projects?topic=…&min_access_level=20 (jeton de l'utilisateur)
@@ -105,7 +105,7 @@ sequenceDiagram
   end
   u->>hub: POST /sessions (mission, CSRF)
   hub->>gl: droit d'écriture : rôle Developer (jeton read_api du hub)
-  hub->>pf: crée volumes w-<id> et g-<id>, secrets, pod ou app à deux conteneurs (porte, agent)
+  hub->>pf: crée volumes w-<id> et g-<id>, secrets, pod à deux conteneurs (porte, agent)
   hub-->>u: 303 https://s-<id>.<domaine>/_hub/entrer?ticket (60 s)
   u->>hub: GET /_hub/entrer?ticket (hôte de la session)
   hub-->>u: 303 / et cookie __Host-msk_s lié à (session, utilisateur)

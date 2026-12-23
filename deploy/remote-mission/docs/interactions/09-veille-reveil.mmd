@@ -15,11 +15,11 @@ sequenceDiagram
   end
   u->>hub: POST /_hub/quitter (bouton Déconnecter, X-Myskills-Quitter)
   hub->>porte: synchro : publication (schéma 7)
-  hub->>pf: replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)
+  hub->>pf: replicas 0 (aussi bouton Arrêter, ou inactivité une fois l'agent au repos)
   pf-)porte: SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête
   hub-->>u: cookie de session oublié, retour à l'accueil
   Note over pf: volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation
   u->>hub: plus tard : Reprendre (schéma 4)
-  hub->>pf: replicas 1 (upstream)
+  hub->>pf: replicas 1, image et réglages actuels
   hub-->>u: page d'attente rechargée tant que la porte ne répond pas
   pf-)porte: démarre, espace repris tel quel, sans GitLab

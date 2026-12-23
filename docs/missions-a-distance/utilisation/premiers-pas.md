@@ -9,8 +9,8 @@ vous demande d'autoriser le hub la première fois.
 
 ![Page de connexion du hub](captures/01-connexion.png)
 
-Le hub ne voit que les missions que GitLab vous ouvre. Votre connexion dure quelques heures ; au-delà, ou
-après une mise à jour du hub, il suffit de vous reconnecter : rien n'est perdu.
+Le hub ne voit que les missions que GitLab vous ouvre. Votre connexion dure quelques heures ; au-delà, il
+suffit de vous reconnecter : rien n'est perdu.
 
 ## L'accueil
 
@@ -35,8 +35,8 @@ Une fois au travail, l'accueil met en avant :
   session sur la conversation.
 - **Mes espaces de travail** : une carte par session, avec l'avancement du parcours (zone, étape, ce
   qu'elle attend), la barre des zones (lecture, cadrage, solutioning, chiffrage, restitution), l'état de
-  l'envoi vers GitLab et les boutons **Continuer**, **Envoyer**, **Relecteurs** et **…** (pause,
-  suppression).
+  l'envoi vers GitLab et les boutons **Continuer**, **Envoyer**, **Relecteurs** et **…** (suite, passer
+  la main, pause, suppression).
 - **À relire** : les sessions de collègues où vous êtes invité comme relecteur.
 - **Toutes vos missions** : recherche par nom, groupe ou description, et filtres « Avec ma session » et
   « Où d'autres travaillent ». Une mission où un collègue a une session ouverte le signale.

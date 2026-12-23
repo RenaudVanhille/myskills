@@ -22,7 +22,7 @@ sequenceDiagram
   gl-->>hub: jeton OAuth de l'utilisateur
   hub->>gl: GET /user
   gl-->>hub: login, nom, courriel de commit
-  Note over hub: connexion en mémoire : jeton, au plus login_hours, journal connexion
+  Note over hub: connexion gardée au plus login_hours, chiffrée dans le volume du hub
   hub-->>u: 303 / et cookie __Host-msk signé (HttpOnly, SameSite Lax)
   u->>hub: GET /
   hub->>gl: GET /projects?topic=…&min_access_level=20 (jeton de l'utilisateur)
