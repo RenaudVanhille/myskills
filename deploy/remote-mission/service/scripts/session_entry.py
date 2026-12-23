@@ -803,6 +803,28 @@ def write_launch(folder: Path, command: list[str], cwd: Path, env: dict) -> None
     ecriture.write_json(folder / LAUNCH_FILE, spec, 0o644)
 
 
+def read_config(env: dict, refused: str) -> dict | None:
+    """Configuration d'OpenCode en vigueur (OPENCODE_CONFIG) ; None, signalé avec ce que cela empêche, si elle manque."""
+    source = env.get("OPENCODE_CONFIG", "")
+    try:
+        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
+    except (OSError, ValueError) as error:
+        log("avertissement", message=f"{refused}, OPENCODE_CONFIG illisible : {error}"[:200])
+        return None
+    if isinstance(config, dict):
+        return config
+    log("avertissement", message=f"{refused} : OPENCODE_CONFIG absent")
+    return None
+
+
+def use_config(env: dict, folder: Path, config: dict) -> None:
+    """Configuration générée hors de l'espace, en lecture seule pour l'agent, à la place de celle en vigueur."""
+    target = folder / "opencode.json"
+    target.write_text(json.dumps(config, ensure_ascii=False, indent=1), encoding="utf-8")
+    target.chmod(0o644)
+    env["OPENCODE_CONFIG"] = str(target)
+
+
 def apply_telemetry(env: dict, folder: Path) -> None:
     """Télémétrie LiteLLM facultative (LLM_TELEMETRY, posée par le hub) : copie de la configuration d'OpenCode
     avec les en-têtes de suivi et le plugin Lens (LENS_PLUGIN), hors de l'espace et en lecture seule pour l'agent.
@@ -810,14 +832,8 @@ def apply_telemetry(env: dict, folder: Path) -> None:
     raw = env.pop(telemetrie.VARIABLE, "")
     if not raw:
         return
-    source = env.get("OPENCODE_CONFIG", "")
-    try:
-        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
-    except (OSError, ValueError) as error:
-        log("avertissement", message=f"télémétrie désactivée, OPENCODE_CONFIG illisible : {error}"[:200])
-        return
-    if not isinstance(config, dict):
-        log("avertissement", message="télémétrie désactivée : OPENCODE_CONFIG absent")
+    config = read_config(env, "télémétrie désactivée")
+    if config is None:
         return
     plugin = env.get("LENS_PLUGIN", "/opt/litellm-lens-opencode")
     plugin = plugin if plugin and Path(plugin, "index.js").is_file() else ""
@@ -828,10 +844,7 @@ def apply_telemetry(env: dict, folder: Path) -> None:
         return
     if copy.get("plugins") != config.get("plugins"):  # traces Lens : clé des sessions, jamais écrite dans le fichier
         env["LITELLM_LENS_OPENCODE_API_KEY"] = env.get("LITELLM_API_KEY", "")
-    target = folder / "opencode.json"
-    target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
-    target.chmod(0o644)
-    env["OPENCODE_CONFIG"] = str(target)
+    use_config(env, folder, copy)
     log("telemetrie", fournisseur=telemetrie.PROVIDER, entetes=sorted(copy["providers"][telemetrie.PROVIDER].get("headers") or {}),
         lens=bool(env.get("LITELLM_LENS_OPENCODE_API_KEY")))
 
@@ -845,13 +858,8 @@ def apply_relay(env: dict, folder: Path) -> None:
     if env.get("LLM_RELAY", "1") == "0":
         log("avertissement", message="relais LLM désactivé (LLM_RELAY=0) : la clé du modèle est lisible par l'agent")
         return
-    source = env.get("OPENCODE_CONFIG", "")
-    try:
-        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
-    except (OSError, ValueError) as error:
-        log("avertissement", message=f"relais LLM non appliqué, OPENCODE_CONFIG illisible : {error}"[:200])
-        return
-    if not isinstance(config, dict):
+    config = read_config(env, "relais LLM non appliqué")
+    if config is None:
         return
     port = int(env.get("LLM_RELAY_PORT", "8081"))
     copy, routes, warnings = llm_relay.plan(config, env, port)
@@ -863,10 +871,7 @@ def apply_relay(env: dict, folder: Path) -> None:
         RELAYS.append(llm_relay.Relay(port, routes, log))
     else:
         RELAYS[0].routes = routes
-    target = folder / "opencode.json"
-    target.write_text(json.dumps(copy, ensure_ascii=False, indent=1), encoding="utf-8")
-    target.chmod(0o644)
-    env["OPENCODE_CONFIG"] = str(target)
+    use_config(env, folder, copy)
     log("relais_llm", port=port, fournisseurs=[r["prefix"][1:] for r in routes])
 
 
@@ -971,88 +976,214 @@ def apply_layer(env: dict, folder: Path, layer: dict) -> None:
     """Règles shell de la couche dans une copie de la configuration d'OpenCode (OPENCODE_CONFIG), hors de l'espace
     et en lecture seule pour l'agent : seules les commandes de la couche passent, quelle que soit la configuration
     montée. Sans configuration lisible, rien ne change (signalé)."""
-    source = env.get("OPENCODE_CONFIG", "")
-    try:
-        config = json.loads(Path(source).read_text(encoding="utf-8")) if source else None
-    except (OSError, ValueError) as error:
-        log("avertissement", message=f"règles shell de la couche non appliquées, OPENCODE_CONFIG illisible : {error}"[:200])
+    config = read_config(env, "règles shell de la couche non appliquées")
+    if config is None:
         return
-    if not isinstance(config, dict):
-        log("avertissement", message="règles shell de la couche non appliquées : OPENCODE_CONFIG absent")
-        return
-    target = folder / "opencode.json"
-    target.write_text(json.dumps(couches.with_shell(config, layer), ensure_ascii=False, indent=1), encoding="utf-8")
-    target.chmod(0o644)
-    env["OPENCODE_CONFIG"] = str(target)
+    use_config(env, folder, couches.with_shell(config, layer))
     log("couche", couche=layer["id"], shell=len(layer["shell"]))
 
 
-def serve() -> int:
-    values, errors, warnings = settings()
-    try:
-        layer = current_layer()
-    except couches.LayerError as error:
-        errors.append(f"SESSION_LAYER : {error}")
-    if errors:
-        print(json.dumps({"command": "serve", "commits": 0, "errors": errors, "warnings": warnings}, ensure_ascii=False))
-        return 1
-    for warning in warnings:
-        log("avertissement", message=warning)
-    branch, agent, split = values["branch"], values["agent"], values["launch"]
-    if split:  # fichiers de la porte au groupe de la session : l'agent les modifie, la porte lit les siens
-        os.umask(0o002)
-        split.mkdir(mode=0o755, parents=True, exist_ok=True)
-        unsafe = state_unsafe(split, os.geteuid())
-        if unsafe:  # dossier posé par l'agent (volume partagé inscriptible par les deux)
-            print(json.dumps({"command": "serve", "commits": 0, "errors": [f"{LAUNCH_ENV} refusé : {unsafe}"],
-                              "warnings": warnings}, ensure_ascii=False))
-            return 1
-        (split / LAUNCH_FILE).unlink(missing_ok=True)  # lancement d'une porte précédente : OpenCode arrêté
-    if agent or split:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
-        values["state"].mkdir(parents=True, exist_ok=True)
-        own_state(values["state"])
-    repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
-    repo.ephemeral = ephemeral()
-    if split:
-        repo.owner = os.geteuid()
-    port = int(os.environ.get("OPENCODE_PORT", "4096"))
-    stop = threading.Event()
-    commits = [0]
-    bus = arbre.Bus()
-    opencode: list[subprocess.Popen] = []
-    starting = threading.Lock()
-    if split:  # configuration générée lue par le conteneur de l'agent (dossier partagé, en lecture seule pour lui)
-        generated = split / "opencode"
-        shutil.rmtree(generated, ignore_errors=True)
-        generated.mkdir()
-    else:  # configuration d'OpenCode générée, supprimée à l'arrêt
-        generated = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))
-    generated.chmod(0o755)
-    inbox = values["workspace"] / "home" / ".myskills-photos"  # demandes de photo des scripts de l'agent
-    auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
+class Session:
+    """Vie d'une session, du premier appel du hub à l'arrêt : mission copiée ou reprise, OpenCode configuré et lancé,
+    conversation de démarrage, commits automatiques. La porte (Gate) appelle launch, kickoff et new_chat."""
 
-    def autocommit() -> None:
+    def __init__(self, values: dict, layer: dict):
+        self.layer, self.agent, self.split = layer, values["agent"], values["launch"]
+        self.workspace, self.branch = values["workspace"], values["branch"]
+        self.repo = Repo(self.workspace / "mission", values["state"], self.branch, self.agent)
+        self.repo.ephemeral = ephemeral()
+        if self.split:
+            self.repo.owner = os.geteuid()
+        self.port = int(os.environ.get("OPENCODE_PORT", "4096"))
+        self.auth = "Basic " + base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
+        self.inbox = self.workspace / "home" / ".myskills-photos"  # demandes de photo des scripts de l'agent
+        self.generated = self.config_folder()
+        self.bus = arbre.Bus()
+        self.stopping = threading.Event()
+        self.starting, self.opening = threading.Lock(), threading.Lock()
+        self.commits = 0
+        self.opencode: list[subprocess.Popen] = []
+        self.awaited: dict | None = None  # démarrage retenu : documents joints à la création, pas encore tous déposés
+        self.gate = type("BoundGate", (Gate,), {
+            "key": os.environ["SESSION_KEY"].encode(), "repo": self.repo, "upstream": f"http://127.0.0.1:{self.port}",
+            "auth": self.auth, "start": staticmethod(self.launch), "kickoff": staticmethod(self.kickoff),
+            "chat": staticmethod(self.new_chat), "assets": load_assets(), "bus": self.bus,
+            "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
+
+    def config_folder(self) -> Path:
+        """Dossier de la configuration d'OpenCode générée, refait à chaque démarrage."""
+        if self.split:  # lue par le conteneur de l'agent (dossier partagé, en lecture seule pour lui)
+            folder = self.split / "opencode"
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir()
+        else:  # supprimée à l'arrêt
+            folder = Path(tempfile.mkdtemp(prefix="myskills-opencode-"))
+        folder.chmod(0o755)
+        return folder
+
+    # -- démarrage ----------------------------------------------------------------------------
+    def launch(self, token: str = "", start_info: dict | None = None, passed: dict | None = None) -> None:
+        """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
+        repo = self.repo
+        with self.starting:
+            if repo.ready.is_set() or not self.open_mission(token, start_info, passed):
+                return
+            repo.last_error = ""
+            repo.stage = "outils"
+            seed_project(repo, self.layer)
+            env, options = self.agent_env()
+            self.configure(env)
+            repo.stage = "opencode"
+            self.start_opencode(env, options)
+            repo.stage = "conversation"
+            if start_info and start_info.get("documents"):
+                self.awaited = {**start_info, "known": Files(repo.work, self.agent).deposits()}
+            elif start_info:
+                self.kickoff(start_info)
+            repo.ready.set()
+            threading.Thread(target=self.autocommit, daemon=True).start()
+
+    def open_mission(self, token: str, start_info: dict | None, passed: dict | None) -> bool:
+        """Mission dans l'espace : reprise, créée (éphémère) ou copiée de GitLab ; False tant qu'il manque l'appel du
+        hub qui apporte le jeton de l'utilisateur, ou le titre et la nature de la mission éphémère."""
+        repo = self.repo
+        if repo.prepared():
+            if not repo.ephemeral:
+                repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
+            repo.resumed = True
+            log("reprise", branch=repo.target)
+            return True
+        if not (start_info if repo.ephemeral else token):
+            return False
+        if repo.ephemeral:
+            self.create_mission(start_info)
+        else:
+            self.copy_mission(token, passed)
+        repo.resumed = False
+        return True
+
+    def create_mission(self, start_info: dict) -> None:
+        try:
+            self.repo.create(lambda folder: creation.write_skeleton(folder, self.layer, start_info))
+        except (creation.CreationError, RuntimeError, OSError) as error:
+            self.repo.last_error = f"création de la mission : {error}"[:300]
+            raise RuntimeError(self.repo.last_error) from error
+        log("mission_ephemere_creee")
+
+    def copy_mission(self, token: str, passed: dict | None) -> None:
+        """Copie de la branche de la mission, ou de celle d'un collègue qui passe la main (passed)."""
+        repo = self.repo
+        try:
+            start = str((passed or {}).get("branch") or "")
+            how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"), token,
+                               start if BRANCH.match(start) else "")
+            if passed:
+                repo.setting("passed-by", " ".join(str(passed.get("name") or "").split())[:100])
+        except RuntimeError as error:
+            repo.last_error = f"copie de la mission : {error}"[:300]
+            raise
+        repo.setting("base-commit", repo.head())
+        log("copie", branch=self.branch, etat=how)
+
+    def agent_env(self) -> tuple[dict, dict]:
+        """Variables et options de lancement d'OpenCode : rien de ce qui appartient à la porte ; espace remis à l'agent."""
+        env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
+        egress.agent_env(env)  # jamais le relais de sortie de la porte : celui de l'agent, s'il en a un
+        # Seule la configuration d'OpenCode de la session compte : celle du projet est neutralisée par les gardes
+        # (guard) ; la variable reste pour les versions d'OpenCode qui la respectent.
+        env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
+        self.inbox.mkdir(parents=True, exist_ok=True)
+        env[photos.INBOX_ENV] = str(self.inbox)
+        if self.agent or self.split:
+            home = self.workspace / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            env["HOME"] = str(home)
+        if self.agent:
+            give(self.workspace, self.agent)
+            env.update(USER=self.agent, LOGNAME=self.agent)
+            return env, {"user": self.agent, "group": self.agent, "extra_groups": []}
+        if self.split:
+            for item in (self.workspace, home):
+                chmod_nofollow(item, 0o2775)
+        return env, {}
+
+    def configure(self, env: dict) -> None:
+        """Gardes du projet, puis skills, règles, télémétrie, relais LLM et recherche web de la session."""
+        guard(self.repo)
+        install_skills(env, self.generated, self.layer)
+        apply_layer(env, self.generated, self.layer)
+        apply_telemetry(env, self.generated)
+        apply_relay(env, self.generated)
+        self.gate.web = recherche_web.build(
+            env.pop(recherche_web.VARIABLE, ""), RELAYS[0].routes if RELAYS else [],
+            Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")), self.repo, log,
+            [urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path.removesuffix(".git"),
+             *filter(None, [os.environ.get("MISSION_NAME")])])
+
+    def start_opencode(self, env: dict, options: dict) -> None:
+        """OpenCode lancé et prêt à répondre."""
+        command = shlex.split(os.environ.get("OPENCODE_COMMAND",
+                                             "opencode serve --hostname 127.0.0.1 --port {port}").format(port=self.port))
+        if self.split:  # lancé par le conteneur de l'agent (agent_entry.py), qui peut démarrer après la porte
+            write_launch(self.split, command, self.repo.work, env)
+            log("lancement_ecrit", dossier=str(self.split))
+            listening(self.port, None, 300)
+        else:
+            self.opencode.append(subprocess.Popen(command, cwd=self.repo.work, env=env, **options))
+            listening(self.port, self.opencode[-1])
+        try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
+            opencode_call(self.port, self.auth, "GET", "/api/session", None, 120)
+        except (OSError, ValueError) as error:
+            log("opencode_lent", erreur=str(error)[:200])
+
+    # -- conversations --------------------------------------------------------------------------
+    def kickoff(self, info: dict) -> None:
+        """Conversation de démarrage (ou de reprise) avec l'agent d'orientation, une seule fois par session."""
+        with self.opening:
+            if self.repo.setting("kickoff-chat"):
+                return
+            if self.awaited:  # documents joints à la création : démarrage retenu jusqu'à l'entrée de l'utilisateur
+                known = set(self.awaited["known"])
+                info = {**self.awaited, "deposited": [p for p in Files(self.repo.work, self.agent).deposits() if p not in known]}
+            found = self.new_chat(f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}",
+                                  kickoff_text(info, self.layer))
+            if found:
+                self.repo.setting("kickoff-chat", found)
+                log("reprise_agent" if info.get("resume") else "demarrage", conversation=found)
+
+    def new_chat(self, title: str, text: str) -> str:
+        """Conversation avec l'agent de la couche et son premier message ; vide en cas d'échec (journal)."""
+        agent_name = os.environ.get("KICKOFF_AGENT") or self.layer["kickoff"].get("agent", "")
+        body = {"title": title}
+        if agent_name:  # sinon : agent par défaut d'OpenCode
+            body["agent"] = agent_name
+        try:
+            code, answer = opencode_call(self.port, self.auth, "POST", "/api/session", body)
+            chat = answer.get("data") if isinstance(answer, dict) else None
+            if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
+                raise OSError(f"session OpenCode non créée (code {code})")
+            code, _ = opencode_call(self.port, self.auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": text})
+            if code != 200:
+                raise OSError(f"message de démarrage refusé (code {code})")
+        except (OSError, ValueError) as error:
+            log("demarrage_echec", erreur=str(error)[:200])
+            return ""
+        return chat["id"]
+
+    # -- pendant la session ---------------------------------------------------------------------
+    def autocommit(self) -> None:
         """Commit local quand les fichiers ne bougent plus (fin d'une réponse de l'agent), au plus tard après every."""
+        repo = self.repo
         watch = float(os.environ.get("WATCH_SECONDS", "5"))
         quiet = float(os.environ.get("QUIET_SECONDS", "20"))
         every = float(os.environ.get("AUTOSAVE_SECONDS", "300"))
         last, moved, dirty, seen = (), 0.0, 0.0, ()
-        while not stop.wait(watch):
-            for kind, message in photos.requests(inbox):  # validation d'étape, photo demandée dans la conversation
-                try:
-                    photos.take(repo, message, kind)
-                    log("photo", type=kind, source="agent")
-                except RuntimeError as error:
-                    log("photo_echec", erreur=str(error)[:200])
-            if split and repo.work.is_dir() and not guards_intact(repo.work):
-                log("configuration_projet_modifiee")  # par l'agent : gardes remises (OpenCode n'en tient plus compte)
-                try:
-                    guard(repo)
-                except (OSError, RuntimeError) as error:
-                    log("garde_echec", erreur=str(error)[:200])
+        while not self.stopping.wait(watch):
+            self.take_photos()
+            self.restore_guards()
             now, mark = time.monotonic(), repo.changes()
             if mark != seen:  # fichiers ajoutés, changés ou supprimés : panneau des fichiers d'OpenCode à jour
-                bus.publish(arbre.payloads(arbre.changed(seen, mark, repo.work), repo.work))
+                self.bus.publish(arbre.payloads(arbre.changed(seen, mark, repo.work), repo.work))
                 seen = mark
             if not mark:
                 last = ()
@@ -1062,171 +1193,106 @@ def serve() -> int:
             if now - moved < quiet and now - dirty < every:
                 continue
             try:
-                commits[0] += repo.commit("sauvegarde automatique")
+                self.commits += repo.commit("sauvegarde automatique")
                 last = ()
             except RuntimeError as error:
                 log("commit_echec", erreur=str(error)[:200])
 
-    opening = threading.Lock()
-    awaited: list[dict] = []
+    def take_photos(self) -> None:
+        """Validation d'étape, ou photo demandée dans la conversation."""
+        for kind, message in photos.requests(self.inbox):
+            try:
+                photos.take(self.repo, message, kind)
+                log("photo", type=kind, source="agent")
+            except RuntimeError as error:
+                log("photo_echec", erreur=str(error)[:200])
 
-    def kickoff(info: dict) -> None:
-        """Conversation de démarrage (ou de reprise) avec l'agent d'orientation, une seule fois par session."""
-        with opening:
-            if not repo.setting("kickoff-chat"):
-                if awaited:  # documents joints à la création : démarrage retenu jusqu'à l'entrée de l'utilisateur
-                    known = set(awaited[0]["known"])
-                    info = {**awaited[0], "deposited": [p for p in Files(repo.work, agent).deposits() if p not in known]}
-                open_chat(info)
-
-    def open_chat(info: dict) -> None:
-        found = new_chat(f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}", kickoff_text(info, layer))
-        if found:
-            repo.setting("kickoff-chat", found)
-            log("reprise_agent" if info.get("resume") else "demarrage", conversation=found)
-
-    def new_chat(title: str, text: str) -> str:
-        """Conversation avec l'agent de la couche et son premier message ; vide en cas d'échec (journal)."""
-        agent_name = os.environ.get("KICKOFF_AGENT") or layer["kickoff"].get("agent", "")
-        body = {"title": title}
-        if agent_name:  # sinon : agent par défaut d'OpenCode
-            body["agent"] = agent_name
+    def restore_guards(self) -> None:
+        """Gardes remises si l'agent les a changées (OpenCode n'en tient plus compte)."""
+        if not self.split or not self.repo.work.is_dir() or guards_intact(self.repo.work):
+            return
+        log("configuration_projet_modifiee")
         try:
-            code, answer = opencode_call(port, auth, "POST", "/api/session", body)
-            chat = answer.get("data") if isinstance(answer, dict) else None
-            if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
-                raise OSError(f"session OpenCode non créée (code {code})")
-            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": text})
-            if code != 200:
-                raise OSError(f"message de démarrage refusé (code {code})")
-        except (OSError, ValueError) as error:
-            log("demarrage_echec", erreur=str(error)[:200])
-            return ""
-        return chat["id"]
+            guard(self.repo)
+        except (OSError, RuntimeError) as error:
+            log("garde_echec", erreur=str(error)[:200])
 
-    def launch(token: str = "", start_info: dict | None = None, passed: dict | None = None) -> None:
-        """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
-        with starting:
-            if repo.ready.is_set():
-                return
-            if not repo.prepared() and repo.ephemeral:
-                if not start_info:
-                    return  # attend le premier appel du hub avec le titre et la nature de la mission
-                try:
-                    repo.create(lambda folder: creation.write_skeleton(folder, layer, start_info))
-                except (creation.CreationError, RuntimeError, OSError) as error:
-                    repo.last_error = f"création de la mission : {error}"[:300]
-                    raise RuntimeError(repo.last_error) from error
-                repo.resumed = False
-                log("mission_ephemere_creee")
-            elif not repo.prepared():
-                if not token:
-                    return  # attend le premier appel du hub avec le jeton de l'utilisateur
-                try:
-                    start = str((passed or {}).get("branch") or "")
-                    how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"), token,
-                                       start if BRANCH.match(start) else "")
-                    if passed:
-                        repo.setting("passed-by", " ".join(str(passed.get("name") or "").split())[:100])
-                except RuntimeError as error:
-                    repo.last_error = f"copie de la mission : {error}"[:300]
-                    raise
-                repo.setting("base-commit", repo.head())
-                repo.resumed = False
-                log("copie", branch=branch, etat=how)
-            else:
-                if not repo.ephemeral:
-                    repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
-                repo.resumed = True
-                log("reprise", branch=repo.target)
-            repo.last_error = ""
-            repo.stage = "outils"
-            seed_project(repo, layer)
-            env = {k: v for k, v in os.environ.items() if k not in GATE_ONLY}
-            egress.agent_env(env)  # jamais le relais de sortie de la porte : celui de l'agent, s'il en a un
-            # Seule la configuration d'OpenCode de la session compte : celle du projet est neutralisée par les gardes
-            # (guard) ; la variable reste pour les versions d'OpenCode qui la respectent.
-            env["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true"
-            options: dict = {}
-            inbox.mkdir(parents=True, exist_ok=True)
-            env[photos.INBOX_ENV] = str(inbox)
-            if agent or split:
-                home = values["workspace"] / "home"
-                home.mkdir(parents=True, exist_ok=True)
-                env["HOME"] = str(home)
-            if agent:
-                give(values["workspace"], agent)
-                env.update(USER=agent, LOGNAME=agent)
-                options = {"user": agent, "group": agent, "extra_groups": []}
-            elif split:
-                for item in (values["workspace"], home):
-                    chmod_nofollow(item, 0o2775)
-            guard(repo)
-            install_skills(env, generated, layer)
-            apply_layer(env, generated, layer)
-            apply_telemetry(env, generated)
-            apply_relay(env, generated)
-            handler.web = recherche_web.build(env.pop(recherche_web.VARIABLE, ""), RELAYS[0].routes if RELAYS else [],
-                                              Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")), repo, log,
-                                              [urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path.removesuffix(".git"),
-                                               *filter(None, [os.environ.get("MISSION_NAME")])])
-            repo.stage = "opencode"
-            command = shlex.split(os.environ.get("OPENCODE_COMMAND",
-                                                 "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))
-            if split:  # OpenCode lancé par le conteneur de l'agent (agent_entry.py), qui peut démarrer après la porte
-                write_launch(split, command, repo.work, env)
-                log("lancement_ecrit", dossier=str(split))
-                listening(port, None, 300)
-            else:
-                opencode.append(subprocess.Popen(command, cwd=repo.work, env=env, **options))
-                listening(port, opencode[-1])
-            try:  # première requête : OpenCode finit de s'initialiser (jusqu'à une minute), avant l'entrée de l'utilisateur
-                opencode_call(port, auth, "GET", "/api/session", None, 120)
-            except (OSError, ValueError) as error:
-                log("opencode_lent", erreur=str(error)[:200])
-            repo.stage = "conversation"
-            if start_info and start_info.get("documents"):
-                awaited.append({**start_info, "known": Files(repo.work, agent).deposits()})
-            elif start_info:
-                kickoff(start_info)
-            repo.ready.set()
-            threading.Thread(target=autocommit, daemon=True).start()
+    # -- porte ouverte, puis arrêt ----------------------------------------------------------------
+    def run(self) -> None:
+        """Porte ouverte jusqu'au signal d'arrêt."""
+        server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), self.gate)
+        server.daemon_threads = True
 
-    handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
-                                          "upstream": f"http://127.0.0.1:{port}", "auth": auth,
-                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff), "chat": staticmethod(new_chat),
-                                          "assets": load_assets(), "bus": bus,
-                                          "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
-    server.daemon_threads = True
+        def shutdown(*_):
+            self.stopping.set()
+            threading.Thread(target=server.shutdown).start()
 
-    def shutdown(*_):
-        stop.set()
-        threading.Thread(target=server.shutdown).start()
-
-    signal.signal(signal.SIGTERM, shutdown)
-    launch()  # espace déjà copié : reprise immédiate, sans GitLab
-    log("prete", port=server.server_port, espace="repris" if repo.ready.is_set() else "en attente du hub")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        stop.set()
-    for process in opencode:
-        process.terminate()
+        signal.signal(signal.SIGTERM, shutdown)
+        self.launch()  # espace déjà copié : reprise immédiate, sans GitLab
+        log("prete", port=server.server_port, espace="repris" if self.repo.ready.is_set() else "en attente du hub")
         try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
-            process.kill()
-    if split:
-        (split / LAUNCH_FILE).unlink(missing_ok=True)
-    else:
-        shutil.rmtree(generated, ignore_errors=True)
+            server.serve_forever()
+        except KeyboardInterrupt:
+            self.stopping.set()
+
+    def close(self) -> list[str]:
+        """OpenCode arrêté, configuration générée retirée, dernier commit ; renvoie les erreurs."""
+        for process in self.opencode:
+            process.terminate()
+            try:
+                process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        if self.split:
+            (self.split / LAUNCH_FILE).unlink(missing_ok=True)
+        else:
+            shutil.rmtree(self.generated, ignore_errors=True)
+        try:
+            self.commits += self.repo.commit("arrêt de la session")
+        except RuntimeError as error:
+            return [f"commit à l'arrêt : {error}"]
+        return []
+
+
+def protect_state(values: dict) -> str:
+    """Droits du dossier de lancement partagé et de l'état git de la porte ; raison du refus, vide si tout va bien."""
+    split = values["launch"]
+    if split:  # fichiers de la porte au groupe de la session : l'agent les modifie, la porte lit les siens
+        os.umask(0o002)
+        split.mkdir(mode=0o755, parents=True, exist_ok=True)
+        unsafe = state_unsafe(split, os.geteuid())
+        if unsafe:  # dossier posé par l'agent (volume partagé inscriptible par les deux)
+            return f"{LAUNCH_ENV} refusé : {unsafe}"
+        (split / LAUNCH_FILE).unlink(missing_ok=True)  # lancement d'une porte précédente : OpenCode arrêté
+    if values["agent"] or split:  # état git à la porte seule, quel que soit le volume (PVC Kubernetes, disque local)
+        values["state"].mkdir(parents=True, exist_ok=True)
+        own_state(values["state"])
+    return ""
+
+
+def serve() -> int:
+    values, errors, warnings = settings()
+
+    def finish(commits: int = 0) -> int:
+        print(json.dumps({"command": "serve", "commits": commits, "errors": errors, "warnings": warnings}, ensure_ascii=False))
+        return 1 if errors else 0
+
     try:
-        commits[0] += repo.commit("arrêt de la session")
-    except RuntimeError as error:
-        errors.append(f"commit à l'arrêt : {error}")
-    print(json.dumps({"command": "serve", "commits": commits[0], "errors": errors, "warnings": warnings}, ensure_ascii=False))
-    return 1 if errors else 0
+        layer = current_layer()
+    except couches.LayerError as error:
+        errors.append(f"SESSION_LAYER : {error}")
+    if errors:
+        return finish()
+    for warning in warnings:
+        log("avertissement", message=warning)
+    unsafe = protect_state(values)
+    if unsafe:
+        errors.append(unsafe)
+        return finish()
+    session = Session(values, layer)
+    session.run()
+    errors += session.close()
+    return finish(session.commits)
 
 
 def main() -> int:
