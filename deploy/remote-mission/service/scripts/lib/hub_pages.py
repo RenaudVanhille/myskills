@@ -345,14 +345,14 @@ details.pop[open]>summary{background:var(--chip)}details.pop.start>.panel{right:
 .panel label{font-weight:600;font-size:13px}.panel input{width:100%;min-height:40px;padding:0 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
 .panel form{display:flex;flex-direction:column;gap:10px}.panel .btn{justify-content:center}
 .menu{padding:6px;gap:2px;width:min(260px,calc(100vw - 32px))}.menu form{display:block}
-.menu button{width:100%;min-height:40px;border:0;background:none;border-radius:8px;padding:6px 10px;font:inherit;color:var(--text);cursor:pointer;display:flex;gap:10px;align-items:flex-start;text-align:left}
-.menu button:hover{background:var(--chip)}.menu button svg{margin-top:3px;flex:none}.menu button small{display:block;color:var(--muted);font-size:12px}
+.menu button,.menu a{box-sizing:border-box;text-decoration:none;width:100%;min-height:40px;border:0;background:none;border-radius:8px;padding:6px 10px;font:inherit;color:var(--text);cursor:pointer;display:flex;gap:10px;align-items:flex-start;text-align:left}
+.menu button:hover,.menu a:hover{background:var(--chip)}.menu button svg,.menu a svg{margin-top:3px;flex:none}.menu button small,.menu a small{display:block;color:var(--muted);font-size:12px}
 .menu button.danger-item{color:var(--danger)}
 .fields{display:flex;flex-direction:column;gap:6px}.fields label{font-weight:600;font-size:14px;margin-top:8px}
 .fields input,.fields select,.fields textarea{width:100%;min-height:42px;padding:8px 12px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
 .exits{border:1px solid var(--field);border-radius:10px;padding:8px 12px 12px;margin:12px 0 0}.exits legend{font-weight:600;font-size:14px;padding:0 4px}
 .fields .check{display:flex;gap:10px;align-items:flex-start;font-weight:400}.fields .check input{width:auto;min-height:0;margin-top:4px}
-.btn:focus-visible,.chip:focus-visible,summary:focus-visible,.menu button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.chip:focus-visible,summary:focus-visible,.menu button:focus-visible,.menu a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .search{flex:1 1 280px;min-width:0;max-width:100%;display:flex;gap:8px;align-items:center;position:relative}.search svg{position:absolute;left:14px;color:var(--muted)}
 .search input{flex:1;min-width:0;height:44px;padding:0 14px 0 42px;border:1px solid var(--field);border-radius:12px;background:var(--card);color:var(--text);font:inherit;box-shadow:var(--shadow)}
