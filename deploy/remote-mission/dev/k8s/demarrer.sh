@@ -165,9 +165,14 @@ simules=()
 # Images : nom, cible et Dockerfile. L'image des simulés seulement si un service reste simulé.
 images=(
   "session|myskills/session:dev|$ROOT/deploy/remote-mission/Dockerfile|"
-  "session BMAD|myskills/session-bmad:dev|$ROOT/deploy/remote-mission/Dockerfile|--target bmad"
   "hub|myskills/hub:dev|$ROOT/deploy/remote-mission/Dockerfile.service|"
 )
+for manifeste in "$ROOT"/deploy/remote-mission/layers/*/layer.json; do  # une image par autre méthode (BMAD...)
+  couche=$(basename "$(dirname "$manifeste")")
+  [ "$couche" != myskills ] || continue
+  images+=("session $couche|myskills/session-$couche:dev|$ROOT/deploy/remote-mission/Dockerfile|--target $couche")
+  set_args+=(--set-string "layers.$couche.image=myskills/session-$couche:dev")
+done
 [ ${#simules[@]} -eq 0 ] || images+=("services simulés|myskills/dev-simules:dev|$HERE/Dockerfile|")
 
 ETAPES=4; [ ${#simules[@]} -gt 0 ] || ETAPES=3

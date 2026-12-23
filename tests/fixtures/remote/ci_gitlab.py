@@ -57,6 +57,9 @@ def expect(label: str, condition: bool) -> None:
     if not condition:
         errors.append(label)
 
+# Hub, sessions, puis une image par autre couche de layers/ : une couche oubliée dans la liste du pipeline fait échouer ce cas.
+IMAGES = ["hub", "session"] + [f"session-{p.parent.name}" for p in sorted((REMOTE / "layers").glob("*/layer.json")) if p.parent.name != "myskills"]
+
 
 class Loader(yaml.SafeLoader):
     pass
@@ -159,6 +162,22 @@ def check_analyse(temp: Path) -> None:
     for more in ({"ANALYSE_SEUIL": "critique"}, {"DIGEST_SESSION_BMAD": ""}, {"NOM": "x; ls"}):
         code, _, call = run(**more)
         expect(f"analyse.sh : {more} accepté", code == 1 and not call)
+
+
+def check_images(temp: Path) -> None:
+    """ci/images.sh : une option par couche construite, myskills toujours déclarée, valeur douteuse refusée."""
+    base = {"PATH": os.environ["PATH"], "REGISTRY_IMAGE": "r.exemple/m", "IMAGE_TAG": "main", "DIGEST_HUB": "sha256:1", "DIGEST_SESSION": "sha256:2"}
+
+    def run(**more: str) -> tuple[int, str]:
+        done = subprocess.run(["sh", str(REMOTE / "ci" / "images.sh")], capture_output=True, text=True, encoding="utf-8", env={**base, **more}, cwd=temp)
+        return done.returncode, done.stdout + done.stderr
+    code, out = run(DIGEST_SESSION_BMAD="sha256:3")
+    expect(f"images.sh : options ({out})", code == 0 and all(x in out.split() for x in (
+        "image.tag=main@sha256:2", "hubImage.tag=main@sha256:1", "layers.myskills.image=r.exemple/m/session:main@sha256:2",
+        "layers.bmad.image=r.exemple/m/session-bmad:main@sha256:3")))
+    code, out = run()
+    expect("images.sh : couche non construite déclarée", code == 0 and "layers.bmad" not in out)
+    expect("images.sh : empreinte douteuse ou manquante acceptée", run(DIGEST_SESSION_BMAD="$(id)")[0] == 1 and run(DIGEST_HUB="")[0] != 0)
 
 
 class Azure(BaseHTTPRequestHandler):
@@ -403,8 +422,8 @@ def check_pipeline(temp: Path) -> None:
     kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
     expect("images : ACR par l'assistant acr-env et le federated token", r'\"acr-env\"' in kaniko_before
            and "requis AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID" in kaniko_before and 'AZURE_FEDERATED_TOKEN="$AZURE_ID_TOKEN"' in kaniko_before)
-    expect("images : kaniko.sh non lancé", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
-           and jobs["images"]["parallel"]["matrix"][0]["NOM"] == ["hub", "session", "session-bmad"])
+    expect(f"images : kaniko.sh non lancé, ou liste NOM différente de layers/ (attendu : {IMAGES})", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
+           and jobs["images"]["parallel"]["matrix"][0]["NOM"] == IMAGES)
     expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")
     for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:deploy", "kubernetes:deploy"):
         rules = jobs[name].get("rules") or pipeline[".kaniko"]["rules"]
@@ -425,7 +444,7 @@ def check_pipeline(temp: Path) -> None:
     state = pipeline[".azure-tofu"]["variables"]
     expect("azure : état non géré par GitLab", state["TF_HTTP_ADDRESS"].startswith("${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/")
            and state["TF_STATE_NAME"] == "missions-aks" and 'TF_HTTP_PASSWORD="$CI_JOB_TOKEN"' in tofu and "TOFU_BACKEND" not in text)
-    expect("kubernetes : images sans empreinte", "@$DIGEST_SESSION" in kube and "@$DIGEST_HUB" in kube)
+    expect("kubernetes : images hors de ci/images.sh", "ci/images.sh" in kube and "$images" in kube)
     deploy = "\n".join(resolve(pipeline, jobs["aks:deploy"], "script"))
     expect("aks:deploy : images hors de l'ACR ou sans runCommand",
            'REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills" sh deploy/remote-mission/ci/aks-deploy.sh' in deploy
@@ -456,6 +475,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="myskills-ci-gitlab-") as name:
         check_kaniko(Path(name))
         check_analyse(Path(name))
+        check_images(Path(name))
         check_aks()
         check_aks_deploy(Path(name))
         check_socle(Path(name))

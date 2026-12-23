@@ -217,6 +217,19 @@ def check_hub(temp: Path) -> None:
            and any(e.startswith("default_layer") for e in found))
 
 
+def check_images() -> None:
+    """Chaque dossier de layers/ : manifeste valide et cible du Dockerfile qui se présente sous ce nom à la porte."""
+    docker = (SKILLS.parent / "deploy" / "remote-mission" / "Dockerfile").read_text(encoding="utf-8")
+    for path in sorted(couches.LAYERS.glob("*/layer.json")):
+        name = path.parent.name
+        try:
+            couches.load(name)
+        except couches.LayerError as error:
+            errors.append(str(error))
+        target = docker.partition(f"FROM base AS {name}\n")[2].partition("\nFROM ")[0]
+        expect(f"couche {name} : cible « FROM base AS {name} » avec SESSION_LAYER={name} absente du Dockerfile", f"SESSION_LAYER={name}" in target)
+
+
 def check_dev(temp: Path) -> None:
     """Dev local à deux méthodes : hub.json de compose valide, une session par couche (backend static), topics
     de la création gardés par le GitLab simulé."""
@@ -235,7 +248,7 @@ def check_dev(temp: Path) -> None:
     expect("compose : session BMAD (cible bmad, mission demo-bmad)", "session-bmad:" in compose and "target: bmad" in compose
            and "/depot/demo-bmad.git" in compose)
     k8s = (dev / "k8s" / "demarrer.sh").read_text(encoding="utf-8")
-    expect("dev Kubernetes : image BMAD construite et chargée", "--target bmad" in k8s and "myskills/session-bmad:dev" in k8s)
+    expect("dev Kubernetes : image BMAD construite et chargée", "--target $couche" in k8s and "layers.$couche.image=myskills/session-$couche:dev" in k8s)
     depots = temp / "depots"
     os.environ["DEV_DEPOTS"] = str(depots)
     try:
@@ -259,6 +272,7 @@ def main() -> int:
         check_kickoff(myskills, bmad)
         check_gate(Path(temp), bmad)
         check_hub(Path(temp))
+        check_images()
         check_dev(Path(temp))
     print(json.dumps({"checks": "couches", "errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0

@@ -214,7 +214,7 @@ images:
   extends: .kaniko
   parallel:
     matrix:
-      - NOM: [hub, session, session-bmad]   # une entrée par couche des sessions (layers/)
+      - NOM: &images-a-construire [hub, session, session-bmad]   # seule liste : session-<id> par couche de layers/ (vérifiée)
   script:
     - sh deploy/remote-mission/ci/kaniko.sh
 
@@ -227,7 +227,7 @@ images:analyser:
   timeout: 45m
   parallel:
     matrix:
-      - NOM: [hub, session, session-bmad]   # comme images
+      - NOM: *images-a-construire
   script:
     - *fonctions
     - |
@@ -391,11 +391,9 @@ kubernetes:deploy:
       debut secrets "Secrets attendus dans $KUBE_NAMESPACE"
       reessaie kubectl -n "$KUBE_NAMESPACE" get secret myskills-hub myskills-session -o name
       fin secrets
-      set -- --set-string "image.repository=$REGISTRY_IMAGE/session" --set-string "image.tag=$IMAGE_TAG@$DIGEST_SESSION" \
-             --set-string "hubImage.repository=$REGISTRY_IMAGE/hub" --set-string "hubImage.tag=$IMAGE_TAG@$DIGEST_HUB"
-      [ -z "${DIGEST_SESSION_BMAD:-}" ] || set -- "$@" --set-string "layers.bmad.image=$REGISTRY_IMAGE/session-bmad:$IMAGE_TAG@$DIGEST_SESSION_BMAD"
+      images=$(IMAGE_TAG="$IMAGE_TAG" sh deploy/remote-mission/ci/images.sh)
       debut helm "helm upgrade --install (images $REGISTRY_IMAGE/*:$IMAGE_TAG, par empreinte)"
-      reessaie helm upgrade --install myskills deploy/remote-mission/chart -n "$KUBE_NAMESPACE" -f "$HELM_VALUES" "$@" \
+      reessaie helm upgrade --install myskills deploy/remote-mission/chart -n "$KUBE_NAMESPACE" -f "$HELM_VALUES" $images \
         --wait --timeout 15m
       reessaie kubectl -n "$KUBE_NAMESPACE" rollout status deploy/myskills --timeout=5m
       fin helm
