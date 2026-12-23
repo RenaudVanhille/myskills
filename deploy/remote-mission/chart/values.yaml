@@ -207,6 +207,7 @@ egress:
 # Une session par utilisateur et par mission : Deployment, Service, Secret et deux volumes (espace, état git).
 sessions:
   idleMinutes: 60     # endormie (réplique à 0) après ce temps sans requête, réveillée à la suivante
+  agentHours: 8       # agent encore au travail, page fermée : gardée éveillée jusqu'à la fin de sa réponse, au plus ce temps
   size: 5Gi
   gitSize: 1Gi
   storageClass: ""    # classe chiffrée au repos de préférence

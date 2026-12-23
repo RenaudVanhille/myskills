@@ -90,11 +90,11 @@ class Body:
 
 
 def forward(handler, upstream: str, headers: dict, keep_cookie=lambda name: True,
-            keep_set_cookie=lambda value: True, timeout: float = 3600) -> None:
+            keep_set_cookie=lambda value: True, timeout: float = 3600, extra=()) -> None:
     """Relaie la requête de handler (BaseHTTPRequestHandler) vers upstream, réponse en flux (SSE compris).
 
     headers : en-têtes ajoutés (Authorization, signature...) ; keep_cookie filtre les cookies envoyés,
-    keep_set_cookie ceux renvoyés au navigateur. Corps de requête à longueur connue seulement.
+    keep_set_cookie ceux renvoyés au navigateur ; extra : en-têtes (nom, valeur) ajoutés à la réponse. Corps de requête à longueur connue seulement.
     """
     target = urlparse(upstream)
     if handler.headers.get("Transfer-Encoding"):
@@ -131,6 +131,8 @@ def forward(handler, upstream: str, headers: dict, keep_cookie=lambda name: True
                 handler.send_header(key, value)
         elif low not in HOP:
             handler.send_header(key, value)
+    for key, value in extra:
+        handler.send_header(key, value)
     if response.getheader("Content-Length") and response.getheader("Transfer-Encoding") is None:
         handler.send_header("Content-Length", response.getheader("Content-Length"))
     else:

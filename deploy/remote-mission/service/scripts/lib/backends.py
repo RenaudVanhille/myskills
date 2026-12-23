@@ -73,6 +73,11 @@ class Backend(ABC):
         """Mise en veille (can_sleep seulement) : l'espace reste, la session redémarre à la prochaine entrée."""
         raise NotImplementedError(f"backend {self.kind} : pas de mise en veille")
 
+    def trouble(self, sid: str) -> str:
+        """Ce qui empêche la session de démarrer : « quota » (plafond de sessions atteint), « place » (aucun nœud libre),
+        « image » (image introuvable), ou vide (démarrage normal, plateforme muette)."""
+        return ""
+
     def set_egress(self, sid: str, plan: dict) -> None:
         """Sorties de la session remises au plan egress.plan (can_set_egress seulement) ; redémarre la session."""
         raise NotImplementedError(f"backend {self.kind} : sorties fixées au lancement")

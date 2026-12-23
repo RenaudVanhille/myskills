@@ -1,0 +1,262 @@
+"""Session qui tient dans la durée (hub_server.py, lib/oauth.py, lib/k8s_sessions.py) face à un GitLab et un cluster simulés.
+
+Veille : jamais pendant que l'agent travaille, borné par agent_hours ; porte muette ou plus ancienne : veille
+normale. Cookie de session renouvelé passé la moitié de sa durée, tant que la connexion et le droit GitLab
+tiennent. Jeton GitLab renouvelé avant sa fin, une seule fois pour des requêtes simultanées ; GitLab
+injoignable : connexion gardée jusqu'à la fin du jeton ; renouvellement refusé : reconnexion. Droit rendu :
+session rouverte. Démarrage bloqué : raison sur la page d'attente. Réveil : image et réglages actuels, dépôt,
+branche de départ et jetons de sortie gardés.
+
+Usage : python tenue_session.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
+"""
+
+import copy
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+SKILLS = Path(sys.argv[1]).resolve()
+SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS / "lib"))
+os.environ.update(HUB_SECRET="h" * 40, HUB_GITLAB_SECRET="secret-oauth", SESSION_KEY="s" * 40, NO_PROXY="127.0.0.1,localhost")
+import hub_server  # noqa: E402
+import k8s_sessions  # noqa: E402
+
+OUT = Path(tempfile.mkdtemp(prefix="myskills-tenue-"))
+SID = "a" * 32
+errors: list[str] = []
+GITLAB = {"code": 200, "calls": []}
+
+
+def expect(label: str, condition: bool) -> None:
+    if not condition:
+        errors.append(label)
+
+
+class Quiet(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code: int, body) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class GitLab(Quiet):
+    def do_POST(self):
+        form = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
+        GITLAB["calls"].append(form)
+        time.sleep(0.1)  # requêtes simultanées : elles attendent toutes ce renouvellement
+        n = len(GITLAB["calls"])
+        self.reply(GITLAB["code"], {"access_token": f"jeton-{n}", "refresh_token": f"suite-{n}", "expires_in": 7200})
+
+
+class Interface(Quiet):
+    def do_GET(self):
+        self.reply(200, {"ok": True})
+
+
+def serve(handler) -> int:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server.server_port
+
+
+def config(port: int, upstream: int) -> dict:
+    return {"missions": {"archi/portail": {"repo": "https://127.0.0.1/archi/portail.git", "base": "main"}},
+            "access": {"provider": "gitlab", "api": "http://127.0.0.1:1/api/v4"}, "allowed_hosts": ["127.0.0.1"],
+            "hub": {"url": "http://hub.localhost:8780", "sessions_domain": "sessions.localhost", "secure_cookies": False,
+                    "gitlab": {"url": f"http://127.0.0.1:{port}", "client_id": "hub"},
+                    "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{upstream}", "key_env": "SESSION_KEY"}}}
+
+
+def login(**more) -> dict:
+    return {"id": "l1", "user": "alice", "name": "Alice", "email": "", "token": "jeton-0", "refresh": "suite-0",
+            "token_exp": time.time() + 7200, "exp": time.time() + 28800, **more}
+
+
+def check_token(hub) -> None:
+    store = hub.oauth
+    store.logins = {"l1": login()}
+    expect("jeton encore bon renouvelé", store.get("l1")["token"] == "jeton-0" and not GITLAB["calls"])
+    store.logins = {"l1": login(token_exp=time.time() + 60)}
+    seen: list = []
+    threads = [threading.Thread(target=lambda: seen.append((store.get("l1") or {}).get("token"))) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    expect(f"jeton non renouvelé, ou plusieurs fois ({seen}, {len(GITLAB['calls'])})", seen == ["jeton-1"] * 8 and len(GITLAB["calls"]) == 1)
+    call = GITLAB["calls"][0]
+    expect("demande de renouvellement", call.get("grant_type") == "refresh_token" and call.get("refresh_token") == "suite-0"
+           and call.get("client_secret") == "secret-oauth" and call.get("redirect_uri", "").endswith("/oauth/callback"))
+    expect("jeton suivant non gardé", store.logins["l1"]["refresh"] == "suite-1" and store.of_user("alice")["token"] == "jeton-1")
+    GITLAB["code"] = 503
+    store.logins = {"l1": login(token_exp=time.time() + 60)}
+    expect("GitLab en panne : connexion perdue avant la fin du jeton", (store.get("l1") or {}).get("token") == "jeton-0")
+    count = len(GITLAB["calls"])
+    store.get("l1")
+    expect("GitLab en panne : relancé à chaque requête", len(GITLAB["calls"]) == count)
+    store.logins["l1"]["token_exp"] = time.time() - 1
+    expect("jeton mort rendu", store.get("l1") is None and store.of_user("alice") is None)
+    GITLAB["code"] = 400
+    store.logins = {"l1": login(token_exp=time.time() + 60)}
+    expect("renouvellement refusé : connexion gardée", store.get("l1") is None and store.get("l1") is None)
+    GITLAB["code"] = 200
+
+
+def check_cookie(hub) -> None:
+    """Requête relayée de l'hôte de session, avec un cookie d'âge choisi : cookie renouvelé ou non."""
+    port = serve(type("H", (hub_server.Handler,), {"hub": hub}))
+    hub.backend.open("archi/portail", "alice", SID)
+    hub.refresh = lambda record: None
+    allowed = {"alice": True}
+    hub_server.access.check = lambda config, mission, user, write, action=None: None if allowed.get(user) else "rôle insuffisant"
+
+    def visit(left: int, **more) -> str:
+        hub.renewals.clear()
+        value = hub.signer.sign("session", {"s": SID, "u": "alice", "l": "l1", **more}, left)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/api/x", headers={"Host": f"s-{SID}.sessions.localhost:8780", "Cookie": f"msk_s={value}"})
+        response = conn.getresponse()
+        response.read()
+        conn.close()
+        expect(f"requête refusée ({response.status})", response.status == 200)
+        return response.getheader("Set-Cookie") or ""
+    hub.oauth.logins = {"l1": login()}
+    expect("cookie récent renouvelé", visit(3500) == "")
+    fresh = visit(600)
+    data = hub.signer.read("session", fresh.split(";")[0].removeprefix("msk_s="))
+    expect(f"cookie non renouvelé pendant l'usage ({fresh[:40]})", bool(data) and data["exp"] - time.time() > 3500
+           and data["s"] == SID and data["u"] == "alice" and data["l"] == "l1" and "HttpOnly" in fresh)
+    allowed["alice"] = False
+    expect("cookie renouvelé sans droit d'écriture", visit(600) == "")
+    allowed["alice"] = True
+    expect("cookie renouvelé pour une autre connexion", visit(600, l="inconnue") == "" and visit(600, l="") == "")
+    hub.oauth.logins["l1"]["exp"] = time.time() - 1
+    expect("cookie renouvelé après la fin de la connexion", visit(600) == "")
+
+    # Droit perdu puis rendu : entrée coupée, rouverte par le contrôle suivant.
+    allowed["alice"] = False
+    hub.sweep()
+    expect("session non révoquée", SID in hub.revoked)
+    allowed["alice"] = True
+    hub.sweep()
+    expect("droit rendu : session toujours fermée", SID not in hub.revoked)
+
+
+def check_sleep(hub) -> None:
+    slept: list[str] = []
+    record = {"id": SID, "mission": "archi/portail", "owner": "alice", "created": time.time(), "last_used": time.time(), "awake": True}
+
+    class Sleeper:
+        can_sleep = True
+        all = staticmethod(lambda: [dict(record)])
+        sleep = staticmethod(slept.append)
+    backend, hub.backend = hub.backend, Sleeper
+    state: dict = {}
+    hub.gate = lambda rec, method, path, timeout=150, body=b"": state.get("gate")
+    for label, answer, hours, wanted in (("agent au travail endormi", {"ready": True, "busy": True}, 2, []),
+                                         ("agent au travail sans borne", {"ready": True, "busy": True}, 10, [SID]),
+                                         ("session au repos gardée", {"ready": True, "busy": False}, 2, [SID]),
+                                         ("porte plus ancienne", {"ready": True}, 2, [SID]), ("porte muette", None, 2, [SID])):
+        slept.clear()
+        state["gate"], hub.seen[SID] = answer, time.time() - 3600 * hours
+        hub.sweep()
+        expect(f"veille : {label} ({slept})", slept == wanted)
+    hub.backend = backend
+
+
+def kube_config(image: str, **more) -> dict:
+    found = config(1, 1)
+    found["hub"]["backend"] = {"kind": "kubernetes", "api": "http://127.0.0.1:1", "image": image, "namespace": "m", **more}
+    return found
+
+
+def check_kube() -> None:
+    plan = {"fp": "f1", "gate": "http://porte", "agent": "http://agent", "no_proxy": "127.0.0.1"}
+    first = hub_server.Hub(kube_config("session:1", host_aliases=[{"ip": "10.0.0.1", "hostnames": ["gitlab"]}],
+                                       node_selector={"pool": "a"}), OUT).backend
+    items = dict(first.resources("archi/portail", "alice", SID, "https://127.0.0.1/depot.git", "develop", 5, first_layer(), plan))
+    stored = items["deployments"]
+    stored["spec"]["replicas"] = 0
+    hub = hub_server.Hub(kube_config("session:2", web_search={"model": "m"}), OUT)
+    backend, patches, answers = hub.backend, [], {"pods": []}
+
+    def call(method, path, body=None, ok=(), patch=False):
+        if method == "PATCH":
+            patches.append(body)
+            return {}
+        return {"items": answers["pods"]} if "/pods" in path else copy.deepcopy(stored)
+    backend.call = call
+    backend.cache = {SID: {"id": SID, "app": k8s_sessions.name_of(SID), "awake": False}}
+    backend.upstream(dict(backend.cache[SID]))
+    spec = (patches[0]["spec"].get("template") or {}).get("spec", {}) if patches else {}
+    env = {e["name"]: e.get("value") for e in (spec.get("containers") or [{}])[0].get("env", [])}
+    expect("réveil : réplique ou image", patches and patches[0]["spec"].get("replicas") == 1
+           and [c["image"] for c in spec.get("containers", [])] == ["session:2"] * 2 and backend.cache[SID]["awake"])
+    expect("réveil : dépôt, branches ou réglages", env.get("MISSION_REPO") == "https://127.0.0.1/depot.git"
+           and env.get("MISSION_BASE") == "develop" and env.get("MISSION_BRANCH") == "session/alice" and "WEB_SEARCH" in env)
+    expect("réveil : sorties perdues ou jetons touchés", "HTTPS_PROXY" in {e["name"] for e in (spec.get("containers") or [{}])[0].get("env", [])}
+           and "metadata" not in patches[0]["spec"]["template"])
+    expect("réveil : réglage retiré du hub gardé", spec.get("nodeSelector", 0) is None and spec.get("hostAliases", 0) is None
+           and spec.get("dnsPolicy") == "None")
+    container = stored["spec"]["template"]["spec"]["containers"][0]
+    next(e for e in container["env"] if e["name"] == "GIT_STATE")["value"] = "/var/lib/myskills-git"
+    patches.clear()
+    backend.wake(SID)
+    expect("ancienne session refaite avec un autre rangement", patches == [{"spec": {"replicas": 1}}])
+
+    pod = lambda **status: [{"status": status}]
+    expect("blocage inventé", backend.trouble(SID) == "")
+    answers["pods"] = pod(conditions=[{"type": "PodScheduled", "status": "False", "reason": "Unschedulable"}])
+    expect("cluster plein non vu", backend.trouble(SID) == "place")
+    answers["pods"] = pod(containerStatuses=[{"state": {"waiting": {"reason": "ImagePullBackOff"}}}])
+    expect("image introuvable non vue", backend.trouble(SID) == "image")
+    stored["status"] = {"conditions": [{"type": "ReplicaFailure", "status": "True", "message": "forbidden: exceeded quota: x"}]}
+    expect("quota atteint non vu", backend.trouble(SID) == "quota")
+
+    port = serve(type("H", (hub_server.Handler,), {"hub": hub}))
+    backend.cache[SID].update(owner="alice", mission="archi/portail", awake=True)
+    backend.get = lambda sid: dict(backend.cache[SID])
+    backend.upstream = lambda record: {"url": "http://127.0.0.1:1", "password": "", "key": b"k"}
+    hub.touch = hub.refresh = lambda record: None
+
+    def waiting() -> str:
+        value = hub.signer.sign("session", {"s": SID, "u": "alice", "l": "l1"}, 3500)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/", headers={"Host": f"s-{SID}.sessions.localhost:8780", "Cookie": f"msk_s={value}", "Accept": "text/html"})
+        body = conn.getresponse().read().decode()
+        conn.close()
+        return body
+    expect("blocage annoncé dès la première seconde", "Toutes les places" not in waiting())
+    hub.waking[SID] = (time.time() - 20, time.time() - 5)
+    expect("page d'attente sans la raison du blocage", "Toutes les places sont prises" in waiting())
+
+
+def first_layer() -> dict:
+    return hub_server.couches.configured({})["myskills"]
+
+
+def main() -> int:
+    hub = hub_server.Hub(config(serve(GitLab), serve(Interface)), OUT)
+    check_token(hub)
+    check_cookie(hub)
+    check_sleep(hub)
+    check_kube()
+    print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

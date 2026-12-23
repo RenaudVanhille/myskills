@@ -27,7 +27,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if not (include "myskills.foundry" .) }}{{ $_ := set $sessionEnv "LITELLM_BASE_URL" $v.litellm.url }}{{ end -}}
 {{- $backend := dict "kind" "kubernetes" "image" (include "myskills.image" .) "namespace" .Release.Namespace
       "session_secret" $v.secrets.session "config_map" (printf "%s-sessions" (include "myskills.name" .))
-      "idle_minutes" $v.sessions.idleMinutes "size" $v.sessions.size "git_size" $v.sessions.gitSize
+      "idle_minutes" $v.sessions.idleMinutes "agent_hours" $v.sessions.agentHours "size" $v.sessions.size "git_size" $v.sessions.gitSize
       "resources" $v.sessions.resources "gate_resources" $v.sessions.gateResources "session_env" $sessionEnv -}}
 {{- if and (not $v.sessions.clusterDns) $v.sessions.hostAliases }}{{ $_ := set $backend "host_aliases" $v.sessions.hostAliases }}{{ end -}}
 {{- $t := $v.litellm.telemetry -}}
