@@ -3,7 +3,7 @@
 Vraie porte (session_entry.py, OpenCode simulé) derrière le vrai hub (Handler et Hub), GitLab remplacé par les seuls
 rôles de groupe : création refusée hors du groupe, sans l'option ou pour un parcours mené sur le poste ; aucun jeton
 GitLab envoyé à la session ; documents joints à la création relayés à la porte, agent retenu jusqu'à l'entrée ; squelette posé par la porte et message de démarrage sans projet GitLab ; rien n'est
-publié ; téléchargement noté, nouveau travail signalé ; page des fichiers ouverte depuis la carte ; publication et
+publié ; téléchargement noté, nouveau travail signalé ; suite de la mission dans une conversation neuve ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
 propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
 redémarrée ; envoi en échec sans projet laissé) ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
@@ -52,7 +52,9 @@ class H(BaseHTTPRequestHandler):
     def reply(self, body):
         body = json.dumps(body).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
-    def do_GET(self): self.reply({"data": []})
+    def do_GET(self):
+        busy = self.path == "/api/session/active" and os.path.exists(os.environ["FAKE_CALLS"].replace(".txt", ".busy"))
+        self.reply({"data": [1] if busy else []})
     def do_POST(self):
         data = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
         if self.path.endswith("/prompt"):
@@ -221,6 +223,21 @@ def check_hub(mission: Path, calls: Path) -> None:
     (mission / "nouveau.md").write_text("suite\n", encoding="utf-8")
     state = fresh()
     expect(f"nouveau travail non signalé ({state['unpublished']})", not state["published"] and state["unpublished"] >= 1)
+
+    # Suite de la mission : conversation neuve, demande transmise ; agent au travail : rien n'est lancé
+    page = request("GET", "hub.localhost", f"/sessions/{sid}/suite", "moi=alice")[2].decode()
+    expect("page des suites", 'value="evolution"' in page and 'value="restitution"' in page and f"/sessions/{sid}/suite" in home())
+    expect("suite ouverte à bob ou inconnue", post("bob", f"/sessions/{sid}/suite", suite="evolution")[0] == 403
+           and post("alice", f"/sessions/{sid}/suite", suite="autre")[0] == 403)
+    status, headers, _ = post("alice", f"/sessions/{sid}/suite", suite="evolution", demande="Payer en trois fois")
+    op, text = settled(sid), calls.read_text("utf-8")
+    expect(f"suite : {op.error} {text[-300:]}", status == 303 and "workflow evolution" in text and text.endswith("Ma demande : Payer en trois fois"))
+    status, headers, _ = request("GET", "hub.localhost", f"/operations/{op.id}", "moi=alice")
+    expect("suite : entrée dans la session", "ticket=" in (headers.get("Location") or ""))
+    calls.with_suffix(".busy").touch()
+    post("alice", f"/sessions/{sid}/suite", suite="restitution")
+    expect("suite lancée pendant que l'agent travaille", "travaille" in settled(sid).error and "restitution" not in calls.read_text("utf-8"))
+    calls.with_suffix(".busy").unlink()
 
     # Rien vers GitLab ; arrêt sans publication ; suppression confirmée
     expect("publication acceptée", post("alice", f"/sessions/{sid}/publier")[0] == 400)

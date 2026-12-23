@@ -126,6 +126,16 @@ def kickoff_text(layer: dict, info: dict) -> str:
     return template.format_map(values) + deposited_text(info.get("deposited"))
 
 
+def follow_text(layer: dict, key: str, title: str, request: str) -> str:
+    """Premier message d'une suite (follow_ups) lancée depuis le hub sur une mission existante."""
+    label = " ".join(layer["follow_ups"][key]["label"].split())
+    request = request.strip()[:2000]
+    return (f"Je lance une suite de la mission « {' '.join(title.split())[:80]} » : {label}, workflow {key}. Elle reprend le travail "
+            "déjà validé, dans son propre sous-dossier. Vérifie d'abord que les étapes dont elle part sont validées ; s'il en "
+            "manque, dis-moi lesquelles et ne commence rien.\n\n"
+            + (f"Ma demande : {request}" if request else "Demande-moi ce qu'il te manque avant de commencer."))
+
+
 def deposited_text(paths: object) -> str:
     """Documents joints à la création, déjà dans l'espace : ajoutés au premier message."""
     names = [" ".join(str(p).split())[:200] for p in paths[:20]] if isinstance(paths, list) else []

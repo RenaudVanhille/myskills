@@ -25,6 +25,7 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
+    GET  /sessions/ID/suite     suite d'une mission (évolution, restitution) ; POST : nouvelle conversation avec l'agent
     GET  /sessions/ID/gitlab    mission éphémère à enregistrer dans GitLab (nom, groupe) ; POST : projet créé, travail
                                 envoyé, session rattachée au projet (suivi sur /operations/ID)
     POST /sessions/ID/garder    abandonne une suppression à confirmer
@@ -116,6 +117,7 @@ MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (sec
 ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
+REVEIL, CONVERSATION = "Démarrage de la session", "Ouverture de la conversation"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 DOCUMENTS_MAX = 20  # documents joints à la création d'une mission
 ACTIVITY_SECONDS, WATCHED_SECONDS = 4, 150  # activité des sessions relue ; onglet de session tenu pour ouvert
@@ -699,6 +701,31 @@ class Hub:
             op.notice = f"Mission enregistrée dans GitLab : {mission}"
         return self.run(record, "enregistrer", user, [PROJET, ENVOI, RATTACHEMENT], work)
 
+    def layer_of(self, record: dict) -> dict:
+        """Couche (manifeste) de la mission d'une session ; {} si elle n'est plus sur le hub."""
+        info = record.get("ephemeral") or self.config["missions"].get(record["mission"], {})
+        return self.layers.get(info.get("layer") or couches.default(self.config), {})
+
+    def follow_later(self, record: dict, key: str, title: str, request: str) -> tuple[operations.Operation, bool]:
+        """Suite d'une mission (évolution, restitution...) : conversation neuve où l'agent reçoit la demande."""
+        layer = self.layer_of(record)
+        label = layer["follow_ups"][key]["label"]
+
+        def work(op: operations.Operation) -> None:
+            state = self.prepare(record) or self.gate(record, "GET", "/_gate/etat", 10)
+            if not state or not state.get("ready"):
+                return op.fail((state or {}).get("error") or "session encore en démarrage", "Réessayez dans une minute.")
+            op.goto(CONVERSATION)
+            body = json.dumps({"title": f"{label} : {title}"[:80], "text": couches.follow_text(layer, key, title, request)}).encode()
+            state = self.gate(record, "POST", "/_gate/conversation?h=" + hashlib.sha256(body).hexdigest(), 150, body)
+            if not state or not state.get("started"):
+                audit("suite_echec", user=record["owner"], session=record["id"], suite=key)
+                return op.fail((state or {}).get("problem") or (state or {}).get("error") or "session d’une version plus ancienne",
+                               "" if state else "Arrêtez la session puis entrez à nouveau : elle prendra la version actuelle.")
+            audit("suite_lancee", user=record["owner"], session=record["id"], mission=record["mission"], suite=key)
+            op.result["sid"] = record["id"]
+        return self.run(record, "suite", record["owner"], [REVEIL, CONVERSATION], work)
+
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
         while not stop.wait(every):
@@ -867,7 +894,7 @@ def slot(prefix: str, mission: str) -> str:
 
 
 VERBS = {"publier": "Publication", "arreter": "Arrêt", "supprimer": "Suppression", "quitter": "Déconnexion",
-         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab"}
+         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement"}
 
 
 def notice_of(op: operations.Operation) -> dict | None:
@@ -1014,6 +1041,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.documents(url.path.split("/")[2], login_id, login, (parse_qs(url.query).get("nom") or [""])[0])
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/gitlab", url.path):
             return self.keep_page(url.path.split("/")[2], login_id, login)
+        if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/suite", url.path):
+            return self.follow_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
             return self.exits_page(login_id, login, (parse_qs(url.query).get("mission") or [""])[0])
         if self.command == "POST":
@@ -1040,6 +1069,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.stop_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
                 return self.delete_session(parts[1], login_id, login, form.get("confirmer") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "suite":
+                return self.start_follow(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "gitlab":
                 return self.keep_mission(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "garder":
@@ -1392,8 +1423,8 @@ class Handler(BaseHTTPRequestHandler):
             rows = "".join(f'<div class="it"><span class="ico">{icon(v.get("icon", "layers"), 20)}</span><div><b>{html.escape(v["label"])}</b>'
                            f'<div class="muted small">{html.escape(v["description"])}</div></div></div>' for v in follow.values())
             out += ('<section class="suites" aria-labelledby="suites"><h3 id="suites">Suites d’une mission existante</h3>'
-                    '<p class="muted small">Elles reprennent une mission aux étapes validées : lancez-les depuis son espace de '
-                    f'travail, pas d’ici.</p><div class="suite">{rows}</div></section>')
+                    '<p class="muted small">Elles reprennent une mission aux étapes validées : lancez-les depuis le menu '
+                    f'« … » de sa carte.</p><div class="suite">{rows}</div></section>')
         return out, chosen
 
     def create_mission(self, login_id: str, login: dict, form: dict) -> None:
@@ -1437,6 +1468,39 @@ class Handler(BaseHTTPRequestHandler):
             "title": info["title"], "nature": info["nature"], "description": values["description"].strip()[:500],
             "user": login["user"], "ephemeral": True, "documents": values["documents"]}, ephemeral=info)
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
+        self.redirect(f"/operations/{op.id}")
+
+    def follow_page(self, sid: str, login_id: str, login: dict) -> None:
+        """Suites d'une mission : le choix et la demande ; l'agent vérifie ensuite que les étapes de départ sont validées."""
+        record = self.own(sid, login)
+        if record and self.hub.refusal(record, login["user"]):
+            record = None
+        follow = self.hub.layer_of(record).get("follow_ups") if record else None
+        if not follow:
+            return self.fail("Aucune suite", "Cette session n'existe plus, n'est pas la vôtre, ou sa méthode n'a pas de suite.", 404)
+        title = self.title_of(record, login) or record["mission"]
+        choices = "".join(f'<label class="check"><input type="radio" name="suite" value="{html.escape(k)}" required{" checked" if not i else ""}>'
+                          f'<span><b>{html.escape(v["label"])}</b><br><span class="muted small">{html.escape(v["description"])}</span></span></label>'
+                          for i, (k, v) in enumerate(follow.items()))
+        steps = avancement.clean((self.hub.saves.get(sid) or {}).get("progress"))
+        warn = ("" if any(i["done"] for i in steps) or not steps else '<p class="alert">Aucune étape de cette mission n’est encore '
+                "validée : l’agent vous dira ce qui manque avant de commencer.</p>")
+        self.html("Lancer une suite", f"""<main class="wizard"><div><a class="muted small" href="/">← Retour aux missions</a>
+<h1>Lancer une suite</h1><p class="muted">{html.escape(title)}</p></div>{warn}
+<form method="post" action="/sessions/{sid}/suite" class="wizard-form">
+<input type="hidden" name="csrf" value="{html.escape(self.hub.signer.token("csrf", login_id))}">
+<fieldset class="fields"><legend>Que voulez-vous faire ?</legend>{choices}
+<label for="demande">Votre demande (facultative)</label><textarea id="demande" name="demande" maxlength="2000" rows="4"
+ placeholder="Ex. Ajouter le paiement en trois fois, ou : présenter la solution au comité du 12"></textarea></fieldset>
+<p class="muted small">Une nouvelle conversation s’ouvre dans votre espace. Le travail déjà fait ne change pas.</p>
+<div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary">Lancer</button></div>
+</form></main>""", bar=self.bar(login_id, login))
+
+    def start_follow(self, sid: str, login: dict, form: dict) -> None:
+        record = self.own(sid, login)
+        if not record or form.get("suite") not in (self.hub.layer_of(record).get("follow_ups") or {}) or self.hub.refusal(record, login["user"]):
+            return self.send(403, "session ou suite introuvable\n".encode())
+        op, _ = self.hub.follow_later(record, form["suite"], self.title_of(record, login) or record["mission"], form.get("demande", ""))
         self.redirect(f"/operations/{op.id}")
 
     def ephemeral_record(self, sid: str, login: dict) -> dict | None:
@@ -1501,6 +1565,8 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
             stop = (f'<form method="post" action="/sessions/{sid}/arreter" hx-post="/sessions/{sid}/arreter" {act}>{token}'
                     f'<button>{icon("pause")}<span>{"Mettre en pause" if simple else "Arrêter"}<small>'
                     f'{"Reprise à la prochaine entrée" if temporary else "Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
+        follow = (f'<a href="/sessions/{sid}/suite">{icon("refresh")}<span>Lancer une suite<small>Évolution, restitution... dans une nouvelle '
+                  'conversation</small></span></a>' if self.hub.layer_of(s).get("follow_ups") else "")
         link = self.hub.merge_request_url(s["mission"], state)
         review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
                   f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
@@ -1573,7 +1639,7 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
 <div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">{"Continuer" if simple else "Entrer"}{icon("arrow")}</a>
 {save}
 <details class="pop" data-tour="plus"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
-<div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}<button class="danger-item"{disabled}>{icon("trash")}
+<div class="panel menu">{follow}{stop}<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}<button class="danger-item"{disabled}>{icon("trash")}
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
 {about}</article>"""
 
@@ -1903,7 +1969,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.fail("Action introuvable", "Cette action est terminée depuis longtemps ou n'est pas la vôtre.", 404)
         if op.status == operations.DONE or op.status == operations.CONFIRM:
             target = "/"
-            if op.kind == "ouvrir" and op.result.get("sid"):
+            if op.kind in ("ouvrir", "suite") and op.result.get("sid"):
                 sid = op.result["sid"]
                 target = self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login)
             if partial:
@@ -1914,7 +1980,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         titles = {"ouvrir": f"Ouverture de la session {op.mission}",
                   "quitter": "Publication et arrêt de la session" if PUBLICATION in op.steps else "Arrêt de la session",
                   "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session",
-                  "enregistrer": "Enregistrement dans GitLab"}
+                  "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement de la suite"}
         if op.status == operations.FAILED:
             op.announced = True
             retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'
@@ -1922,7 +1988,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                      f'<input type="hidden" name="mission" value="{html.escape(op.mission)}"><button class="btn primary">Réessayer</button></form>'
                      if op.kind == "ouvrir" and not op.ephemeral else
                      '<a class="btn primary" href="/missions/nouvelle">Recommencer</a>' if op.kind == "ouvrir" else
-                     f'<a class="btn primary" href="/sessions/{op.sid}/gitlab">Recommencer</a>' if op.kind == "enregistrer" else
+                     f'<a class="btn primary" href="/sessions/{op.sid}/{"suite" if op.kind == "suite" else "gitlab"}">Recommencer</a>'
+                     if op.kind in ("enregistrer", "suite") else
                      (f'<a class="btn primary" href="/entrer/{op.sid}">Entrer dans la session</a>' if op.kind != "supprimer" else ""))
             return self.html("Missions", card(html.escape(f"{VERBS.get(op.kind, 'Action')} impossible"),
                                               f'<p class="alert">{html.escape(op.error)}</p>'

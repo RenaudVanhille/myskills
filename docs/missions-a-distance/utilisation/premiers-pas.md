@@ -82,7 +82,7 @@ mission.
 Plus bas, **À mener sur votre poste** regroupe les parcours qui lisent le code d'une application
 (revue de dossier d'architecture, rétro-documentation, infrastructure existante) : voir
 [la section suivante](#les-missions-à-mener-sur-votre-poste). **Suites d'une mission existante**
-(évolution, restitution) se lancent depuis l'espace de travail de la mission concernée, pas d'ici.
+(évolution, restitution) se lancent [depuis la carte de la mission](travailler.md#lancer-une-suite), pas d'ici.
 
 ### 2. Nom et description
 

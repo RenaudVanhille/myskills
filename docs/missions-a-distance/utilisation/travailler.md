@@ -108,6 +108,13 @@ sessions finit de répondre ou attend votre validation. Gardez un onglet du hub 
 être fermé. Le même bouton existe dans la session : il prévient quand son onglet n'est pas à l'écran. Le navigateur
 demande votre accord la première fois.
 
+## Lancer une suite
+
+**Lancer une suite**, dans le menu « … » de la carte, repart d'une mission déjà menée : une **évolution** (demande de
+changement, écarts, impacts et chiffrage) ou une **restitution** (présenter la solution au comité ou aux décideurs).
+Décrivez votre demande : une nouvelle conversation s'ouvre et l'agent vérifie d'abord que les étapes dont il part sont
+validées. L'agent ne doit pas être en train de travailler.
+
 ## Télécharger le projet complet
 
 **Projet complet** (page des fichiers, réservé au propriétaire de la session) télécharge **tous** les

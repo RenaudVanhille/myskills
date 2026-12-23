@@ -222,6 +222,7 @@ class Gate(BaseHTTPRequestHandler):
     auth = ""
     repo: "Repo | None" = None
     start = None  # copie puis lancement d'OpenCode, au premier jeton reçu
+    chat = None  # conversation neuve avec l'agent d'orientation : (titre, premier message) -> identifiant ou vide
     kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
     assets: dict = {}
     upload_max = 50 * 1024 * 1024
@@ -243,6 +244,8 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(200, {**state, "busy": bool(state["ready"]) and self.agent_busy(unknown=False)})
         if self.path.startswith("/_gate/synchro?h=") and self.command == "POST":
             return self.synchro()
+        if self.path.startswith("/_gate/conversation?h=") and self.command == "POST":
+            return self.new_chat()
         if self.path.startswith("/_gate/"):
             return self.json(404, {"error": "inconnu"})
         if self.reader() and not relecteurs.allowed(self.command, self.path):  # rôle posé par le hub, signé avec lui
@@ -574,15 +577,39 @@ class Gate(BaseHTTPRequestHandler):
         headers.append(("Content-Security-Policy", opencode_routes.page_csp(response.getheader("Content-Security-Policy"))))
         self.raw(response.status, body, response.getheader("Content-Type") or "application/octet-stream", headers)
 
-    def synchro(self) -> None:
-        """Jeton de l'utilisateur pour cet appel : copie la première fois, sinon publication."""
+    def signed_body(self) -> bytes | None:
+        """Corps d'un appel du hub, conforme à l'empreinte signée avec le chemin ; None une fois le refus envoyé."""
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BODY:
-            return self.json(400, {"error": "corps attendu"})
+            self.json(400, {"error": "corps attendu"})
+            return None
         body = self.rfile.read(length)
         if not hmac.compare_digest(hashlib.sha256(body).hexdigest(), self.path.split("?h=", 1)[1]):
-            log("refus", path="/_gate/synchro")
-            return self.json(400, {"error": "empreinte du corps invalide"})
+            log("refus", path=self.path.split("?")[0])
+            self.json(400, {"error": "empreinte du corps invalide"})
+            return None
+        return body
+
+    def new_chat(self) -> None:
+        """Conversation neuve demandée par le propriétaire depuis le hub (suite d'une mission) : titre et premier message."""
+        body = self.signed_body()
+        if body is None:
+            return None
+        try:
+            data = json.loads(body)
+            title, text = str(data["title"])[:80], str(data["text"])[:5000]
+        except (ValueError, KeyError, TypeError):
+            return self.json(400, {"error": "corps illisible"})
+        problem = ("session pas encore prête" if not self.repo.ready.is_set() else
+                   "l’agent travaille : attendez la fin de sa réponse" if self.agent_busy() else
+                   "" if self.chat(title, text) else "conversation non créée par OpenCode")
+        return self.json(503 if problem else 200, {**self.repo.status(), "started": not problem, "problem": problem or None})
+
+    def synchro(self) -> None:
+        """Jeton de l'utilisateur pour cet appel : copie la première fois, sinon publication."""
+        body = self.signed_body()
+        if body is None:
+            return None
         try:
             data = json.loads(body)
             # Jeton chiffré par le hub avec la clé de la session (relay.seal) ; en clair : hub d'avant ce chiffrement.
@@ -1003,8 +1030,15 @@ def serve() -> int:
                 open_chat(info)
 
     def open_chat(info: dict) -> None:
+        found = new_chat(f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}", kickoff_text(info, layer))
+        if found:
+            repo.setting("kickoff-chat", found)
+            log("reprise_agent" if info.get("resume") else "demarrage", conversation=found)
+
+    def new_chat(title: str, text: str) -> str:
+        """Conversation avec l'agent de la couche et son premier message ; vide en cas d'échec (journal)."""
         agent_name = os.environ.get("KICKOFF_AGENT") or layer["kickoff"].get("agent", "")
-        body = {"title": f"{'Reprise' if info.get('resume') else 'Démarrage'} : {str(info.get('title') or '')[:80]}"}
+        body = {"title": title}
         if agent_name:  # sinon : agent par défaut d'OpenCode
             body["agent"] = agent_name
         try:
@@ -1012,14 +1046,13 @@ def serve() -> int:
             chat = answer.get("data") if isinstance(answer, dict) else None
             if code != 200 or not isinstance(chat, dict) or not str(chat.get("id", "")).startswith("ses"):
                 raise OSError(f"session OpenCode non créée (code {code})")
-            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": kickoff_text(info, layer)})
+            code, _ = opencode_call(port, auth, "POST", f"/api/session/{chat['id']}/prompt", {"text": text})
             if code != 200:
                 raise OSError(f"message de démarrage refusé (code {code})")
         except (OSError, ValueError) as error:
             log("demarrage_echec", erreur=str(error)[:200])
-            return
-        repo.setting("kickoff-chat", chat["id"])
-        log("reprise_agent" if info.get("resume") else "demarrage", agent=agent_name or "défaut", conversation=chat["id"])
+            return ""
+        return chat["id"]
 
     def launch(token: str = "", start_info: dict | None = None) -> None:
         """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
@@ -1107,7 +1140,7 @@ def serve() -> int:
 
     handler = type("BoundGate", (Gate,), {"key": os.environ["SESSION_KEY"].encode(), "repo": repo,
                                           "upstream": f"http://127.0.0.1:{port}", "auth": auth,
-                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff),
+                                          "start": staticmethod(launch), "kickoff": staticmethod(kickoff), "chat": staticmethod(new_chat),
                                           "assets": load_assets(), "bus": bus,
                                           "upload_max": int(float(os.environ.get("UPLOAD_MAX_MB", "50")) * 1024 * 1024)})
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), handler)
