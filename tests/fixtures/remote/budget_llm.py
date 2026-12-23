@@ -76,6 +76,7 @@ class LiteLLM(BaseHTTPRequestHandler):
 
 
 def check_hub(temp: Path, api: str) -> None:
+    import hub_pages
     import hub_server
     config = {"missions": {"archi/portail": {"repo": "https://gitlab.example/archi/portail.git", "title": "Portail", "budget_usd": 5}},
               "access": {"provider": "gitlab", "api": "https://gitlab.example/api/v4"},
@@ -113,9 +114,9 @@ def check_hub(temp: Path, api: str) -> None:
     expect("coût gardé en cache", hub.costs(records)["s" * 32]["spend"] == 3.5)
     budget._cache.clear()
     over = hub.costs(records)["s" * 32]
-    expect("carte : budget atteint", "Budget LLM atteint" in hub_server.budget_line(over))
-    expect("carte : coût sur budget", "3,50 $ sur 20,00 $" in hub_server.budget_line({"spend": 3.5, "max": 20.0}))
-    expect("mission : coût des sessions", "12,25 $" in hub_server.cost_line(12.25) and hub_server.cost_line(None) == "")
+    expect("carte : budget atteint", "Budget LLM atteint" in hub_pages.budget_line(over))
+    expect("carte : coût sur budget", "3,50 $ sur 20,00 $" in hub_pages.budget_line({"spend": 3.5, "max": 20.0}))
+    expect("mission : coût des sessions", "12,25 $" in hub_pages.cost_line(12.25) and hub_pages.cost_line(None) == "")
     hub.budget_close("s" * 32)
     expect("clé retirée avec la session", key not in KEYS)
 

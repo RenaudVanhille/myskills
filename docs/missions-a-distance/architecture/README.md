@@ -71,19 +71,20 @@ et sur sa branche.
 | --- | --- | --- |
 | Aiguillage | `ROUTES`, `Handler.dispatch` | hôte du hub (accueil, connexion) ou hôte `s-<id>` (entrée, relais) ; tout autre hôte : 404 |
 | Connexion GitLab | `lib/oauth.py` (`GitLabLogin`, `Signer`), `Hub.who` | OAuth avec state et PKCE, connexion de `login_hours`, cookie `__Host-msk` signé |
-| Accueil et formulaires | `Handler`, `lib/hub_pages.py` | pages HTML (CSP stricte, gabarit et styles dans `hub_pages`), même origine et jeton anti-CSRF sur chaque POST |
+| Pages | `lib/pages/commun.py`, `lib/hub_pages.py`, `Handler.form` | base de toutes les pages (réponses, CSP stricte, bandeau), gabarit et fragments HTML ; même origine et jeton anti-CSRF sur chaque POST |
+| Accueil | `lib/pages/accueil.py`, `lib/pages/cartes.py` | missions, recherche, carte de chaque session |
 | Droits et découverte | `lib/access.py`, `lib/discovery.py` | missions par topic avec le jeton de l'utilisateur ; rôle Reporter pour voir, Developer pour ouvrir, lu avec le jeton `read_api` du hub |
-| Nouvelle mission | `lib/creation.py`, `lib/couches.py` | projet privé, squelette de la couche, topics, Maintainer ; jeton de groupe ; défait tout en cas d'échec |
-| Mission éphémère | `lib/creation.py` (`ephemeral_mission`, `write_skeleton`), `Repo.create` | session sans projet ni jeton GitLab : [règles](../exploitation/missions-ephemeres.md) |
-| Actions longues | `lib/operations.py` | ouvrir, publier, arrêter, supprimer en tâche de fond, une à la fois par session |
-| Relecteurs, commentaires, passations | `lib/relecteurs.py`, `lib/passations.py` | invitations et passations gardées dans le volume du hub ; les commentaires restent chez la porte |
-| Administration | `lib/administration.py` | occupation et mise en pause pour `hub.admins`, sans le contenu des missions |
+| Nouvelle mission | `lib/pages/nouvelle.py`, `lib/creation.py`, `lib/couches.py` | projet privé, squelette de la couche, topics, Maintainer ; jeton de groupe ; défait tout en cas d'échec |
+| Mission éphémère, suites | `lib/pages/suites.py`, `ephemeral_mission`, `Repo.create` | session sans projet ni jeton GitLab : [règles](../exploitation/missions-ephemeres.md) |
+| Actions sur une session | `lib/pages/actions.py`, `lib/operations.py` | ouvrir, publier, arrêter, supprimer en tâche de fond, une à la fois par session |
+| Relecteurs, commentaires, passations | `lib/pages/equipe.py`, `lib/relecteurs.py`, `lib/passations.py` | invitations et passations gardées dans le volume du hub ; les commentaires restent chez la porte |
+| Administration | `lib/pages/occupation.py`, `lib/administration.py` | occupation et mise en pause pour `hub.admins`, sans le contenu des missions |
 | Deux exemplaires | `lib/bail.py`, `lib/memoire.py`, `lib/ecriture.py` | bail Kubernetes : un seul actif ; connexions et état repris, chiffrés ; fichiers écrits d'un coup |
 | Mesures | `lib/mesures.py` | `/metrics` pour Prometheus, port à part |
 | Avancement, coûts | `lib/avancement.py`, `lib/budget.py` | étape de chaque mission ; clé LiteLLM et budget par session, facultatifs |
-| Sorties | `lib/egress.py`, `egress_proxy.py` | domaines ouverts par mission, relais de sortie facultatif : [règles](../exploitation/securite.md#sorties-par-nom-de-domaine-relais-de-sortie) |
+| Sorties | `lib/pages/sorties.py`, `lib/egress.py`, `egress_proxy.py` | domaines ouverts par mission, relais de sortie facultatif : [règles](../exploitation/securite.md#sorties-par-nom-de-domaine-relais-de-sortie) |
 | Entrée | `ticket`, `take_ticket`, `session` | ticket à usage unique (60 s) échangé sur l'hôte de la session contre un cookie `__Host-msk_s` lié à (session, utilisateur) |
-| Relais | `lib/relay.py`, `Handler.relay` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente (`lib/demarrage.py`) |
+| Relais | `lib/pages/hote.py`, `lib/relay.py` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente (`lib/demarrage.py`) |
 | Synchro | `Hub.synchro`, `prepare`, `refresh`, `gate` | `POST /_gate/synchro` (empreinte du corps dans le chemin) avec jeton chiffré par la clé de la session (`relay.seal`), nom, courriel ; `GET /_gate/etat` |
 | Contrôle périodique | `Hub.sweep`, `sweeper` | rétention, droits retirés, veille des sessions inactives |
 | Backend des sessions | `lib/backends.py` (interface, `StaticBackend`), `lib/k8s_sessions.py` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |

@@ -36,6 +36,7 @@ import hub_pages  # noqa: E402
 import hub_server  # noqa: E402
 import k8s_sessions  # noqa: E402
 import operations  # noqa: E402
+from pages import accueil, commun  # noqa: E402
 
 PINNED = {"vendor/htmx-2.0.11.min.js": "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717",
           "vendor/driver-1.14.0.js": "9ef0eb2b57694145f881c225e61c988df73c03da36f3b2b176de744c17cf1e0d",
@@ -89,7 +90,7 @@ def check_operations() -> None:
     expect("confirmation non demandée", ask.status == operations.CONFIRM)
     shown = ops.unannounced("alice")
     expect("résultats non notifiés", {op.id for op in shown} == {first.id, boom.id, ask.id} and not ops.unannounced("alice"))
-    expect("notification d'échec", hub_server.notice_of(boom)["kind"] == "err" and "Arrêt impossible" in hub_server.notice_of(boom)["message"])
+    expect("notification d'échec", commun.notice_of(boom)["kind"] == "err" and "Arrêt impossible" in commun.notice_of(boom)["message"])
     ops.dismiss("session:c")
     expect("confirmation non abandonnée", ask.status == operations.DISMISSED)
     later, created = ops.start("session:a", "publier", "alice", ["p"], lambda op: op.goto("absente"))
@@ -137,8 +138,8 @@ def check_home(temp: Path) -> None:
     start = time.monotonic()
     handler.home("alice-id", login, {})
     took = time.monotonic() - start
-    expect(f"accueil : attente de l'avancement lent ({took:.1f} s)", took < hub_server.HOME_WAIT + 0.4)
-    slot = hub_server.slot("av", "archi/portail")
+    expect(f"accueil : attente de l'avancement lent ({took:.1f} s)", took < accueil.HOME_WAIT + 0.4)
+    slot = accueil.slot("av", "archi/portail")
     expect("accueil : emplacement animé absent", f'id="{slot}" class="skeleton"' in pages[-1]
            and 'hx-get="/accueil/details' in pages[-1])
     avancement_line = hub_server.avancement.line

@@ -988,9 +988,11 @@ def _remote_doc_rules(failures: list) -> None:
                 failures.append(f"doc : {page.relative_to(ROOT).as_posix()} : schéma « {title[1] if title else '?'} » différent de sa "
                                 "source .mmd (deploy/remote-mission/docs) ; recopiez-la")
     overview = (pages / "README.md").read_text(encoding="utf-8")
-    for module in sorted((remote / "service/scripts/lib").glob("*.py")):
-        if f"lib/{module.name}`" not in overview:
-            failures.append(f"doc : lib/{module.name} absent des composants de {pages.relative_to(ROOT).as_posix()}/README.md")
+    scripts = remote / "service/scripts"
+    for module in sorted((scripts / "lib").rglob("*.py")):
+        name = module.relative_to(scripts).as_posix()
+        if f"{name}`" not in overview:
+            failures.append(f"doc : {name} absent des composants de {pages.relative_to(ROOT).as_posix()}/README.md")
 
 
 def check_rules() -> dict:

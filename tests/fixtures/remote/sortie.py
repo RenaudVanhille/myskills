@@ -302,6 +302,7 @@ def main() -> int:
 
     # -- hub : sorties appliquées à l'entrée, choix d'un mainteneur ------------------------------------
     import hub_server
+    from pages import sorties
     import creation
     import access
     hcfg = json.loads(json.dumps(cfg))
@@ -328,7 +329,7 @@ def main() -> int:
         record["egress"] = ""
         expect("hub : relais introuvable ignoré", "relais de sortie relais.invalid introuvable" in hub.apply_egress(record, "u"))
         hcfg["egress"]["proxy"] = "http://10.1.2.3:3128"
-        expect("hub : cases", hub_server.picked(hcfg, {"sortie-pypi": "1", "sortie-x": "1", "sortie-doc": "0"}) == ["pypi"])
+        expect("hub : cases", sorties.picked(hcfg, {"sortie-pypi": "1", "sortie-x": "1", "sortie-doc": "0"}) == ["pypi"])
         expect("création : topics", creation.topics_of(hcfg, ["autre", "pypi"]) == ["sortie-pypi", "sortie-autre"])
         hcfg["missions"]["g/m"] = {"repo": "https://gitlab.exemple.test/g/m.git", "_discovered": True, "_seen": time.monotonic(),
                                    "egress": []}
