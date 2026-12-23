@@ -5,7 +5,7 @@ sur GitLab, donc sans .git, ni fichiers ignorés par la mission (.gitignore), ni
 configuration d'OpenCode du projet y est celle de la mission). git l'écrit depuis l'historique de la porte, jamais
 depuis le système de fichiers : un lien posé par l'agent ne mène nulle part. Les liens symboliques et les noms
 inutilisables sous Windows sont écartés ; au-delà de MAX_TOTAL, les plus gros fichiers aussi. Tous sont nommés dans
-LISEZMOI.md, à côté du dossier de la mission. L'archive est écrite dans un fichier temporaire (rien en mémoire) dont
+LISEZMOI.md, à côté du dossier de la mission, avec la conversation (conversation.md). L'archive est écrite dans un fichier temporaire (rien en mémoire) dont
 le volume est borné dans le pod de la porte. Bibliothèque standard seulement.
 """
 
@@ -55,12 +55,14 @@ def listing(run, commit: str) -> tuple[list[tuple[str, int]], list[dict]]:
     return kept, skipped
 
 
-def readme(mission: str, folder: str, count: int, skipped: list[dict], when: datetime.datetime) -> str:
+def readme(mission: str, folder: str, count: int, skipped: list[dict], when: datetime.datetime,
+           conversation: bool = False) -> str:
     lines = [f"# Projet : {mission or 'mission'}", "",
              f"Archive faite le {when.strftime('%d/%m/%Y à %H:%M')} depuis la session, au dernier enregistrement : "
              f"{count} fichier{'s' if count > 1 else ''} dans le dossier `{folder}/`.", "",
              "Pour continuer sur votre poste, décompressez l'archive et ouvrez ce dossier avec votre agent. "
-             "La conversation, les photos d'étape et l'historique de la session n'y sont pas."]
+             + ("La conversation est dans `conversation.md`. Les photos d'étape et l'historique de la session n'y sont pas."
+                if conversation else "La conversation, les photos d'étape et l'historique de la session n'y sont pas.")]
     if skipped:
         lines += ["", "## Fichiers écartés", ""]
         lines += [f"- `{' '.join(s['path'].split())}` : {s['reason']}" for s in skipped[:LISTED]]
@@ -69,7 +71,8 @@ def readme(mission: str, folder: str, count: int, skipped: list[dict], when: dat
     return "\n".join(lines) + "\n"
 
 
-def archive(repo, mission: str, target: Path, when: datetime.datetime | None = None) -> dict:
+def archive(repo, mission: str, target: Path, when: datetime.datetime | None = None,
+            conversation: str = "") -> dict:
     """Écrit l'archive du dernier commit dans target ; compte rendu {commit, files, skipped, full}.
 
     full : aucun fichier écarté faute de place. RuntimeError si l'historique est illisible."""
@@ -84,6 +87,8 @@ def archive(repo, mission: str, target: Path, when: datetime.datetime | None = N
         out = [f":(top,exclude,literal){s['path']}" for s in skipped]
         repo.run("archive", "--format=zip", f"--prefix={folder}/", "-o", os.fspath(target), f"{commit}^{{tree}}", "--", ".", *out)
     with zipfile.ZipFile(target, "a" if kept else "w", zipfile.ZIP_DEFLATED) as out_zip:
-        out_zip.writestr("LISEZMOI.md", readme(mission, folder, len(kept), skipped, when))
+        out_zip.writestr("LISEZMOI.md", readme(mission, folder, len(kept), skipped, when, bool(conversation)))
+        if conversation:
+            out_zip.writestr("conversation.md", conversation)
     return {"commit": commit, "files": len(kept), "skipped": len(skipped),
             "full": not any(s["reason"].startswith("archive pleine") for s in skipped)}

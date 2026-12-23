@@ -112,8 +112,11 @@ demande votre accord la première fois.
 
 **Projet complet** (page des fichiers, réservé au propriétaire de la session) télécharge **tous** les
 fichiers de la mission en zip, travail en cours compris, pour continuer sur votre poste : décompressez
-l'archive et ouvrez le dossier avec votre agent. La conversation, les photos d'étape et l'historique n'y
-sont pas. Un `LISEZMOI.md`, à côté du dossier, nomme les fichiers écartés.
+l'archive et ouvrez le dossier avec votre agent. La conversation y est aussi (`conversation.md`) ; les photos
+d'étape et l'historique n'y sont pas. Un `LISEZMOI.md`, à côté du dossier, nomme les fichiers écartés.
+
+**Conversation**, à côté, télécharge seulement vos échanges avec l'agent, en Markdown. Les outils qu'il a utilisés y
+tiennent en une ligne, sans leur résultat.
 
 Pour une [mission éphémère](premiers-pas.md#une-mission-éphémère), c'est la façon de garder votre travail sans
 GitLab : **Télécharger**, sur la carte, ouvre cette page. La carte dit ensuite « Projet téléchargé », ou combien
