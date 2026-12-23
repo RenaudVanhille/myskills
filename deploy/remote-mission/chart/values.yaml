@@ -61,6 +61,9 @@ hub:
   loginHours: 8
   sessionCookieMinutes: 60
   sweepMinutes: 10
+  # Noms d'utilisateur GitLab qui voient la page Administration : sessions, occupation et coûts, mise en pause ; jamais le
+  # contenu des missions. Vide : aucune page.
+  admins: []
   retentionDays: 21   # espace d'une session supprimé après ce temps sans usage, publié ou non
   resources:
     requests: {cpu: 50m, memory: 128Mi}

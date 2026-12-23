@@ -607,6 +607,15 @@
                   "minimum": 1,
                   "description": "Contrôle périodique (défaut : 10 min) : droits GitLab des propriétaires (entrée coupée si le droit d'écriture est retiré) et sessions expirées."
                 },
+                "admins": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$"
+                  },
+                  "maxItems": 50,
+                  "description": "Noms d'utilisateur GitLab qui voient la page Administration : sessions, occupation, coûts et mise en pause, jamais le contenu des missions (défaut : aucun)."
+                },
                 "retention_days": {
                   "type": "number",
                   "minimum": 1,
