@@ -286,6 +286,12 @@ MERMAID_RENDER = """async ({code, transparent}) => {
         box.id = "schema";
         box.style.cssText = "display:inline-block;padding:16px";
         box.innerHTML = svg;
+        const image = box.querySelector("svg");
+        const natural = image && image.viewBox && image.viewBox.baseVal ? image.viewBox.baseVal.width : 0;
+        if (natural) {  // largeur naturelle du schéma, pas réduite à la fenêtre ni au conteneur
+            image.style.maxWidth = "none";
+            image.style.width = natural + "px";
+        }
         document.body.appendChild(box);
         return {svg};
     } catch (error) {
