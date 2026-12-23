@@ -71,8 +71,11 @@ hub:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}
-  # Données du hub gardées d'un redémarrage à l'autre (connexions chiffrées, invitations de relecteurs), dans un petit volume. Le hub
-  # n'a qu'une réplique (Recreate) : un volume ReadWriteOnce suffit. false : emptyDir, perdu au redémarrage.
+  # 2 : un second exemplaire attend et prend le relais en quelques secondes (mise à jour, panne d'un nœud). Demande
+  # persistence.storageClass en ReadWriteMany (AKS : azurefile-csi) ; le volume change : invitations de relecteurs à refaire.
+  replicas: 1
+  # Données du hub gardées d'un redémarrage à l'autre (connexions chiffrées, invitations de relecteurs), dans un petit volume. À un
+  # exemplaire, un volume ReadWriteOnce suffit. false : emptyDir, perdu au redémarrage.
   persistence:
     enabled: true
     size: 1Gi

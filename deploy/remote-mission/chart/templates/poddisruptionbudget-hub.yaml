@@ -1,0 +1,12 @@
+{{- if gt (int .Values.hub.replicas) 1 }}
+# Entretien des nœuds : un exemplaire du hub reste toujours en place.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "myskills.name" . }}
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
+{{- end }}

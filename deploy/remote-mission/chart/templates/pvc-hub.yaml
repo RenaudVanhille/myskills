@@ -1,14 +1,20 @@
+{{- $shared := gt (int .Values.hub.replicas) 1 }}
+{{- if and $shared (not .Values.hub.persistence.enabled) }}{{ fail "hub.replicas : hub.persistence.enabled attendu avec deux exemplaires" }}{{ end }}
 {{- if .Values.hub.persistence.enabled }}
 # Données du hub (workdir de hub.json) : invitations de relecteurs gardées d'un redémarrage à l'autre.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "myskills.name" . }}-donnees
+  name: {{ include "myskills.hubVolume" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 spec:
-  accessModes: [ReadWriteOnce]
+  accessModes: [{{ ternary "ReadWriteMany" "ReadWriteOnce" $shared }}]
+  {{- if $shared }}
+  storageClassName: {{ required "hub.persistence.storageClass : classe ReadWriteMany attendue avec deux exemplaires (AKS : azurefile-csi)" .Values.hub.persistence.storageClass }}
+  {{- else }}
   {{- with (.Values.hub.persistence.storageClass | default .Values.sessions.storageClass) }}
   storageClassName: {{ . }}
+  {{- end }}
   {{- end }}
   resources:
     requests: {storage: {{ .Values.hub.persistence.size }}}

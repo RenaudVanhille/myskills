@@ -16,3 +16,11 @@ rules:
   - apiGroups: [""]
     resources: [pods, resourcequotas]
     verbs: [list]
+  {{- if gt (int .Values.hub.replicas) 1 }}
+  - apiGroups: [coordination.k8s.io]   # exemplaire actif du hub (lib/bail.py)
+    resources: [leases]
+    verbs: [get, create, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [patch]
+  {{- end }}

@@ -611,6 +611,11 @@
                   "type": "boolean",
                   "description": "Garde les connexions GitLab, chiffrées avec une clé dérivée de HUB_SECRET, dans workdir : personne ne se reconnecte après un redémarrage du hub (défaut : true ; false : jetons en mémoire seulement)."
                 },
+                "lease": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+                  "description": "Bail Kubernetes (Lease) qui désigne l'exemplaire actif quand le hub en a deux ; workdir doit alors être partagé (ReadWriteMany). Absent : un seul exemplaire."
+                },
                 "admins": {
                   "type": "array",
                   "items": {

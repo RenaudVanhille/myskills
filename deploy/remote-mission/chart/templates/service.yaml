@@ -1,11 +1,11 @@
-# Service du hub.
+# Service du hub ; à deux exemplaires, il ne vise que l'actif (étiquette posée par lib/bail.py).
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "myskills.name" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 spec:
-  selector: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
+  selector: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}{{ if gt (int .Values.hub.replicas) 1 }}, myskills/hub-actif: "oui"{{ end }}}
   ports:
     - port: 80
       targetPort: 8780
