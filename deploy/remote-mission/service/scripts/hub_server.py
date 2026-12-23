@@ -25,6 +25,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
+    GET  /sessions/ID/gitlab    mission éphémère à enregistrer dans GitLab (nom, groupe) ; POST : projet créé, travail
+                                envoyé, session rattachée au projet (suivi sur /operations/ID)
     POST /sessions/ID/garder    abandonne une suppression à confirmer
     GET  /sessions/ID/carte     carte de la session (htmx) : relue pendant une action, résultat notifié à la fin
     GET  /operations/ID[/etat]  suivi d'une action (ouverture, Déconnecter) : étapes, puis session ou accueil
@@ -108,6 +110,7 @@ TICKET_SECONDS = 60
 MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (secondes)
 ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
+PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
 MODES = ("simple", "expert")  # mode simple par défaut : l'essentiel, des mots de tous les jours
@@ -616,6 +619,64 @@ class Hub:
         key = f"ouvrir:{user}:{'ephemere:' if ephemeral else ''}{shown}"
         return self.operations.start(key, "ouvrir", user, [*steps, CREATION], work, mission=shown, ephemeral=bool(ephemeral))
 
+    def adopt(self, record: dict, mission: str) -> dict:
+        """Travail d'une session éphémère envoyé dans le projet GitLab mission par sa porte, avec le jeton du propriétaire."""
+        login, info = self.login_of(record["owner"]), self.config["missions"].get(mission, {})
+        key = self.backend.upstream(record).get("key")
+        if not login or not key:
+            return {"adopt_error": "connexion GitLab expirée : reconnectez-vous au hub"}
+        body = json.dumps({"name": login["name"], "email": login.get("email") or f"{login['user']}@users.noreply.myskills",
+                           "publish": False, "sealed_token": relay.seal(key, login["token"]),
+                           "adopt": {"repo": info.get("repo", ""), "base": info.get("base", "main")}}).encode()
+        return self.gate(record, "POST", "/_gate/synchro?h=" + hashlib.sha256(body).hexdigest(), 600, body) or {}
+
+    def adopt_later(self, record: dict, group: str, title: str, description: str) -> tuple[operations.Operation, bool]:
+        """Mission éphémère gardée : projet GitLab créé, travail envoyé, session rattachée au projet (conversation comprise).
+        Envoi en échec : projet supprimé, la mission reste éphémère."""
+        user = record["owner"]
+
+        def work(op: operations.Operation) -> None:
+            state = self.prepare(record)
+            if not state or not state.get("ready"):
+                return op.fail((state or {}).get("error") or "session encore en démarrage", "Réessayez dans une minute.")
+            if self.agent_works(record):  # le rattachement redémarre la session
+                return op.fail("l’agent est en train de travailler", "Attendez la fin de sa réponse, puis recommencez.")
+            op.goto(PROJET)
+            try:
+                mission = creation.register_ephemeral(self.config, user, record["ephemeral"], group, title, description)
+            except creation.CreationError as error:
+                audit("enregistrement_refuse", user=user, session=record["id"], erreur=str(error)[:200])
+                return op.fail(str(error))
+            self.forget_missions(user)
+            op.goto(ENVOI)
+            try:
+                state = self.adopt(record, mission) if self.known(mission) else {"adopt_error": "projet créé mais illisible"}
+            except (PermissionError, OSError, ValueError) as error:
+                state = {"adopt_error": f"projet créé mais illisible ({type(error).__name__})"}
+            if not state.get("adopted"):
+                why = state.get("adopt_error") or state.get("error") or "réponse de la session illisible"
+                audit("enregistrement_echec", user=user, session=record["id"], mission=mission, erreur=str(why)[:200])
+                self.config["missions"].pop(mission, None)
+                try:
+                    creation.discard(self.config, mission)
+                    hint = "Aucun projet n’a été gardé et votre travail est toujours dans la session."
+                except (creation.CreationError, OSError):
+                    hint = f"Votre travail est toujours dans la session. Le projet {mission}, incomplet, est à supprimer dans GitLab."
+                return op.fail(f"travail non envoyé : {why}", hint)
+            op.goto(RATTACHEMENT)
+            try:
+                self.backend.attach(record["id"], mission, self.config["missions"][mission]["repo"],
+                                    self.config["missions"][mission].get("base", "main"))
+            except BACKEND_ERRORS as error:
+                audit("rattachement_echec", user=user, session=record["id"], mission=mission, erreur=str(error)[:200])
+                return op.fail(f"session non rattachée : {error}", f"Votre travail est dans GitLab ({mission}) : ouvrez cette "
+                               "mission depuis l’accueil pour continuer. La session éphémère sera supprimée à sa date.")
+            with self.lock:
+                self.saves.pop(record["id"], None)
+            audit("mission_enregistree", user=user, session=record["id"], mission=mission)
+            op.notice = f"Mission enregistrée dans GitLab : {mission}"
+        return self.run(record, "enregistrer", user, [PROJET, ENVOI, RATTACHEMENT], work)
+
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
         while not stop.wait(every):
@@ -778,7 +839,7 @@ def slot(prefix: str, mission: str) -> str:
 
 
 VERBS = {"publier": "Publication", "arreter": "Arrêt", "supprimer": "Suppression", "quitter": "Déconnexion",
-         "ouvrir": "Ouverture"}
+         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab"}
 
 
 def notice_of(op: operations.Operation) -> dict | None:
@@ -906,6 +967,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.operation_page(parts[1], login, partial=len(parts) == 3 and parts[2] == "etat")
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/carte", url.path):
             return self.card_fragment(url.path.split("/")[2], login_id, login)
+        if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/gitlab", url.path):
+            return self.keep_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
             return self.exits_page(login_id, login, (parse_qs(url.query).get("mission") or [""])[0])
         if self.command == "POST":
@@ -932,6 +995,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.stop_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
                 return self.delete_session(parts[1], login_id, login, form.get("confirmer") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "gitlab":
+                return self.keep_mission(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "garder":
                 return self.keep_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "relecteurs":
@@ -1306,6 +1371,40 @@ class Handler(BaseHTTPRequestHandler):
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
         self.redirect(f"/operations/{op.id}")
 
+    def ephemeral_record(self, sid: str, login: dict) -> dict | None:
+        """Session éphémère de l'utilisateur, tant que le hub peut créer des missions ; None sinon."""
+        record = self.own(sid, login)
+        return record if record and record.get("ephemeral") and creation.enabled(self.hub.config) else None
+
+    def keep_page(self, sid: str, login_id: str, login: dict) -> None:
+        """Mission éphémère à enregistrer dans GitLab : nom, groupe et description du projet."""
+        record = self.ephemeral_record(sid, login)
+        if not record:
+            return self.fail("Session introuvable", "Cette session n'existe plus, n'est pas la vôtre ou est déjà dans GitLab.", 404)
+        info = record["ephemeral"]
+        options = "".join(f'<option value="{html.escape(g)}"{" selected" if g == info["group"] else ""}>{html.escape(g)}</option>'
+                          for g in creation.groups_for(self.hub.config, login["user"]))
+        self.html("Enregistrer dans GitLab", f"""<main class="wizard"><div><a class="muted small" href="/">← Retour aux missions</a>
+<h1>Enregistrer dans GitLab</h1></div>
+<form method="post" action="/sessions/{sid}/gitlab" class="wizard-form">
+<input type="hidden" name="csrf" value="{html.escape(self.hub.signer.token("csrf", login_id))}">
+<p>Un projet privé est créé et votre travail y est envoyé, avec son historique. La mission n’est plus éphémère : elle n’est
+plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p>
+<fieldset class="fields"><legend>Projet GitLab</legend>
+<label for="titre">Nom de la mission</label><input id="titre" name="titre" required minlength="3" maxlength="80" value="{html.escape(info["title"])}">
+<label for="groupe">Groupe GitLab</label><select id="groupe" name="groupe">{options}</select>
+<label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3"></textarea></fieldset>
+<p class="muted small">La session redémarre à la fin, en une minute environ. La conversation et les fichiers sont gardés.</p>
+<div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary">Enregistrer dans GitLab</button></div>
+</form></main>""", bar=self.bar(login_id, login))
+
+    def keep_mission(self, sid: str, login: dict, form: dict) -> None:
+        record = self.ephemeral_record(sid, login)
+        if not record:
+            return self.send(403, "session introuvable\n".encode())
+        op, _ = self.hub.adopt_later(record, form.get("groupe", ""), form.get("titre", ""), form.get("description", ""))
+        self.redirect(f"/operations/{op.id}")
+
     def session_card(self, s: dict, title: str | None, csrf: str, cost: dict | None = None, pending: bool = False) -> str:
         """Carte d'une session de l'utilisateur ; action en cours : étape affichée, carte relue toutes les 2 s (htmx)."""
         sid, mission = s["id"], html.escape(s["mission"])
@@ -1388,6 +1487,8 @@ class Handler(BaseHTTPRequestHandler):
                 if simple else ("Publier", "Publier sur GitLab", "Message du commit",
                                 f"Utilisé s’il y a des changements à publier sur {html.escape(branch)}{mr}."))
         save = (f'''<a class="btn" href="/entrer/{sid}?page=fichiers" title="Page des fichiers, bouton Projet complet">{icon("download")}Télécharger</a>'''
+                + (f'<a class="btn" href="/sessions/{sid}/gitlab">{icon("upload")}Enregistrer dans GitLab</a>'
+                   if creation.enabled(self.hub.config) else "")
                 if temporary else f"""<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}{send[0]}{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier" hx-post="/sessions/{sid}/publier" {act}>{token}
 <label for="m-{sid}">{send[2]} <span class="muted">(facultatif)</span></label>
@@ -1640,8 +1741,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         if not record:
             return self.send(403, "session introuvable\n".encode())
         if record.get("ephemeral"):
-            return self.fail("Rien à publier", "Une mission éphémère n'est pas dans GitLab : téléchargez le projet complet "
-                             "depuis la page des fichiers.", 400)
+            return self.fail("Rien à publier", "Une mission éphémère n'est pas dans GitLab : enregistrez-la dans GitLab depuis "
+                             "sa carte, ou téléchargez le projet complet.", 400)
         op, created = self.hub.publish_later(record, message)
         self.after_action(record, op, created, login_id, login)
 
@@ -1705,7 +1806,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.fragment("", headers=[("HX-Refresh", "true")])
         titles = {"ouvrir": f"Ouverture de la session {op.mission}",
                   "quitter": "Publication et arrêt de la session" if PUBLICATION in op.steps else "Arrêt de la session",
-                  "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session"}
+                  "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session",
+                  "enregistrer": "Enregistrement dans GitLab"}
         if op.status == operations.FAILED:
             op.announced = True
             retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'
@@ -1713,6 +1815,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                      f'<input type="hidden" name="mission" value="{html.escape(op.mission)}"><button class="btn primary">Réessayer</button></form>'
                      if op.kind == "ouvrir" and not op.ephemeral else
                      '<a class="btn primary" href="/missions/nouvelle">Recommencer</a>' if op.kind == "ouvrir" else
+                     f'<a class="btn primary" href="/sessions/{op.sid}/gitlab">Recommencer</a>' if op.kind == "enregistrer" else
                      (f'<a class="btn primary" href="/entrer/{op.sid}">Entrer dans la session</a>' if op.kind != "supprimer" else ""))
             return self.html("Missions", card(html.escape(f"{VERBS.get(op.kind, 'Action')} impossible"),
                                               f'<p class="alert">{html.escape(op.error)}</p>'

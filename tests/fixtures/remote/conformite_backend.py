@@ -25,7 +25,7 @@ def shape(cls) -> list[str]:
         got = list(inspect.signature(getattr(cls, method)).parameters)
         if got != want:
             errors.append(f"{name}.{method} : paramètres {got} au lieu de {want}")
-    for flag, method in (("can_sleep", "sleep"), ("can_set_egress", "set_egress")):
+    for flag, method in (("can_sleep", "sleep"), ("can_set_egress", "set_egress"), ("can_ephemeral", "attach")):
         overridden = getattr(cls, method) is not getattr(backends.Backend, method)
         if bool(getattr(cls, flag)) != overridden:
             errors.append(f"{name} : {flag}={getattr(cls, flag)} mais {method} {'défini' if overridden else 'absent'}")

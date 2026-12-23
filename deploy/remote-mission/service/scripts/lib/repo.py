@@ -304,6 +304,29 @@ class Repo:
                 self.last_error = str(error)[:300]
                 raise
 
+    def adopt(self, url: str, base: str, token: str) -> None:
+        """Mission éphémère enregistrée dans le projet GitLab url, neuf : historique de la session rattaché à sa branche
+        base (fichiers de la session gardés tels quels), puis branche de la session poussée. La porte reste éphémère
+        jusqu'à son redémarrage par le hub, qui change la mission de la session."""
+        with self.lock:
+            self._commit("enregistrement dans GitLab")
+            known = self.run("remote", check=False).stdout.split()
+            self.run("remote", "set-url" if "origin" in known else "add", "origin", url)
+            remote = f"refs/remotes/origin/{base}"
+            self.run("fetch", "--quiet", "origin", f"+refs/heads/{base}:{remote}", token=token)
+            if self.run("merge-base", "--is-ancestor", remote, "HEAD", check=False).returncode:
+                name, email = self.author
+                joined = self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit-tree", "HEAD^{tree}", "-p", "HEAD",
+                                  "-p", remote, "-m", "session : mission enregistrée dans GitLab").stdout.strip()
+                self.run("update-ref", "HEAD", joined)
+            self.setting("base", base)
+            self.push(token, [])
+            self.run("update-ref", f"refs/remotes/origin/{self.target}", "HEAD")
+            now = str(int(time.time()))
+            for name, value in (("published-at", now), ("downloaded", self.head()), ("downloaded-at", now)):
+                self.setting(name, value)
+            log("mission_enregistree", branch=self.target)
+
     def push(self, token: str, options: list[str]) -> None:
         ref = f"HEAD:refs/heads/{self.target}"
         pushed = self.run("push", *options, "origin", ref, check=False, token=token)

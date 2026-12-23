@@ -556,7 +556,8 @@ class Gate(BaseHTTPRequestHandler):
         try:
             data = json.loads(body)
             # Jeton chiffré par le hub avec la clé de la session (relay.seal) ; en clair : hub d'avant ce chiffrement.
-            token = ("" if self.repo.ephemeral else  # mission éphémère : aucun jeton GitLab dans la session
+            adopt = data.get("adopt") if self.repo.ephemeral and isinstance(data.get("adopt"), dict) else None
+            token = ("" if self.repo.ephemeral and not adopt else  # mission éphémère : jeton pour l'enregistrer seulement
                      relay.unseal(self.key, data["sealed_token"]) if "sealed_token" in data else str(data["token"]))
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             return self.json(400, {"error": "corps illisible"})
@@ -571,9 +572,21 @@ class Gate(BaseHTTPRequestHandler):
                                   data.get("merge_request") is True)
         except RuntimeError as error:
             log("synchro_echec", erreur=str(error)[:200])
+        if adopt:  # mission éphémère enregistrée dans un projet GitLab créé par le hub
+            return self.adopt(str(adopt.get("repo") or ""), str(adopt.get("base") or "main"), token)
         state = self.repo.status()
         state["kickoff"] = bool(state["ready"] and self.repo.setting("kickoff-chat"))
         return self.json(200 if state["ready"] and (state["published"] or not data.get("publish", True)) else 503, state)
+
+    def adopt(self, url: str, base: str, token: str) -> None:
+        problem = "" if self.repo.ready.is_set() else "session pas encore prête"
+        if not problem:
+            try:
+                self.repo.adopt(url, base, token)
+            except RuntimeError as error:
+                problem = str(error)[:300]
+                log("enregistrement_echec", erreur=problem[:200])
+        return self.json(503 if problem else 200, {**self.repo.status(), "adopted": not problem, "adopt_error": problem or None})
 
     def last_chat(self) -> str:
         """Identifiant de la dernière conversation d'OpenCode de la mission ; sans conversation, une est ouverte."""
