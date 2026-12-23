@@ -37,6 +37,7 @@ CACHE_SECONDS = 30
 REFRESH_SECONDS = 5
 STALE_SECONDS = 300  # liste plus vieille que CACHE_SECONDS mais plus jeune : rendue tout de suite, relue en fond
 LABEL = "myskills-session"
+NO_BACKUP = "velero.io/exclude-from-backup"  # mission éphémère : sa suppression est définitive, sauvegardes comprises
 COMPONENTS = "/opt/myskills-composants"  # bases de component-lifecycle (backend.components_claim), lecture seule
 BUNDLE = "/etc/myskills-ca-bundle/ca.crt"  # autorités de l'image et autorité interne (backend.ca_secret)
 # La porte tourne en root pour lancer OpenCode sous le compte de l'agent et lui donner l'espace : ces
@@ -237,12 +238,13 @@ class KubeBackend(Backend):
                   layer: dict | None = None, exits: dict | None = None, ephemeral: dict | None = None) -> list[tuple[str, dict]]:
         b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
+        kept = {**labels, **({NO_BACKUP: "true"} if ephemeral else {})}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
                  "myskills/last-used": str(created), "myskills/sealed": "1",  # porte qui déchiffre le jeton (relay.seal)
                  **({"myskills/layer": layer["id"]} if layer else {}),
                  **({"myskills/egress": exits["fp"]} if exits else {}),
                  **({EPHEMERAL: json.dumps(ephemeral, ensure_ascii=False)} if ephemeral else {})}
-        secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
+        secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": kept},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid),
                                  **budget.session_secret(b, sid, self.derive)}}  # clé LiteLLM de la session
@@ -253,7 +255,7 @@ class KubeBackend(Backend):
             if b.get("storage_class"):
                 spec["storageClassName"] = b["storage_class"]
             claims.append(("persistentvolumeclaims", {"apiVersion": "v1", "kind": "PersistentVolumeClaim",
-                                                      "metadata": {"name": claim, "labels": labels}, "spec": spec}))
+                                                      "metadata": {"name": claim, "labels": kept}, "spec": spec}))
         split = not b.get("root_gate", False)
         if ephemeral:  # traces Lens : elles garderaient le contenu de la mission après sa suppression
             b = {**b, "telemetry": {**(b.get("telemetry") or {}), "lens": False}}

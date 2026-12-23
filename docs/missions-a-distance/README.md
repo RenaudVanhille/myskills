@@ -26,6 +26,7 @@ Le modèle C4, les interactions clés et la sécurité de la session :
 | Raccorder un fournisseur de modèles | [Modèles : LiteLLM ou Foundry](exploitation/modeles-llm.md) |
 | Créer le cluster AKS privé | [Infrastructure AKS](exploitation/aks.md) |
 | Installer sur un cluster Kubernetes | [Chart Helm](exploitation/kubernetes.md) |
+| Être alerté d'une panne et sauvegarder les espaces | [Supervision et sauvegarde](exploitation/supervision.md) |
 | Déployer par le pipeline GitLab | [GitLab CI](exploitation/ci-gitlab.md) |
 | Vérifier qu'une mission ne fuit pas | [Sécurité : accès, sorties, recette](exploitation/securite.md) |
 | Ajouter une méthode (couche) | [Ajouter une couche](../contribuer/ajouter-une-couche.md) |

@@ -107,6 +107,7 @@ import creation  # noqa: E402
 import relay  # noqa: E402
 import recherche_web  # noqa: E402
 import memoire  # noqa: E402
+import mesures  # noqa: E402
 import passations  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
@@ -137,6 +138,7 @@ FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’
 
 def audit(event: str, **fields) -> None:
     """Journal du hub : qui, quoi, quelle session ; jamais le contenu."""
+    mesures.count(event)
     print(json.dumps({"t": int(time.time()), "event": event, **fields}, ensure_ascii=False), file=sys.stderr, flush=True)
 
 
@@ -181,7 +183,7 @@ class Hub:
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
         self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
-        self.started = time.time()
+        self.started = self.swept = time.time()  # démarrage, dernier contrôle périodique réussi
         self.active_hub = True  # faux : exemplaire en attente (hub.lease)
         self.lock = threading.Lock()
         self.operations = operations.Operations(audit=audit)  # actions lourdes en tâche de fond
@@ -832,6 +834,7 @@ class Hub:
         while not stop.wait(every):
             try:
                 self.sweep()
+                self.swept = time.time()
             except (*BACKEND_ERRORS, OSError, ValueError, PermissionError) as error:
                 audit("controle_echec", erreur=str(error)[:200])
 
@@ -2480,6 +2483,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, help="configuration du hub (hub.json), schéma : --schema")
     parser.add_argument("--host", help="adresse d'écoute (défaut : 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8780, help="port (défaut : 8780)")
+    parser.add_argument("--metrics-port", type=int, default=0, help="port des mesures Prometheus, /metrics (défaut : aucun)")
     schema_option(parser)
     args = parser.parse_args()
     if args.schema:
@@ -2523,12 +2527,15 @@ def main() -> int:
             return
         hub.recall()
         hub.oauth.changed = hub.keep
+        hub.swept = time.time()
         hub.active_hub = True
         for loop in (hub.sweeper, hub.keeper):
             threading.Thread(target=loop, args=(stop,), daemon=True).start()
         if lease:  # bail perdu : arrêt net, sans rien écrire, l'autre exemplaire a peut-être déjà le relais
             lease.keep(stop, lambda: os._exit(1))
     hub.active_hub = lease is None
+    if args.metrics_port:
+        mesures.serve(hub, args.host or "127.0.0.1", args.metrics_port)
     holding = threading.Thread(target=begin, daemon=True)
     holding.start()
     if not lease:

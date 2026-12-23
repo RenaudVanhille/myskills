@@ -516,10 +516,12 @@ def check_kubernetes() -> None:
     k8s_sessions.telemetrie.session_env = lambda options, *rest, **more: (named.append(options), {})[1]
     try:
         items = dict(backend.resources("~ephemere/ab12", "alice", "d" * 32, "", "main", 1, ephemeral=info))
-        dict(backend.resources("archi/portail", "alice", "e" * 32, "r", "main", 1))
+        usual = dict(backend.resources("archi/portail", "alice", "e" * 32, "r", "main", 1))
     finally:
         k8s_sessions.telemetrie.session_env = original
     expect(f"traces Lens d'une mission éphémère ({named})", [bool(o["telemetry"].get("lens")) for o in named] == [False, True])
+    marked = lambda found: [k8s_sessions.NO_BACKUP in found[k]["metadata"]["labels"] for k in ("secrets", "persistentvolumeclaims")]  # noqa: E731
+    expect("volumes : mission éphémère sauvegardée, ou mission ordinaire écartée", marked(items) == [True, True] and marked(usual) == [False, False])
     deployment = items["deployments"]
     env = {e["name"]: e.get("value") for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
     expect("variables de la porte", env.get("MISSION_EPHEMERAL") == "1" and env.get("MISSION_NAME") == TITLE and not env.get("MISSION_REPO"))
