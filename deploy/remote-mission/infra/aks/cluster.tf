@@ -165,6 +165,33 @@ resource "azurerm_kubernetes_cluster" "missions" {
   ]
 }
 
+# Sessions isolées, chacune dans sa machine virtuelle : la RuntimeClass kata-vm-isolation d'AKS n'envoie que les pods qui la
+# demandent sur ces nœuds. Le hub et l'Ingress restent sur le pool principal.
+resource "azurerm_kubernetes_cluster_node_pool" "sessions" {
+  count                       = var.sessions_vm_size == null ? 0 : 1
+  name                        = "sessions"
+  kubernetes_cluster_id       = azurerm_kubernetes_cluster.missions.id
+  mode                        = "User"
+  vm_size                     = var.sessions_vm_size
+  workload_runtime            = "KataVmIsolation"
+  os_sku                      = "AzureLinux"
+  vnet_subnet_id              = azurerm_subnet.nodes.id
+  auto_scaling_enabled        = true
+  min_count                   = 1
+  max_count                   = var.sessions_node_max_count
+  os_disk_size_gb             = var.os_disk_size_gb
+  node_public_ip_enabled      = false
+  temporary_name_for_rotation = "rotsessions"
+
+  upgrade_settings {
+    max_surge = "1"
+  }
+
+  lifecycle {
+    ignore_changes = [node_count]
+  }
+}
+
 resource "azurerm_role_assignment" "admins" {
   for_each             = toset(var.assign_roles ? var.cluster_admin_object_ids : [])
   scope                = azurerm_kubernetes_cluster.missions.id

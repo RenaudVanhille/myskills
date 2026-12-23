@@ -439,6 +439,11 @@
                           },
                           "description": "Secrets de tirage de l'image."
                         },
+                        "runtime_class": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                          "description": "RuntimeClass des sessions : chacune dans sa propre machine virtuelle, avec son noyau (AKS : kata-vm-isolation). Sans limite de processeurs dans resources : 2. Absent : noyau du nœud partagé."
+                        },
                         "node_selector": {
                           "type": "object",
                           "additionalProperties": {

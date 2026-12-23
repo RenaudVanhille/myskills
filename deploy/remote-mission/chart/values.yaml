@@ -227,6 +227,11 @@ sessions:
   gateResources:      # porte
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 512Mi}
+  # Chaque session dans sa propre machine virtuelle, avec son noyau : une faille du noyau exploitée dans une session
+  # n'atteint ni le nœud ni les autres. AKS : kata-vm-isolation, avec sessions_vm_size du module OpenTofu ; ailleurs, la
+  # RuntimeClass de Kata Containers du cluster. La machine a la mémoire et les processeurs des limites ci-dessus
+  # (2 processeurs sans limits.cpu), plus 600 Mi par session, à ajouter à quota.memory.
+  runtimeClassName: ""
   # Sessions sans DNS : une requête DNS peut porter un extrait de la mission jusqu'à un serveur extérieur, même
   # quand la NetworkPolicy ferme tout le reste. Seule la porte joint deux hôtes (GitLab, modèles) : leurs
   # adresses sont écrites dans /etc/hosts du pod, qui n'a pas de serveur DNS. Obligatoire avec la NetworkPolicy,

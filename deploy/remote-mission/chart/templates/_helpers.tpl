@@ -43,6 +43,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- $_ := set $backend "web_search" (dict "model" (ternary $v.foundry.models.moyen $v.litellm.models.moyen (not (empty (include "myskills.foundry" .)))) "max_searches" (int $v.sessions.webSearch.maxSearches) "max_runs" (int $v.sessions.webSearch.maxRuns)) }}{{ end -}}
 {{- if $v.sessions.components.enabled }}{{ $_ := set $backend "components_claim" (printf "%s-composants" (include "myskills.name" .)) }}{{ end -}}
 {{- if $v.sessions.storageClass }}{{ $_ := set $backend "storage_class" $v.sessions.storageClass }}{{ end -}}
+{{- if $v.sessions.runtimeClassName }}{{ $_ := set $backend "runtime_class" $v.sessions.runtimeClassName }}{{ end -}}
 {{- if $v.caSecret }}{{ $_ := set $backend "ca_secret" $v.caSecret }}{{ end -}}
 {{- if $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (list) }}{{ range $v.imagePullSecrets }}{{ $_ := set $backend "image_pull_secrets" (append $backend.image_pull_secrets .name) }}{{ end }}{{ end -}}
 {{- $config := (dict
