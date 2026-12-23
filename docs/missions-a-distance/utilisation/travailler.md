@@ -101,6 +101,13 @@ chaque parcours, **dans la version que vous avez validée**, même si un fichier
 `LISEZMOI.md` range les fichiers par parcours et par étape, et nomme ceux qui ont été écartés. Le bouton
 sert aussi aux relecteurs, sans passer par GitLab.
 
+## Télécharger le projet complet
+
+**Projet complet** (page des fichiers, réservé au propriétaire de la session) télécharge **tous** les
+fichiers de la mission en zip, travail en cours compris, pour continuer sur votre poste : décompressez
+l'archive et ouvrez le dossier avec votre agent. La conversation, les photos d'étape et l'historique n'y
+sont pas. Un `LISEZMOI.md`, à côté du dossier, nomme les fichiers écartés.
+
 ## Envoyer son travail dans GitLab
 
 Votre travail est enregistré dans votre espace au fil de l'eau (une réponse de l'agent donne un
