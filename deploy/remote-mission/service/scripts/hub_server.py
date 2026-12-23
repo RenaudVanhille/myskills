@@ -26,6 +26,7 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
     GET  /administration         occupation, sessions et coûts (hub.admins) ; POST /administration/pause : mise en pause
+    GET  /sessions/ID/passation   passer la main à un collègue ; POST /passations : reprendre ou refuser
     GET  /sessions/ID/commentaires remarques des relecteurs ; POST : ajouter (relecteur), transmettre ou écarter (propriétaire)
     GET  /sessions/ID/suite     suite d'une mission (évolution, restitution) ; POST : nouvelle conversation avec l'agent
     GET  /sessions/ID/gitlab    mission éphémère à enregistrer dans GitLab (nom, groupe) ; POST : projet créé, travail
@@ -104,6 +105,7 @@ import oauth  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
 import recherche_web  # noqa: E402
+import passations  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
@@ -169,6 +171,7 @@ class Hub:
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.readers = relecteurs.Store(base / config.get("workdir", "clones") / "_hub_relecteurs.json")
+        self.passations = passations.Store(base / config.get("workdir", "clones") / "_hub_passations.json")
         self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
         self.renewals: dict[str, float] = {}  # session et utilisateur -> dernier essai de renouvellement du cookie
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
@@ -411,11 +414,19 @@ class Hub:
             data["merge_request"] = True
         if record["id"] in self.kickoffs:
             data["kickoff"] = self.kickoffs[record["id"]]
+        passed = None if ephemeral else self.passations.accepted(record["mission"], record["owner"])
+        if passed:  # la première copie part de la branche du collègue qui passe la main
+            data["passation"] = {"branch": passed["branch"], "name": passed["name"] or passed["owner"]}
         body = json.dumps(data).encode()
         state = self.gate(record, "POST", "/_gate/synchro?h=" + hashlib.sha256(body).hexdigest(), 150, body)
         if state and state.get("ready"):  # copie faite : démarrage lancé ou sans objet
             with self.lock:
                 self.kickoffs.pop(record["id"], None)
+            if passed:
+                try:
+                    self.passations.drop(record["mission"], to=record["owner"])
+                except relecteurs.StoreError as error:
+                    audit("passation_echec", session=record["id"], erreur=str(error)[:200])
         if state and not ephemeral:
             audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
                   session=record["id"], erreur=(state.get("error") or "")[:200] or None,
@@ -735,6 +746,28 @@ class Hub:
         return self.operations.start(f"commentaire:{record['id']}:{by}", "commentaire", by, [REVEIL, COMMENTAIRE], work,
                                      sid=record["id"], mission=record["mission"])
 
+    def pass_later(self, record: dict, name: str, to: str) -> tuple[operations.Operation, bool]:
+        """Passer la main : travail publié, passation notée pour le collègue, session mise en pause."""
+        def work(op: operations.Operation) -> None:
+            if self.agent_works(record):
+                return op.fail("l’agent travaille", "Attendez la fin de sa réponse, ou arrêtez-la, puis recommencez.")
+            state = self.synchro(record)
+            if not state or not state.get("published"):
+                return op.fail((state or {}).get("error") or "session injoignable", self.remedy_for(record, state))
+            try:
+                self.passations.give(record["mission"], record["owner"], name, to, str(state.get("branch") or ""))
+            except relecteurs.StoreError as error:
+                return op.fail(str(error), "Réessayez plus tard ; si cela persiste, prévenez l’administrateur.")
+            audit("main_passee", user=record["owner"], session=record["id"], mission=record["mission"], a=to)
+            op.goto(VEILLE)
+            op.notice = f"Main passée à {to} : la mission l’attend sur son accueil"
+            if self.backend.can_sleep:
+                try:
+                    self.backend.sleep(record["id"])
+                except BACKEND_ERRORS as error:
+                    audit("arret_echec", user=record["owner"], session=record["id"], erreur=str(error)[:200])
+        return self.run(record, "passer", record["owner"], [PUBLICATION, VEILLE], work)
+
     def follow_later(self, record: dict, key: str, title: str, request: str) -> tuple[operations.Operation, bool]:
         """Suite d'une mission (évolution, restitution...) : conversation neuve où l'agent reçoit la demande."""
         layer = self.layer_of(record)
@@ -923,9 +956,10 @@ def slot(prefix: str, mission: str) -> str:
 
 
 VERBS = {"publier": "Publication", "arreter": "Arrêt", "supprimer": "Suppression", "quitter": "Déconnexion",
-         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement", "commentaire": "Envoi"}
+         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement", "commentaire": "Envoi",
+         "passer": "Passation"}
 
-RETRY = {"enregistrer": "gitlab", "suite": "suite", "commentaire": "commentaires"}  # page à reprendre après un échec
+RETRY = {"enregistrer": "gitlab", "suite": "suite", "commentaire": "commentaires", "passer": "passation"}  # page à reprendre après un échec
 
 
 def notice_of(op: operations.Operation) -> dict | None:
@@ -1076,6 +1110,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.keep_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/commentaires", url.path):
             return self.comments_page(url.path.split("/")[2], login_id, login)
+        if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/passation", url.path):
+            return self.pass_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/suite", url.path):
             return self.follow_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
@@ -1108,6 +1144,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.delete_session(parts[1], login_id, login, form.get("confirmer") == "1")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "commentaires":
                 return self.comment(parts[1], login, form)
+            if url.path == "/passations":
+                return self.take_over(form.get("mission", ""), form.get("de", ""), login, form.get("refuser") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "passation":
+                return self.pass_on(parts[1], login_id, login, form.get("nom", ""), form.get("annuler") == "1")
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "suite":
                 return self.start_follow(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "gitlab":
@@ -1267,6 +1307,11 @@ class Handler(BaseHTTPRequestHandler):
         follow = (f'<section aria-labelledby="relire"><div class="head"><h2 id="relire">À relire</h2>'
                   '<p class="muted small">Sessions où vous êtes invité à suivre le travail, en lecture seule.</p></div>'
                   f'<div class="cards">{follow}</div></section>' if follow else "")
+        passed = "".join(passations.card(p, titles[p["mission"]] or p["mission"], csrf) for p in self.hub.passations.received(login["user"])
+                         if p["mission"] in titles)
+        if passed:
+            follow = ('<section aria-labelledby="passees"><div class="head"><h2 id="passees">On vous passe la main</h2></div>'
+                      f'<div class="cards">{passed}</div></section>') + follow
         rows = "".join(self.mission_row(m, own.get(m["path"]), sorted(others.get(m["path"], [])), csrf,
                                         (progress or {}).get(m["path"]), (totals or {}).get(m["path"]),
                                         pending=(progress is None, totals is None)) for m in shown)
@@ -1583,6 +1628,58 @@ class Handler(BaseHTTPRequestHandler):
         op, _ = self.hub.comment_later(record, user, action, notice, **fields)
         self.redirect(f"/operations/{op.id}")
 
+    def pass_record(self, sid: str, login: dict) -> dict | None:
+        record = self.own(sid, login)
+        return record if record and not record.get("ephemeral") and not self.hub.refusal(record, login["user"]) else None
+
+    def pass_page(self, sid: str, login_id: str, login: dict) -> None:
+        record = self.pass_record(sid, login)
+        if not record:
+            return self.fail("Session introuvable", "Cette session n'existe plus, n'est pas la vôtre, ou n'est pas dans GitLab.", 404)
+        self.html("Passer la main", passations.page(self.title_of(record, login) or record["mission"], sid,
+                                                    html.escape(self.hub.signer.token("csrf", login_id)),
+                                                    self.hub.passations.given(record["mission"], login["user"])), bar=self.bar(login_id, login))
+
+    def pass_on(self, sid: str, login_id: str, login: dict, name: str, cancel: bool) -> None:
+        """Le propriétaire passe la main à un collègue qui peut ouvrir une session sur la mission, ou annule."""
+        record, name = self.pass_record(sid, login), name.strip().lstrip("@").lower()
+        if not record:
+            return self.send(403, "session introuvable\n".encode())
+        if cancel:
+            try:
+                self.hub.passations.drop(record["mission"], owner=login["user"])
+            except relecteurs.StoreError as error:
+                return self.fail("Passation non annulée", str(error), 503)
+            return self.redirect(f"/sessions/{sid}/passation")
+        if not relecteurs.USER.match(name) or name == login["user"].lower():
+            return self.fail("Passation refusée", "Donnez le nom d'utilisateur GitLab d'une autre personne.", 400)
+        refused = access.check(self.hub.config, record["mission"], name, write=True, action="start")
+        if refused:
+            return self.fail("Passation refusée", f"{name} ne peut pas travailler sur cette mission : {refused}", 403)
+        if any(r["mission"] == record["mission"] and r["owner"].lower() == name for r in self.hub.backend.all()):
+            return self.fail("Passation refusée", f"{name} a déjà une session sur cette mission. Son travail et le vôtre se rejoignent "
+                             "dans GitLab, par vos demandes de fusion.", 409)
+        op, _ = self.hub.pass_later(record, login["name"], name)
+        self.redirect(f"/operations/{op.id}")
+
+    def take_over(self, mission: str, owner: str, login: dict, refuse: bool) -> None:
+        """Le collègue accepte la passation : sa session s'ouvre sur le travail publié ; ou il la refuse."""
+        found = next((p for p in self.hub.passations.received(login["user"]) if (p["mission"], p["owner"]) == (mission, owner)), None)
+        if not found:
+            return self.fail("Passation introuvable", "Elle a été annulée ou a expiré.", 404)
+        if any(r["mission"] == mission and r["owner"] == login["user"] for r in self.hub.backend.all()) and not refuse:
+            return self.fail("Session déjà ouverte", "Vous avez déjà une session sur cette mission. Publiez son travail et supprimez-la, "
+                             "puis reprenez la mission.", 409)
+        try:
+            if refuse:
+                self.hub.passations.drop(mission, owner=owner, to=login["user"])
+            else:
+                self.hub.passations.accept(mission, owner, login["user"])
+        except relecteurs.StoreError as error:
+            return self.fail("Passation impossible", str(error), 503)
+        audit("passation_refusee" if refuse else "passation_acceptee", user=login["user"], mission=mission, de=owner)
+        return self.redirect("/") if refuse else self.open_session(mission, login)
+
     def follow_page(self, sid: str, login_id: str, login: dict) -> None:
         """Suites d'une mission : le choix et la demande ; l'agent vérifie ensuite que les étapes de départ sont validées."""
         record = self.own(sid, login)
@@ -1680,6 +1777,9 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
                     f'{"Reprise à la prochaine entrée" if temporary else "Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
         follow = (f'<a href="/sessions/{sid}/suite">{icon("refresh")}<span>Lancer une suite<small>Évolution, restitution... dans une nouvelle '
                   'conversation</small></span></a>' if self.hub.layer_of(s).get("follow_ups") else "")
+        if not temporary:
+            follow += (f'<a href="/sessions/{sid}/passation">{icon("arrow")}<span>Passer la main<small>Un collègue reprend la mission, avec un '
+                       'résumé de l’agent</small></span></a>')
         comments = (state or {}).get("comments")
         comments = comments if isinstance(comments, int) and not isinstance(comments, bool) and comments > 0 else 0
         remarks = (f'<div class="status warn">{icon("comment")}<div><a href="/sessions/{sid}/commentaires">{comments} commentaire'
@@ -2101,7 +2201,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         titles = {"ouvrir": f"Ouverture de la session {op.mission}",
                   "quitter": "Publication et arrêt de la session" if PUBLICATION in op.steps else "Arrêt de la session",
                   "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session",
-                  "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement de la suite", "commentaire": "Envoi des commentaires"}
+                  "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement de la suite", "commentaire": "Envoi des commentaires",
+                  "passer": "Passation"}
         if op.status == operations.FAILED:
             op.announced = True
             retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'

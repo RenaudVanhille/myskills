@@ -140,8 +140,9 @@ class Repo:
         return (self.state / "HEAD").is_file() and bool(self.run("rev-parse", "--verify", "--quiet", "HEAD",
                                                                  check=False).stdout.strip())
 
-    def prepare(self, repo: str, base: str, token: str) -> str:
-        """Clone la mission dans l'espace de la session : branche reprise de GitLab ou créée depuis base."""
+    def prepare(self, repo: str, base: str, token: str, start: str = "") -> str:
+        """Clone la mission dans l'espace de la session : branche reprise de GitLab ou créée depuis base ; start : branche
+        d'un collègue qui passe la main, point de départ si elle existe encore (sinon fusionnée : règle ordinaire)."""
         self.work.mkdir(parents=True, exist_ok=True)
         self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
         for item in self.state.iterdir():  # essai précédent interrompu
@@ -149,15 +150,18 @@ class Repo:
         self.run("init", "--quiet")
         self.run("remote", "add", "origin", repo)
         self.run("fetch", "--quiet", "origin", token=token)
-        remote = self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self.branch}", check=False).returncode == 0
-        self.run("update-ref", f"refs/heads/{self.branch}", f"origin/{self.branch}" if remote else f"origin/{base}")
+        exists = lambda name: self.run("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}",  # noqa: E731
+                                       check=False).returncode == 0
+        passed, remote = bool(start) and exists(start), exists(self.branch)
+        source = start if passed else self.branch if remote else base
+        self.run("update-ref", f"refs/heads/{self.branch}", f"origin/{source}")
         self.run("symbolic-ref", "HEAD", f"refs/heads/{self.branch}")
         self.setting("base", base)
         if any(self.work.iterdir()):
             self.run("reset", "--quiet")  # fichiers déjà là (volume repris sans état git) : gardés
         else:
             self.run("reset", "--quiet", "--hard")
-        return "reprise" if remote else "nouvelle"
+        return "passation" if passed else "reprise" if remote else "nouvelle"
 
     def create(self, write) -> None:
         """Mission éphémère : état git neuf, fichiers posés par write(dossier) et premier commit ; aucun dépôt distant."""

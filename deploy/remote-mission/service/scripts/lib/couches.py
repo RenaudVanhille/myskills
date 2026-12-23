@@ -123,7 +123,15 @@ def kickoff_text(layer: dict, info: dict) -> str:
               "nature": nature_label(layer, _field(info, "nature", 20)),
               "description": f"\n\nDescription donnée à la création : {description}" if description else ""}
     template = layer["kickoff"]["resume" if info.get("resume") else "start"]
-    return template.format_map(values) + deposited_text(info.get("deposited"))
+    return template.format_map(values) + passed_text(info) + deposited_text(info.get("deposited"))
+
+
+def passed_text(info: dict) -> str:
+    """Mission reprise d'un collègue : résumé demandé à l'agent."""
+    name = _field(info, "passed_by", 100)
+    return (f"\n\n{name} me passe la main et je découvre la mission. Résume-la d'abord en une page : la demande du client, ce qui est "
+            "fait et validé, les décisions prises et pourquoi, les hypothèses et questions ouvertes, ce que je dois faire maintenant."
+            if name else "")
 
 
 def follow_text(layer: dict, key: str, title: str, request: str) -> str:
