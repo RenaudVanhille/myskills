@@ -5,8 +5,13 @@ metadata:
   name: {{ include "myskills.name" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 spec:
-  replicas: 1   # état gardé dans le volume du hub (lib/memoire.py) ; les sessions vivent à part et sont retrouvées par leurs étiquettes
+  # Un seul exemplaire actif ; à deux, l'autre attend le bail (lib/bail.py). État gardé dans le volume du hub (lib/memoire.py).
+  replicas: {{ int .Values.hub.replicas }}
+  {{- if gt (int .Values.hub.replicas) 1 }}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 1, maxSurge: 0}}
+  {{- else }}
   strategy: {type: Recreate}
+  {{- end }}
   selector:
     matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
   template:
@@ -22,6 +27,15 @@ spec:
     spec:
       serviceAccountName: {{ include "myskills.name" . }}
       enableServiceLinks: false
+      {{- if gt (int .Values.hub.replicas) 1 }}
+      affinity:   # sur deux nœuds différents si possible
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: {matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}}
+      {{- end }}
       terminationGracePeriodSeconds: 60   # actions en cours finies avant l'arrêt (DRAIN_SECONDS)
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
@@ -76,7 +90,7 @@ spec:
           emptyDir: {sizeLimit: 64Mi}
         - name: donnees
           {{- if .Values.hub.persistence.enabled }}
-          persistentVolumeClaim: {claimName: {{ include "myskills.name" . }}-donnees}
+          persistentVolumeClaim: {claimName: {{ include "myskills.hubVolume" . }}}
           {{- else }}
           emptyDir: {sizeLimit: 64Mi}   # perdu au redémarrage du hub : invitations à refaire
           {{- end }}

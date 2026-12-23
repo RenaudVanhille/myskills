@@ -99,6 +99,7 @@ import telemetrie  # noqa: E402
 import demarrage  # noqa: E402
 import backends  # noqa: E402
 import administration  # noqa: E402
+import bail  # noqa: E402
 import commentaires  # noqa: E402
 import couches  # noqa: E402
 import oauth  # noqa: E402
@@ -181,6 +182,7 @@ class Hub:
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
         self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
         self.started = time.time()
+        self.active_hub = True  # faux : exemplaire en attente (hub.lease)
         self.lock = threading.Lock()
         self.operations = operations.Operations(audit=audit)  # actions lourdes en tâche de fond
         self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="accueil")  # avancement, coûts, rafraîchissements
@@ -1089,13 +1091,15 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self) -> None:
         host = self.host()
         match = self.hub.session_host.match(host)
-        if match:
+        if match and self.hub.active_hub:
             return self.session(match.group(1))
         if host != self.hub.host:
             if host in ("localhost", "127.0.0.1", "::1") and self.command == "GET":  # dev local : vers l'adresse du hub
                 return self.redirect(self.hub.url + "/")
             return self.send(404, "hôte inconnu\n".encode())
         url = urlparse(self.path)
+        if not self.hub.active_hub and url.path != "/sante":  # exemplaire en attente (hub.lease) : le Service vise l'autre
+            return self.send(503, "exemplaire du hub en attente\n".encode())
         if self.command == "GET" and url.path.startswith("/_static/"):
             return self.static(url.path)
         if self.command == "GET" and url.path == "/sante":
@@ -2451,6 +2455,8 @@ def check(config: dict, base: Path) -> list[str]:
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
+    if hub.get("lease") and hub["backend"]["kind"] != "kubernetes":
+        errors.append("hub/lease : deux exemplaires du hub seulement avec le backend kubernetes")
     errors += administration.problems(hub) + egress.problems(config)[0] + recherche_web.problems(config)
     return errors
 
@@ -2509,10 +2515,24 @@ def main() -> int:
     server = ThreadingHTTPServer((args.host or "127.0.0.1", args.port), handler)
     server.daemon_threads = True
     stop = threading.Event()
-    hub.recall()
-    hub.oauth.changed = hub.keep
-    threading.Thread(target=hub.sweeper, args=(stop,), daemon=True).start()
-    threading.Thread(target=hub.keeper, args=(stop,), daemon=True).start()
+    lease = hub.backend.lease(config["hub"]["lease"]) if config["hub"].get("lease") else None
+
+    def begin() -> None:
+        """Hub actif : état repris, puis contrôles périodiques ; avec un bail, attendu d'abord et renouvelé ensuite."""
+        if lease and not lease.wait(stop):
+            return
+        hub.recall()
+        hub.oauth.changed = hub.keep
+        hub.active_hub = True
+        for loop in (hub.sweeper, hub.keeper):
+            threading.Thread(target=loop, args=(stop,), daemon=True).start()
+        if lease:  # bail perdu : arrêt net, sans rien écrire, l'autre exemplaire a peut-être déjà le relais
+            lease.keep(stop, lambda: os._exit(1))
+    hub.active_hub = lease is None
+    holding = threading.Thread(target=begin, daemon=True)
+    holding.start()
+    if not lease:
+        holding.join()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
     print(json.dumps({"listening": f"http://{args.host or '127.0.0.1'}:{server.server_port}"}), file=sys.stderr, flush=True)
     try:
@@ -2520,9 +2540,14 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     server.server_close()
-    left = hub.operations.drain(DRAIN_SECONDS)
-    hub.keep()
-    audit("hub_arrete", actions_coupees=left)
+    if hub.active_hub:
+        left = hub.operations.drain(DRAIN_SECONDS)
+        hub.keep()
+        audit("hub_arrete", actions_coupees=left)
+    stop.set()
+    if lease:
+        holding.join(2 * bail.CALL_SECONDS + 1)
+        lease.release()
     print(json.dumps(report("serve", url=config["hub"]["url"], sessions=len(hub.backend.all())), ensure_ascii=False))
     return 0
 

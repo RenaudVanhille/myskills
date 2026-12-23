@@ -17,6 +17,11 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{/* Nom d'hôte d'une URL, sans port. */}}
 {{- define "myskills.host" -}}{{ (urlParse .).host | splitList ":" | first }}{{- end }}
 
+{{/* Volume du hub : nom à part quand il est partagé, le mode d'accès d'un PVC ne change pas. */}}
+{{- define "myskills.hubVolume" -}}
+{{ include "myskills.name" . }}-{{ ternary "partage" "donnees" (gt (int .Values.hub.replicas) 1) }}
+{{- end }}
+
 {{/* Configuration du hub (hub.json), validée par hub_server.py check au démarrage. */}}
 {{- define "myskills.hubJson" -}}
 {{- $v := .Values -}}
@@ -57,6 +62,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
         "gitlab" (dict "url" $gitlab "client_id" $v.gitlab.oauthClientId)
         "backend" $backend)) -}}
 {{- if eq $v.hub.keepLogins false }}{{ $_ := set $config.hub "keep_logins" false }}{{ end -}}
+{{- if gt (int $v.hub.replicas) 1 }}{{ $_ := set $config.hub "lease" (printf "%s-hub" (include "myskills.name" .)) }}{{ end -}}
 {{- if $v.hub.admins }}{{ $_ := set $config.hub "admins" $v.hub.admins }}{{ end -}}
 {{- if $v.layers }}{{ $_ := set $config "layers" $v.layers }}{{ end -}}
 {{- if $v.defaultLayer }}{{ $_ := set $config "default_layer" $v.defaultLayer }}{{ end -}}

@@ -15,7 +15,9 @@ le jeton du compte de service du hub (Role : deployments, services, secrets, PVC
 Bibliothèque standard seulement.
 """
 
+import functools
 import json
+import os
 import ssl
 import threading
 import time
@@ -23,6 +25,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import bail
 import couches
 import budget
 from backends import Backend, BackendError, https_problem
@@ -118,7 +121,7 @@ class KubeBackend(Backend):
         self.refreshing = False
 
     # -- API du cluster -----------------------------------------------------------------------------
-    def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202), patch: bool = False):
+    def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202), patch: bool = False, timeout: float = 30):
         """Réponse JSON ; None sur 404 (absent)."""
         token = self.token_file.read_text(encoding="utf-8").strip() if self.token_file.is_file() else ""
         request = urllib.request.Request(self.api + path, method=method,
@@ -126,7 +129,7 @@ class KubeBackend(Backend):
                                          headers={"Authorization": f"Bearer {token}",
                                                   "Content-Type": "application/merge-patch+json" if patch else "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=30, context=self.context) as response:
+            with urllib.request.urlopen(request, timeout=timeout, context=self.context) as response:
                 raw = response.read()
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as error:
@@ -141,6 +144,11 @@ class KubeBackend(Backend):
     def path(self, kind: str, name: str = "") -> str:
         group = "/apis/apps/v1" if kind == "deployments" else "/api/v1"
         return f"{group}/namespaces/{self.ns}/{kind}" + (f"/{name}" if name else "")
+
+    def lease(self, name: str) -> bail.Lease:
+        """Bail qui désigne l'exemplaire actif du hub (hub.lease), pour ce pod."""
+        return bail.Lease(functools.partial(self.call, timeout=bail.CALL_SECONDS), KubeError, self.ns, name,
+                          os.environ.get("HOSTNAME", ""), "app%3Dmyskills-hub", self.audit)
 
     # -- lecture ----------------------------------------------------------------------------------
     def _refresh(self) -> None:
