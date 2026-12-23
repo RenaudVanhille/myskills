@@ -4,7 +4,7 @@ Veille : jamais pendant que l'agent travaille, borné par agent_hours ; porte mu
 normale. Cookie de session renouvelé passé la moitié de sa durée, tant que la connexion et le droit GitLab
 tiennent. Jeton GitLab renouvelé avant sa fin, une seule fois pour des requêtes simultanées ; GitLab
 injoignable : connexion gardée jusqu'à la fin du jeton ; renouvellement refusé : reconnexion. Droit rendu :
-session rouverte. Démarrage bloqué : raison sur la page d'attente. Réveil : image et réglages actuels, dépôt,
+session rouverte. Notifications : activité de mes sessions seules, sans usage compté ni réveil. Démarrage bloqué : raison sur la page d'attente. Réveil : image et réglages actuels, dépôt,
 branche de départ et jetons de sortie gardés.
 
 Usage : python tenue_session.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -155,6 +155,47 @@ def check_cookie(hub) -> None:
     expect("droit rendu : session toujours fermée", SID not in hub.revoked)
 
 
+def check_activity(hub) -> None:
+    """Notifications : activité de mes sessions, lue sans compter comme un usage ni réveiller une session."""
+    port = serve(type("H", (hub_server.Handler,), {"hub": hub}))
+    calls: list[str] = []
+    review = {"workflow": "w", "phase": "p", "stage": "s", "status": "en-revue", "total": 3, "done": 1}
+    gate, backend, who = hub.gate, hub.backend, hub.who
+    hub.gate = lambda rec, method, path, timeout=150, body=b"": (calls.append(rec["id"]), {"ready": True, "busy": True, "progress": [review]})[1]
+    records = [{"id": SID, "mission": "archi/portail", "owner": "alice", "created": 1, "awake": True},
+               {"id": "e" * 32, "mission": "archi/endormie", "owner": "alice", "created": 1, "awake": False},
+               {"id": "f" * 32, "mission": "archi/autre", "owner": "bob", "created": 1, "awake": True}]
+    hub.backend = type("B", (), {"all": staticmethod(lambda: [dict(r) for r in records]),
+                                 "get": staticmethod(lambda sid: next((dict(r) for r in records if r["id"] == sid), None))})
+    hub.who = lambda header: ("l1", login()) if "moi=alice" in (header or "") else (None, None)
+    hub.fetch_missions = lambda login: ([], [])
+    hub.seen.pop(SID, None)
+
+    def ask(host: str, path: str, cookie: str):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", path, headers={"Host": f"{host}:8780", "Cookie": cookie})
+        response = conn.getresponse()
+        data = response.read()
+        conn.close()
+        return response.status, data
+    try:
+        status, data = ask("hub.localhost", "/accueil/activite", "moi=alice")
+        found = json.loads(data)["sessions"] if status == 200 else []
+        expect(f"activité : {found}", [(s["id"], s["busy"], s["review"], s["watched"]) for s in found] == [(SID, True, True, False)])
+        expect("activité lue sans connexion", ask("hub.localhost", "/accueil/activite", "")[0] == 401)
+        token = lambda sid, user: "msk_s=" + hub.signer.sign("session", {"s": sid, "u": user, "l": "l1"}, 3500)
+        host = f"s-{SID}.sessions.localhost"
+        status, data = ask(host, "/_hub/activite", token(SID, "alice"))
+        expect(f"activité dans la session ({status})", status == 200 and json.loads(data) == {"busy": True, "review": True})
+        expect("activité lue par un autre", ask(host, "/_hub/activite", token(SID, "bob"))[0] == 401)
+        expect("activité comptée comme un usage", SID not in hub.seen)
+        expect("porte relue à chaque demande", calls == [SID])
+        found = json.loads(ask("hub.localhost", "/accueil/activite", "moi=alice")[1])["sessions"]
+        expect("onglet de session ouvert non signalé", found and found[0]["watched"])
+    finally:
+        hub.gate, hub.backend, hub.who = gate, backend, who
+
+
 def check_sleep(hub) -> None:
     slept: list[str] = []
     record = {"id": SID, "mission": "archi/portail", "owner": "alice", "created": time.time(), "last_used": time.time(), "awake": True}
@@ -252,6 +293,7 @@ def main() -> int:
     hub = hub_server.Hub(config(serve(GitLab), serve(Interface)), OUT)
     check_token(hub)
     check_cookie(hub)
+    check_activity(hub)
     check_sleep(hub)
     check_kube()
     print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))

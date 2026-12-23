@@ -101,6 +101,13 @@ chaque parcours, **dans la version que vous avez validée**, même si un fichier
 `LISEZMOI.md` range les fichiers par parcours et par étape, et nomme ceux qui ont été écartés. Le bouton
 sert aussi aux relecteurs, sans passer par GitLab.
 
+## Être prévenu quand l'agent a fini
+
+**Me prévenir**, en haut de la page des missions, affiche une notification du navigateur quand l'agent d'une de vos
+sessions finit de répondre ou attend votre validation. Gardez un onglet du hub ouvert ; celui de la session peut
+être fermé. Le même bouton existe dans la session : il prévient quand son onglet n'est pas à l'écran. Le navigateur
+demande votre accord la première fois.
+
 ## Télécharger le projet complet
 
 **Projet complet** (page des fichiers, réservé au propriétaire de la session) télécharge **tous** les
