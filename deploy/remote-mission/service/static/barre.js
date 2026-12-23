@@ -3,6 +3,7 @@
 // publier le travail et d'arrêter la session (POST /_hub/quitter), puis ouvre la page de suivi de l'action au hub.
 (function () {
   "use strict";
+  var ALERTS = "myskills-alertes-v1", EVERY = 20000, CONFIRM = 5000;
   if (window.top !== window || document.getElementById("myskills-barre")) return;
   function mount() {
     var host = document.createElement("div");
@@ -59,7 +60,50 @@
       });
       bar.prepend(button);
     }).catch(function () {});
+    if ("Notification" in window) bar.prepend(alerts());
     root.append(style, bar);
+    // Prévenir quand l'agent finit et que l'onglet n'est pas regardé : notification du navigateur, titre de l'onglet marqué.
+    function alerts() {
+      var button = document.createElement("button"), working = 0, mark = "\u25CF ";
+      button.type = "button";
+      button.textContent = "Me prévenir";
+      function wanted() { try { return localStorage.getItem(ALERTS) === "1" && Notification.permission === "granted"; } catch (e) { return false; } }
+      function show() {
+        button.setAttribute("aria-pressed", String(wanted()));
+        button.style.fontWeight = wanted() ? "700" : "";
+        button.textContent = wanted() ? "\u2713 Me prévenir" : "Me prévenir";
+        button.title = Notification.permission === "denied" ? "Notifications bloquées par le navigateur : autorisez-les pour ce site"
+          : "Notification du navigateur quand l’agent a fini de répondre et que cet onglet n’est pas à l’écran";
+      }
+      button.addEventListener("click", function () {
+        var on = !wanted();
+        (on ? Notification.requestPermission() : Promise.resolve("")).then(function (answer) {
+          try { localStorage.setItem(ALERTS, on && answer === "granted" ? "1" : "0"); } catch (e) { /* navigation privée */ }
+          show();
+        });
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && document.title.indexOf(mark) === 0) document.title = document.title.slice(mark.length);
+      });
+      function look() {
+        if (!wanted()) { setTimeout(look, EVERY); return; }
+        fetch("/_hub/activite", {cache: "no-store"}).then(function (r) { if (!r.ok) throw new Error("fermée"); return r.json(); }).then(function (data) {
+          if (data.busy) working = 1;
+          else if (working === 1) { working = 2; setTimeout(look, CONFIRM); return; }  // entre deux étapes ? relu avant de prévenir
+          else if (working === 2) { working = 0; if (document.hidden) finished(data.review); }
+          setTimeout(look, EVERY);
+        }).catch(function () { setTimeout(look, 3 * EVERY); });
+      }
+      function finished(review) {
+        if (document.title.indexOf(mark) !== 0) document.title = mark + document.title;
+        var note = new Notification("L’agent a fini", {tag: "myskills-agent", lang: "fr",
+          body: review ? "Une étape attend votre validation." : "Sa réponse est prête dans la conversation."});
+        note.onclick = function () { window.focus(); note.close(); };
+      }
+      show();
+      look();
+      return button;
+    }
     function leave(button, label) {
       if (button.disabled) return;
       button.disabled = true;

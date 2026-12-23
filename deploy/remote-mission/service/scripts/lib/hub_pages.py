@@ -26,6 +26,7 @@ ASSETS = {"htmx.js": ("vendor/htmx-2.0.11.min.js", "text/javascript; charset=utf
           "driver.js": ("vendor/driver-1.14.0.js", "text/javascript; charset=utf-8"),
           "driver.css": ("vendor/driver-1.14.0.css", "text/css; charset=utf-8"),
           "hub.js": ("hub/hub.js", "text/javascript; charset=utf-8"),
+          "alertes.js": ("hub/alertes.js", "text/javascript; charset=utf-8"),
           "documents.js": ("hub/documents.js", "text/javascript; charset=utf-8")}
 HTMX_CONFIG = {"allowEval": False, "allowScriptTags": False, "selfRequestsOnly": True, "historyCacheSize": 0,
                "includeIndicatorStyles": False, "defaultSettleDelay": 120}
@@ -171,6 +172,7 @@ ICONS = {
     "trash": '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
     "branch": '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10"/><path d="M18 9c0 5-6 4-11 8"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
     "flag": '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
     "chevron": '<path d="M6 9l6 6 6-6"/>',
     "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -430,6 +432,7 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .layer-title{font-size:14px;font-weight:600;color:var(--muted);margin-top:8px}
 .wizard .nav{display:none;justify-content:space-between;gap:12px}.js .wizard .nav{display:flex}
 .js .wizard [data-step][hidden]{display:none}.recap{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.recap dt{color:var(--muted)}.recap dd{margin:0}
+.btn[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
 .wizard[hidden]{display:none}.wizard-form{display:flex;flex-direction:column;gap:16px}
 .documents ul,.sending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.documents li,.sending-list li{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .sending{max-width:640px;margin:32px auto}

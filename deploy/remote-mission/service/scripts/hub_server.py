@@ -32,11 +32,13 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     GET  /operations/ID[/etat]  suivi d'une action (ouverture, Déconnecter) : étapes, puis session ou accueil
     GET  /operations/ID/json    ouverture suivie par la page de création quand des documents sont joints
     GET  /sessions/ID/documents session prête à recevoir ces documents ; PUT ?nom= : document relayé vers sa porte
+    GET  /accueil/activite      sessions dont l'agent travaille (notifications du navigateur)
     GET  /accueil/details       avancement et coûts arrivés après la page (htmx, hx-swap-oob)
     GET  /_static/EMPREINTE/NOM htmx, Driver.js, hub.js (adresse versionnée, gardée un an)
     GET  /sante                 état du hub (sans connexion)
     hôte d'une session (s-ID.<sessions_domain>)
     GET  /_hub/entrer?ticket=T  échange le ticket contre le cookie de la session
+    GET  /_hub/activite         travail en cours de l'agent (notifications), sans compter comme un usage
     POST /_hub/quitter          bouton Déconnecter de la session : oublie le cookie de la session et renvoie la
                                 page de suivi (au hub) de la publication, puis de l'arrêt si le backend sait la
                                 mettre en veille
@@ -116,6 +118,7 @@ PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de 
 PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 DOCUMENTS_MAX = 20  # documents joints à la création d'une mission
+ACTIVITY_SECONDS, WATCHED_SECONDS = 4, 150  # activité des sessions relue ; onglet de session tenu pour ouvert
 HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
 MODES = ("simple", "expert")  # mode simple par défaut : l'essentiel, des mots de tous les jours
 FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
@@ -155,6 +158,8 @@ class Hub:
         self.saves: dict[str, dict] = {}    # session -> dernier état de sauvegarde connu (porte)
         self.revoked: set[str] = set()      # sessions dont le propriétaire a perdu le droit d'écriture
         self.used: dict[str, float] = {}      # session -> dernier usage noté
+        self.active: dict[str, tuple[float, dict]] = {}  # session -> activité de l'agent (notifications)
+        self.watched: dict[str, float] = {}   # session -> onglet ouvert, qui prévient lui-même
         self.seen: dict[str, float] = {}      # session -> dernière requête relayée (mise en veille)
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.readers = relecteurs.Store(base / config.get("workdir", "clones") / "_hub_relecteurs.json")
@@ -477,6 +482,19 @@ class Hub:
                 self.backend.sleep(record["id"])
                 audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
+
+    def activity(self, record: dict) -> dict:
+        """Pour les notifications : l'agent travaille (busy), une étape attend une validation (review) ; relu au plus toutes
+        les ACTIVITY_SECONDS par session."""
+        with self.lock:
+            stamp, known = self.active.get(record["id"], (0.0, {}))
+        if time.monotonic() - stamp > ACTIVITY_SECONDS:
+            state = self.gate(record, "GET", "/_gate/etat", 5) or {}
+            known = {"busy": state.get("busy") is True,
+                     "review": any(i["status"] == "en-revue" for i in avancement.clean(state.get("progress")) or [])}
+            with self.lock:
+                self.active[record["id"]] = (time.monotonic(), known)
+        return known
 
     def agent_works(self, record: dict) -> bool:
         """L'agent de la session répond en ce moment, dit par sa porte ; porte muette ou plus ancienne : non."""
@@ -981,6 +999,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.new_mission(login_id, login)
         if self.command == "GET" and url.path == "/aide":
             return self.html("Aide", glossary(), bar=self.bar(login_id, login))
+        if self.command == "GET" and url.path == "/accueil/activite":
+            return self.activity(login)
         if self.command == "GET" and url.path == "/accueil/details":
             return self.home_details(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/operations/"):
@@ -1108,9 +1128,11 @@ class Handler(BaseHTTPRequestHandler):
                         f'{key.capitalize()}</button>' for key in MODES)
         visit = (f'<button class="btn quiet" type="button" id="visite" title="Revoir la visite guidée">'
                  f'{icon("flag")}<span class="who-text">Visite guidée</span></button>' if home else "")
+        alerts = (f'<button class="btn quiet" type="button" id="alertes" aria-pressed="false" hidden>{icon("bell")}'
+                  '<span class="who-text">Me prévenir</span></button>' if home else "")
         return (f'<div class="me"><form class="mode" method="post" action="/mode" data-tour="mode" '
                 f'aria-label="Affichage"><input type="hidden" name="csrf" value="{csrf}">{modes}</form>'
-                f'<a class="btn quiet" href="/aide">{icon("help")}<span class="who-text">Aide</span></a>{visit}'
+                f'<a class="btn quiet" href="/aide">{icon("help")}<span class="who-text">Aide</span></a>{alerts}{visit}'
                 f'<span class="avatar">{html.escape(initials(login["user"]))}</span>'
                 f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
                 f'{html.escape(login["user"])} · via GitLab</span></span>'
@@ -1211,7 +1233,21 @@ class Handler(BaseHTTPRequestHandler):
 <div class="list">{rows}</div>
 <p class="muted small">Seules les missions que GitLab vous ouvre apparaissent ici. Ouvrir une session demande le rôle Developer sur le projet.</p>
 </section>{details}</main>""", bar=self.bar(login_id, login, home=True), tour={"days": days},
-                  notices=self.notices(login["user"]))
+                  notices=self.notices(login["user"]), more=("alertes.js",))
+
+    def activity(self, login: dict) -> None:
+        """Sessions actives de l'utilisateur et travail en cours de leur agent (alertes.js). Ne compte pas comme un usage :
+        une page du hub ouverte n'empêche ni la mise en veille, ni la suppression."""
+        try:
+            mine = [s for s in self.hub.backend.all() if s["owner"] == login["user"] and s.get("awake", True)]
+        except BACKEND_ERRORS:
+            mine = []
+        found = []
+        for record in mine:
+            now = self.hub.activity(record)
+            found.append({"id": record["id"], "title": self.title_of(record, login) or record["mission"], **now,
+                          "watched": time.time() - self.hub.watched.get(record["id"], 0) < WATCHED_SECONDS})
+        self.json(200, {"sessions": found})
 
     def home_details(self, login_id: str, login: dict, query: dict) -> None:
         """Avancement et coûts de l'accueil, arrivés après la page : remplacent leurs emplacements (hx-swap-oob)."""
@@ -1937,6 +1973,10 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.send(401, "session : connexion requise\n".encode())
         if url.path == "/_hub/quitter":
             return self.leave(record)
+        if url.path == "/_hub/activite" and self.command == "GET":  # onglet de la session : pas un usage, voir activity
+            self.hub.watched[sid] = time.time()
+            return self.send(200, json.dumps(self.hub.activity(record) if record.get("awake", True) else {"busy": False, "review": False}).encode(),
+                             "application/json", self.hub.renewed_cookie(record, data))
         self.relay(record, data)
 
     def read_only(self, record: dict | None, data: dict, path: str) -> None:
