@@ -83,6 +83,16 @@ class Operations:
                 op.status = DONE
             op.finished = time.time()
 
+    def drain(self, seconds: float) -> int:
+        """Arrêt du hub : attend la fin des actions en cours ; nombre d'actions coupées au bout de seconds."""
+        end = time.monotonic() + seconds
+        while True:
+            with self.lock:
+                left = sum(1 for op in self.items.values() if not op.done)
+            if not left or time.monotonic() > end:
+                return left
+            time.sleep(0.2)
+
     def _purge(self) -> None:
         now = time.time()
         for op_id in [i for i, op in self.items.items() if op.done and now - op.finished > KEEP_SECONDS]:

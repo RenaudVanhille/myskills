@@ -37,7 +37,7 @@ Le modèle C4, les interactions clés et la sécurité de la session :
 - AKS : un cluster arrêté (pipeline planifié) ne sert rien ; une session ouverte à ce moment reprend au démarrage
   suivant, avec son espace. Le premier nœud ajouté par la mise à l'échelle met quelques minutes à venir.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
-- Un redémarrage du hub oublie les connexions (chacun se reconnecte) ; les sessions continuent.
+- Un redémarrage du hub garde les connexions, chiffrées ; les sessions continuent.
 - Les pièces jointes passent par l'interface d'OpenCode. Le vault se parcourt dans la page des fichiers
   (notes, liens, rétroliens, tableaux) ; les vues Bases autres que celles de myskills, la carte `.canvas`
   et le graphe se lisent dans Obsidian, en local après publication.

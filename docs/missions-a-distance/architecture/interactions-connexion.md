@@ -9,7 +9,7 @@ signé HMAC avec la clé de la session.
 
 ### 1. Connexion par GitLab
 
-Le jeton OAuth (portées `read_api write_repository`) reste dans la mémoire du hub ; il sert à lister les missions et à publier. Un redémarrage du hub oublie les connexions : chacun se reconnecte, les sessions continuent.
+Le jeton OAuth (portées `read_api write_repository`) reste dans la mémoire du hub et, chiffré avec une clé dérivée de `HUB_SECRET`, dans son volume (`hub.keepLogins`) ; il sert à lister les missions et à publier. Un redémarrage du hub garde les connexions et les sessions.
 
 ```mermaid
 ---
