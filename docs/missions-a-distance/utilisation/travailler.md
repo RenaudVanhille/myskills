@@ -172,4 +172,5 @@ votre espace au prochain envoi.
 - **Supprimer** (menu **…**) supprime la session et son espace. Le hub envoie d'abord votre travail ; s'il
   n'y parvient pas, il vous demande de confirmer avant de perdre ce qui n'est pas dans GitLab. La mission
   et votre branche GitLab restent : une nouvelle session repart de la branche.
-- **Se déconnecter** (bandeau) ferme votre connexion au hub, pas vos sessions.
+- **Se déconnecter** (bandeau) ferme votre connexion au hub et les pages de session ouvertes avec elle. Vos sessions et
+  votre travail restent, et l'agent finit ce qu'il a commencé.
