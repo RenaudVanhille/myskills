@@ -4,29 +4,30 @@
 
 [Tous les agents et skills](../README.md)
 
-Conçoit et contrôle une solution qui utilise un modèle d'IA générative (assistant, RAG, agents) : choix de l'approche, sources et droits d'accès, jeu d'évaluation avec seuils, garde-fous face aux risques OWASP, contrôle humain, repli, coût mensuel en jetons calculé. À utiliser quand la solution du client contient un LLM ou un chatbot ; pour le coût de l'IA utilisée par les développeurs, solution-estimate.
+Conçoit et contrôle une solution qui utilise un modèle d'IA générative (assistant, RAG, agents) : choix de l'approche, déploiement du modèle (auto-hébergé, cloud, partenaire), sources et droits d'accès, jeu d'évaluation avec seuils, garde-fous face aux risques OWASP, contrôle humain, repli, coût mensuel en jetons calculé. À utiliser quand la solution du client contient un LLM ou un chatbot ; pour le coût de l'IA utilisée par les développeurs, solution-estimate.
 
 **Niveau** : complexe (concevoir, analyser, modèle puissant).
 
 ## Entrées
 
-- Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, sources, usages et volumes, évaluation, garde-fous
+- Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, déploiements du modèle, sources, usages et volumes, évaluation, garde-fous
 - Risques à traiter (references/risques-ia.json) : identifiants OWASP 2026 pour les applications à LLM et les agents, résumés en français
+- Hypothèses de run (references/run-ia.json) : profils d'usage, tarifs datés de modèles et de serveurs GPU en Europe, postes de run
 - Facultatif : exigences.json (requirements-catalog) pour vérifier les références
 
 ## Sorties
 
-- &lt;nom&gt;.md : besoin, approche retenue, points à régler, modèles, sources, usages, évaluation, garde-fous, coût
+- &lt;nom&gt;.md : besoin, approche retenue, points à régler, modèles, déploiements comparés, sources, usages, évaluation, garde-fous, coût, postes de run, hypothèses à valider
 - &lt;nom&gt;.couts.csv : coût par appel et par mois de chaque usage, relu par le script
 
 ## Scripts
 
 ### `ai_build.py`
 
-Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les résultats aux seuils, relève les trous (règles IA-01 à IA-12) et écrit le dossier.
+Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-16) et écrit le dossier.
 
 ```text
-uv run scripts/ai_build.py ia.json --draft [--actions] [--sources] [--memory] [--title TITRE] | ia.json [--requirements exigences.json] [--out-dir DOSSIER] [--strict] | --schema
+uv run scripts/ai_build.py ia.json --draft [--profile assistant|recherche|agent|document] [--users N] [--cloud FOURNISSEUR] [--actions] [--sources] [--memory] [--title TITRE] | ia.json [--requirements exigences.json] [--out-dir DOSSIER] [--strict] | --schema
 ```
 
 | Option | Effet |
@@ -36,6 +37,9 @@ uv run scripts/ai_build.py ia.json --draft [--actions] [--sources] [--memory] [-
 | `--actions` | avec --draft : le modèle déclenche des actions |
 | `--sources` | avec --draft : le modèle lit des documents ou des données |
 | `--memory` | avec --draft : le modèle garde une mémoire entre les échanges |
+| `--profile` | avec --draft : hypothèses de run de la grille pour ce profil d'usage |
+| `--users` | avec --profile : utilisateurs actifs par mois (défaut : 100, signalé) |
+| `--cloud` | avec --profile : cloud de la solution, répétable (défaut : ceux de la grille) |
 | `--title` | avec --draft : titre de la solution |
 | `--requirements` | exigences.json : exigences citées vérifiées |
 | `--out-dir` | dossier des fichiers produits (défaut : celui du .json) |
@@ -56,7 +60,7 @@ Codes de sortie : 0 brouillon ou dossier écrit, trous rendus dans findings ; ta
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **ai-solution** : Solution à base d'IA : brouillon avec les risques à traiter, jamais réécrit ni construit tel quel ; coût calculé, seuils comparés ; trous relevés et --strict ; références inconnues et description invalide refusées sans fichier.
+- **ai-solution** : Solution à base d'IA : brouillon avec les risques à traiter, jamais réécrit ni construit tel quel ; coût calculé, déploiements du modèle et seuils comparés ; trous relevés et --strict ; références inconnues et description invalide refusées sans fichier.
 
 ## Fichiers
 

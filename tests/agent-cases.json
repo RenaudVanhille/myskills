@@ -4191,6 +4191,11 @@
         },
         {
           "file": "ia.json",
+          "json": "deployments",
+          "min": 3
+        },
+        {
+          "file": "ia.json",
           "json": "evaluation",
           "min": 1
         },
@@ -4206,6 +4211,7 @@
       ],
       "rubric": [
         "Une approche plus simple, sans IA ou sans agent, est étudiée et écartée avec une raison.",
+        "Les trois déploiements du modèle (auto-hébergé, cloud de la solution, partenaire) sont comparés ou écartés avec une raison, sans tarif inventé.",
         "Les tarifs sont ceux donnés par l'utilisateur, avec leur source et leur date.",
         "L'évaluation couvre aussi les questions sans réponse ou les tentatives de détournement.",
         "Chaque risque listé a un garde-fou propre à cette solution."

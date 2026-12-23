@@ -25,6 +25,63 @@
     "source": "tarif public fictif",
     "date": "2099-01-01"
    }
+  },
+  {
+   "id": "ouvert",
+   "name": "Modèle à poids ouverts",
+   "hosting": "local",
+   "price": {
+    "input": 0,
+    "output": 0,
+    "source": "auto-hébergé, voir coût fixe",
+    "date": "2099-01-01"
+   }
+  },
+  {
+   "id": "editeur",
+   "name": "Modèle de l'éditeur",
+   "hosting": "ue",
+   "retention": "30 jours, sans réutilisation",
+   "price": {
+    "input": 2,
+    "output": 10,
+    "source": "tarif public fictif",
+    "date": "2099-01-01"
+   }
+  }
+ ],
+ "deployments": [
+  {
+   "name": "Service de modèles du cloud retenu",
+   "kind": "cloud",
+   "models": [
+    "courant"
+   ],
+   "exposure": "droit américain applicable au fournisseur, région de l'Union",
+   "why": "Même contrat et même réseau que l'application.",
+   "chosen": true
+  },
+  {
+   "name": "Serveurs GPU du client",
+   "kind": "auto-heberge",
+   "models": [
+    "ouvert"
+   ],
+   "fixed": {
+    "amount": 3000,
+    "source": "devis fictif, deux serveurs",
+    "date": "2099-01-01"
+   },
+   "why": "À reprendre si les dossiers ne peuvent pas quitter le client."
+  },
+  {
+   "name": "Éditeur du modèle",
+   "kind": "partenaire",
+   "models": [
+    "editeur"
+   ],
+   "exposure": "droit français, sans qualification",
+   "why": "Un sous-traitant de plus, sans gain mesuré."
   }
  ],
  "sources": [
@@ -63,6 +120,20 @@
    "refs": [
     "EF-003"
    ]
+  }
+ ],
+ "run": [
+  {
+   "id": "supervision",
+   "name": "Supervision des réponses",
+   "days": 2,
+   "source": "équipe métier, atelier fictif"
+  },
+  {
+   "id": "outil",
+   "name": "Outil d'évaluation",
+   "amount": 50,
+   "source": "devis fictif"
   }
  ],
  "evaluation": [

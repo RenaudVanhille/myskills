@@ -778,22 +778,23 @@
     {
       "skill": "ai-solution",
       "level": "complexe",
-      "description": "Conçoit et contrôle une solution qui utilise un modèle d'IA générative (assistant, RAG, agents) : choix de l'approche, sources et droits d'accès, jeu d'évaluation avec seuils, garde-fous face aux risques OWASP, contrôle humain, repli, coût mensuel en jetons calculé. À utiliser quand la solution du client contient un LLM ou un chatbot ; pour le coût de l'IA utilisée par les développeurs, solution-estimate.",
+      "description": "Conçoit et contrôle une solution qui utilise un modèle d'IA générative (assistant, RAG, agents) : choix de l'approche, déploiement du modèle (auto-hébergé, cloud, partenaire), sources et droits d'accès, jeu d'évaluation avec seuils, garde-fous face aux risques OWASP, contrôle humain, repli, coût mensuel en jetons calculé. À utiliser quand la solution du client contient un LLM ou un chatbot ; pour le coût de l'IA utilisée par les développeurs, solution-estimate.",
       "path": "skills/ai-solution",
       "contract": "skills/ai-solution/contract.json",
       "inputs": [
-        "Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, sources, usages et volumes, évaluation, garde-fous",
+        "Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, déploiements du modèle, sources, usages et volumes, évaluation, garde-fous",
         "Risques à traiter (references/risques-ia.json) : identifiants OWASP 2026 pour les applications à LLM et les agents, résumés en français",
+        "Hypothèses de run (references/run-ia.json) : profils d'usage, tarifs datés de modèles et de serveurs GPU en Europe, postes de run",
         "Facultatif : exigences.json (requirements-catalog) pour vérifier les références"
       ],
       "outputs": [
-        "<nom>.md : besoin, approche retenue, points à régler, modèles, sources, usages, évaluation, garde-fous, coût",
+        "<nom>.md : besoin, approche retenue, points à régler, modèles, déploiements comparés, sources, usages, évaluation, garde-fous, coût, postes de run, hypothèses à valider",
         "<nom>.couts.csv : coût par appel et par mois de chaque usage, relu par le script"
       ],
       "scripts": [
         {
           "name": "ai_build.py",
-          "role": "Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les résultats aux seuils, relève les trous (règles IA-01 à IA-12) et écrit le dossier."
+          "role": "Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-16) et écrit le dossier."
         }
       ],
       "requires": [],

@@ -133,5 +133,28 @@
  "budget": {
   "monthly": 200,
   "when_reached": "la recherche par mots prend le relais."
- }
+ },
+ "deployments": [
+  {
+   "name": "Cloud",
+   "kind": "cloud",
+   "models": [
+    "courrant"
+   ],
+   "why": "Même contrat."
+  }
+ ],
+ "run": [
+  {
+   "id": "indexation",
+   "name": "Indexation",
+   "tokens": 1000,
+   "source": "essai"
+  },
+  {
+   "id": "rien",
+   "name": "Rien",
+   "source": "essai"
+  }
+ ]
 }

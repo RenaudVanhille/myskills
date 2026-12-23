@@ -66,7 +66,7 @@ Comment ils se passent le travail, en schéma :
 | `capacity-sizing` | Dimensionnement : débits, instances, stockage, réseau |
 | `domain-design` | Domaines et contextes bornés (DDD), monolithe modulaire ou microservices |
 | `architecture-options` | 2 ou 3 options notées et comparées, ADR de la décision |
-| `ai-solution` | Solution à base d'IA générative : approche, évaluation, garde-fous, coût en jetons |
+| `ai-solution` | Solution à base d'IA générative : approche, évaluation, garde-fous, déploiement du modèle, coût de run avec grille d'hypothèses |
 | `software-selection` | Choix de progiciel : présélection sourcée, adéquation prouvée, coût complet, dépendance à l'éditeur, acheter ou développer |
 | `data-model` | Modèle de données, dictionnaire et DDL PostgreSQL |
 | `data-migration` | Reprise des données : correspondance champ à champ, contrôles, répétitions, bascule et retour arrière |
