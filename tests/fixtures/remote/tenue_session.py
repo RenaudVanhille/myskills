@@ -65,6 +65,15 @@ class GitLab(Quiet):
 
 class Interface(Quiet):
     def do_GET(self):
+        if self.path == "/flux":  # conversation en direct : une ligne toutes les 50 ms
+            self.send_response(200)
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b"data: x\n\n")
+                    time.sleep(0.05)
+            except OSError:
+                return None
         self.reply(200, {"ok": True})
 
 
@@ -292,6 +301,57 @@ def check_kube() -> None:
     expect("page d'attente sans la raison du blocage", "Toutes les places sont prises" in waiting())
 
 
+def check_closed(hub) -> None:
+    """Déconnexion du hub, accès retiré dans GitLab ou droit retiré sur la mission : page ouverte coupée, cookie sans effet."""
+    port = serve(type("H", (hub_server.Handler,), {"hub": hub}))
+    hub.backend.open("archi/portail", "alice", SID)
+    hub.refresh = lambda record: None
+    allowed = {"alice": True}
+    hub_server.access.check = lambda config, mission, user, write, action=None: None if allowed.get(user) else "rôle insuffisant"
+
+    def ask(login_id: str, path: str):
+        value = hub.signer.sign("session", {"s": SID, "u": "alice", "l": login_id}, 3500)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", path, headers={"Host": f"s-{SID}.sessions.localhost:8780", "Cookie": f"msk_s={value}"})
+        return conn, conn.getresponse()
+
+    def cut(response) -> bool:
+        end = time.monotonic() + 3
+        try:
+            while time.monotonic() < end:
+                if not response.read1(1024):
+                    return True
+        except (OSError, http.client.HTTPException):
+            return True
+        return False
+    hub.oauth.logins = {"l1": login(id="l1"), "l2": login(id="l2")}
+    ticket = hub.ticket(SID, {"user": "alice", "id": "l1"})
+    first, second = ask("l1", "/flux"), ask("l2", "/flux")
+    expect("flux refusé", first[1].status == 200 and bool(first[1].read1(8)) and bool(second[1].read1(8)))
+    hub.oauth.forget("l1")
+    expect("déconnexion : page de session encore alimentée", cut(first[1]))
+    expect("déconnexion : autre connexion coupée", bool(second[1].read1(8)))
+    expect("déconnexion : cookie de session encore admis", ask("l1", "/api/x")[1].status == 401 and ask("l2", "/api/x")[1].status == 200)
+    expect("déconnexion : ticket encore valable", hub.take_ticket(ticket, SID)[0] is None)
+    expect("connexion fermée oubliée au redémarrage", "l1" in hub.snapshot()["closed"])
+    GITLAB["code"] = 400
+    hub.oauth.logins["l2"].update(token_exp=time.time() + 60, retry=0)
+    hub.oauth.get("l2")
+    GITLAB["code"] = 200
+    expect("accès GitLab retiré : session encore ouverte", cut(second[1]) and ask("l2", "/api/x")[1].status == 401)
+    hub.oauth.logins = {"l3": login(id="l3")}
+    third = ask("l3", "/flux")
+    allowed["alice"] = False
+    hub.sweep()
+    expect("droit retiré : flux encore alimenté", cut(third[1]))
+    allowed["alice"] = True
+    hub.sweep()
+    end = time.monotonic() + 3
+    while hub.flows and time.monotonic() < end:
+        time.sleep(0.05)
+    expect("requêtes relayées non oubliées", not hub.flows)
+
+
 def check_restart(settings: dict) -> None:
     """Redémarrage du hub : connexions, ticket, démarrage et droits retirés repris ; rien de lisible sur le disque."""
     base = OUT / "redemarrage"
@@ -360,7 +420,10 @@ def first_layer() -> dict:
 def main() -> int:
     hub = hub_server.Hub(config(serve(GitLab), serve(Interface)), OUT)
     check_token(hub)
+    hub.closed.clear()  # mêmes identifiants de connexion d'un contrôle à l'autre
     check_cookie(hub)
+    check_closed(hub)
+    hub.closed.clear()
     check_activity(hub)
     check_sleep(hub)
     check_kube()

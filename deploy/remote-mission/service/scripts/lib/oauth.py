@@ -75,6 +75,7 @@ class GitLabLogin:
         self.gitlab = hub["gitlab"]["url"].rstrip("/")
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
+        self.closed = lambda login_id: None  # déconnexion, ou accès retiré dans GitLab : sessions à fermer
         self.changed = lambda: None  # connexion ouverte, renouvelée ou fermée : état du hub à garder (lib/memoire.py)
         self.lock = threading.Lock()
         self.renewing = threading.Lock()  # un renouvellement à la fois : un refresh_token ne sert qu'une fois
@@ -172,6 +173,7 @@ class GitLabLogin:
             self.audit("jeton_non_renouvele", user=login["user"], code=error.code)
             if error.code in (400, 401, 403):  # application révoquée, compte bloqué : reconnexion demandée
                 login["exp"] = 0.0
+                self.closed(login.get("id", ""))
             else:
                 login["retry"] = time.time() + REFRESH_RETRY
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -191,6 +193,7 @@ class GitLabLogin:
         """Déconnexion : la connexion et son jeton oubliés."""
         with self.lock:
             self.logins.pop(login_id, None)
+        self.closed(login_id)
         self.changed()
 
     def kept(self) -> dict:

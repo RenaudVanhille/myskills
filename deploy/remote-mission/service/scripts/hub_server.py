@@ -179,6 +179,8 @@ class Hub:
         self.passations = passations.Store(base / config.get("workdir", "clones") / "_hub_passations.json")
         self.memory = memoire.Memory(base / config.get("workdir", "clones") / "_hub_etat", self.signer.token("etat-hub", ""), audit)
         self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
+        self.closed: dict[str, float] = {}    # connexion fermée -> fin du dernier cookie de session qui la cite
+        self.flows: dict = {}                 # requête relayée en cours -> (connexion, session)
         self.renewals: dict[str, float] = {}  # session et utilisateur -> dernier essai de renouvellement du cookie
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
@@ -193,13 +195,14 @@ class Hub:
         self.api = config["access"]["api"].rstrip("/")
         self.gitlab = self.hub["gitlab"]["url"].rstrip("/")
         self.oauth = oauth.GitLabLogin(self.hub, self.url, self.api, audit)  # connexions et jetons OAuth des utilisateurs
+        self.oauth.closed = self.close_login
 
     # -- URL et cookies -------------------------------------------------------------------------
     def snapshot(self) -> dict:
         """État à garder (lib/memoire.py) ; keep_logins à false : ni connexion, ni ticket."""
         now = time.time()
         with self.lock:
-            kept = {"kickoffs": dict(self.kickoffs), "revoked": sorted(self.revoked),
+            kept = {"closed": {k: t for k, t in self.closed.items() if t > now}, "kickoffs": dict(self.kickoffs), "revoked": sorted(self.revoked),
                     "seen": {k: int(t // 60 * 60) for k, t in self.seen.items()}}  # à la minute : peu d'écritures
             tickets = {k: v for k, v in self.tickets.items() if v["exp"] > now}
         return {**kept, "tickets": tickets, **self.oauth.kept()} if self.hub.get("keep_logins", True) else kept
@@ -216,13 +219,14 @@ class Hub:
         try:
             kept = ({str(k): dict(v) for k, v in (data.get("kickoffs") or {}).items()}, set(data.get("revoked") or []),
                     {str(k): float(v) for k, v in (data.get("seen") or {}).items()},
-                    {k: v for k, v in (data.get("tickets") or {}).items() if v["exp"] > now})
+                    {k: v for k, v in (data.get("tickets") or {}).items() if v["exp"] > now},
+                    {str(k): float(t) for k, t in (data.get("closed") or {}).items()})
             if self.hub.get("keep_logins", True):
                 self.oauth.restore(data)
         except (AttributeError, KeyError, TypeError, ValueError) as error:
             return audit("etat_illisible", erreur=type(error).__name__)
         with self.lock:
-            self.kickoffs, self.revoked, self.seen, self.tickets = kept
+            self.kickoffs, self.revoked, self.seen, self.tickets, self.closed = kept
         audit("etat_repris", connexions=len(self.oauth.logins))
 
     def keeper(self, stop: threading.Event) -> None:
@@ -530,6 +534,7 @@ class Hub:
             if record["id"] not in self.revoked and (refused or not known):
                 with self.lock:
                     self.revoked.add(record["id"])
+                self.cut(sid=record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
         idle = 60 * float(self.hub["backend"].get("idle_minutes", 60))
         for record in self.backend.all() if self.backend.can_sleep else []:  # plateforme sans mise à zéro seule
@@ -928,6 +933,27 @@ class Hub:
         if not found or found["exp"] < time.time() or found["sid"] != sid:
             return None, "", ""
         return found["user"], found.get("role", relecteurs.OWNER), found.get("login", "")
+
+    def close_login(self, login_id: str) -> None:
+        """Connexion fermée : ses cookies de session ne valent plus, ses tickets non plus, ses pages ouvertes sont coupées."""
+        if not login_id:
+            return
+        now = time.time()
+        with self.lock:
+            self.closed = {k: t for k, t in self.closed.items() if t > now}
+            self.closed[login_id] = now + 60 * self.hub.get("session_cookie_minutes", 60)
+            self.tickets = {k: v for k, v in self.tickets.items() if v.get("login") != login_id}
+        self.cut(login=login_id)
+
+    def cut(self, login: str = "", sid: str = "") -> None:
+        """Requêtes relayées en cours (flux de la conversation compris) coupées, pour une connexion ou une session."""
+        with self.lock:
+            found = [h for h, (l, s) in self.flows.items() if (login and l == login) or (sid and s == sid)]
+        for handler in found:
+            try:
+                handler.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # déjà fermée
 
     def session_cookie(self, sid: str, user: str, login_id: str, reader: bool) -> tuple[str, str]:
         """En-tête Set-Cookie de la session : signé, propre à son hôte, lié à l'utilisateur et à sa connexion au hub."""
@@ -2294,6 +2320,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             target = ENTRY_PAGES.get((parse_qs(url.query).get("page") or [""])[0], "/")
             return self.redirect(target, [cookie])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
+        if data and data.get("l") in self.hub.closed:  # déconnecté du hub : la session aussi
+            data = None
         if sid in self.hub.revoked:
             return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
         if url.path.startswith("/_gate/"):  # appels de la porte : réservés au hub, jamais relayés pour le navigateur
@@ -2366,9 +2394,18 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             path = (urlparse(target["url"]).path.rstrip("/") + self.path) or "/"
             headers[relay.HEADER] = relay.sign(target["key"], self.command, path)
         ours = self.hub.prefix + "msk"
-        relay.forward(self, target["url"], headers, keep_cookie=lambda name: not name.startswith(ours),
-                      keep_set_cookie=lambda value: not value.lstrip().startswith(ours),
-                      extra=self.hub.renewed_cookie(record, data))
+        with self.hub.lock:
+            self.hub.flows[self] = (data.get("l", ""), record["id"])
+        try:
+            if data.get("l") in self.hub.closed or record["id"] in self.hub.revoked:  # fermée depuis le contrôle du cookie
+                self.close_connection = True
+                return self.send(401, "session : connexion requise\n".encode())
+            relay.forward(self, target["url"], headers, keep_cookie=lambda name: not name.startswith(ours),
+                          keep_set_cookie=lambda value: not value.lstrip().startswith(ours),
+                          extra=self.hub.renewed_cookie(record, data))
+        finally:
+            with self.hub.lock:
+                self.hub.flows.pop(self, None)
 
     def unreachable(self, error: OSError) -> None:
         """Session injoignable (création ou démarrage à froid) : page qui se recharge pour le navigateur."""
