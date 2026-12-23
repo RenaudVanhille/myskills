@@ -29,6 +29,9 @@
         if (data.lecture) {  // relecteur invité : ni dépôt, ni photo, ni projet complet, retour à la conversation en lecture
           $("ouvrir-depot").hidden = true; $("ouvrir-photos").hidden = true; $("projet").hidden = true; $("lire-conversation").hidden = false;
         }
+        if (data.ephemere) {
+          document.querySelector(".brand .sub").textContent = "Mission éphémère · rien dans GitLab, téléchargez le projet complet";
+        }
         known = {}; byName = {};
         files.forEach(function (f) {
           known[f.p] = f;

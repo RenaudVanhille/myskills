@@ -43,6 +43,11 @@ gitlab:
   creation:
     groups: []
     level: 30      # Developer
+    # Missions éphémères : aucun projet GitLab, projet téléchargé en zip, session supprimée définitivement après
+    # retentionDays jours sans usage. Les groupes et le rôle ci-dessus disent qui peut en ouvrir.
+    ephemeral:
+      enabled: false
+      retentionDays: 3
   # Application OAuth (portées read_api write_repository, retour https://<hub.host>/oauth/callback).
   oauthClientId: identifiant-application-oauth
 

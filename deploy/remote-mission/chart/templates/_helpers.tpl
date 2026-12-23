@@ -59,6 +59,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if $v.layers }}{{ $_ := set $config "layers" $v.layers }}{{ end -}}
 {{- if $v.defaultLayer }}{{ $_ := set $config "default_layer" $v.defaultLayer }}{{ end -}}
 {{- if $v.gitlab.creation.groups }}{{ $_ := set $config "creation" (dict "groups" $v.gitlab.creation.groups "token_env" "GITLAB_CREATE_TOKEN" "level" $v.gitlab.creation.level) }}{{ end -}}
+{{- if and $v.gitlab.creation.groups $v.gitlab.creation.ephemeral.enabled }}{{ $_ := set $config.creation "ephemeral" (dict "retention_days" $v.gitlab.creation.ephemeral.retentionDays) }}{{ end -}}
 {{- if $v.egress.enabled }}{{ $_ := set $config "egress" (include "myskills.egressJson" . | fromJson) }}{{ end -}}
 {{- toPrettyJson $config }}
 {{- end }}

@@ -21,6 +21,7 @@ Le modèle C4, les interactions clés et la sécurité de la session :
 | Comprendre le hub, la porte et la session | [Fonctionnement](exploitation/fonctionnement.md) |
 | Essayer ou développer sur mon poste | [Dev local](exploitation/dev-local.md) |
 | Choisir les méthodes proposées et construire les images | [Couches et images](exploitation/couches-et-images.md) |
+| Proposer des missions sans GitLab, supprimées après quelques jours | [Missions éphémères](exploitation/missions-ephemeres.md) |
 | Raccorder un fournisseur de modèles | [Modèles : LiteLLM ou Foundry](exploitation/modeles-llm.md) |
 | Créer le cluster AKS privé | [Infrastructure AKS](exploitation/aks.md) |
 | Installer sur un cluster Kubernetes | [Chart Helm](exploitation/kubernetes.md) |

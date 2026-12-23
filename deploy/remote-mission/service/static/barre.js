@@ -28,7 +28,7 @@
     };
     [["photos", "Photos", "Photos d’étape : prendre une photo de la mission ou revenir à une photo", "#photos"],
      ["deposer", "Déposer", "Déposer des documents dans la mission", "#deposer"],
-     ["quitter", "Déconnecter", "Publier le travail et arrêter la session (l'espace est gardé, elle redémarre à l'entrée)", ""]
+     ["quitter", "Déconnecter", "Quitter et arrêter la session (travail publié d'abord, sauf mission éphémère ; l'espace est gardé, elle redémarre à l'entrée)", ""]
     ].forEach(function (b) {
       var button = document.createElement("button");
       button.type = "button";
@@ -63,7 +63,7 @@
     function leave(button, label) {
       if (button.disabled) return;
       button.disabled = true;
-      label.textContent = "Publication…";
+      label.textContent = "Arrêt…";
       fetch("/_hub/quitter", {method: "POST", headers: {"X-Myskills-Quitter": "1"}, credentials: "same-origin"})
         .then(function (r) { return r.json().then(function (data) { return {ok: r.ok, data: data}; }); })
         .then(function (r) {

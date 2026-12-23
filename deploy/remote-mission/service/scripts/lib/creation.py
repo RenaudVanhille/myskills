@@ -11,12 +11,16 @@ les seuls groupes de creation.groups) : le jeton OAuth de l'utilisateur garde sa
     4. utilisateur Maintainer du projet (s'il ne l'est pas déjà par le groupe).
 
 Un échec après la création du projet le supprime : rien n'est laissé à moitié.
+
+Mission éphémère (creation.ephemeral) : mêmes contrôles, mais rien dans GitLab ; la session pose elle-même le
+squelette (write_skeleton) et l'utilisateur télécharge le projet.
 """
 
 import base64
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -34,6 +38,7 @@ import egress
 TITLE = re.compile(r"^[^\W_][\w .+-]{1,78}[^\W_]$")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$")
 MAINTAINER = 40
+EPHEMERAL = "~ephemere/"
 MISSION_PY = Path(__file__).resolve().parents[5] / "skills" / "mission-workspace" / "scripts" / "mission.py"
 
 
@@ -122,12 +127,9 @@ def _skeleton(nature: str, title: str) -> list[dict]:
                 for f in sorted(folder.rglob("*")) if f.is_file()]
 
 
-def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "",
-           exits: list[str] | None = None) -> str:
-    """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon. nature : « couche/nature »,
-    ou nature seule pour la couche par défaut. exits : entrées de egress.catalog ouvertes (topics sortie-<id>)."""
+def validated(config: dict, user: str, group: str, title: str, nature: str, exits: list[str] | None) -> tuple[dict, str]:
+    """(couche, nature) d'une demande de mission contrôlée : groupe, rôle de l'utilisateur, nature, nom, sorties."""
     rules = config["creation"]
-    title, description = title.strip(), description.strip()[:500]
     if group not in rules["groups"]:
         raise CreationError("groupe hors des groupes de création des missions")
     name, _, nature = nature.rpartition("/")
@@ -149,6 +151,49 @@ def create(config: dict, user: str, group: str, title: str, nature: str, descrip
     unknown = sorted(set(exits or []) - set((config.get("egress") or {}).get("catalog", {})))
     if unknown:
         raise CreationError(f"sorties inconnues : {', '.join(unknown)}")
+    return layer, nature
+
+
+def ephemeral_enabled(config: dict) -> bool:
+    return enabled(config) and bool(config["creation"].get("ephemeral"))
+
+
+def ephemeral_days(config: dict) -> float:
+    """Jours sans usage avant la suppression d'une session éphémère (creation.ephemeral.retention_days, 3)."""
+    return float(((config.get("creation") or {}).get("ephemeral") or {}).get("retention_days", 3))
+
+
+def ephemeral_mission(config: dict, user: str, group: str, title: str, nature: str, exits: list[str] | None = None) -> tuple[str, dict, dict]:
+    """Mission éphémère : rien n'est créé dans GitLab. (identifiant, couche, ephemeral de la session). Le groupe donne
+    le droit de l'ouvrir et d'y entrer. L'identifiant commence par « ~ », impossible dans un chemin GitLab, et ne dit
+    rien de la mission (il part dans le suivi des coûts)."""
+    title = title.strip()
+    layer, nature = validated(config, user, group, title, nature, exits)
+    if couches.where(layer, nature) == "local":
+        raise CreationError("ce parcours lit du code et se mène sur votre poste : pas de mission éphémère")
+    return EPHEMERAL + secrets.token_hex(6), layer, {"title": title, "group": group, "nature": nature, "exits": sorted(set(exits or []))}
+
+
+def write_skeleton(folder: Path, layer: dict, info: dict) -> int:
+    """Squelette d'une mission éphémère écrit dans la session (copie d'un projet GitLab ailleurs) ; nombre de fichiers.
+    Volume repris sans son état git : fichiers déjà là gardés, lien de l'agent hors du dossier jamais suivi."""
+    files = skeleton(str(info.get("nature") or ""), str(info.get("title") or ""), layer, str(info.get("description") or ""))
+    for item in files:
+        target = folder / item["file_path"]
+        if target.exists() or target.is_symlink() or not target.parent.resolve().is_relative_to(folder.resolve()):
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(base64.b64decode(item["content"]))
+    return len(files)
+
+
+def create(config: dict, user: str, group: str, title: str, nature: str, description: str = "",
+           exits: list[str] | None = None) -> str:
+    """Crée la mission ; renvoie son chemin GitLab (groupe/projet). CreationError sinon. nature : « couche/nature »,
+    ou nature seule pour la couche par défaut. exits : entrées de egress.catalog ouvertes (topics sortie-<id>)."""
+    title, description = title.strip(), description.strip()[:500]
+    layer, nature = validated(config, user, group, title, nature, exits)
+    path = slug(title)
     files = skeleton(nature, title, layer, description)
     code, found = _call(config, "GET", f"/groups/{quote(group, safe='')}")
     if code != 200 or not isinstance(found, dict):

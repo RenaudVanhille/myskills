@@ -9,7 +9,8 @@ au hub. Le cas mission-distance-backends joue la même conformité sur chaque ba
     kubernetes  KubeBackend (k8s_sessions.py) : un Deployment par session
 
 Un enregistrement de session (record) a au moins id, mission, owner, created ; selon le backend
-last_used, app, awake (veille), sealed (jeton chiffré, relay.seal), egress (empreinte des sorties).
+last_used, app, awake (veille), sealed (jeton chiffré, relay.seal), egress (empreinte des sorties),
+ephemeral (mission éphémère, sans projet GitLab : title, group, nature, exits ; creation.ephemeral_mission).
 Bibliothèque standard seulement.
 """
 
@@ -34,11 +35,13 @@ class Backend(ABC):
     « Arrêter » et endort lui-même une session sans requête depuis backend.idle_minutes. Sans elle, la
     plateforme met à zéro seule (Container Apps) ou la session tourne à part (static).
     can_set_egress : sait remettre les sorties d'une session au choix de la mission (set_egress).
+    can_ephemeral : sait lancer une session sans dépôt GitLab (open avec ephemeral).
     """
 
     kind = ""
     can_sleep = False
     can_set_egress = False
+    can_ephemeral = False
 
     @abstractmethod
     def all(self) -> list[dict]:
@@ -50,9 +53,9 @@ class Backend(ABC):
 
     @abstractmethod
     def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None,
-             exits: dict | None = None) -> dict:
+             exits: dict | None = None, ephemeral: dict | None = None) -> dict:
         """Session de user sur mission : la sienne si elle existe, sinon créée sous l'identifiant sid (couche
-        layer, sorties exits = egress.plan). Rien de créé à moitié en cas d'échec."""
+        layer, sorties exits = egress.plan, mission éphémère ephemeral). Rien de créé à moitié en cas d'échec."""
 
     @abstractmethod
     def stop(self, sid: str) -> bool:
@@ -124,8 +127,9 @@ class StaticBackend(Backend):
             return self._read().get(sid)
 
     def open(self, mission: str, user: str, sid: str, repo: str = "", base: str = "", layer: dict | None = None,
-             exits: dict | None = None) -> dict:
-        """exits (sorties par domaine, egress.plan) : sans effet, la session est lancée à part (dev)."""
+             exits: dict | None = None, ephemeral: dict | None = None) -> dict:
+        """exits (sorties par domaine, egress.plan) : sans effet, la session est lancée à part (dev) ; ephemeral : jamais donné
+        (can_ephemeral)."""
         with self.lock:
             data = self._read()
             for record in data.values():
