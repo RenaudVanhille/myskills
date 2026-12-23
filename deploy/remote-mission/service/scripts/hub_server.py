@@ -30,6 +30,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/garder    abandonne une suppression à confirmer
     GET  /sessions/ID/carte     carte de la session (htmx) : relue pendant une action, résultat notifié à la fin
     GET  /operations/ID[/etat]  suivi d'une action (ouverture, Déconnecter) : étapes, puis session ou accueil
+    GET  /operations/ID/json    ouverture suivie par la page de création quand des documents sont joints
+    GET  /sessions/ID/documents session prête à recevoir ces documents ; PUT ?nom= : document relayé vers sa porte
     GET  /accueil/details       avancement et coûts arrivés après la page (htmx, hx-swap-oob)
     GET  /_static/EMPREINTE/NOM htmx, Driver.js, hub.js (adresse versionnée, gardée un an)
     GET  /sante                 état du hub (sans connexion)
@@ -98,6 +100,7 @@ import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
+import fichiers  # noqa: E402
 import operations  # noqa: E402
 from hub_pages import (ago, asset, budget_line, card, cost_line, ephemeral_state, glossary, icon, initials, operation_steps,  # noqa: E402
                        page, plain, progress_lines, readers_pop, remedy, save_state, skeleton, tile, tip, when)
@@ -112,6 +115,7 @@ ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de 
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
+DOCUMENTS_MAX = 20  # documents joints à la création d'une mission
 HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
 MODES = ("simple", "expert")  # mode simple par défaut : l'essentiel, des mots de tous les jours
 FILTERS = {"toutes": "Toutes", "miennes": "Avec ma session", "equipe": "Où d’autres travaillent"}
@@ -825,6 +829,12 @@ def picked(config: dict, form: dict) -> list[str]:
     return [key for key in (config.get("egress") or {}).get("catalog", {}) if form.get(egress.TOPIC + key) == "1"]
 
 
+def joined(form: dict) -> int:
+    """Nombre de documents joints à la création, envoyés ensuite un à un."""
+    value = form.get("documents", "")
+    return min(int(value), DOCUMENTS_MAX) if value.isascii() and value.isdigit() else 0
+
+
 def can_write(project: dict, level: int) -> bool | None:
     """Droit d'écriture lu dans la liste des projets GitLab (permissions) ; None si GitLab ne le dit pas."""
     perms = project.get("permissions")
@@ -879,8 +889,8 @@ class Handler(BaseHTTPRequestHandler):
                 + "; frame-ancestors 'none'; base-uri 'none'")
 
     def html(self, title: str, body: str, code: int = 200, headers=(), bar: str = "", tour: dict | None = None,
-             notices: list[dict] | None = None) -> None:
-        self.send(code, page(title, body, bar, tour=tour, notices=notices), "text/html; charset=utf-8",
+             notices: list[dict] | None = None, more: tuple[str, ...] = ()) -> None:
+        self.send(code, page(title, body, bar, tour=tour, notices=notices, more=more), "text/html; charset=utf-8",
                   [("Content-Security-Policy", self.csp()), ("X-Frame-Options", "DENY"), *headers], referrer="same-origin")
 
     def fragment(self, body: str, code: int = 200, headers=()) -> None:
@@ -908,10 +918,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def fail(self, title: str, text: str, code: int) -> None:
         """Erreur lisible : titre, explication, retour aux missions."""
+        if self.scripted():
+            return self.json(code, {"error": text})
         self.html(title, card(html.escape(title), f'<p class="muted">{html.escape(text)}</p>',
                               '<a class="btn primary" href="/">Retour aux missions</a>'), code)
 
+    def scripted(self) -> bool:
+        """Création lancée par documents.js : réponses en JSON (adresse ou erreur) au lieu de pages."""
+        return self.headers.get("X-Myskills-Creation") == "1"
+
+    def json(self, code: int, data: dict) -> None:
+        self.send(code, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+
     def redirect(self, location: str, headers=()) -> None:
+        if self.scripted():
+            return self.json(200, {"location": location})
         self.send(303, b"", headers=[("Location", location), *headers])
 
     def host(self) -> str:
@@ -964,9 +985,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.home_details(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/operations/"):
             parts = url.path.strip("/").split("/")
+            if len(parts) == 3 and parts[2] == "json":
+                return self.operation_state(parts[1], login)
             return self.operation_page(parts[1], login, partial=len(parts) == 3 and parts[2] == "etat")
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/carte", url.path):
             return self.card_fragment(url.path.split("/")[2], login_id, login)
+        if self.command in ("GET", "PUT") and re.fullmatch(r"/sessions/[a-f0-9]{32}/documents", url.path):
+            return self.documents(url.path.split("/")[2], login_id, login, (parse_qs(url.query).get("nom") or [""])[0])
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/gitlab", url.path):
             return self.keep_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
@@ -1207,6 +1232,8 @@ class Handler(BaseHTTPRequestHandler):
         if not groups:
             need = access.LEVELS.get(self.hub.config["creation"].get("level", 30))
             return self.fail("Nouvelle mission", f"Créer une mission demande le rôle {need} sur un groupe des missions dans GitLab.", 403)
+        if problem and self.scripted():
+            return self.json(code, {"error": problem})
         values = values or {}
         csrf = html.escape(self.hub.signer.token("csrf", login_id))
         options = "".join(f'<option value="{html.escape(g)}"{" selected" if values.get("groupe") == g else ""}>{html.escape(g)}</option>'
@@ -1224,6 +1251,10 @@ class Handler(BaseHTTPRequestHandler):
                             f'{" checked" if (value == "1") == bool(values.get("ephemere")) else ""}><span><b>{label}</b><br>'
                             f'<span class="muted small">{text}</span></span></label>' for value, label, text in rows)
             keep = f'<div class="exits keep" role="radiogroup" aria-labelledby="garder"><b id="garder">Où garder le travail ?</b>{boxes}</div>'
+        documents = f"""<div class="documents" data-documents-zone data-keep="espace" hidden><input type="hidden" name="documents" value="0">
+<label for="documents">Documents de départ (facultatif)</label><input type="file" id="documents" multiple data-documents data-max="{DOCUMENTS_MAX}" accept="{",".join(sorted(fichiers.UPLOADS))}">
+<span class="muted small">Cahier des charges, comptes rendus, schémas... Ils sont déposés dans votre espace, et l’agent commence par eux.</span>
+<ul data-documents-list></ul></div>"""
         labels = ["Type de mission", "Nom et description"] + (["Sorties"] if exits else []) + ["Récapitulatif"]
         stepper = '<span class="bar2"></span>'.join(f'<span class="st" data-st="{i}"><b>{i}</b>{t}</span>'
                                                     for i, t in enumerate(labels, 1))
@@ -1241,17 +1272,17 @@ class Handler(BaseHTTPRequestHandler):
 <label for="groupe">Groupe GitLab {tip("Le groupe où le projet de la mission est créé. Ses membres pourront voir la mission ; vous en serez mainteneur.")}</label>
 <select id="groupe" name="groupe">{options}</select>
 <label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3"
- placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea>{keep}</fieldset>
+ placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea>{documents}{keep}</fieldset>
 {exits_step}
 <fieldset class="fields" data-step="{len(labels)}"><legend>Récapitulatif</legend>
-<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd>{'<dt>Travail gardé</dt><dd data-of="ephemere">—</dd>' if keep else ""}</dl>
+<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd>{'<dt>Travail gardé</dt><dd data-of="ephemere">—</dd>' if keep else ""}<dt data-keep="espace">Documents</dt><dd data-keep="espace" data-documents-recap>Aucun</dd></dl>
 {'<p class="muted small" data-keep="ephemere">Aucun projet n’est créé dans GitLab. Votre espace de travail s’ouvre en une minute environ.</p>' if keep else ""}
 <p class="muted small" data-keep="gitlab">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.
 <span data-where="hub">Votre espace de travail s’ouvre ensuite, en une minute environ.</span>
 <span data-where="local">Ce parcours lit du code : la mission se mène ensuite sur votre poste, le hub n’ouvre pas d’espace de travail.</span></p>
 <div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary" data-label-local="Créer le projet pour mon poste">Créer et ouvrir</button></div></fieldset>
 <div class="nav"><button class="btn" type="button" data-prev>Retour</button><button class="btn primary" type="button" data-next>Continuer{icon("arrow")}</button></div>
-</form></main>""", code)
+</form></main>""", code, more=("documents.js",))
 
     def created_for_local(self, path: str, title: str) -> None:
         """Projet d'une mission à mener en local : lien GitLab, commande de clonage et marche à suivre."""
@@ -1335,6 +1366,7 @@ class Handler(BaseHTTPRequestHandler):
         values = {k: form.get(k, "") for k in ("titre", "groupe", "nature", "description")}
         values["exits"] = picked(self.hub.config, form)
         values["ephemere"] = form.get("ephemere") == "1"
+        values["documents"] = joined(form) if self.scripted() else 0
         if values["ephemere"]:
             return self.create_ephemeral(login_id, login, values)
         try:
@@ -1353,7 +1385,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.created_for_local(path, values["titre"].strip())
         self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
-                                                "project": path, "user": login["user"]})
+                                                "project": path, "user": login["user"], "documents": values["documents"]})
 
     def create_ephemeral(self, login_id: str, login: dict, values: dict) -> None:
         """Mission éphémère : aucun projet GitLab ; la session s'ouvre sur un squelette neuf, à télécharger en zip."""
@@ -1367,7 +1399,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         op, _ = self.hub.open_later(mission, login["user"], layer, {
             "title": info["title"], "nature": info["nature"], "description": values["description"].strip()[:500],
-            "user": login["user"], "ephemeral": True}, ephemeral=info)
+            "user": login["user"], "ephemeral": True, "documents": values["documents"]}, ephemeral=info)
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
         self.redirect(f"/operations/{op.id}")
 
@@ -1785,6 +1817,45 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.fragment("", headers=[*headers, ("HX-Refresh", "true")] if op else headers)
         self.fragment(self.session_card(record, self.title_of(record, login), html.escape(self.hub.signer.token("csrf", login_id))),
                       headers=headers)
+
+    def operation_state(self, op_id: str, login: dict) -> None:
+        """Ouverture d'une session suivie par documents.js : identifiant de la session, ou erreur."""
+        op = self.hub.operations.get(op_id, login["user"])
+        if not op or op.kind != "ouvrir":
+            return self.json(404, {"error": "action introuvable"})
+        if op.status == operations.FAILED:
+            op.announced = True
+            return self.json(200, {"error": op.error})
+        return self.json(200, {"sid": op.result.get("sid", "") if op.done else "", "step": op.label()})
+
+    def documents(self, sid: str, login_id: str, login: dict, name: str) -> None:
+        """Documents joints à la création : session prête à les recevoir (GET), puis un document relayé en flux vers sa
+        porte (PUT), sans copie dans le hub. Mêmes contrôles de nom, de type et de taille que le dépôt dans la session."""
+        record = self.own(sid, login)
+        put = self.command == "PUT"
+        origin = self.headers.get("Origin")
+        if put and (origin and origin.rstrip("/") != self.hub.url or not hmac.compare_digest(
+                self.headers.get("X-Myskills-Csrf") or "", self.hub.signer.token("csrf", login_id))):
+            record = None
+        if not record or sid in self.hub.revoked or self.hub.refusal(record, login["user"]):
+            self.close_connection = True  # corps non lu
+            return self.json(403, {"error": "session introuvable ou fermée"})
+        if not put:
+            state = self.hub.gate(record, "GET", "/_gate/etat", 10) or {}
+            if not state.get("ready") and sid not in self.hub.copying:
+                threading.Thread(target=self.hub.prepare, args=(record,), daemon=True).start()
+            problem = "" if state.get("ready") else state.get("error") if state.get("stage") else demarrage.TROUBLES.get(
+                self.hub.backend.trouble(sid), ("", ""))[1]
+            return self.json(200, {"ready": bool(state.get("ready")), "problem": problem or ""})
+        self.record = record
+        self.hub.seen[sid] = time.time()
+        target = self.hub.backend.upstream(record)
+        self.path = "/_myskills/api/depot?nom=" + quote(name[:300], safe="")
+        audit("depot_creation", user=login["user"], session=sid)
+        relay.forward(self, target["url"], {
+            relay.HEADER: relay.sign(target["key"], "PUT", (urlparse(target["url"]).path.rstrip("/") + self.path) or "/"),
+            relecteurs.ROLE_HEADER: relecteurs.OWNER, "X-Forwarded-Host": urlparse(self.hub.url).netloc, "X-Myskills-Depot": "1"},
+            keep_cookie=lambda cookie: False, keep_set_cookie=lambda value: False)
 
     def operation_page(self, op_id: str, login: dict, partial: bool) -> None:
         """Suivi d'une action (ouverture d'une session, Déconnecter) : étapes relues par htmx toutes les secondes ;

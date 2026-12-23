@@ -2,7 +2,7 @@
 
 Vraie porte (session_entry.py, OpenCode simulé) derrière le vrai hub (Handler et Hub), GitLab remplacé par les seuls
 rôles de groupe : création refusée hors du groupe, sans l'option ou pour un parcours mené sur le poste ; aucun jeton
-GitLab envoyé à la session ; squelette posé par la porte et message de démarrage sans projet GitLab ; rien n'est
+GitLab envoyé à la session ; documents joints à la création relayés à la porte, agent retenu jusqu'à l'entrée ; squelette posé par la porte et message de démarrage sans projet GitLab ; rien n'est
 publié ; téléchargement noté, nouveau travail signalé ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
 propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
@@ -115,12 +115,13 @@ def config(**ephemeral) -> dict:
                     "backend": {"kind": "static", "upstream": f"http://127.0.0.1:{GATE}", "key_env": "SESSION_KEY"}}}
 
 
-def request(method: str, host: str, path: str, cookie: str = "", form: dict | None = None):
+def request(method: str, host: str, path: str, cookie: str = "", form: dict | None = None, body: bytes | None = None, more: dict | None = None):
     conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
     head = {"Host": f"{host}:{PORT}", "Cookie": cookie, "Accept": "text/html"}
     if form is not None:
         head.update({"Content-Type": "application/x-www-form-urlencoded", "Origin": f"http://hub.localhost:{PORT}"})
-    conn.request(method, path, body=urlencode(form) if form is not None else None, headers=head)
+    head.update(more or {})
+    conn.request(method, path, body=urlencode(form) if form is not None else body, headers=head)
     response = conn.getresponse()
     data = response.read()
     conn.close()
@@ -141,8 +142,8 @@ def check_hub(mission: Path, calls: Path) -> None:
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def post(user: str, path: str, **form):
-        return request("POST", "hub.localhost", path, f"moi={user}", {"csrf": hub.signer.token("csrf", f"l-{user}"), **form})
+    def post(user: str, path: str, more: dict | None = None, **form):
+        return request("POST", "hub.localhost", path, f"moi={user}", {"csrf": hub.signer.token("csrf", f"l-{user}"), **form}, more=more)
 
     def create(user: str = "alice", **more):
         return post(user, "/missions", **{"titre": TITLE, "groupe": "archi", "nature": "myskills/avant-vente", "ephemere": "1", **more})
@@ -166,18 +167,26 @@ def check_hub(mission: Path, calls: Path) -> None:
     hub.config["creation"]["ephemeral"] = settings
     expect("session ouverte par une demande refusée", not hub.backend.all())
 
-    status, headers, _ = create(description="Reprise du portail")
-    expect(f"création refusée ({status})", status == 303 and headers["Location"].startswith("/operations/"))
+    # Création par documents.js : réponses JSON, deux documents joints, démarrage de l'agent retenu
+    script = {"X-Myskills-Creation": "1"}
+    status, _, data = create(more=script, titre="?")
+    expect("erreur de création en page", status == 400 and "nom de" in json.loads(data)["error"])
+    status, _, data = create(more=script, description="Reprise du portail", documents="2")
+    location = json.loads(data).get("location", "")
+    expect(f"création refusée ({status})", status == 200 and location.startswith("/operations/"))
     record = until(lambda: next(iter(hub.backend.all()), None))
     sid = record["id"]
     until(lambda: hub.backend.get(sid).get("ephemeral"))
     record = hub.backend.get(sid)
     expect("identifiant : titre visible", record["mission"].startswith("~ephemere/") and "tude" not in record["mission"])
-    status, headers, _ = until(lambda: (lambda a: a if "ticket=" in (a[1].get("Location") or "") else None)(
-        request("GET", "hub.localhost", headers["Location"], "moi=alice"))) or (0, {}, b"")
+    follow = lambda user="alice": json.loads(request("GET", "hub.localhost", location + "/json", f"moi={user}")[2])
+    expect("ouverture non suivie", until(lambda: follow().get("sid")) == sid and "error" in follow("bob"))
+    check_documents(hub, sid, mission, calls)
+    status, headers, _ = request("GET", "hub.localhost", location, "moi=alice")
     expect(f"entrée sans ticket ({status})", status == 303)
     entry = urlparse(headers["Location"])
-    request("GET", entry.hostname, f"{entry.path}?{entry.query}")
+    cookie = (request("GET", entry.hostname, f"{entry.path}?{entry.query}")[1].get("Set-Cookie") or "").split(";")[0]
+    request("GET", entry.hostname, "/", cookie)  # entrée : l'agent démarre, documents présents
     expect("mission non préparée", until(lambda: (hub.saves.get(sid) or {}).get("ready")))
     bodies = [json.loads(b) for b in sent if b]
     expect("jeton GitLab envoyé à la session", bodies and b"tok-" not in b"".join(sent)
@@ -185,6 +194,7 @@ def check_hub(mission: Path, calls: Path) -> None:
     expect("squelette absent", json.loads((mission / "mission.json").read_text("utf-8")).get("name") == TITLE)
     text = calls.read_text("utf-8") if until(calls.is_file) else ""
     expect(f"message de démarrage : {text[:200]}", TITLE in text and "Reprise du portail" in text and "éphémère" in text)
+    expect(f"documents joints non annoncés : {text[-300:]}", "documents/Cahier des charges.pdf" in text and "outil" not in text)
     state = hub.saves[sid]
     expect(f"état avant téléchargement : {state}", state["ephemeral"] and not state["published"] and state["last_publish"] is None)
 
@@ -248,6 +258,25 @@ def check_hub(mission: Path, calls: Path) -> None:
     expect("rôle retiré : entrée gardée", "1" * 32 in hub.revoked)
     expect("rôle retiré : nouvelle entrée", request("GET", "hub.localhost", "/entrer/" + "1" * 32, "moi=alice")[0] == 403)
     server.shutdown()
+
+
+def check_documents(hub, sid: str, mission: Path, calls: Path) -> None:
+    """Documents joints à la création : relayés à la porte sans copie dans le hub, agent retenu jusqu'à l'entrée."""
+    path, token = f"/sessions/{sid}/documents", hub.signer.token("csrf", "l-alice")
+    ready = lambda user="alice": request("GET", "hub.localhost", path, f"moi={user}")
+    put = lambda name, user="alice", csrf=token, **more: request("PUT", "hub.localhost", f"{path}?{urlencode({'nom': name})}", f"moi={user}",
+                                                                 body=b"%PDF contenu", more={"X-Myskills-Csrf": csrf, **more})
+    expect("session jamais prête à recevoir", until(lambda: json.loads(ready()[2])["ready"]))
+    expect("documents : bob admis", ready("bob")[0] == 403 and put("vol.pdf", "bob", hub.signer.token("csrf", "l-bob"))[0] == 403)
+    expect("documents : sans jeton du formulaire ou d'un autre site", put("vol.pdf", csrf="x")[0] == 403
+           and put("vol.pdf", Origin="https://ailleurs.exemple")[0] == 403)
+    expect("agent démarré avant les documents", not calls.is_file())
+    status, _, data = put("Cahier des charges.pdf", Origin=f"http://hub.localhost:{PORT}")
+    expect(f"document refusé ({status} {data[:100]})", status == 201
+           and (mission / json.loads(data)["path"]).read_bytes() == b"%PDF contenu")
+    status, _, data = put("../../outil.exe")
+    expect("type interdit accepté", status == 415 and "non accepté" in json.loads(data)["error"])
+    expect("fichier gardé par le hub", not [p for p in OUT.glob("*.pdf")])
 
 
 def check_kept(hub, sid: str, post, settled, home) -> None:

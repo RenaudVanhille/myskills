@@ -113,6 +113,11 @@ class Files:
             folder = "documents"
         return folder.strip("/")
 
+    def deposits(self) -> list[str]:
+        """Fichiers présents dans le dossier des documents."""
+        folder = self.documents() + "/"
+        return [f["p"] for f in self.tree() if f["p"].startswith(folder)]
+
     def store(self, name: str, folder: str, stream, length: int, limit: int) -> str:
         """Dépose un fichier nouveau dans le dossier des documents (sous-dossier facultatif) ; renvoie son chemin."""
         clean = NAME.sub("_", unicodedata.normalize("NFC", Path(str(name or "").replace("\\", "/")).name)).strip(" .")[:120]

@@ -961,11 +961,15 @@ def serve() -> int:
                 log("commit_echec", erreur=str(error)[:200])
 
     opening = threading.Lock()
+    awaited: list[dict] = []
 
     def kickoff(info: dict) -> None:
         """Conversation de démarrage (ou de reprise) avec l'agent d'orientation, une seule fois par session."""
         with opening:
             if not repo.setting("kickoff-chat"):
+                if awaited:  # documents joints à la création : démarrage retenu jusqu'à l'entrée de l'utilisateur
+                    known = set(awaited[0]["known"])
+                    info = {**awaited[0], "deposited": [p for p in Files(repo.work, agent).deposits() if p not in known]}
                 open_chat(info)
 
     def open_chat(info: dict) -> None:
@@ -1064,7 +1068,9 @@ def serve() -> int:
             except (OSError, ValueError) as error:
                 log("opencode_lent", erreur=str(error)[:200])
             repo.stage = "conversation"
-            if start_info:
+            if start_info and start_info.get("documents"):
+                awaited.append({**start_info, "known": Files(repo.work, agent).deposits()})
+            elif start_info:
                 kickoff(start_info)
             repo.ready.set()
             threading.Thread(target=autocommit, daemon=True).start()

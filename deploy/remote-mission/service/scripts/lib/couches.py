@@ -123,7 +123,14 @@ def kickoff_text(layer: dict, info: dict) -> str:
               "nature": nature_label(layer, _field(info, "nature", 20)),
               "description": f"\n\nDescription donnée à la création : {description}" if description else ""}
     template = layer["kickoff"]["resume" if info.get("resume") else "start"]
-    return template.format_map(values)
+    return template.format_map(values) + deposited_text(info.get("deposited"))
+
+
+def deposited_text(paths: object) -> str:
+    """Documents joints à la création, déjà dans l'espace : ajoutés au premier message."""
+    names = [" ".join(str(p).split())[:200] for p in paths[:20]] if isinstance(paths, list) else []
+    return ("\n\nDocuments que j'ai déjà déposés à la création : " + ", ".join(names) + ". Prends-les en compte et dis-moi "
+            "s'il en manque.") if names else ""
 
 
 def skeleton_files(layer: dict, title: str, description: str, nature: str) -> dict[str, bytes]:
