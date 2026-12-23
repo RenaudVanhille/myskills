@@ -296,6 +296,33 @@ class Gate(BaseHTTPRequestHandler):
         return self.raw(200, body, "text/html; charset=utf-8",
                         [("Content-Security-Policy", lecture.CSP), ("Cache-Control", "no-store")])
 
+    def transcript(self) -> str:
+        """Conversations de la mission en Markdown ; vide si OpenCode ne répond pas ou s'il n'y en a aucune."""
+        port, work = int(self.upstream.rsplit(":", 1)[1]), str(self.repo.work)
+
+        def fetch(path: str) -> object:
+            code, answer = opencode_call(port, self.auth, "GET", path, None, 30)
+            if code != 200:
+                raise OSError(f"code {code}")
+            return answer
+        try:
+            listed = lecture.chats(fetch("/api/session?directory=" + urllib.parse.quote(work)), work)
+            read = [(chat, lecture.all_messages(lambda query, chat=chat: fetch(f"/api/session/{chat['id']}/message?{query}")))
+                    for chat in reversed(listed)]
+        except (OSError, ValueError) as error:
+            log("conversation_echec", erreur=str(error)[:200])
+            return ""
+        return lecture.markdown(self.mission_name() or project_name(), read, time.strftime("%d/%m/%Y à %H:%M")) if listed else ""
+
+    def conversation(self) -> None:
+        text = self.transcript()
+        if not text:
+            return self.json(404, {"error": "aucune conversation à exporter, ou agent injoignable"})
+        log("conversation_exportee", taille=len(text))
+        name = projet.stem(self.mission_name() or project_name()) + "-conversation.md"
+        return self.raw(200, text.encode("utf-8"), "text/markdown; charset=utf-8", [
+            ("Content-Disposition", f'attachment; filename="{name}"'), ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")])
+
     def allowed(self) -> bool:
         """Requête vers OpenCode admise (opencode_routes) ; le corps lu est rejoué pour le relais."""
         self.stream = self.rfile
@@ -357,6 +384,8 @@ class Gate(BaseHTTPRequestHandler):
                 return self.upload(files, args)
             if self.command == "GET" and path == "/_myskills/api/livrables":  # archive des livrables validés
                 return self.deliverables()
+            if self.command == "GET" and path == "/_myskills/api/conversation":  # conversations en Markdown
+                return self.conversation()
             if self.command == "GET" and path == "/_myskills/api/projet":  # archive de tous les fichiers
                 return self.project()
             if self.command == "GET" and path == "/_myskills/api/photos":
@@ -391,7 +420,8 @@ class Gate(BaseHTTPRequestHandler):
                 target = Path(temp) / "projet.zip"
                 try:
                     self.repo.commit("téléchargement du projet")
-                    done = projet.archive(self.repo, self.mission_name() or project_name(), target)
+                    done = projet.archive(self.repo, self.mission_name() or project_name(), target,
+                                          conversation=self.transcript())
                 except (RuntimeError, OSError, subprocess.SubprocessError) as error:
                     log("projet_echec", erreur=str(error)[:200])
                     return self.json(500, {"error": "archive du projet impossible"})

@@ -3,7 +3,8 @@
 Archive de tous les fichiers du dernier enregistrement, travail en cours compris : accents, binaire et fichiers
 cachés de la mission gardés, fichiers ignorés absents, configuration d'OpenCode de la mission et non les gardes de
 la session, export-ignore de la mission sans effet, lien symbolique de l'agent jamais suivi, plus gros fichier
-écarté quand l'archive est pleine. Porte : route signée, relecteur refusé, une archive à la fois.
+écarté quand l'archive est pleine. Porte : route signée, relecteur refusé, une archive à la fois. Conversation :
+export Markdown paginé, joint à l'archive, sans les sous-agents ; OpenCode muet : archive sans conversation.
 
 Usage : python projet_session.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -16,8 +17,9 @@ import sys
 import tempfile
 import threading
 import zipfile
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 SKILLS = Path(sys.argv[1]).resolve()
 SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
@@ -27,7 +29,7 @@ import relay  # noqa: E402
 import relecteurs  # noqa: E402
 
 KEY = "k" * 40
-API = "/_myskills/api/projet"
+API, CHAT = "/_myskills/api/projet", "/_myskills/api/conversation"
 errors: list[str] = []
 
 
@@ -36,10 +38,57 @@ def expect(label: str, condition: bool) -> None:
         errors.append(label)
 
 
-def call(port: int, headers: dict | None = None, signed: bool = True) -> tuple[int, dict, bytes]:
+class Agent(BaseHTTPRequestHandler):
+    """OpenCode simulé : une conversation de deux pages et celle d'un sous-agent."""
+    work = ""
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        place = {"location": {"directory": self.work}}
+        if url.path == "/api/session":
+            data = {"data": [{"id": "ses_a", "title": "Démarrage", **place}, {"id": "ses_b", "parentID": "ses_a", "title": "Sous-agent", **place}]}
+        elif query.get("cursor") == "p2/=":
+            data = {"data": [{"type": "assistant", "time": {"created": 1700000002000}, "content": [
+                {"type": "text", "text": "Voici **l'analyse**"}, {"type": "tool", "tool": "read", "state": {"title": "mission.json", "output": "contenu lu"}}]}], "cursor": {}}
+        else:
+            expect("ordre et curseur ensemble", "cursor" not in query)
+            data = {"data": [{"type": "user", "time": {"created": 1700000001000}, "text": "Fais la revue"}], "cursor": {"next": "p2/="}}
+        body = json.dumps(data).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def check_conversation(gate, port: int, work: Path) -> None:
+    expect("export sans agent", call(port, path=CHAT)[0] == 404)
+    agent = ThreadingHTTPServer(("127.0.0.1", 0), type("A", (Agent,), {"work": str(work)}))
+    threading.Thread(target=agent.serve_forever, daemon=True).start()
+    gate.upstream, before = f"http://127.0.0.1:{agent.server_address[1]}", gate.upstream
+    try:
+        code, headers, data = call(port, path=CHAT)
+        text = data.decode("utf-8")
+        expect(f"conversation ({code} {text[:200]!r})", code == 200 and "Portail-sinistres-conversation.md" in headers.get("content-disposition", "")
+               and text.startswith("# Conversation : Portail sinistres") and "## Démarrage" in text and "Sous-agent" not in text
+               and 0 < text.find("Fais la revue") < text.find("Voici **l'analyse**") < text.find("*Outil : read · mission.json*")
+               and "contenu lu" not in text)
+        expect("conversation servie à un relecteur", call(port, {relecteurs.ROLE_HEADER: relecteurs.READER}, path=CHAT)[0] == 403)
+        read = contents(call(port)[2])
+        expect("archive sans la conversation", "Fais la revue" in read.get("conversation.md", b"").decode("utf-8")
+               and "dans `conversation.md`" in read["LISEZMOI.md"].decode("utf-8"))
+    finally:
+        gate.upstream = before
+        agent.shutdown()
+
+
+def call(port: int, headers: dict | None = None, signed: bool = True, path: str = API) -> tuple[int, dict, bytes]:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-    sign = {relay.HEADER: relay.sign(KEY.encode(), "GET", API)} if signed else {}
-    conn.request("GET", API, headers={**sign, **(headers or {})})
+    sign = {relay.HEADER: relay.sign(KEY.encode(), "GET", path)} if signed else {}
+    conn.request("GET", path, headers={**sign, **(headers or {})})
     response = conn.getresponse()
     data = response.read()
     conn.close()
@@ -99,6 +148,7 @@ def check(temp: Path) -> None:
         expect(f"LISEZMOI ({text!r})", "7 fichiers" in text and "`lien.md` : lien symbolique" in text)
         expect("relecteur servi", call(port, {relecteurs.ROLE_HEADER: relecteurs.READER})[0] == 403)
         expect("requête sans signature servie", call(port, signed=False)[0] == 401)
+        check_conversation(gate, port, work)
         with gate.zipping:
             expect("deux archives à la fois", call(port)[0] == 409)
         limit, projet.MAX_TOTAL = projet.MAX_TOTAL, 5000

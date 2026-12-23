@@ -1,16 +1,19 @@
 """Page de lecture d'une session pour un relecteur invité : conversations de la mission en texte, sans script.
 
 La porte lit les conversations et leurs messages dans l'API d'OpenCode, cette bibliothèque en fait une page HTML
-échappée (texte des messages, outils appelés, fichiers joints), rechargée toute seule. Rien n'y permet d'écrire au
+échappée (texte des messages, outils appelés, fichiers joints), rechargée toute seule. markdown() en fait un document
+à garder (page des fichiers et projet complet, propriétaire seul). Rien n'y permet d'écrire au
 modèle : pas de formulaire, pas de script, une CSP qui n'autorise que le style de la page. Bibliothèque standard.
 """
 
 import html
 import re
 import time
+from urllib.parse import quote
 
 CHAT = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 MAX_TEXT = 20000  # caractères gardés par partie de message
+MAX_PAGES, MAX_EXPORT = 100, 20 * 1024 * 1024  # export : pages de 200 messages par conversation, caractères en tout
 REFRESH = 15  # secondes entre deux rechargements
 CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 CSS = """body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#F4F5F9;color:#111827}
@@ -54,6 +57,50 @@ def messages(answer: object) -> list[dict]:
         found.append({"role": role, "parts": parts,
                       "time": stamp if isinstance(stamp, (int, float)) else 0})
     return sorted(found, key=lambda m: m["time"])
+
+
+def all_messages(fetch) -> list[dict]:
+    """Tous les messages d'une conversation : fetch(requête) rend une page ; cursor.next suivi jusqu'au bout."""
+    found, query = [], "limit=200&order=asc"
+    for _ in range(MAX_PAGES):
+        answer = fetch(query)
+        found += messages(answer)
+        after = (answer.get("cursor") or {}).get("next") if isinstance(answer, dict) else None
+        if not after or not answer.get("data"):
+            break
+        query = "limit=200&cursor=" + quote(str(after), safe="")
+    return sorted(found, key=lambda m: m["time"])
+
+
+def _text(part: dict) -> str:
+    kind = part.get("type")
+    if kind == "text" and not part.get("synthetic"):
+        return str(part.get("text") or "").strip()
+    if kind == "tool":
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        title = " ".join(str(state.get("title") or "").split())[:200]
+        return f"*Outil : {str(part.get('tool') or '?')[:80]}{' · ' + title if title else ''}*"
+    if kind == "file":
+        return f"*Fichier joint : {str(part.get('filename') or '')[:200]}*"
+    return ""
+
+
+def markdown(mission: str, read: list[tuple[dict, list[dict]]], when: str) -> str:
+    """Conversations de la mission en Markdown, la plus ancienne d'abord : texte entier, outils en une ligne."""
+    out = [f"# Conversation : {mission or 'mission'}", "", f"Exportée le {when} depuis la session.", ""]
+    size = 0
+    for chat, items in read:
+        out += [f"## {' '.join(str(chat.get('title') or 'Conversation').split())[:200]}", ""]
+        for m in items:
+            parts = [t for t in (_text(p) for p in m["parts"] if isinstance(p, dict)) if t]
+            if not parts:
+                continue
+            block = f"**{'Utilisateur' if m['role'] == 'user' else 'Agent'}** · {_stamp(m['time'])}\n\n" + "\n\n".join(parts)
+            size += len(block)
+            if size > MAX_EXPORT:
+                return "\n".join([*out, "*Export arrêté ici : conversation trop longue.*", ""])
+            out += [block, "", "---", ""]
+    return "\n".join(out)
 
 
 def _part(part: dict) -> str:
