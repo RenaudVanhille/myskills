@@ -200,9 +200,13 @@
       var picked = form.querySelector("input[name=nature]:checked");
       var local = !!picked && picked.getAttribute("data-where") === "local";
       form.classList.toggle("local-pick", local);
+      var keep = form.querySelector("input[name=ephemere][value='0']");
+      if (local && keep) keep.checked = true;  // parcours mené sur le poste : toujours un projet GitLab
+      var gone = form.querySelector("input[name=ephemere]:checked");
+      form.classList.toggle("ephemere-pick", !!gone && gone.value === "1");
       if (submit) submit.textContent = local ? submit.getAttribute("data-label-local") : label;
     }
-    form.querySelectorAll("input[name=nature]").forEach(function (radio) { radio.addEventListener("change", where); });
+    form.querySelectorAll("input[name=nature], input[name=ephemere]").forEach(function (radio) { radio.addEventListener("change", where); });
     where();
   }
   function wizard(form) {

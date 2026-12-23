@@ -19,6 +19,7 @@ DEFAULT = "myskills"
 TOPIC = "couche-"
 LOCAL_TOPIC = "mission-locale"  # nature qui lit du code : menée sur le poste, le hub n'ouvre pas de session
 READING = "lecture.json"
+NO_PROJECT = "aucun (mission éphémère, supprimée après quelques jours sans usage : je télécharge le projet en zip)"
 sys.path.insert(1, str(Path(__file__).resolve().parents[5] / "shared" / "scripts"))
 try:
     import spec_schema
@@ -117,7 +118,8 @@ def nature_label(layer: dict, nature: str) -> str:
 def kickoff_text(layer: dict, info: dict) -> str:
     """Premier message à l'agent : mission créée depuis le hub (start) ou reprise (resume), champs bornés."""
     description = _field(info, "description", 500)
-    values = {"user": _field(info, "user", 100), "title": _field(info, "title", 80), "project": _field(info, "project", 200),
+    values = {"user": _field(info, "user", 100), "title": _field(info, "title", 80),
+              "project": NO_PROJECT if info.get("ephemeral") else _field(info, "project", 200),
               "nature": nature_label(layer, _field(info, "nature", 20)),
               "description": f"\n\nDescription donnée à la création : {description}" if description else ""}
     template = layer["kickoff"]["resume" if info.get("resume") else "start"]

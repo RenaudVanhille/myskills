@@ -66,6 +66,22 @@ def save_state(state: dict | None, starting: bool = False, simple: bool = False)
     return "warn", (f"{count} changement{s} pas encore envoyé{s}" if simple else f"{count} changement{s} non publié{s}")
 
 
+def ephemeral_state(state: dict | None, starting: bool = False, simple: bool = False) -> tuple[str, str]:
+    """Ce qui serait perdu à la suppression d'une mission éphémère : classe et texte (dernier état vu par le hub)."""
+    if starting and (not state or not state.get("ready")):
+        return "muted", "Démarrage : votre espace est prêt dans une minute"
+    if not state or "published" not in state or state.get("unreachable"):
+        return "muted", "Rien n’est dans GitLab : téléchargez le projet pour le garder"
+    if state.get("error"):
+        return "err", str(state["error"])[:160]
+    if state.get("published"):
+        return "ok", "Projet téléchargé" + (f" ({when(state['last_publish'])})" if state.get("last_publish") else "")
+    count = state.get("unpublished") or 0
+    if not state.get("last_publish"):
+        return "warn", "Projet pas encore téléchargé"
+    return "warn", f"{count} changement{'s' if count > 1 else ''} depuis le dernier téléchargement"
+
+
 def phase_bar(phases: list | None) -> str:
     """Barre des zones d'un workflow (lecture, cadrage...) : validée, entamée, pas commencée ; libellés dessous."""
     if not phases:
@@ -148,6 +164,7 @@ ICONS = {
     "plus": '<path d="M12 5v14"/><path d="M5 12h14"/>',
     "arrow": '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
     "upload": '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+    "download": '<path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/>',
     "more": '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
     "pause": '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
     "trash": '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
@@ -431,6 +448,7 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .suite{display:flex;gap:12px;flex-wrap:wrap}.suite .it{flex:1;min-width:260px;display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg)}
 .suite .ico{color:var(--accent)}
 span[data-where=local]{display:none}.local-pick span[data-where=local]{display:inline}.local-pick span[data-where=hub]{display:none}
+[data-keep=ephemere],.local-pick .keep,.ephemere-pick [data-keep=gitlab]{display:none}.ephemere-pick [data-keep=ephemere]{display:block}
 .driver-popover.visite .driver-popover-close-btn{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}""" + demarrage.CSS
 

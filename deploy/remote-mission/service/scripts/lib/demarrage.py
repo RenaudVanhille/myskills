@@ -14,6 +14,7 @@ STEPS = (
     ("opencode", "Démarrage d'OpenCode"),
     ("conversation", "Ouverture de la conversation"),
 )
+CREATED = "Préparation de la mission éphémère"
 RESUMED = "Reprise de l'espace de la session"
 USUAL = "Comptez 35 à 60 secondes après une mise en veille, un peu plus à la création."
 
@@ -25,14 +26,14 @@ CSS = (".boot{list-style:none;margin:16px 0;padding:0;display:grid;gap:8px}"
        ".boot li.todo{color:#9aa3ad}")
 
 
-def steps(stage: str, resumed: bool = False) -> str:
+def steps(stage: str, resumed: bool = False, ephemeral: bool = False) -> str:
     """Liste des étapes : faites, en cours (stage), à venir. Étape inconnue : la première en cours."""
     ids = [s for s, _ in STEPS]
     current = ids.index(stage) if stage in ids else 0
     rows = []
     for index, (step, label) in enumerate(STEPS):
-        if step == "copie" and resumed:
-            label = RESUMED
+        if step == "copie" and (resumed or ephemeral):
+            label = RESUMED if resumed else CREATED
         state = "done" if index < current else "now" if index == current else "todo"
         mark = {"done": "fait", "now": "en cours", "todo": "à venir"}[state]
         rows.append(f'<li class="{state}"><span>{html.escape(label)}</span>'
@@ -45,7 +46,7 @@ def elapsed(seconds: float) -> str:
     return f"Depuis {seconds} s" if seconds < 120 else f"Depuis {seconds // 60} min"
 
 
-def gate_page(stage: str, resumed: bool, seconds: float) -> bytes:
+def gate_page(stage: str, resumed: bool, seconds: float, ephemeral: bool = False) -> bytes:
     """Page d'attente servie par la porte (espace pas encore prêt), relayée telle quelle par le hub."""
     return ('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="3">'
             '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Session</title>'
@@ -55,4 +56,4 @@ def gate_page(stage: str, resumed: bool, seconds: float) -> bytes:
             f".small{{font-size:13px}}{CSS}</style></head><body><main class=\"card\"><h1>Votre session démarre</h1>"
             f'<p class="muted small">{html.escape(elapsed(seconds))}. {html.escape(USUAL)} Cette page se recharge '
             "toute seule et ouvre la mission dès qu'elle est prête.</p>"
-            f"{steps(stage, resumed)}</main></body></html>").encode("utf-8")
+            f"{steps(stage, resumed, ephemeral)}</main></body></html>").encode("utf-8")

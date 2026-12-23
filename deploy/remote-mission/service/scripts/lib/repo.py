@@ -97,6 +97,7 @@ class Repo:
         self.ready = threading.Event()
         self.stage = "copie"  # étape du démarrage montrée pendant l'attente (lib/demarrage.py)
         self.started = time.time()
+        self.ephemeral = False  # mission sans projet GitLab : jamais de copie ni de push, téléchargée en zip
         self.resumed: bool | None = None  # espace repris sans GitLab (connu au lancement)
 
     def run(self, *args: str, check: bool = True, token: str = "", text: bool = True) -> subprocess.CompletedProcess:
@@ -156,6 +157,26 @@ class Repo:
         else:
             self.run("reset", "--quiet", "--hard")
         return "reprise" if remote else "nouvelle"
+
+    def create(self, write) -> None:
+        """Mission éphémère : état git neuf, fichiers posés par write(dossier) et premier commit ; aucun dépôt distant."""
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
+        for item in self.state.iterdir():  # essai précédent interrompu
+            shutil.rmtree(item) if item.is_dir() else item.unlink()
+        self.run("init", "--quiet")
+        self.run("symbolic-ref", "HEAD", f"refs/heads/{self.branch}")
+        write(self.work)
+        name, email = self.author
+        self.run("add", "-A")
+        self.run("-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "--quiet", "--allow-empty", "-m",
+                 "session : mission éphémère créée")
+
+    def downloaded(self, commit: str) -> None:
+        """Projet complet téléchargé dans l'état de commit (mission éphémère : ce qui serait perdu à la suppression)."""
+        with self.lock:
+            self.setting("downloaded", commit)
+            self.setting("downloaded-at", str(int(time.time())))
 
     def head(self) -> str:
         return self.run("rev-parse", "HEAD", check=False).stdout.strip()
@@ -226,12 +247,23 @@ class Repo:
                     "rescue": False, "last_publish": None, "error": self.last_error or None, "stage": self.stage}
         with self.lock:
             dirty = bool(self.run("status", "--porcelain", check=False).stdout.strip())
+            if self.ephemeral:
+                return self.ephemeral_status(dirty)
             count = self.unpublished()
             last = self.setting("published-at")
             return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
                     "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
                     "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None,
                     "progress": self.progress(), "merge_request": self.merge_request()}
+
+    def ephemeral_status(self, dirty: bool) -> dict:
+        """Mission éphémère : « published » dit que tout le travail a été téléchargé, « unpublished » ce qui manque."""
+        done, last = self.setting("downloaded"), self.setting("downloaded-at")
+        out = self.run("rev-list", "--count", f"{done}..HEAD" if done else "HEAD", check=False).stdout.strip()
+        count = (int(out) if out.isdigit() else 1) + (1 if dirty else 0)
+        return {"ready": True, "ephemeral": True, "published": count == 0, "unpublished": count, "dirty": dirty,
+                "branch": self.branch, "rescue": False, "last_publish": int(last) if last.isdigit() else None,
+                "error": self.last_error or None, "progress": self.progress(), "merge_request": None}
 
     def merge_request(self) -> int | None:
         """Numéro de la demande de fusion GitLab de la branche poussée (lu dans la réponse du dernier push)."""
@@ -251,6 +283,8 @@ class Repo:
         push ; branche de secours en cas de conflit. Sans changement à valider, le message n'est pas utilisé.
         merge_request : demande de fusion GitLab ouverte au push (options de push, droit write_repository seul) ;
         un serveur sans options de push reçoit le push simple."""
+        if self.ephemeral:
+            raise RuntimeError("mission éphémère : rien n'est publié sur GitLab")
         with self.lock:
             try:
                 self._commit("publication", message)

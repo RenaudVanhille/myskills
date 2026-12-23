@@ -33,6 +33,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    (session/<utilisateur>-secours-<date>), rien n'est écrasé. Le jeton ne sert qu'à cet appel :
    jamais écrit, jamais dans l'environnement de l'agent. Publier depuis le hub ouvre aussi une demande
    de fusion GitLab vers la branche de base (options de push, sans autre droit que write_repository).
+   Mission éphémère (MISSION_EPHEMERAL) : ni copie, ni jeton, ni publication ; la porte pose le squelette de la
+   mission et note l'état téléchargé par « Projet complet », pour prévenir avant la suppression.
 6. Entrée : / mène à la dernière conversation de la mission, panneau des fichiers ouvert (une fois
    par navigateur, /_myskills/entree.js). Sans conversation, la porte en ouvre une avec l'agent de
    démarrage de la couche (orientation pour myskills) : démarrage d'une mission créée depuis le hub (formulaire passé par la
@@ -51,7 +53,7 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    MYSKILLS_PHOTO_INBOX ; « Revenir à cette photo » remet la mission dans son état par un nouveau
    commit, refusé tant que l'agent travaille.
 
-Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO, MISSION_BRANCH, MISSION_BASE
+Variables : SESSION_KEY, OPENCODE_SERVER_PASSWORD, MISSION_REPO (ou MISSION_EPHEMERAL=1 et MISSION_NAME), MISSION_BRANCH, MISSION_BASE
 (défaut : main), WORKSPACE (/workspace), GIT_STATE (/var/lib/myskills-git), AGENT_USER (porte en root) ou
 AGENT_LAUNCH (porte sans root, dossier partagé avec le conteneur de l'agent), PORT (8080),
 OPENCODE_PORT (4096), OPENCODE_COMMAND (opencode serve --hostname 127.0.0.1 --port {port}, OpenCode 2.x),
@@ -98,6 +100,7 @@ sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
 import demarrage  # noqa: E402
 import couches  # noqa: E402
+import creation  # noqa: E402
 import egress  # noqa: E402
 import livrables  # noqa: E402
 import llm_relay  # noqa: E402
@@ -184,8 +187,14 @@ def kickoff_text(info: dict, layer: dict | None = None) -> str:
 
 
 def project_name() -> str:
-    """Nom du projet GitLab de la mission (fin de MISSION_REPO), pour une mission sans mission.json."""
-    return Path(urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path).stem
+    """Nom du projet GitLab de la mission (fin de MISSION_REPO), pour une mission sans mission.json ; mission
+    éphémère : son titre."""
+    return Path(urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path).stem or os.environ.get("MISSION_NAME", "")
+
+
+def ephemeral() -> bool:
+    """Mission éphémère : sans projet GitLab, téléchargée en zip."""
+    return os.environ.get("MISSION_EPHEMERAL") == "1"
 
 
 def chat_id(value: str) -> str:
@@ -327,7 +336,8 @@ class Gate(BaseHTTPRequestHandler):
             if self.command == "GET" and path == "/_myskills/api/arbre":
                 return self.json(200, {"files": files.tree(), "documents": files.documents(), "mission": self.mission_name(),
                                        "max_mb": self.upload_max // (1024 * 1024),
-                                       "preview": all(name in self.assets for name in LIBS), "lecture": self.reader()})
+                                       "preview": all(name in self.assets for name in LIBS), "lecture": self.reader(),
+                                       "ephemere": self.repo.ephemeral})
             if self.command == "GET" and path == "/_myskills/api/fichier":
                 body, kind, headers = files.read(args.get("f", ""))
                 return self.raw(200, body, kind, [*headers, ("Cache-Control", "no-store")])
@@ -399,6 +409,11 @@ class Gate(BaseHTTPRequestHandler):
                     self.close_connection = True
                     return log("projet_abandonne")
                 log("projet", fichiers=done["files"], ecartes=done["skipped"])
+                if self.repo.ephemeral and done["full"]:
+                    try:
+                        self.repo.downloaded(done["commit"])
+                    except RuntimeError as error:  # au pire, le hub demandera une confirmation de trop
+                        log("projet_non_note", erreur=str(error)[:200])
         finally:
             self.zipping.release()
 
@@ -539,7 +554,8 @@ class Gate(BaseHTTPRequestHandler):
         try:
             data = json.loads(body)
             # Jeton chiffré par le hub avec la clé de la session (relay.seal) ; en clair : hub d'avant ce chiffrement.
-            token = relay.unseal(self.key, data["sealed_token"]) if "sealed_token" in data else str(data["token"])
+            token = ("" if self.repo.ephemeral else  # mission éphémère : aucun jeton GitLab dans la session
+                     relay.unseal(self.key, data["sealed_token"]) if "sealed_token" in data else str(data["token"]))
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             return self.json(400, {"error": "corps illisible"})
         if data.get("name") and data.get("email"):
@@ -548,7 +564,7 @@ class Gate(BaseHTTPRequestHandler):
             if not self.repo.ready.is_set():
                 kickoff = data.get("kickoff")
                 self.start(token, kickoff if isinstance(kickoff, dict) else None)
-            if data.get("publish", True):
+            if data.get("publish", True) and not self.repo.ephemeral:
                 self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200],
                                   data.get("merge_request") is True)
         except RuntimeError as error:
@@ -601,7 +617,7 @@ class Gate(BaseHTTPRequestHandler):
         if self.command == "GET" and "text/html" in (self.headers.get("Accept") or ""):
             repo = self.repo
             resumed = repo.resumed if repo.resumed is not None else repo.prepared()
-            body = demarrage.gate_page(repo.stage, resumed, time.time() - repo.started)
+            body = demarrage.gate_page(repo.stage, resumed, time.time() - repo.started, repo.ephemeral)
             kind = "text/html; charset=utf-8"
         else:
             body, kind = "session en préparation\n".encode("utf-8"), "text/plain; charset=utf-8"
@@ -617,7 +633,8 @@ class Gate(BaseHTTPRequestHandler):
 
 def settings() -> tuple[dict, list[str], list[str]]:
     """Variables lues et contrôlées : (valeurs, erreurs, avertissements)."""
-    errors = [f"variable absente : {name}" for name in REQUIRED if not os.environ.get(name)]
+    errors = [f"variable absente : {name}" for name in REQUIRED
+              if not os.environ.get(name) and not (name == "MISSION_REPO" and ephemeral())]
     if os.environ.get("SESSION_KEY") and len(os.environ["SESSION_KEY"]) < 32:
         errors.append("variable SESSION_KEY : 32 caractères au moins")
     agent, warnings = os.environ.get("AGENT_USER", ""), []
@@ -873,6 +890,7 @@ def serve() -> int:
         values["state"].mkdir(parents=True, exist_ok=True)
         own_state(values["state"])
     repo = Repo(values["workspace"] / "mission", values["state"], branch, agent)
+    repo.ephemeral = ephemeral()
     if split:
         repo.owner = os.geteuid()
     port = int(os.environ.get("OPENCODE_PORT", "4096"))
@@ -959,7 +977,17 @@ def serve() -> int:
         with starting:
             if repo.ready.is_set():
                 return
-            if not repo.prepared():
+            if not repo.prepared() and repo.ephemeral:
+                if not start_info:
+                    return  # attend le premier appel du hub avec le titre et la nature de la mission
+                try:
+                    repo.create(lambda folder: creation.write_skeleton(folder, layer, start_info))
+                except (creation.CreationError, RuntimeError, OSError) as error:
+                    repo.last_error = f"création de la mission : {error}"[:300]
+                    raise RuntimeError(repo.last_error) from error
+                repo.resumed = False
+                log("mission_ephemere_creee")
+            elif not repo.prepared():
                 if not token:
                     return  # attend le premier appel du hub avec le jeton de l'utilisateur
                 try:
@@ -971,7 +999,8 @@ def serve() -> int:
                 repo.resumed = False
                 log("copie", branch=branch, etat=how)
             else:
-                repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
+                if not repo.ephemeral:
+                    repo.run("remote", "set-url", "origin", os.environ["MISSION_REPO"])  # dépôt du hub, quoi que dise l'état
                 repo.resumed = True
                 log("reprise", branch=repo.target)
             repo.last_error = ""
@@ -1003,7 +1032,8 @@ def serve() -> int:
             apply_relay(env, generated)
             handler.web = recherche_web.build(env.pop(recherche_web.VARIABLE, ""), RELAYS[0].routes if RELAYS else [],
                                               Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")), repo, log,
-                                              [urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path.removesuffix(".git")])
+                                              [urllib.parse.urlparse(os.environ.get("MISSION_REPO", "")).path.removesuffix(".git"),
+                                               *filter(None, [os.environ.get("MISSION_NAME")])])
             repo.stage = "opencode"
             command = shlex.split(os.environ.get("OPENCODE_COMMAND",
                                                  "opencode serve --hostname 127.0.0.1 --port {port}").format(port=port))

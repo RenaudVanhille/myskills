@@ -15,7 +15,8 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     GET  /oauth/callback        retour de GitLab : cookie du hub
     POST /deconnexion           oublie la connexion
     GET  /missions/nouvelle     formulaire de nouvelle mission (creation : groupes où l'utilisateur a le rôle requis)
-    POST /missions              crée le projet GitLab, le squelette, l'utilisateur Maintainer, puis ouvre la session
+    POST /missions              (ephemere=1 : aucun projet GitLab, session éphémère, creation.ephemeral)
+                                crée le projet GitLab, le squelette, l'utilisateur Maintainer, puis ouvre la session
     POST /sessions              mission=groupe/projet : reprend la session (entrée directe) ou la crée (suivi sur
                                 /operations/ID, puis entrée)
     GET  /entrer/ID             ticket à usage unique vers la session (droits GitLab revérifiés)
@@ -96,7 +97,7 @@ import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
 import operations  # noqa: E402
-from hub_pages import (ago, asset, budget_line, card, cost_line, glossary, icon, initials, operation_steps,  # noqa: E402
+from hub_pages import (ago, asset, budget_line, card, cost_line, ephemeral_state, glossary, icon, initials, operation_steps,  # noqa: E402
                        page, plain, progress_lines, readers_pop, remedy, save_state, skeleton, tile, tip, when)
 from spec_schema import print_schema, read_spec, schema_option  # noqa: E402
 
@@ -105,6 +106,7 @@ SID = re.compile(r"^[a-f0-9]{32}$")
 MAX_FORM = 10_000
 TICKET_SECONDS = 60
 MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (secondes)
+ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 HOME_WAIT = 1.0  # attente de l'avancement et des coûts avant d'afficher l'accueil (le reste arrive ensuite)
@@ -372,10 +374,14 @@ class Hub:
         login = self.login_of(record["owner"])
         if not login:
             return None
-        data = {"name": login["name"], "publish": publish,
+        ephemeral = record.get("ephemeral")
+        data = {"name": login["name"], "publish": publish and not ephemeral,
                 "email": login.get("email") or f"{login['user']}@users.noreply.myskills"}
         key = self.backend.upstream(record).get("key") if record.get("sealed", True) else b""
-        if key:  # jeton chiffré avec la clé de la session ; sessions créées avant (sealed False) : en clair
+        if ephemeral:  # aucun jeton GitLab ; la porte pose le squelette au premier appel (kickoff)
+            message, merge_request = "", False
+            data["kickoff"] = {"title": ephemeral["title"], "nature": ephemeral["nature"], "user": record["owner"], "ephemeral": True}
+        elif key:  # jeton chiffré avec la clé de la session ; sessions créées avant (sealed False) : en clair
             data["sealed_token"] = relay.seal(key, login["token"])
         else:
             data["token"] = login["token"]
@@ -391,7 +397,7 @@ class Hub:
         if state and state.get("ready"):  # copie faite : démarrage lancé ou sans objet
             with self.lock:
                 self.kickoffs.pop(record["id"], None)
-        if state:
+        if state and not ephemeral:
             audit("publication" if state.get("published") else "publication_echec", user=record["owner"],
                   session=record["id"], erreur=(state.get("error") or "")[:200] or None,
                   message=bool(message) or None)
@@ -421,6 +427,10 @@ class Hub:
         if not state or not state.get("ready"):
             self.prepare(record)
 
+    def days(self, record: dict) -> float:
+        """Jours sans usage avant la suppression de la session."""
+        return creation.ephemeral_days(self.config) if record.get("ephemeral") else float(self.hub.get("retention_days", 21))
+
     def sweep(self) -> int:
         """Droits retirés : entrée coupée tout de suite. Sessions inutilisées depuis retention_days : supprimées.
 
@@ -428,9 +438,9 @@ class Hub:
         disparaît quand l'utilisateur supprime la session ou après retention_days (21) sans usage,
         travail non publié compris.
         """
-        removed, days = 0, float(self.hub.get("retention_days", 21))
+        removed = 0
         for record in self.backend.all():
-            if time.time() - record.get("last_used", record["created"]) > days * 86400:
+            if time.time() - record.get("last_used", record["created"]) > self.days(record) * 86400:
                 self.backend.stop(record["id"])
                 self.readers.drop(record["id"])
                 self.budget_close(record["id"])
@@ -438,11 +448,13 @@ class Hub:
                 removed += 1
                 continue
             try:  # mission découverte dans GitLab : absente de la configuration après un redémarrage du hub
-                known = self.known(record["mission"])
+                refused = self.group_problem(record["ephemeral"], record["owner"]) if record.get("ephemeral") else ""
+                known = bool(record.get("ephemeral")) or self.known(record["mission"])
             except (PermissionError, OSError, ValueError):
                 continue  # GitLab injoignable : droits relus au prochain contrôle
-            if record["id"] not in self.revoked and (not known or access.check(self.config, record["mission"], record["owner"],
-                                                                               write=True, action="start")):
+            if not record.get("ephemeral") and known:
+                refused = access.check(self.config, record["mission"], record["owner"], write=True, action="start")
+            if record["id"] not in self.revoked and (refused or not known):
                 with self.lock:
                     self.revoked.add(record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
@@ -456,12 +468,16 @@ class Hub:
     def pause(self, record: dict, user: str, op: operations.Operation | None = None) -> dict | None:
         """Arrêt demandé par l'utilisateur : publication tentée, puis réplique à 0 (backends qui savent
         mettre en veille). L'espace reste sur ses volumes ; la session redémarre à la prochaine entrée."""
-        state = self.synchro(record)
+        if not record.get("ephemeral"):
+            state = self.synchro(record)
+        else:  # rien à publier ; état relu (travail pas encore téléchargé), sans réveiller une session endormie
+            state = self.gate(record, "GET", "/_gate/etat", 10) if record.get("awake", True) else self.saves.get(record["id"])
         if op:
             op.goto(VEILLE)
         self.backend.sleep(record["id"])
         self.seen.pop(record["id"], None)
-        audit("session_arretee", user=user, session=record["id"], publiee=bool(state and state.get("published")))
+        audit("session_arretee", user=user, session=record["id"],
+              **({} if record.get("ephemeral") else {"publiee": bool(state and state.get("published"))}))
         return state
 
     # -- actions en tâche de fond (lib/operations.py) ----------------------------------------------
@@ -498,18 +514,28 @@ class Hub:
             except BACKEND_ERRORS as error:
                 audit("arret_echec", user=user, session=record["id"], erreur=str(error)[:200])
                 return op.fail(f"Session non arrêtée : {error}")
+            if record.get("ephemeral"):
+                op.notice = "Session arrêtée" + ("" if (state or {}).get("published") else " : pensez à télécharger le projet, "
+                                                 f"supprimé après {self.days(record):g} jours sans visite")
+                return
             if not state or not state.get("published"):
                 why = (state or {}).get("error") or "publication impossible (connexion GitLab expirée ?)"
                 done = "Session arrêtée" if sleeps else "Session quittée"
                 return op.fail(f"{done}, mais travail non publié : {why}", self.remedy_for(record, state))
             op.notice = "Travail publié, session arrêtée : l’espace est gardé" if sleeps else "Travail publié sur GitLab"
-        steps = [PUBLICATION, VEILLE] if sleeps else [PUBLICATION]
+        steps = [VEILLE] if record.get("ephemeral") else [PUBLICATION, VEILLE] if sleeps else [PUBLICATION]
         return self.run(record, "quitter" if leaving else "arreter", user, steps, work)
 
     def delete_later(self, record: dict, user: str, confirmed: bool) -> tuple[operations.Operation, bool]:
         """Supprime la session et son espace ; publie d'abord et demande confirmation si du travail serait perdu."""
         def work(op: operations.Operation) -> None:
-            if not confirmed:
+            if not confirmed and record.get("ephemeral"):  # endormie : état peut-être ancien, on demande toujours
+                state = self.gate(record, "GET", "/_gate/etat", 10) if record.get("awake", True) else None
+                if not state or not state.get("published"):
+                    audit("suppression_a_confirmer", user=user, session=record["id"])
+                    return op.confirm("projet pas encore téléchargé" if state and state.get("ready")
+                                      else "session arrêtée ou injoignable : téléchargement non vérifié")
+            elif not confirmed:
                 state = self.synchro(record)
                 if state is not None and not state.get("published"):
                     audit("suppression_a_confirmer", user=user, session=record["id"])
@@ -526,17 +552,21 @@ class Hub:
                 self.saves.pop(record["id"], None)
             audit("session_supprimee", user=user, session=record["id"], mission=record["mission"], confirmee=confirmed)
             op.notice = "Session supprimée"
-        return self.run(record, "supprimer", user, [SUPPRESSION] if confirmed else [PUBLICATION, SUPPRESSION], work)
+        return self.run(record, "supprimer", user, [SUPPRESSION] if confirmed or record.get("ephemeral")
+                        else [PUBLICATION, SUPPRESSION], work)
 
-    def open_later(self, mission: str, user: str, layer: dict, kickoff: dict | None) -> tuple[operations.Operation, bool]:
-        """Création de la session : sorties, clé LiteLLM, ressources de la plateforme ; puis entrée (ticket)."""
-        info = self.config["missions"].get(mission, {})
+    def open_later(self, mission: str, user: str, layer: dict, kickoff: dict | None,
+                   ephemeral: dict | None = None) -> tuple[operations.Operation, bool]:
+        """Création de la session : sorties, clé LiteLLM, ressources de la plateforme ; puis entrée (ticket).
+        ephemeral : mission éphémère (creation.ephemeral_mission), un second clic sur le même titre rejoint l'ouverture."""
+        info = {} if ephemeral else self.config["missions"].get(mission, {})
+        shown = ephemeral["title"] if ephemeral else mission
         steps = ([SORTIES] if egress.enabled(self.config) else []) + ([BUDGET] if budget.enabled(self.hub["backend"]) else [])
 
         def work(op: operations.Operation) -> None:
             sid = secrets.token_hex(16)
             try:
-                exits = self.egress_plan(mission, sid)
+                exits = self.egress_plan(mission, sid, ephemeral)
             except (OSError, PermissionError, ValueError) as error:
                 audit("session_echec", user=user, mission=mission, erreur=f"sorties : {error}"[:200])
                 return op.fail(f"Relais de sortie injoignable : {error}")
@@ -548,7 +578,8 @@ class Hub:
                 return op.fail(f"Budget LLM non créé dans LiteLLM : {error}")
             op.goto(CREATION)
             try:
-                record = self.backend.open(mission, user, sid, info.get("repo", ""), info.get("base", "main"), layer, exits=exits)
+                record = self.backend.open(mission, user, sid, info.get("repo", ""), info.get("base", "main"), layer, exits=exits,
+                                           **({"ephemeral": ephemeral} if ephemeral else {}))
             except BACKEND_ERRORS as error:
                 self.budget_close(sid)
                 audit("session_echec", user=user, mission=mission, erreur=str(error)[:200])
@@ -563,7 +594,8 @@ class Hub:
                 with self.lock:
                     self.kickoffs[record["id"]] = kickoff
             op.result["sid"] = record["id"]
-        return self.operations.start(f"ouvrir:{user}:{mission}", "ouvrir", user, [*steps, CREATION], work, mission=mission)
+        key = f"ouvrir:{user}:{'ephemere:' if ephemeral else ''}{shown}"
+        return self.operations.start(key, "ouvrir", user, [*steps, CREATION], work, mission=shown, ephemeral=bool(ephemeral))
 
     def sweeper(self, stop: threading.Event) -> None:
         every = 60 * float(self.hub.get("sweep_minutes", 10))
@@ -593,10 +625,13 @@ class Hub:
             self.proxy_address = (time.monotonic(), found[0])
         return found[0]
 
-    def egress_plan(self, mission: str, sid: str) -> dict:
-        """Sorties de la session (egress.plan) d'après le choix actuel de la mission ; {} sans section egress."""
+    def egress_plan(self, mission: str, sid: str, ephemeral: dict | None = None) -> dict:
+        """Sorties de la session (egress.plan) d'après le choix actuel de la mission (mission éphémère : celui de sa
+        création) ; {} sans section egress."""
         if not egress.enabled(self.config):
             return {}
+        if ephemeral:
+            return egress.plan(self.config, mission, {"egress": ephemeral.get("exits") or []}, sid, self.egress_address())
         if discovery.enabled(self.config):
             discovery.refresh(self.config, mission)
         return egress.plan(self.config, mission, self.config["missions"].get(mission, {}), sid, self.egress_address())
@@ -607,7 +642,7 @@ class Hub:
         if not self.backend.can_set_egress or not egress.enabled(self.config):
             return ""
         try:
-            exits = self.egress_plan(record["mission"], record["id"])
+            exits = self.egress_plan(record["mission"], record["id"], record.get("ephemeral"))
             if exits and record.get("egress") != exits["fp"]:
                 self.backend.set_egress(record["id"], exits)
                 audit("sorties_appliquees", user=user, session=record["id"], mission=record["mission"],
@@ -616,6 +651,14 @@ class Hub:
             audit("sorties_echec", user=user, session=record["id"], erreur=str(error)[:200])
             return f"Sorties de la session non appliquées : {error}"
         return ""
+
+    def group_problem(self, info: dict, user: str) -> str:
+        """Mission éphémère : rôle de l'utilisateur sur son groupe, qui donne le droit de l'ouvrir (vide : admis).
+        PermissionError, OSError ou ValueError si GitLab ne répond pas."""
+        need = (self.config.get("creation") or {}).get("level", 30)
+        if info.get("group") and access.group_level(self.config["access"], info["group"], user) >= need:
+            return ""
+        return f"rôle {access.LEVELS.get(need, need)} requis sur le groupe {info.get('group') or 'de la mission'}"
 
     def web_opened(self, mission: str) -> bool:
         """Recherche web ouverte par l'administrateur et par un mainteneur de la mission ; GitLab muet : non."""
@@ -631,6 +674,8 @@ class Hub:
     def known(self, mission: str) -> bool:
         if mission in self.config["missions"]:
             return True
+        if mission.startswith(creation.EPHEMERAL):
+            return False  # jamais dans GitLab
         return discovery.enabled(self.config) and discovery.register(self.config, mission)
 
     def ticket(self, sid: str, user: str, role: str = relecteurs.OWNER) -> str:
@@ -788,7 +833,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "GET" and url.path == "/":
             return self.home(login_id, login, parse_qs(url.query))
         if self.command == "GET" and url.path.startswith("/entrer/"):
-            return self.enter(url.path.split("/")[2], login)
+            return self.enter(url.path.split("/")[2], login, (parse_qs(url.query).get("page") or [""])[0])
         if self.command == "GET" and url.path.startswith("/suivre/"):
             return self.follow(url.path.split("/")[2], login)
         if self.command == "GET" and url.path == "/missions/nouvelle":
@@ -862,6 +907,7 @@ class Handler(BaseHTTPRequestHandler):
         mine = sorted((s for s in sessions if s["owner"] == login["user"]),
                       key=lambda s: -(s.get("last_used") or s["created"]))
         own = {s["mission"]: s for s in mine}
+        titles.update({s["mission"]: s["ephemeral"]["title"] for s in mine if s.get("ephemeral")})
         others: dict[str, list[str]] = {}
         for s in sessions:
             if s["owner"] != login["user"] and s["mission"] in titles:
@@ -1001,8 +1047,10 @@ class Handler(BaseHTTPRequestHandler):
         welcome = self.hero(login, can_create) if not mine and not follow else ""
         hello = "" if welcome else f"""<div class="hello"><div><h1>Bonjour {html.escape(login["name"].split()[0] if login["name"].split() else login["user"])}</h1>
 <p class="muted">{len(mine)} session{"s" if len(mine) > 1 else ""} ouverte{"s" if len(mine) > 1 else ""} · {len(missions)} mission{"s" if len(missions) > 1 else ""} accessible{"s" if len(missions) > 1 else ""}</p></div>{new}</div>"""
+        temporary = (f" Mission éphémère : {creation.ephemeral_days(self.hub.config):g} jours."
+                     if any(s.get("ephemeral") for s in mine) else "")
         resume = "" if welcome else f"""<section aria-labelledby="reprendre"><div class="head"><h2 id="reprendre">{"Mes espaces de travail" if simple else "Reprendre"}</h2>
-<p class="muted small">{f"Votre espace est supprimé après {days} jours sans visite : envoyez votre travail avant." if simple else f"Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant."}</p></div>
+<p class="muted small">{f"Votre espace est supprimé après {days} jours sans visite : envoyez votre travail avant." if simple else f"Une session inutilisée pendant {days} jours est supprimée : publiez votre travail avant."}{temporary}</p></div>
 {cards}</section>"""
         self.html("Missions", f"""<main class="wrap">{problems}{welcome}{hello}{self.todo(mine, titles)}{resume}{follow}
 <section aria-labelledby="toutes"><div class="head"><h2 id="toutes">Toutes vos missions <span class="count">{len(shown)}</span></h2></div>
@@ -1042,6 +1090,16 @@ class Handler(BaseHTTPRequestHandler):
         groups_of = creation.choices(self.hub.config)
         natures, chosen = self.catalogue(groups_of, values.get("nature"))
         exits = self.exit_fields(values.get("exits") or [], bare=True)
+        keep = ""
+        if creation.ephemeral_enabled(self.hub.config) and self.hub.backend.can_ephemeral:
+            days = f"{creation.ephemeral_days(self.hub.config):g}"
+            rows = (("0", "Dans GitLab", "Un projet privé est créé. Votre travail y est envoyé et l’équipe peut le suivre."),
+                    ("1", "Mission éphémère", "Rien ne va dans GitLab. Vous téléchargez le projet en zip ; sans visite pendant "
+                     f"{days} jours, il est supprimé définitivement. Sans relecteur ni travail à plusieurs."))
+            boxes = "".join(f'<label class="check"><input type="radio" name="ephemere" value="{value}"'
+                            f'{" checked" if (value == "1") == bool(values.get("ephemere")) else ""}><span><b>{label}</b><br>'
+                            f'<span class="muted small">{text}</span></span></label>' for value, label, text in rows)
+            keep = f'<div class="exits keep" role="radiogroup" aria-labelledby="garder"><b id="garder">Où garder le travail ?</b>{boxes}</div>'
         labels = ["Type de mission", "Nom et description"] + (["Sorties"] if exits else []) + ["Récapitulatif"]
         stepper = '<span class="bar2"></span>'.join(f'<span class="st" data-st="{i}"><b>{i}</b>{t}</span>'
                                                     for i, t in enumerate(labels, 1))
@@ -1059,11 +1117,12 @@ class Handler(BaseHTTPRequestHandler):
 <label for="groupe">Groupe GitLab {tip("Le groupe où le projet de la mission est créé. Ses membres pourront voir la mission ; vous en serez mainteneur.")}</label>
 <select id="groupe" name="groupe">{options}</select>
 <label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3"
- placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea></fieldset>
+ placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea>{keep}</fieldset>
 {exits_step}
 <fieldset class="fields" data-step="{len(labels)}"><legend>Récapitulatif</legend>
-<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd></dl>
-<p class="muted small">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.
+<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd>{'<dt>Travail gardé</dt><dd data-of="ephemere">—</dd>' if keep else ""}</dl>
+{'<p class="muted small" data-keep="ephemere">Aucun projet n’est créé dans GitLab. Votre espace de travail s’ouvre en une minute environ.</p>' if keep else ""}
+<p class="muted small" data-keep="gitlab">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.
 <span data-where="hub">Votre espace de travail s’ouvre ensuite, en une minute environ.</span>
 <span data-where="local">Ce parcours lit du code : la mission se mène ensuite sur votre poste, le hub n’ouvre pas d’espace de travail.</span></p>
 <div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary" data-label-local="Créer le projet pour mon poste">Créer et ouvrir</button></div></fieldset>
@@ -1151,6 +1210,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, "inconnu\n".encode())
         values = {k: form.get(k, "") for k in ("titre", "groupe", "nature", "description")}
         values["exits"] = picked(self.hub.config, form)
+        values["ephemere"] = form.get("ephemere") == "1"
+        if values["ephemere"]:
+            return self.create_ephemeral(login_id, login, values)
         try:
             path = creation.create(self.hub.config, login["user"], values["groupe"], values["titre"], values["nature"],
                                    values["description"], values["exits"])
@@ -1169,6 +1231,22 @@ class Handler(BaseHTTPRequestHandler):
                                                 "description": values["description"].strip()[:500],
                                                 "project": path, "user": login["user"]})
 
+    def create_ephemeral(self, login_id: str, login: dict, values: dict) -> None:
+        """Mission éphémère : aucun projet GitLab ; la session s'ouvre sur un squelette neuf, à télécharger en zip."""
+        try:
+            if not (creation.ephemeral_enabled(self.hub.config) and self.hub.backend.can_ephemeral):
+                raise creation.CreationError("missions éphémères non ouvertes sur ce hub")
+            mission, layer, info = creation.ephemeral_mission(self.hub.config, login["user"], values["groupe"], values["titre"],
+                                                              values["nature"], values["exits"])
+        except creation.CreationError as error:
+            audit("creation_refusee", user=login["user"], groupe=values["groupe"][:100], erreur=str(error)[:200], ephemere=True)
+            return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
+        op, _ = self.hub.open_later(mission, login["user"], layer, {
+            "title": info["title"], "nature": info["nature"], "description": values["description"].strip()[:500],
+            "user": login["user"], "ephemeral": True}, ephemeral=info)
+        audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
+        self.redirect(f"/operations/{op.id}")
+
     def session_card(self, s: dict, title: str | None, csrf: str, cost: dict | None = None, pending: bool = False) -> str:
         """Carte d'une session de l'utilisateur ; action en cours : étape affichée, carte relue toutes les 2 s (htmx)."""
         sid, mission = s["id"], html.escape(s["mission"])
@@ -1176,9 +1254,10 @@ class Handler(BaseHTTPRequestHandler):
         op = self.hub.operations.of_key("session:" + sid)
         running = bool(op and not op.done)
         simple = self.simple()
-        kind, text = save_state(state, sid in self.hub.copying, simple)
+        temporary = bool(s.get("ephemeral"))
+        kind, text = (ephemeral_state if temporary else save_state)(state, sid in self.hub.copying, simple)
         branch = self.hub.hub["backend"].get("branch_prefix", "session/") + s["owner"]
-        todo = remedy(state, branch, simple) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
+        todo = "" if temporary else remedy(state, branch, simple) if kind in ("err", "warn") or (kind == "muted" and sid not in self.hub.copying) else ""
         if running:
             kind, text, todo = "run", f"{op.label()}…", "L’action continue même si vous quittez la page."
         elif op and op.status == operations.FAILED and time.time() - op.finished < 600:
@@ -1195,15 +1274,15 @@ class Handler(BaseHTTPRequestHandler):
         if s.get("awake") and self.hub.backend.can_sleep:  # sinon mise à zéro par la plateforme
             stop = (f'<form method="post" action="/sessions/{sid}/arreter" hx-post="/sessions/{sid}/arreter" {act}>{token}'
                     f'<button>{icon("pause")}<span>{"Mettre en pause" if simple else "Arrêter"}<small>'
-                    f'{"Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
+                    f'{"Reprise à la prochaine entrée" if temporary else "Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
         link = self.hub.merge_request_url(s["mission"], state)
         review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
                   f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
         used = s.get("last_used") or s["created"]
-        days = self.hub.hub.get("retention_days", 21)
+        days = self.hub.days(s)
         left = used + days * 86400 - time.time()
         expiry = (f'<div class="expire">{icon("clock", 14)}Supprimée {when(used + days * 86400)} si elle reste inutilisée</div>'
-                  if left < 7 * 86400 else "")
+                  if temporary or left < 7 * 86400 else "")
         confirm = ""
         if op and op.status == operations.CONFIRM:
             post = f'<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}'
@@ -1215,6 +1294,15 @@ class Handler(BaseHTTPRequestHandler):
                        f'{post}<button class="btn small">Publier puis supprimer</button></form>'
                        f'{post}<input type="hidden" name="confirmer" value="1"><button class="btn small danger">Supprimer sans publier'
                        '</button></form></div></div>')
+            if temporary:
+                confirm = (f'<div class="confirm" role="alert"><div><b>Supprimer cette mission éphémère ?</b></div>'
+                           f'<p class="small">Elle n’est pas dans GitLab : ce que vous n’avez pas téléchargé sera perdu '
+                           f'({html.escape(op.error)}).</p>'
+                           f'<div class="actions"><form method="post" action="/sessions/{sid}/garder" hx-post="/sessions/{sid}/garder" {act}>'
+                           f'{token}<button class="btn small">Garder la session</button></form>'
+                           f'<a class="btn small" href="/entrer/{sid}?page=fichiers">Télécharger d’abord</a>'
+                           f'{post}<input type="hidden" name="confirmer" value="1"><button class="btn small danger">Supprimer définitivement'
+                           '</button></form></div></div>')
         poll = f' hx-get="/sessions/{sid}/carte" hx-trigger="every 2s" hx-swap="outerHTML"' if running else ""
         costs = skeleton(f"cs-{sid}") if pending else f'<div id="cs-{sid}">{budget_line(cost)}</div>'
         disabled = " disabled" if running else ""
@@ -1231,24 +1319,31 @@ class Handler(BaseHTTPRequestHandler):
                 text_tip = ""
         else:
             text_tip = ""
+        if temporary:
+            text_tip = ""
+            costs = costs or (skeleton(f"cs-{sid}") if pending else f'<div id="cs-{sid}">{budget_line(cost)}</div>')
+            about, meta = "", f'<div class="meta"><span>{icon("clock", 14)}Utilisée {ago(used)}</span></div>'
         mr = " ; une demande de fusion GitLab est ouverte ou mise à jour" if self.hub.hub.get("merge_requests", True) else ""
         send = (("Envoyer", "Envoyer dans GitLab", "Note pour l’équipe",
                  f"Vos changements partent dans GitLab{' et une demande de validation est ouverte pour l’équipe' if mr else ''}.")
                 if simple else ("Publier", "Publier sur GitLab", "Message du commit",
                                 f"Utilisé s’il y a des changements à publier sur {html.escape(branch)}{mr}."))
-        return f"""<article class="card session{" busy" if running else ""}" id="s-{sid}"{poll} aria-busy="{"true" if running else "false"}"><div class="row"><div class="ident">{tile(s["mission"])}<div>
-<div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
-{progress_lines(avancement.clean((state or {}).get("progress")))}
-<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}{text_tip}</div>{todo}</div></div>{confirm}
-{costs}{meta}{expiry}
-<div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">{"Continuer" if simple else "Entrer"}{icon("arrow")}</a>
-<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}{send[0]}{icon("chevron", 14)}</summary>
+        save = (f'''<a class="btn" href="/entrer/{sid}?page=fichiers" title="Page des fichiers, bouton Projet complet">{icon("download")}Télécharger</a>'''
+                if temporary else f"""<details class="pop" data-tour="publier"><summary class="btn">{icon("upload")}{send[0]}{icon("chevron", 14)}</summary>
 <div class="panel"><form method="post" action="/sessions/{sid}/publier" hx-post="/sessions/{sid}/publier" {act}>{token}
 <label for="m-{sid}">{send[2]} <span class="muted">(facultatif)</span></label>
 <input id="m-{sid}" name="message" maxlength="200" placeholder="Ex. Revue du lot 2 terminée">
 <span class="muted small">{send[3]}</span>
 <button class="btn primary"{disabled}>{send[1]}</button></form></div></details>
-{readers_pop(self.hub.readers.of(sid), sid, token)}
+{readers_pop(self.hub.readers.of(sid), sid, token)}""")
+        mission = "Mission éphémère · sans GitLab" if temporary else mission
+        return f"""<article class="card session{" busy" if running else ""}" id="s-{sid}"{poll} aria-busy="{"true" if running else "false"}"><div class="row"><div class="ident">{tile(title or s["mission"]) if temporary else tile(s["mission"])}<div>
+<div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
+{progress_lines(avancement.clean((state or {}).get("progress")))}
+<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}{text_tip}</div>{todo}</div></div>{confirm}
+{costs}{meta}{expiry}
+<div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">{"Continuer" if simple else "Entrer"}{icon("arrow")}</a>
+{save}
 <details class="pop" data-tour="plus"><summary class="btn icon" aria-label="Autres actions" title="Autres actions">{icon("more")}</summary>
 <div class="panel menu">{stop}<form method="post" action="/sessions/{sid}/supprimer" hx-post="/sessions/{sid}/supprimer" {act}>{token}<button class="danger-item"{disabled}>{icon("trash")}
 <span>Supprimer<small>Supprime la session et son espace</small></span></button></form></div></details></div>
@@ -1397,25 +1492,32 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         op, _ = self.hub.open_later(mission, login["user"], layer, kickoff)  # création : suivie sur /operations/<id>
         self.redirect(f"/operations/{op.id}")
 
-    def enter(self, sid: str, login: dict) -> None:
+    def enter(self, sid: str, login: dict, page: str = "") -> None:
         record = self.hub.backend.get(sid) if SID.match(sid or "") else None
         if not record or record["owner"] != login["user"]:
             audit("entree_refusee", user=login["user"], session=sid)
             return self.fail("Session introuvable", "Cette session n'existe plus ou n'est pas la vôtre.", 403)
         try:  # mission découverte dans GitLab : absente de la configuration après un redémarrage du hub
-            known = self.hub.known(record["mission"])
+            known = bool(record.get("ephemeral")) or self.hub.known(record["mission"])
         except (PermissionError, OSError, ValueError):
             known = False
         if not known:
             return self.fail("Mission inconnue", "Cette mission n'existe plus ou ne vous est pas ouverte dans GitLab.", 404)
-        refused = access.check(self.hub.config, record["mission"], login["user"], write=True, action="start")
+        if record.get("ephemeral"):
+            try:
+                refused = self.hub.group_problem(record["ephemeral"], login["user"])
+            except (PermissionError, OSError, ValueError) as error:
+                refused = f"droits illisibles : {error}"
+        else:
+            refused = access.check(self.hub.config, record["mission"], login["user"], write=True, action="start")
         if refused:
             audit("entree_refusee", user=login["user"], session=sid, mission=record["mission"])
             return self.fail("Accès refusé", refused, 403)
         problem = self.hub.apply_egress(record, login["user"])
         if problem:
             return self.fail("Session non ouverte", problem, 503)
-        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"]))
+        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"])
+                      + (f"&page={page}" if page in ENTRY_PAGES else ""))
 
     def follow(self, sid: str, login: dict) -> None:
         """Relecteur invité : entrée en lecture seule (conversation et fichiers), jamais l'interface d'OpenCode."""
@@ -1432,6 +1534,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         name = name.strip().lstrip("@").lower()
         if not record:
             return self.send(403, "session introuvable\n".encode())
+        if record.get("ephemeral"):
+            return self.fail("Relecteur refusé", "Une mission éphémère n'a pas de relecteur : elle n'est pas dans GitLab.", 400)
         if not relecteurs.USER.match(name) or name == login["user"]:
             return self.fail("Relecteur refusé", "Donnez le nom d'utilisateur GitLab d'une autre personne.", 400)
         if remove:
@@ -1471,6 +1575,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                       headers=headers)
 
     def title_of(self, record: dict, login: dict) -> str | None:
+        if record.get("ephemeral"):
+            return record["ephemeral"]["title"]
         rows, _ = self.hub.missions(login)
         return next((m["title"] for m in rows if m["path"] == record["mission"]), None)
 
@@ -1478,6 +1584,9 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         record = self.own(sid, login)
         if not record:
             return self.send(403, "session introuvable\n".encode())
+        if record.get("ephemeral"):
+            return self.fail("Rien à publier", "Une mission éphémère n'est pas dans GitLab : téléchargez le projet complet "
+                             "depuis la page des fichiers.", 400)
         op, created = self.hub.publish_later(record, message)
         self.after_action(record, op, created, login_id, login)
 
@@ -1539,14 +1648,16 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             return self.redirect(target)
         if op.status == operations.FAILED and partial:
             return self.fragment("", headers=[("HX-Refresh", "true")])
-        titles = {"ouvrir": f"Ouverture de la session {op.mission}", "quitter": "Publication et arrêt de la session",
+        titles = {"ouvrir": f"Ouverture de la session {op.mission}",
+                  "quitter": "Publication et arrêt de la session" if PUBLICATION in op.steps else "Arrêt de la session",
                   "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session"}
         if op.status == operations.FAILED:
             op.announced = True
             retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'
                      f'{html.escape(self.hub.signer.token("csrf", self.hub.who(self.headers.get("Cookie"))[0] or ""))}">'
                      f'<input type="hidden" name="mission" value="{html.escape(op.mission)}"><button class="btn primary">Réessayer</button></form>'
-                     if op.kind == "ouvrir" else
+                     if op.kind == "ouvrir" and not op.ephemeral else
+                     '<a class="btn primary" href="/missions/nouvelle">Recommencer</a>' if op.kind == "ouvrir" else
                      (f'<a class="btn primary" href="/entrer/{op.sid}">Entrer dans la session</a>' if op.kind != "supprimer" else ""))
             return self.html("Missions", card(html.escape(f"{VERBS.get(op.kind, 'Action')} impossible"),
                                               f'<p class="alert">{html.escape(op.error)}</p>'
@@ -1583,7 +1694,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             if reader:  # lecture de la conversation, jamais l'interface d'OpenCode
                 return self.redirect("/_myskills/lecture", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
             threading.Thread(target=self.hub.prepare, args=(record,), daemon=True).start()  # copie ou publication
-            return self.redirect("/", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
+            target = ENTRY_PAGES.get((parse_qs(url.query).get("page") or [""])[0], "/")
+            return self.redirect(target, [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
         if sid in self.hub.revoked:
             return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
@@ -1667,7 +1779,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                 "Votre session démarre",
                 f'<p class="muted">{html.escape(demarrage.elapsed(now - first))}. {html.escape(demarrage.USUAL)} '
                 "Cette page se recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
-                + demarrage.steps("conteneur"),
+                + demarrage.steps("conteneur", ephemeral=bool(getattr(self, "record", {}).get("ephemeral"))),
                 f'<a class="btn" href="{html.escape(self.hub.url)}/">Retour aux missions</a>'),
                 home=self.hub.url + "/", scripts=False).replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)
             return self.send(503, body, "text/html; charset=utf-8", [("Retry-After", "5")])
@@ -1729,6 +1841,8 @@ def check(config: dict, base: Path) -> list[str]:
             errors.append(f"missions/{name}/layer : couche « {mission['layer']} » absente de layers")
     if config.get("default_layer") and config["default_layer"] not in (config.get("layers") or {couches.DEFAULT: {}}):
         errors.append(f"default_layer : couche « {config['default_layer']} » absente de layers")
+    if (config.get("creation") or {}).get("ephemeral") and not backends.backend_class(hub["backend"]["kind"]).can_ephemeral:
+        errors.append(f"creation/ephemeral : backend {hub['backend']['kind']} sans missions éphémères (kubernetes attendu)")
     if config.get("creation"):
         if not config.get("discovery"):
             errors.append("creation : discovery attendu (la mission créée est trouvée par son topic)")

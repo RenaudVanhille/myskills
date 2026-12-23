@@ -51,6 +51,21 @@ EGRESS_NOTES = {"HTTPS_PROXY": "gate", "https_proxy": "gate", "EGRESS_AGENT_PROX
                 "no_proxy": "no_proxy"}
 
 
+EPHEMERAL = "myskills/ephemeral"  # mission éphémère : titre, groupe, nature et sorties, gardés avec la session
+
+
+def ephemeral_of(notes: dict) -> dict:
+    """{ephemeral: ...} d'une session éphémère, {} sinon. Annotation abîmée : éphémère quand même (jamais publiée)."""
+    if EPHEMERAL not in notes:
+        return {}
+    try:
+        found = json.loads(notes[EPHEMERAL])
+    except ValueError:
+        found = None
+    return {"ephemeral": {"title": "Mission éphémère", "group": "", "nature": "", "exits": [],
+                          **(found if isinstance(found, dict) else {})}}
+
+
 def egress_notes(plan: dict) -> dict:
     return {f"myskills/egress-{key.replace('_', '-')}": plan[key] for key in sorted(set(EGRESS_NOTES.values()))}
 
@@ -79,6 +94,7 @@ class KubeBackend(Backend):
     kind = "kubernetes"
     can_sleep = True
     can_set_egress = True
+    can_ephemeral = True
 
     def __init__(self, config: dict, derive, audit):
         self.config, self.backend, self.derive, self.audit = config, config["hub"]["backend"], derive, audit
@@ -134,7 +150,8 @@ class KubeBackend(Backend):
             found[sid] = {"id": sid, "mission": notes.get("myskills/mission", ""), "owner": notes.get("myskills/owner", ""),
                           "created": created, "app": meta["name"], "last_used": int(notes.get("myskills/last-used") or created),
                           "awake": (item.get("spec") or {}).get("replicas", 1) > 0,
-                          "sealed": notes.get("myskills/sealed") == "1", "egress": notes.get("myskills/egress", "")}
+                          "sealed": notes.get("myskills/sealed") == "1", "egress": notes.get("myskills/egress", ""),
+                          **ephemeral_of(notes)}
         with self.lock:
             self.cache, self.loaded = found, time.monotonic()
 
@@ -179,7 +196,7 @@ class KubeBackend(Backend):
 
     # -- création ---------------------------------------------------------------------------------
     def open(self, mission: str, user: str, sid: str, repo: str, base: str, layer: dict | None = None,
-             exits: dict | None = None) -> dict:
+             exits: dict | None = None, ephemeral: dict | None = None) -> dict:
         """Session de user sur mission : la sienne si elle existe, sinon créée (image et variables de la couche,
         sorties de la mission : egress.plan)."""
         with self.lock:
@@ -192,25 +209,26 @@ class KubeBackend(Backend):
                     return record
             created = int(time.time())
             try:
-                for kind, body in self.resources(mission, user, sid, repo, base, created, layer, exits):
+                for kind, body in self.resources(mission, user, sid, repo, base, created, layer, exits, ephemeral):
                     self.call("POST", self.path(kind), body)
             except KubeError:
                 self.stop(sid)  # rien de créé à moitié
                 raise
             record = {"id": sid, "mission": mission, "owner": user, "created": created, "app": name_of(sid), "sealed": True,
-                      "last_used": created, "awake": True, "egress": (exits or {}).get("fp", "")}
+                      "last_used": created, "awake": True, "egress": (exits or {}).get("fp", ""), **({"ephemeral": ephemeral} if ephemeral else {})}
             with self.lock:
                 self.cache[sid] = record
             return dict(record)
 
     def resources(self, mission: str, user: str, sid: str, repo: str, base: str, created: int,
-                  layer: dict | None = None, exits: dict | None = None) -> list[tuple[str, dict]]:
+                  layer: dict | None = None, exits: dict | None = None, ephemeral: dict | None = None) -> list[tuple[str, dict]]:
         b, name, volumes = couches.backend_for(self.backend, layer), name_of(sid), volumes_of(sid)
         labels = {"app": LABEL, "myskills/sid": sid}
         notes = {"myskills/owner": user, "myskills/mission": mission, "myskills/created": str(created),
                  "myskills/last-used": str(created), "myskills/sealed": "1",  # porte qui déchiffre le jeton (relay.seal)
                  **({"myskills/layer": layer["id"]} if layer else {}),
-                 **({"myskills/egress": exits["fp"]} if exits else {})}
+                 **({"myskills/egress": exits["fp"]} if exits else {}),
+                 **({EPHEMERAL: json.dumps(ephemeral, ensure_ascii=False)} if ephemeral else {})}
         secret = {"apiVersion": "v1", "kind": "Secret", "type": "Opaque", "metadata": {"name": name, "labels": labels},
                   "stringData": {"SESSION_KEY": self.derive("session-key", sid),
                                  "OPENCODE_SERVER_PASSWORD": self.derive("opencode", sid),
@@ -224,8 +242,11 @@ class KubeBackend(Backend):
             claims.append(("persistentvolumeclaims", {"apiVersion": "v1", "kind": "PersistentVolumeClaim",
                                                       "metadata": {"name": claim, "labels": labels}, "spec": spec}))
         split = not b.get("root_gate", False)
+        if ephemeral:  # traces Lens : elles garderaient le contenu de la mission après sa suppression
+            b = {**b, "telemetry": {**(b.get("telemetry") or {}), "lens": False}}
         values = {"MISSION_REPO": repo, "MISSION_BRANCH": f"{b.get('branch_prefix', 'session/')}{user}", "MISSION_BASE": base,
                   "WORKSPACE": "/workspace",
+                  **({"MISSION_EPHEMERAL": "1", "MISSION_NAME": ephemeral["title"]} if ephemeral else {}),
                   # Sans root : état git dans un sous-dossier du volume, au seul compte de la porte (la racine du
                   # volume est au groupe de la session, fsGroup).
                   **({"GIT_STATE": "/var/lib/myskills-git/etat", "AGENT_USER": "", "AGENT_LAUNCH": LAUNCH, "UV_NO_CACHE": "1",

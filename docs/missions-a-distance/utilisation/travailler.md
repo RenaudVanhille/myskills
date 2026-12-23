@@ -108,6 +108,10 @@ fichiers de la mission en zip, travail en cours compris, pour continuer sur votr
 l'archive et ouvrez le dossier avec votre agent. La conversation, les photos d'étape et l'historique n'y
 sont pas. Un `LISEZMOI.md`, à côté du dossier, nomme les fichiers écartés.
 
+Pour une [mission éphémère](premiers-pas.md#une-mission-éphémère), c'est la seule façon de garder votre
+travail : **Télécharger**, sur la carte, ouvre cette page. La carte dit ensuite « Projet téléchargé », ou combien
+de changements sont arrivés depuis.
+
 ## Envoyer son travail dans GitLab
 
 Votre travail est enregistré dans votre espace au fil de l'eau (une réponse de l'agent donne un
@@ -147,7 +151,7 @@ votre espace au prochain envoi.
   se met aussi en pause toute seule. Fichiers, historique et conversation sont gardés : **Continuer** la
   relance en une minute environ.
 - **Rétention** : un espace qui n'a pas servi depuis 21 jours est supprimé, envoyé ou non. Envoyez votre
-  travail avant.
+  travail avant. Mission éphémère : 3 jours, la date est sur la carte.
 - **Supprimer** (menu **…**) supprime la session et son espace. Le hub envoie d'abord votre travail ; s'il
   n'y parvient pas, il vous demande de confirmer avant de perdre ce qui n'est pas dans GitLab. La mission
   et votre branche GitLab restent : une nouvelle session repart de la branche.

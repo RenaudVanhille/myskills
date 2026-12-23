@@ -22,6 +22,7 @@ class Operation:
         self.key, self.kind, self.owner, self.steps = key, kind, owner, list(steps)
         self.sid: str = meta.get("sid", "")
         self.mission: str = meta.get("mission", "")
+        self.ephemeral = bool(meta.get("ephemeral"))
         self.index, self.status = 0, RUNNING
         self.error = self.hint = self.notice = ""
         self.result: dict = {}
