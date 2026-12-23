@@ -41,7 +41,8 @@ GIT_STATE (historique git, réservé à la porte). Au retour de l'utilisateur, t
    Mermaid, images, PDF ; lecture seule) et dépose des documents dans le dossier des documents de la
    mission (fichier nouveau seulement, extensions de documents, UPLOAD_MAX_MB). Deux boutons, Aperçu
    et Déposer, sont ajoutés aux pages d'OpenCode (/_myskills/static/barre.js). « Livrables validés » donne une archive
-   zip des fichiers des étapes validées, dans leur version validée, lue dans l'historique git (lib/livrables.py). Les fichiers ajoutés,
+   zip des fichiers des étapes validées, dans leur version validée, lue dans l'historique git (lib/livrables.py) ;
+   « Projet complet », tous les fichiers de la mission, pour les reprendre sur le poste (lib/projet.py). Les fichiers ajoutés,
    changés ou supprimés (dépôt, scripts des skills) sont signalés au panneau des fichiers d'OpenCode
    par des événements ajoutés au flux /api/event (lib/arbre.py).
 8. Photos d'étape (lib/photos.py) : commits nommés de l'historique de la porte, pris par le bouton
@@ -108,6 +109,7 @@ import vault_nav  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
 import photos  # noqa: E402
+import projet  # noqa: E402
 import telemetrie  # noqa: E402
 from gardes import (LAUNCH_ENV, PROJECT_CONFIG, chmod_nofollow, give, guard, guards_intact,  # noqa: E402,F401
                     hand_over)
@@ -214,6 +216,7 @@ class Gate(BaseHTTPRequestHandler):
     kickoff = None  # conversation de démarrage ou de reprise avec l'agent d'orientation
     assets: dict = {}
     upload_max = 50 * 1024 * 1024
+    zipping = threading.Lock()  # une archive du projet à la fois : son fichier temporaire occupe /tmp
     web: "recherche_web.Search | None" = None  # recherche web validée par l'utilisateur (lib/recherche_web.py)
     bus: "arbre.Bus | None" = None  # événements de fichiers ajoutés au flux /api/event (panneau des fichiers)
 
@@ -343,6 +346,8 @@ class Gate(BaseHTTPRequestHandler):
                 return self.upload(files, args)
             if self.command == "GET" and path == "/_myskills/api/livrables":  # archive des livrables validés
                 return self.deliverables()
+            if self.command == "GET" and path == "/_myskills/api/projet":  # archive de tous les fichiers
+                return self.project()
             if self.command == "GET" and path == "/_myskills/api/photos":
                 return self.json(200, {"photos": photos.listing(self.repo), "busy": self.agent_busy()})
             if self.command == "POST" and path in ("/_myskills/api/photo", "/_myskills/api/retour"):
@@ -365,6 +370,37 @@ class Gate(BaseHTTPRequestHandler):
         name = livrables.filename(self.mission_name())
         return self.raw(200, body, "application/zip", [("Content-Disposition", f'attachment; filename="{name}"'),
                                                        ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")])
+
+    def project(self) -> None:
+        """Archive zip de tous les fichiers de la mission : travail en cours enregistré, puis archive envoyée en flux."""
+        if not self.zipping.acquire(blocking=False):
+            return self.json(409, {"error": "un téléchargement du projet est déjà en cours : réessayez quand il sera fini"})
+        try:
+            with tempfile.TemporaryDirectory(prefix="myskills-projet-") as temp:
+                target = Path(temp) / "projet.zip"
+                try:
+                    self.repo.commit("téléchargement du projet")
+                    done = projet.archive(self.repo, self.mission_name() or project_name(), target)
+                except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                    log("projet_echec", erreur=str(error)[:200])
+                    return self.json(500, {"error": "archive du projet impossible"})
+                name = projet.filename(self.mission_name() or project_name())
+                self.send_response(200)
+                for key, value in (("Content-Type", "application/zip"), ("Content-Disposition", f'attachment; filename="{name}"'),
+                                   ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store"),
+                                   ("Content-Length", str(target.stat().st_size))):
+                    self.send_header(key, value)
+                self.end_headers()
+                try:
+                    with target.open("rb") as source:
+                        shutil.copyfileobj(source, self.wfile, 65536)
+                    self.wfile.flush()
+                except OSError:  # téléchargement abandonné
+                    self.close_connection = True
+                    return log("projet_abandonne")
+                log("projet", fichiers=done["files"], ecartes=done["skipped"])
+        finally:
+            self.zipping.release()
 
     def upload(self, files: Files, args: dict) -> None:
         """Dépôt d'un document : requête du script de la page (en-tête propre, même origine), corps de taille connue."""
