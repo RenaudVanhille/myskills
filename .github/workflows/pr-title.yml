@@ -7,15 +7,20 @@ name: titre-pr
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, closed]   # closed : annule la file, sans lancer de job
 
 permissions:
   contents: read
 
+# Seul le dernier titre et le dernier commit de la PR comptent (voir tests.yml).
+concurrency:
+  group: titre-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   conventional-commits:
     # Runner auto-hébergé ; rien pour une PR de fork (voir tests.yml), dont le mainteneur relit le titre.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +35,7 @@ jobs:
         run: uv run scripts/check_commit.py "$TITLE"
 
   controle-pr:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

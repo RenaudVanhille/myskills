@@ -33,6 +33,10 @@ ce n'est pas fait, aucun job n'apparaît : c'est normal, rien n'est à
 corriger. D'où l'intérêt de lancer `tests/run.py` et `check_pr.py` vous-même
 avant d'ouvrir la PR.
 
+Un nouveau push annule le lancement précédent de la PR, et la fermer ou la
+fusionner annule ce qui restait en file : un job « cancelled » sur un ancien
+commit n'est pas un échec.
+
 Le miroir GitLab rejoue les mêmes contrôles (job `verifier:depot` de
 `deploy/remote-mission/.gitlab-ci.yml`) avant de construire la moindre image.
 

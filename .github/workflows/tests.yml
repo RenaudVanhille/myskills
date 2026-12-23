@@ -16,6 +16,8 @@ name: tests
 
 on:
   pull_request:
+    # closed : ne lance aucun job, mais annule ce qui restait en file pour la PR (voir concurrency).
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   # Chaque lundi : les dépendances se résolvent à leur dernière version sous leur plafond
@@ -32,9 +34,16 @@ on:
 permissions:
   contents: read
 
+# Un seul lancement utile par PR ou par branche. GitHub annule lui-même les anciens, même
+# en file : une étape de job, elle, attend d'abord un runner. Sur main, le lancement en
+# cours se termine ; seuls les commits intermédiaires encore en attente sont annulés.
+concurrency:
+  group: tests-${{ github.event_name }}-${{ inputs.pr || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scripts:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,8 +51,6 @@ jobs:
           persist-credentials: false
           # « Run workflow » : la PR relue, fusionnée à sa base ; sinon l'événement lui-même.
           ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
-      - name: Skip Duplicate Actions
-        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # Version stable : une préversion de Python n'a pas toujours les roues
@@ -56,7 +63,7 @@ jobs:
   # draw.io Desktop, sous Linux : ce que le conteneur de développement ne peut
   # pas télécharger.
   rendus:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +71,6 @@ jobs:
           persist-credentials: false
           # « Run workflow » : la PR relue, fusionnée à sa base ; sinon l'événement lui-même.
           ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
-      - name: Skip Duplicate Actions
-        uses: fkirc/skip-duplicate-actions@68d9818f695f5790eaca026a4c1531c4985ccc4b # v5.3.3
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.13"
@@ -126,7 +131,7 @@ jobs:
   # Hub des missions à distance : module OpenTofu du cluster AKS privé, chart Helm (lint, rendu avec LiteLLM, autorité
   # interne, Foundry ; configuration du hub générée validée par hub_server.py check) et docker-compose du dev local.
   deploiement:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
