@@ -33,8 +33,10 @@ uv run scripts/lifecycle_data.py --ecosystems PyPI,npm
 
 Le téléchargement prend des bases publiques entières (fin de support,
 vulnérabilités de chaque écosystème cité) : rien de la solution ne sort. npm
-pèse plus de 200 Mo. S'il est refusé, donnez la commande à l'utilisateur ;
-`--from-dir` copie des fichiers apportés autrement.
+pèse plus de 200 Mo. Sautez-le si `--status` montre des bases récentes. S'il
+est refusé, donnez la commande à l'utilisateur (`--from-dir` copie des fichiers
+apportés autrement) ; dans une session sans accès au réseau, dites que les
+bases sont à fournir par l'administrateur et poursuivez l'inventaire.
 
 ## 2. Inventorier
 

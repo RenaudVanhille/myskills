@@ -107,7 +107,7 @@ def compact(record: dict, ecosystem: str) -> list[tuple[str, dict]]:
 
 
 def advisories(root: Path, ecosystem: str, name: str) -> list[dict]:
-    with sqlite3.connect(f"{(root / DATABASE).resolve().as_uri()}?mode=ro", uri=True) as base:
+    with sqlite3.connect(f"{(root / DATABASE).resolve().as_uri()}?mode=ro&immutable=1", uri=True) as base:
         found = base.execute("SELECT data FROM avis WHERE ecosystem = ? AND package = ?", (ecosystem, package_name(ecosystem, name)))
         return [json.loads(row[0]) for row in found]
 

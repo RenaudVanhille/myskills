@@ -46,6 +46,19 @@
       });
       bar.appendChild(button);
     });
+    // Recherche web : bouton présent seulement si elle est ouverte pour la mission.
+    fetch("/_myskills/api/recherche?etat=1", {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (data) {
+      if (!data.ouverte) return;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.title = "Relire et envoyer la fiche de recherche de progiciels préparée par l’agent";
+      button.textContent = "Recherche web";
+      button.addEventListener("click", function () {
+        var tab = window.open("/_myskills/recherche", "myskills-recherche");
+        if (tab) tab.focus();
+      });
+      bar.prepend(button);
+    }).catch(function () {});
     root.append(style, bar);
     function leave(button, label) {
       if (button.disabled) return;

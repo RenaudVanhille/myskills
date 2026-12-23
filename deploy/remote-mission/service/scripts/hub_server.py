@@ -91,6 +91,7 @@ import couches  # noqa: E402
 import oauth  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
+import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
 import egress  # noqa: E402
@@ -615,6 +616,17 @@ class Hub:
             audit("sorties_echec", user=user, session=record["id"], erreur=str(error)[:200])
             return f"Sorties de la session non appliquées : {error}"
         return ""
+
+    def web_opened(self, mission: str) -> bool:
+        """Recherche web ouverte par l'administrateur et par un mainteneur de la mission ; GitLab muet : non."""
+        try:
+            if not self.config["hub"]["backend"].get("web_search") or not self.known(mission):
+                return False
+            if discovery.enabled(self.config):
+                discovery.refresh(self.config, mission)
+            return recherche_web.opened(self.config, mission)
+        except (OSError, PermissionError, ValueError):
+            return False
 
     def known(self, mission: str) -> bool:
         if mission in self.config["missions"]:
@@ -1630,6 +1642,10 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         headers = {"X-Forwarded-Proto": urlparse(self.hub.url).scheme, "X-Forwarded-Host": self.headers.get("Host", ""),
                    # rôle posé par le hub seul (celui du navigateur est retiré par relay.forward), vérifié par la porte
                    relecteurs.ROLE_HEADER: relecteurs.READER if reader else relecteurs.OWNER}
+        # Recherche web : choix de la mission relu maintenant (un topic retiré la coupe). L'en-tête part toujours, à 0
+        # ailleurs : celui du navigateur ne passe jamais, quelle que soit l'écriture du chemin.
+        opened = self.path.startswith(recherche_web.API) and not reader and self.hub.web_opened(record["mission"])
+        headers[recherche_web.HEADER] = "1" if opened else "0"
         if target.get("password"):
             headers["Authorization"] = "Basic " + base64.b64encode(f"opencode:{target['password']}".encode()).decode()
         if target.get("key"):
@@ -1723,7 +1739,7 @@ def check(config: dict, base: Path) -> list[str]:
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
-    errors += egress.problems(config)[0]
+    errors += egress.problems(config)[0] + recherche_web.problems(config)
     return errors
 
 

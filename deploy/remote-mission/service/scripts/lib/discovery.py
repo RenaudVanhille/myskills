@@ -15,6 +15,7 @@ from urllib.parse import quote, urlparse
 import access
 import couches
 import egress
+import recherche_web
 
 _cache: dict[str, tuple[float, list]] = {}
 _lock = threading.Lock()
@@ -42,6 +43,7 @@ def entry(config: dict, project: dict) -> dict:
              "project": project["path_with_namespace"], "title": project.get("name") or project["path_with_namespace"],
              "layer": couches.of_topics(config, project.get("topics") or project.get("tag_list") or []),
              "egress": egress.of_topics(config, project.get("topics") or project.get("tag_list") or []),
+             "web_search": recherche_web.TOPIC in (project.get("topics") or project.get("tag_list") or []),
              "_seen": time.monotonic()}
     if project.get("default_branch"):
         found["base"] = project["default_branch"]

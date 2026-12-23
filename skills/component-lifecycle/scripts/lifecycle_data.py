@@ -18,6 +18,7 @@ import argparse
 import datetime
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -68,21 +69,31 @@ def records(source: Path):
 
 
 def index(root: Path, ecosystem: str, source: Path) -> int:
-    """Remplace les avis de l'écosystème en une transaction : une lecture interrompue garde l'ancienne base."""
-    rows = [(ecosystem, package, json.dumps(entry, ensure_ascii=False)) for record in records(source)
-            for package, entry in compact(record, ecosystem)]
-    if not rows:
-        raise ValueError("aucun avis lu")
-    base = sqlite3.connect(root / DATABASE)
-    try:
-        with base:
-            base.execute("CREATE TABLE IF NOT EXISTS avis (ecosystem TEXT, package TEXT, data TEXT)")
-            base.execute("CREATE INDEX IF NOT EXISTS cle ON avis (ecosystem, package)")
-            base.execute("DELETE FROM avis WHERE ecosystem = ?", (ecosystem,))
-            base.executemany("INSERT INTO avis VALUES (?, ?, ?)", rows)
-    finally:
-        base.close()
-    return len(rows)
+    """Remplace les avis de l'écosystème dans une copie de la base, posée d'un coup : une lecture interrompue garde
+    l'ancienne, et un lecteur (dossier partagé avec les sessions à distance) n'en voit jamais une à moitié écrite."""
+    rows = ((ecosystem, package, json.dumps(entry, ensure_ascii=False)) for record in records(source)
+            for package, entry in compact(record, ecosystem))
+    ready = root / (DATABASE + ".tmp")
+    with tempfile.TemporaryDirectory() as folder:  # SQLite travaille sur le disque local, jamais dans le partage
+        copy = Path(folder) / DATABASE
+        if (root / DATABASE).exists():
+            shutil.copyfile(root / DATABASE, copy)
+        base = sqlite3.connect(copy)
+        try:
+            with base:
+                base.execute("CREATE TABLE IF NOT EXISTS avis (ecosystem TEXT, package TEXT, data TEXT)")
+                base.execute("CREATE INDEX IF NOT EXISTS cle ON avis (ecosystem, package)")
+                base.execute("DELETE FROM avis WHERE ecosystem = ?", (ecosystem,))
+                base.executemany("INSERT INTO avis VALUES (?, ?, ?)", rows)
+            count = base.execute("SELECT count(*) FROM avis WHERE ecosystem = ?", (ecosystem,)).fetchone()[0]
+            if not count:
+                raise ValueError("aucun avis lu")
+            base.execute("VACUUM")  # place des avis remplacés rendue
+        finally:
+            base.close()
+        shutil.copyfile(copy, ready)
+    os.replace(ready, root / DATABASE)
+    return count
 
 
 def save_products(root: Path, source: Path) -> int:

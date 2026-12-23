@@ -1,0 +1,13 @@
+{{- if .Values.sessions.components.enabled }}
+# Bases publiques de composants : écrites par le CronJob, lues par toutes les sessions (ReadWriteMany).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "myskills.name" . }}-composants
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: {{ required "sessions.components.storageClass : classe de stockage ReadWriteMany attendue (AKS : azurefile-csi)" .Values.sessions.components.storageClass }}
+  resources:
+    requests: {storage: {{ .Values.sessions.components.size }}}
+{{- end }}

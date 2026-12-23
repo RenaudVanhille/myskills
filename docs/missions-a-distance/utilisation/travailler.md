@@ -27,11 +27,12 @@ Cliquez sur un fichier du panneau de droite pour le lire : Markdown, tableaux et
 en forme. Le panneau se met à jour quand l'agent ou un dépôt ajoute un fichier.
 
 Ce que l'espace ne permet pas, volontairement : modifier un fichier à la main, ouvrir un terminal, lancer
-des commandes, aller sur le web ou sortir de la mission. Ces protections gardent le contenu de la mission
+des commandes, laisser l'agent aller sur le web ou sortir de la mission. Ces protections gardent le contenu de la mission
 dans l'espace et dans GitLab. Pour une retouche manuelle, modifiez le fichier dans GitLab ou sur votre
 poste : votre session reprendra la modification au prochain envoi.
 
-Trois boutons sont ajoutés en haut à droite : **Photos**, **Déposer** et **Déconnecter**, décrits plus bas.
+Trois boutons sont ajoutés en haut à droite : **Photos**, **Déposer** et **Déconnecter**, décrits plus bas. Un
+quatrième, **Recherche web**, apparaît si elle est ouverte pour la mission.
 
 ## Lire les fichiers de la mission
 
@@ -65,6 +66,20 @@ même nom n'est jamais remplacé : renommez la nouvelle version.
 
 Après le dépôt, la page donne la phrase à écrire à l'agent (par exemple « J'ai déposé
 documents/reglement-sinistres.pdf ») : il convertit le document et vous dit s'il change quelque chose.
+
+## Chercher des progiciels sur le web
+
+L'agent n'a jamais accès au web. Quand vous lui demandez de comparer des logiciels du marché, il prépare une fiche
+de recherche générique ; vous la relisez et l'envoyez vous-même :
+
+1. Cliquez sur **Recherche web** : la page montre le texte exact qui va sortir, et rien d'autre ne part.
+2. Vérifiez qu'aucun mot ne désigne le client ou son projet. Un mot présent aussi dans le nom de la mission est
+   signalé : confirmez qu'il est neutre, ou demandez à l'agent de reprendre la fiche.
+3. **Lancer la recherche** : quelques minutes au plus. L'agent reçoit la liste des produits et continue ; s'il
+   travaillait déjà, la page vous donne la phrase à lui écrire.
+
+Les produits trouvés viennent du web : relisez les sources avant de les citer. Le nombre de recherches par session
+est limité. Sans le bouton, demandez à un mainteneur de la mission de l'ouvrir.
 
 ## Photos d'étape
 

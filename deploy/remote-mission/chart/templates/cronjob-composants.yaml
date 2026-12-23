@@ -1,0 +1,52 @@
+{{- if .Values.sessions.components.enabled }}
+# Bases publiques de composants (lifecycle_data.py, image du hub) : bases entières téléchargées hors des sessions, sans
+# rien savoir des missions. Aucun Secret, aucun accès au cluster ; une base n'est remplacée qu'une fois complète.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "myskills.name" . }}-composants
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.sessions.components.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels: {app: myskills-composants, app.kubernetes.io/instance: {{ .Release.Name }}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: composants
+              image: {{ include "myskills.hubImage" . }}
+              imagePullPolicy: {{ .Values.hubImage.pullPolicy }}
+              command: ["python", "/opt/myskills/skills/component-lifecycle/scripts/lifecycle_data.py",
+                        "--data", "/bases", "--ecosystems", {{ join "," .Values.sessions.components.ecosystems | quote }}]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources: {{- toYaml .Values.sessions.components.resources | nindent 16 }}
+              volumeMounts:
+                - {name: bases, mountPath: /bases}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: bases
+              persistentVolumeClaim: {claimName: {{ include "myskills.name" . }}-composants}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

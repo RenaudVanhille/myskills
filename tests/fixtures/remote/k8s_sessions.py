@@ -236,6 +236,20 @@ def main() -> int:
            and {"SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"} <= {e["name"] for e in spec["containers"][1]["env"]}
            and spec["initContainers"][0]["securityContext"].get("runAsUser") == 10002)
     expect("DNS coupé sans hostAliases demandé", "dnsPolicy" not in spec and "hostAliases" not in spec)
+    # Recherche web et bases de composants : réglage à la porte seule, bases en lecture seule chez l'agent seul.
+    more = json.loads(json.dumps(CONFIG))
+    more["hub"]["backend"].update(web_search={"model": "claude-sonnet-5-5"}, components_claim="myskills-composants")
+    expect(f"recherche web ou bases refusées : {hub_server.check(more, OUT)}", hub_server.check(more, OUT) == [])
+    items = dict((k, v) for k, v in hub_server.Hub(more, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1)
+                 if k == "deployments")
+    spec = items["deployments"]["spec"]["template"]["spec"]
+    gate, agent = ({"env": {e["name"]: e.get("value") for e in c.get("env", [])},
+                    "mounts": {m["mountPath"]: m.get("readOnly") for m in c["volumeMounts"]}} for c in spec["containers"])
+    expect("réglage de la recherche absent de la porte ou donné à l'agent", "WEB_SEARCH" not in agent["env"]
+           and json.loads(gate["env"].get("WEB_SEARCH", "{}")) == {"model": "claude-sonnet-5-5"})
+    expect("bases de composants non montées en lecture seule chez l'agent", agent["mounts"].get(k8s_sessions.COMPONENTS) is True
+           and k8s_sessions.COMPONENTS not in gate["mounts"] and gate["env"].get("MYSKILLS_LIFECYCLE") == k8s_sessions.COMPONENTS
+           and {"name": "composants", "persistentVolumeClaim": {"claimName": "myskills-composants", "readOnly": True}} in spec["volumes"])
     # Sessions sans DNS : adresses de GitLab et des modèles dans /etc/hosts du pod.
     quiet = json.loads(json.dumps(CONFIG))
     quiet["hub"]["backend"]["host_aliases"] = [{"ip": "10.0.0.10", "hostnames": ["gitlab.exemple.local"]}]

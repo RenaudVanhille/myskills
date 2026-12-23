@@ -54,7 +54,8 @@ envoi ouvre une demande de fusion. Les mainteneurs fusionnent dans GitLab.
 
 **L'agent peut-il envoyer mon travail ou aller sur Internet ?** Non. L'agent ne publie rien dans GitLab
 (seul votre envoi le fait, avec votre accès), n'a ni terminal ni accès web, et ne voit pas les clés du
-modèle.
+modèle. Une recherche de progiciels peut partir sur le web, mais seulement avec le texte que vous avez relu et
+envoyé (voir [Chercher des progiciels](travailler.md#chercher-des-progiciels-sur-le-web)).
 
 **J'ai perdu le fil de la conversation.** Le journal (`journal.md`) et l'accueil disent où en est chaque
 parcours. Demandez à l'agent « fais le point ».
