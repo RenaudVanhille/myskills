@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import avancement
+import commentaires
 
 HELPER = '!f() { echo username=oauth2; echo "password=$MYSKILLS_TOKEN"; }; f'
 
@@ -254,7 +255,8 @@ class Repo:
             return {"ready": True, "published": not dirty and count == 0, "unpublished": count + (1 if dirty else 0),
                     "dirty": dirty, "branch": self.target, "rescue": self.target != self.branch,
                     "last_publish": int(last) if last.isdigit() else None, "error": self.last_error or None,
-                    "progress": self.progress(), "merge_request": self.merge_request()}
+                    "progress": self.progress(), "merge_request": self.merge_request(),
+                    "comments": commentaires.pending(self.state)}
 
     def ephemeral_status(self, dirty: bool) -> dict:
         """Mission éphémère : « published » dit que tout le travail a été téléchargé, « unpublished » ce qui manque."""

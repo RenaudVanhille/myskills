@@ -98,6 +98,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
 import arbre  # noqa: E402
+import commentaires  # noqa: E402
 import demarrage  # noqa: E402
 import couches  # noqa: E402
 import creation  # noqa: E402
@@ -244,6 +245,10 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(200, {**state, "busy": bool(state["ready"]) and self.agent_busy(unknown=False)})
         if self.path.startswith("/_gate/synchro?h=") and self.command == "POST":
             return self.synchro()
+        if self.path == "/_gate/commentaires" and self.command == "GET":
+            return self.json(200, {**self.repo.status(), "listed": commentaires.listing(self.repo.state)})
+        if self.path.startswith("/_gate/commentaires?h=") and self.command == "POST":
+            return self.comments()
         if self.path.startswith("/_gate/conversation?h=") and self.command == "POST":
             return self.new_chat()
         if self.path.startswith("/_gate/"):
@@ -589,6 +594,51 @@ class Gate(BaseHTTPRequestHandler):
             self.json(400, {"error": "empreinte du corps invalide"})
             return None
         return body
+
+    def comments(self) -> None:
+        """Commentaires des relecteurs : ajoutés pour l'un d'eux, transmis à l'agent ou écartés pour le propriétaire (le
+        hub a vérifié qui demande)."""
+        body = self.signed_body()
+        if body is None:
+            return None
+        state, problem = self.repo.state, ""
+        try:
+            data = json.loads(body)
+            action = data["action"]
+            if not self.repo.ready.is_set():
+                problem = "session pas encore prête"
+            elif action == "ajouter":
+                commentaires.add(state, str(data["user"]), str(data["text"]))
+                log("commentaire", relecteur=str(data["user"])[:80])
+            elif action == "ecarter":
+                commentaires.close(state, [c["id"] for c in commentaires.chosen(state, data.get("ids"))], commentaires.DROPPED)
+            elif action == "transmettre":
+                problem = self.pass_on(commentaires.chosen(state, data.get("ids")))
+            else:
+                return self.json(400, {"error": "action inconnue"})
+        except ValueError as error:
+            problem = str(error)[:200]
+        except (KeyError, TypeError, OSError) as error:
+            problem = f"commentaires illisibles ({type(error).__name__})"
+        return self.json(503 if problem else 200, {**self.repo.status(), "done": not problem, "problem": problem or None})
+
+    def pass_on(self, items: list[dict]) -> str:
+        """Commentaires envoyés à l'agent dans la dernière conversation ; problème, vide si tout va bien."""
+        if not items:
+            return "aucun commentaire à transmettre"
+        chat = self.last_chat()
+        if not chat or self.agent_busy():
+            return "l’agent travaille : attendez la fin de sa réponse" if chat else "aucune conversation avec l’agent"
+        try:
+            code, _ = opencode_call(int(self.upstream.rsplit(":", 1)[1]), self.auth, "POST", f"/api/session/{chat}/prompt",
+                                    {"text": commentaires.message(items)})
+        except (OSError, ValueError):
+            code = 0
+        if code != 200:
+            return "message refusé par l’agent"
+        commentaires.close(self.repo.state, [c["id"] for c in items], commentaires.SENT)
+        log("commentaires_transmis", nombre=len(items))
+        return ""
 
     def new_chat(self) -> None:
         """Conversation neuve demandée par le propriétaire depuis le hub (suite d'une mission) : titre et premier message."""

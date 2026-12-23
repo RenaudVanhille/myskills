@@ -17,9 +17,16 @@ Le relecteur trouve la session sous **À relire** sur son accueil et clique sur 
 
 Il voit la conversation en texte, rechargée toutes les 15 secondes, et les fichiers de la mission
 (**Fichiers de la mission**), avec les livrables validés. Il ne voit ni l'interface de l'agent, ni les
-photos, et ne peut rien modifier. Son passage ne retarde pas la mise en pause de la session.
+photos, et ne peut rien modifier. Son passage ne retarde pas la mise en pause de la session ;
+un commentaire la réveille si elle est en pause.
 
 ![Conversation vue par un relecteur](captures/26-relecteur-conversation.png)
+
+### Commenter une session
+
+Le relecteur clique sur **Commenter**, sous **À relire**, et écrit ses remarques. La carte du propriétaire annonce les
+commentaires à lire. Il choisit pour chacun : **Transmettre à l'agent** l'envoie dans la conversation, **Écarter** le met
+de côté. L'agent ne voit que les commentaires transmis, et propose avant de modifier.
 
 ## Qui peut faire quoi
 
