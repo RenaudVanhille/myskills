@@ -5,7 +5,7 @@ normale. Cookie de session renouvelé passé la moitié de sa durée, tant que l
 tiennent. Jeton GitLab renouvelé avant sa fin, une seule fois pour des requêtes simultanées ; GitLab
 injoignable : connexion gardée jusqu'à la fin du jeton ; renouvellement refusé : reconnexion. Droit rendu :
 session rouverte. Notifications : activité de mes sessions seules, sans usage compté ni réveil. Démarrage bloqué : raison sur la page d'attente. Réveil : image et réglages actuels, dépôt,
-branche de départ et jetons de sortie gardés.
+branche de départ et jetons de sortie gardés. Redémarrage du hub : connexions reprises, état chiffré.
 
 Usage : python tenue_session.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -14,6 +14,7 @@ import copy
 import http.client
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -291,6 +292,67 @@ def check_kube() -> None:
     expect("page d'attente sans la raison du blocage", "Toutes les places sont prises" in waiting())
 
 
+def check_restart(settings: dict) -> None:
+    """Redémarrage du hub : connexions, ticket, démarrage et droits retirés repris ; rien de lisible sur le disque."""
+    base = OUT / "redemarrage"
+    first = hub_server.Hub(settings, base)
+    first.recall()
+    first.oauth.changed = first.keep
+    first.oauth.logins = {"l1": login(id="l1"), "l2": login(id="l2"), "vieux": login(exp=time.time() - 5)}
+    ticket = first.ticket(SID, {"user": "alice", "id": "l1"})
+    first.kickoffs[SID], first.seen[SID] = {"title": "Mission secrète"}, time.time()
+    first.revoked.add("b" * 32)
+    first.keep()
+    path = first.memory.path
+    raw = path.read_text("utf-8")
+    expect("état lisible sur le disque", not any(word in raw for word in ("jeton-0", "suite-0", "alice", "secrète")))
+    expect(f"état ouvert à d'autres comptes ({path.stat().st_mode & 0o777:o})", path.stat().st_mode & 0o077 == 0)
+    first.oauth.forget("l2")  # déconnexion : gardée tout de suite, pas au prochain passage
+
+    second = hub_server.Hub(settings, base)
+    second.recall()
+    expect(f"connexions après redémarrage : {sorted(second.oauth.logins)}", sorted(second.oauth.logins) == ["l1"]
+           and second.oauth.get("l1")["token"] == "jeton-0")
+    expect("ticket perdu ou rejoué", second.take_ticket(ticket, SID)[0] == "alice" and second.take_ticket(ticket, SID)[0] is None)
+    expect("démarrage, usage ou retrait oubliés", second.kickoffs[SID]["title"] == "Mission secrète" and time.time() - second.seen[SID] < 120
+           and "b" * 32 in second.revoked)
+
+    path.write_text(raw[:-3] + "abc", encoding="utf-8")
+    changed = hub_server.Hub(settings, base)
+    changed.recall()
+    expect("état modifié accepté", not changed.oauth.logins)
+    path.write_text(raw, encoding="utf-8")
+    os.environ["HUB_SECRET"] = "x" * 40
+    other = hub_server.Hub(settings, base)
+    os.environ["HUB_SECRET"] = "h" * 40
+    other.recall()
+    expect("état lu avec une autre clé", not other.oauth.logins)
+
+    memory_only = copy.deepcopy(settings)
+    memory_only["hub"]["keep_logins"] = False
+    hub = hub_server.Hub(memory_only, base)
+    hub.recall()
+    expect("keep_logins à false : connexions reprises", not hub.oauth.logins and hub.kickoffs)
+    hub.oauth.logins = {"l1": login()}
+    expect("keep_logins à false : jeton gardé", not {"logins", "tickets", "states"} & set(hub.snapshot()))
+
+    done = threading.Event()
+    hub.operations.start("k", "publier", "alice", ["x"], lambda op: done.wait(0.5))
+    expect("arrêt sans attendre l'action en cours", hub.operations.drain(5) == 0)
+    hub.operations.start("k2", "publier", "alice", ["x"], lambda op: done.wait(3))
+    expect("arrêt bloqué par une action sans fin", hub.operations.drain(0.3) == 1)
+    done.set()
+
+    (base / "hub.json").write_text(json.dumps(settings), encoding="utf-8")
+    process = subprocess.Popen([sys.executable, str(SCRIPTS / "hub_server.py"), "serve", "--config", str(base / "hub.json"), "--port", "0"],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    while "listening" not in (process.stderr.readline() or "listening"):
+        pass
+    process.terminate()
+    _, log = process.communicate(timeout=30)
+    expect(f"arrêt propre : code {process.returncode}, {log[-300:]}", process.returncode == 0 and "hub_arrete" in log)
+
+
 def first_layer() -> dict:
     return hub_server.couches.configured({})["myskills"]
 
@@ -302,6 +364,7 @@ def main() -> int:
     check_activity(hub)
     check_sleep(hub)
     check_kube()
+    check_restart(config(serve(GitLab), serve(Interface)))
     print(json.dumps({"errors": errors, "warnings": []}, ensure_ascii=False))
     return 1 if errors else 0
 

@@ -5,7 +5,7 @@ metadata:
   name: {{ include "myskills.name" . }}
   labels: {{- include "myskills.labels" . | nindent 4 }}
 spec:
-  replicas: 1   # connexions et tickets en mémoire ; les sessions vivent à part et sont retrouvées par leurs étiquettes
+  replicas: 1   # état gardé dans le volume du hub (lib/memoire.py) ; les sessions vivent à part et sont retrouvées par leurs étiquettes
   strategy: {type: Recreate}
   selector:
     matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
@@ -22,6 +22,7 @@ spec:
     spec:
       serviceAccountName: {{ include "myskills.name" . }}
       enableServiceLinks: false
+      terminationGracePeriodSeconds: 60   # actions en cours finies avant l'arrêt (DRAIN_SECONDS)
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}

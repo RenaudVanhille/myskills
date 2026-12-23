@@ -105,6 +105,7 @@ import oauth  # noqa: E402
 import creation  # noqa: E402
 import relay  # noqa: E402
 import recherche_web  # noqa: E402
+import memoire  # noqa: E402
 import passations  # noqa: E402
 import relecteurs  # noqa: E402
 import discovery  # noqa: E402
@@ -121,6 +122,7 @@ MAX_FORM = 10_000
 TICKET_SECONDS = 60
 MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (secondes)
 ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
+DRAIN_SECONDS = 45  # arrêt du hub : délai laissé aux actions en cours (terminationGracePeriodSeconds du chart : 60)
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
 REVEIL, CONVERSATION, COMMENTAIRE = "Démarrage de la session", "Ouverture de la conversation", "Envoi des commentaires"
@@ -172,6 +174,7 @@ class Hub:
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.readers = relecteurs.Store(base / config.get("workdir", "clones") / "_hub_relecteurs.json")
         self.passations = passations.Store(base / config.get("workdir", "clones") / "_hub_passations.json")
+        self.memory = memoire.Memory(base / config.get("workdir", "clones") / "_hub_etat", self.signer.token("etat-hub", ""), audit)
         self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
         self.renewals: dict[str, float] = {}  # session et utilisateur -> dernier essai de renouvellement du cookie
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
@@ -188,6 +191,40 @@ class Hub:
         self.oauth = oauth.GitLabLogin(self.hub, self.url, self.api, audit)  # connexions et jetons OAuth des utilisateurs
 
     # -- URL et cookies -------------------------------------------------------------------------
+    def snapshot(self) -> dict:
+        """État à garder (lib/memoire.py) ; keep_logins à false : ni connexion, ni ticket."""
+        now = time.time()
+        with self.lock:
+            kept = {"kickoffs": dict(self.kickoffs), "revoked": sorted(self.revoked),
+                    "seen": {k: int(t // 60 * 60) for k, t in self.seen.items()}}  # à la minute : peu d'écritures
+            tickets = {k: v for k, v in self.tickets.items() if v["exp"] > now}
+        return {**kept, "tickets": tickets, **self.oauth.kept()} if self.hub.get("keep_logins", True) else kept
+
+    def keep(self) -> None:
+        self.memory.write(self.snapshot())
+
+    def recall(self) -> None:
+        """État du hub précédent repris au démarrage ; illisible ou absent : état vide."""
+        data = self.memory.read()
+        if not data:
+            return
+        now = time.time()
+        try:
+            kept = ({str(k): dict(v) for k, v in (data.get("kickoffs") or {}).items()}, set(data.get("revoked") or []),
+                    {str(k): float(v) for k, v in (data.get("seen") or {}).items()},
+                    {k: v for k, v in (data.get("tickets") or {}).items() if v["exp"] > now})
+            if self.hub.get("keep_logins", True):
+                self.oauth.restore(data)
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            return audit("etat_illisible", erreur=type(error).__name__)
+        with self.lock:
+            self.kickoffs, self.revoked, self.seen, self.tickets = kept
+        audit("etat_repris", connexions=len(self.oauth.logins))
+
+    def keeper(self, stop: threading.Event) -> None:
+        while not stop.wait(memoire.EVERY_SECONDS):
+            self.keep()
+
     def session_url(self, sid: str) -> str:
         scheme = urlparse(self.url).scheme
         port = urlparse(self.url).port
@@ -2472,13 +2509,20 @@ def main() -> int:
     server = ThreadingHTTPServer((args.host or "127.0.0.1", args.port), handler)
     server.daemon_threads = True
     stop = threading.Event()
+    hub.recall()
+    hub.oauth.changed = hub.keep
     threading.Thread(target=hub.sweeper, args=(stop,), daemon=True).start()
+    threading.Thread(target=hub.keeper, args=(stop,), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
     print(json.dumps({"listening": f"http://{args.host or '127.0.0.1'}:{server.server_port}"}), file=sys.stderr, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    server.server_close()
+    left = hub.operations.drain(DRAIN_SECONDS)
+    hub.keep()
+    audit("hub_arrete", actions_coupees=left)
     print(json.dumps(report("serve", url=config["hub"]["url"], sessions=len(hub.backend.all())), ensure_ascii=False))
     return 0
 

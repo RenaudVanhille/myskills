@@ -607,6 +607,10 @@
                   "minimum": 1,
                   "description": "Contrôle périodique (défaut : 10 min) : droits GitLab des propriétaires (entrée coupée si le droit d'écriture est retiré) et sessions expirées."
                 },
+                "keep_logins": {
+                  "type": "boolean",
+                  "description": "Garde les connexions GitLab, chiffrées avec une clé dérivée de HUB_SECRET, dans workdir : personne ne se reconnecte après un redémarrage du hub (défaut : true ; false : jetons en mémoire seulement)."
+                },
                 "admins": {
                   "type": "array",
                   "items": {

@@ -75,6 +75,7 @@ class GitLabLogin:
         self.gitlab = hub["gitlab"]["url"].rstrip("/")
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
+        self.changed = lambda: None  # connexion ouverte, renouvelée ou fermée : état du hub à garder (lib/memoire.py)
         self.lock = threading.Lock()
         self.renewing = threading.Lock()  # un renouvellement à la fois : un refresh_token ne sert qu'une fois
 
@@ -133,6 +134,7 @@ class GitLabLogin:
                                   "token": token, "refresh": renewal, "token_exp": token_exp,
                                   # sans refresh_token, la connexion ne dure pas plus que le jeton
                                   "exp": now + hours if renewal else min(now + hours, token_exp - REFRESH_BEFORE)}
+        self.changed()
         self.audit("connexion", user=user["username"].lower())
         return login, ""
 
@@ -151,6 +153,7 @@ class GitLabLogin:
             with self.renewing:
                 if due() and time.time() >= login.get("retry", 0):  # pas déjà fait par une autre requête
                     self._renew(login)
+                    self.changed()
         return login if login["exp"] >= time.time() and login.get("token_exp", login["exp"]) > time.time() else None
 
     def _renew(self, login: dict) -> None:
@@ -188,6 +191,20 @@ class GitLabLogin:
         """Déconnexion : la connexion et son jeton oubliés."""
         with self.lock:
             self.logins.pop(login_id, None)
+        self.changed()
+
+    def kept(self) -> dict:
+        """Connexions et demandes en cours, à garder d'un redémarrage à l'autre."""
+        now = time.time()
+        with self.lock:
+            return {name: {k: dict(v) for k, v in items.items() if v["exp"] > now}
+                    for name, items in (("logins", self.logins), ("states", self.states))}
+
+    def restore(self, data: dict) -> None:
+        now = time.time()
+        valid = lambda name: {k: v for k, v in (data.get(name) or {}).items() if v["exp"] > now}  # noqa: E731
+        with self.lock:
+            self.logins, self.states = valid("logins"), valid("states")
 
     def gitlab_get(self, path: str, token: str):
         request = urllib.request.Request(self.api + path, headers={"Authorization": f"Bearer {token}",
