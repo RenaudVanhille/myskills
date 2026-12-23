@@ -4,7 +4,7 @@
 # ///
 """Pipeline GitLab des missions à distance (deploy/remote-mission/.gitlab-ci.yml, ci/kaniko.sh, ci/aks.sh), sans
 GitLab ni Azure : kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destination par registre,
-cache, empreinte exportée en dotenv, couche inconnue et échec refusés) ; aks.sh contre un Entra ID et un ARM simulés
+cache, empreinte exportée en dotenv, couche inconnue et échec refusés) ; analyse.sh avec un Grype simulé (seuil, rapports) ; aks.sh contre un Entra ID et un ARM simulés
 (federated token échangé, arrêt puis attente de l'état, cluster déjà arrêté, échange refusé, variable manquante) ;
 socle.sh avec helm, kubectl et wget simulés (chart vérifié par empreinte, adresse fixe et liste blanche du contrôleur
 d'Ingress, émetteur DNS-01 par workload identity, plage invalide et chart altéré refusés), images du socle épinglées ;
@@ -36,6 +36,7 @@ SKILLS = Path(sys.argv[1]).resolve()
 REMOTE = SKILLS.parent / "deploy" / "remote-mission"
 PIPELINE = REMOTE / ".gitlab-ci.yml"
 KANIKO = REMOTE / "ci" / "kaniko.sh"
+ANALYSE = REMOTE / "ci" / "analyse.sh"
 AKS = REMOTE / "ci" / "aks.sh"
 AKS_DEPLOY = REMOTE / "ci" / "aks-deploy.sh"
 SOCLE = REMOTE / "ci" / "socle.sh"
@@ -124,6 +125,40 @@ def check_kaniko(temp: Path) -> None:
     expect("kaniko.sh : couche inconnue acceptée", code == 1 and "inconnue" in out and not calls)
     code, out, calls, dotenv = kaniko(temp, NOM="hub", DESTINATIONS=dest, IMAGE_TAG="t", ECHEC="1")
     expect("kaniko.sh : échec non signalé", code == 1 and "ÉCHEC de la construction de hub" in out and not dotenv)
+
+
+# Grype simulé : note ses arguments, écrit ses rapports et rend le code demandé.
+GRYPE = r"""#!/bin/sh
+echo "$*" > "$JOURNAL"
+for a in "$@"; do case "$a" in table=*) echo "paquet 1.0 corrigé en 1.1" > "${a#table=}" ;; cyclonedx-json=*) echo "{}" > "${a#cyclonedx-json=}" ;; esac; done
+exit "$CODE"
+"""
+
+
+def check_analyse(temp: Path) -> None:
+    stub, journal = temp / "grype", temp / "grype.txt"
+    stub.write_text(GRYPE, encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+
+    def run(**more: str) -> tuple[int, str, str]:
+        journal.write_text("", encoding="utf-8")
+        env = {"PATH": os.environ["PATH"], "GRYPE": str(stub), "JOURNAL": str(journal), "CODE": "0", "NOM": "session-bmad",
+               "REGISTRY_IMAGE": "registry.exemple/archi", "DIGEST_SESSION_BMAD": "sha256:abc", **more}
+        done = subprocess.run(["sh", str(ANALYSE)], capture_output=True, text=True, encoding="utf-8", env=env, cwd=temp)
+        return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8")
+    code, out, call = run()
+    expect(f"analyse.sh : appel ({out[-200:]} {call})", code == 0 and "registry:registry.exemple/archi/session-bmad@sha256:abc" in call
+           and "--only-fixed --fail-on critical" in call and "ci/grype.yaml" in call and (temp / "analyse" / "session-bmad.cdx.json").is_file()
+           and "corrigé en 1.1" in out)
+    code, out, _ = run(CODE="2")
+    expect("analyse.sh : vulnérabilité critique acceptée", code == 1 and "REFUS" in out)
+    code, out, _ = run(CODE="1")
+    expect("analyse.sh : analyse en échec prise pour un succès", code == 1 and "impossible" in out)
+    code, _, call = run(ANALYSE_SEUIL="aucun")
+    expect("analyse.sh : rapport seul", code == 0 and "--fail-on" not in call)
+    for more in ({"ANALYSE_SEUIL": "critique"}, {"DIGEST_SESSION_BMAD": ""}, {"NOM": "x; ls"}):
+        code, _, call = run(**more)
+        expect(f"analyse.sh : {more} accepté", code == 1 and not call)
 
 
 class Azure(BaseHTTPRequestHandler):
@@ -343,10 +378,10 @@ def check_pipeline(temp: Path) -> None:
     variables = pipeline["variables"]
     for key in ("ALPINE_IMAGE", "HELM_IMAGE", "KANIKO_IMAGE"):
         expect(f"{key} non épinglée par empreinte", re.search(r"@sha256:[0-9a-f]{64}$", variables[key]) is not None)
-    for key in ("TOFU_SHA256", "KUBECTL_SHA256", "TRAEFIK_CHART_SHA256", "CERT_MANAGER_CHART_SHA256"):
+    for key in ("TOFU_SHA256", "KUBECTL_SHA256", "GRYPE_SHA256", "TRAEFIK_CHART_SHA256", "CERT_MANAGER_CHART_SHA256"):
         expect(f"{key} : empreinte absente", re.fullmatch(r"[0-9a-f]{64}", variables[key]) is not None)
     expect("binaires : empreinte lue dans un fichier téléchargé", "SHA256SUMS" not in text and "kubectl.sha256" not in text
-           and text.count('sha256sum -c -') == 2)
+           and text.count('sha256sum -c -') == 3)
     expect("OpenTofu : fichier de verrouillage modifiable", text.count("-lockfile=readonly") == 2)
     chart = "\n".join(resolve(pipeline, jobs["verifier:chart"], "script")) if "verifier:chart" in jobs else ""
     expect("chart : rendu sans adresses de GitLab et des modèles (sessions.hostAliases ou egress.enabled), refusé par le chart",
@@ -361,6 +396,10 @@ def check_pipeline(temp: Path) -> None:
            all("-var-file=" in l for l in text.splitlines() if re.match(r"\s*-?\s*tofu (output|plan|init -lockfile=readonly -var)", l)))
     expect("Azure : timeout des jobs à id_token trop long", pipeline[".kaniko"]["timeout"] == "2h" and pipeline[".azure-tofu"]["timeout"] == "30m")
     expect("Azure : secret de compte de service", not re.search(r"CLIENT_SECRET|client_secret|AZURE_PASSWORD", text))
+    scan = jobs.get("images:analyser") or {}
+    expect("analyse : une par image, avant tout déploiement", scan.get("parallel") == jobs["images"]["parallel"] and scan.get("needs") == ["images"]
+           and all("images:analyser" in jobs[name]["needs"] for name in ("aks:deploy", "kubernetes:deploy"))
+           and scan.get("rules") == pipeline[".kaniko"]["rules"])
     kaniko_before = "\n".join(resolve(pipeline, jobs["images"], "before_script"))
     expect("images : ACR par l'assistant acr-env et le federated token", r'\"acr-env\"' in kaniko_before
            and "requis AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID" in kaniko_before and 'AZURE_FEDERATED_TOKEN="$AZURE_ID_TOKEN"' in kaniko_before)
@@ -416,6 +455,7 @@ def main() -> int:
         return 0
     with tempfile.TemporaryDirectory(prefix="myskills-ci-gitlab-") as name:
         check_kaniko(Path(name))
+        check_analyse(Path(name))
         check_aks()
         check_aks_deploy(Path(name))
         check_socle(Path(name))

@@ -1,0 +1,7 @@
+# Vulnérabilités écartées de l'analyse des images (ci/analyse.sh). Chaque entrée se relit en revue : l'identifiant, le paquet,
+# et en commentaire la raison (code non atteint...) et la date à laquelle la revoir. Exemple :
+#
+#   ignore:
+#     - vulnerability: CVE-2026-0000   # outil de compilation jamais lancé dans l'image ; à revoir le 2027-01-31
+#       package: {name: exemple}
+ignore: []

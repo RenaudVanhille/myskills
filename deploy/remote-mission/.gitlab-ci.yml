@@ -45,6 +45,9 @@ variables:
   TOFU_SHA256: ac05d9952662c7db28dd57e93f0a68018837bfdf9342384ec0987977c16a9645    # tofu_<v>_linux_amd64.tar.gz
   KUBECTL_VERSION: v1.34.2
   KUBECTL_SHA256: 9591f3d75e1581f3f7392e6ad119aab2f28ae7d6c6e083dc5d22469667f27253  # linux/amd64
+  GRYPE_VERSION: 0.124.0
+  GRYPE_SHA256: eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe    # grype_<v>_linux_amd64.tar.gz
+  ANALYSE_SEUIL: critical                # gravité qui bloque un déploiement si un correctif existe ; aucun : rapport seul
   # Socle du cluster AKS (ci/socle.sh) : charts vérifiés contre ces empreintes, images épinglées dans socle/*.yaml.
   TRAEFIK_CHART_VERSION: 43.1.0
   TRAEFIK_CHART_SHA256: 301a57a778c4ad7130dfe6bd13a5ed6c546551b9a22df45cc90a3fb206acf53f
@@ -201,7 +204,7 @@ verifier:opentofu:
   artifacts:
     reports:
       dotenv: images.env
-  rules:
+  rules: &regles-images
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "schedule"
       when: never
     - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -214,6 +217,34 @@ images:
       - NOM: [hub, session, session-bmad]   # une entrée par couche des sessions (layers/)
   script:
     - sh deploy/remote-mission/ci/kaniko.sh
+
+# Analyse de chaque image par son empreinte (ci/analyse.sh, Grype) : inventaire CycloneDX et vulnérabilités connues, gardés
+# en artefact ; un déploiement attend toutes les analyses. Exceptions : ci/grype.yaml.
+images:analyser:
+  stage: images
+  image: $ALPINE_IMAGE
+  needs: [images]
+  timeout: 45m
+  parallel:
+    matrix:
+      - NOM: [hub, session, session-bmad]   # comme images
+  script:
+    - *fonctions
+    - |
+      debut outils "Grype $GRYPE_VERSION (empreinte épinglée)" true
+      archive="/tmp/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+      wget -q -O "$archive" "https://github.com/anchore/grype/releases/download/v$GRYPE_VERSION/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+      echo "$GRYPE_SHA256  $archive" | sha256sum -c -
+      tar -xzf "$archive" -C /usr/local/bin grype
+      rm -f "$archive"
+      fin outils
+      export GRYPE_REGISTRY_AUTH_AUTHORITY="$CI_REGISTRY" GRYPE_REGISTRY_AUTH_USERNAME=gitlab-ci-token GRYPE_REGISTRY_AUTH_PASSWORD="$CI_JOB_TOKEN"
+      sh deploy/remote-mission/ci/analyse.sh
+  artifacts:
+    when: always
+    paths: [analyse/]
+    expire_in: 90 days
+  rules: *regles-images
 
 # -- AKS privé (OpenTofu) --------------------------------------------------------------------------------
 # Même identité (AZURE_CLIENT_ID). État géré par GitLab (TF_STATE_NAME, jeton du job), chiffré par OpenTofu avant
@@ -350,7 +381,7 @@ kubernetes:deploy:
   extends: .kube
   stage: deployer
   resource_group: missions-kubernetes
-  needs: [images]
+  needs: [images, "images:analyser"]
   environment:
     name: missions-kubernetes
   script:
@@ -380,7 +411,7 @@ kubernetes:deploy:
 aks:deploy:
   extends: .aks-alimentation
   stage: deployer
-  needs: [images, {job: "azure:apply", optional: true}]
+  needs: [images, "images:analyser", {job: "azure:apply", optional: true}]
   id_tokens:
     AZURE_ID_TOKEN:
       aud: api://AzureADTokenExchange
