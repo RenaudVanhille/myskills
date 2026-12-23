@@ -6,7 +6,7 @@
 #   AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_SUBSCRIPTION_ID=... AZURE_ID_TOKEN=<id_token GitLab> \
 #   AZURE_ID_TOKEN_AKS=<second id_token GitLab> AKS_RESOURCE_GROUP=rg-missions AKS_NAME=myskills-aks \
 #   HELM_VALUES=mes-valeurs.yaml REGISTRY_IMAGE=registre.azurecr.io/myskills IMAGE_TAG=main \
-#   DIGEST_HUB=sha256:... DIGEST_SESSION=sha256:... [DIGEST_SESSION_BMAD=sha256:...] sh deploy/remote-mission/ci/aks-deploy.sh
+#   DIGEST_HUB=sha256:... DIGEST_SESSION=sha256:... [DIGEST_SESSION_<COUCHE>=sha256:...] sh deploy/remote-mission/ci/aks-deploy.sh
 #
 # Deux id_token GitLab (federated token), chacun échangé une fois par l'identité fédérée de la CI : un jeton ARM
 # (appel de runCommand) et un jeton du cluster (Entra ID, application serveur AKS), avec lequel la commande s'exécute
@@ -49,12 +49,7 @@ cp -R "$ROOT/deploy/remote-mission/chart" "$TMP/ctx/chart"
 cp "$HELM_VALUES" "$TMP/ctx/valeurs.yaml"
 (cd "$TMP/ctx" && zip -qr "$TMP/ctx.zip" .)
 
-images="--set-string image.repository=$REGISTRY_IMAGE/session --set-string image.tag=$IMAGE_TAG@$DIGEST_SESSION"
-images="$images --set-string hubImage.repository=$REGISTRY_IMAGE/hub --set-string hubImage.tag=$IMAGE_TAG@$DIGEST_HUB"
-[ -z "${DIGEST_SESSION_BMAD:-}" ] || images="$images --set-string layers.bmad.image=$REGISTRY_IMAGE/session-bmad:$IMAGE_TAG@$DIGEST_SESSION_BMAD"
-for valeur in $REGISTRY_IMAGE $IMAGE_TAG $DIGEST_HUB $DIGEST_SESSION ${DIGEST_SESSION_BMAD:-}; do
-  case "$valeur" in *[!A-Za-z0-9._:/@-]*) echo "valeur d'image refusée : « $valeur »" >&2; exit 1 ;; esac
-done
+images=$(IMAGE_TAG="$IMAGE_TAG" sh "$ROOT/deploy/remote-mission/ci/images.sh") || exit 1   # hub, sessions et couches, contrôlées
 # Secrets du namespace : tirés du coffre par le hub (secretsStore) ou créés à part ; helm --wait échoue sans eux.
 commande="helm upgrade --install myskills chart -n $NS -f valeurs.yaml $images --wait --timeout 15m"
 commande="$commande && kubectl -n $NS rollout status deploy/myskills --timeout=5m"

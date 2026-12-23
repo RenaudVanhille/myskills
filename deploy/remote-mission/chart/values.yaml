@@ -266,7 +266,7 @@ sessions:
     storage: 1Ti
     memory: 94Gi       # 20 sessions x (4Gi agent + 512Mi porte) + hub et préchargement
 
-# Image des sessions préchargée sur chaque nœud (DaemonSet) : l'ouverture d'une session ne télécharge
+# Images des sessions (une par couche) préchargées sur chaque nœud (DaemonSet) : l'ouverture d'une session ne télécharge
 # pas plusieurs Go. Relancé à chaque changement de image.tag.
 prepull:
   enabled: true

@@ -147,13 +147,11 @@ sa propre image de session. Une nouvelle couche touche donc :
 | --- | --- |
 | `layers/<id>/layer.json`, `regles.md` | le manifeste et les consignes (section 2) |
 | `Dockerfile` | la cible `<id>` (section 3) |
-| `.gitlab-ci.yml` | `session-<id>` dans la matrice `NOM` du job `images` (`ci/kaniko.sh` en déduit `--target=<id>`) |
-| `.gitlab-ci.yml` (job de déploiement) et `ci/aks-deploy.sh` | la ligne `DIGEST_SESSION_<ID>` qui passe `layers.<id>.image` à Helm, sur le modèle de `DIGEST_SESSION_BMAD`, et la variable dans la boucle de contrôle des valeurs d'image |
-| `chart/values.yaml` (ou vos valeurs, `HELM_VALUES`) | `layers.<id>: {image: ...}` ; `defaultLayer` si elle doit devenir la couche des missions sans topic |
+| `.gitlab-ci.yml` | `session-<id>` dans la liste `NOM` du job `images`, la seule : construction (`ci/kaniko.sh`), analyse et déploiement (`ci/images.sh`) en découlent |
+| `HELM_VALUES` | rien avec le pipeline, qui déclare la couche et son image ; `defaultLayer` si elle doit devenir la couche des missions sans topic |
 | `dev/compose.yaml` | un service `session-<id>` (`target: <id>`, sa mission, ses deux volumes) et la dépendance du hub |
 | `dev/hub.json` | une mission de démonstration (`"layer": "<id>"`) et `layers.<id>.upstream` |
 | `dev/session_demarrer.sh` | le dépôt de démonstration de la couche, si son squelette diffère |
-| `dev/k8s/values.yaml`, `dev/k8s/demarrer.sh` | l'image `myskills/session-<id>:dev` et sa construction |
 | `README.md` (remote-mission) | une ligne dans le tableau « Couches des sessions » |
 
 Dans `hub.json` (ou le chart), une couche peut aussi recevoir `session_env` : des variables propres à
@@ -161,14 +159,14 @@ ses sessions.
 
 ## 5. Tester
 
-1. **Manifeste** : `uv run tests/run.py --only mission-distance-hub-interface` contrôle déjà chaque dossier
+1. **Liste et image** : une couche sans cible dans le `Dockerfile` ou absente de la liste du pipeline fait échouer
+   `uv run tests/run.py --only mission-distance-couches,mission-distance-ci-gitlab`.
+2. **Manifeste** : `uv run tests/run.py --only mission-distance-hub-interface` contrôle déjà chaque dossier
    de `layers/` (icônes connues, cartes cohérentes avec les natures, suites hors des natures).
-2. **Comportement** : ajouter les contrôles propres à la couche dans `tests/fixtures/remote/couches.py`
+3. **Comportement** : ajouter les contrôles propres à la couche dans `tests/fixtures/remote/couches.py`
    (comme ceux de `bmad`) : démarrage, règles shell, skills refusés, skills copiés ou projet type posé et
    commité sans écraser la mission, squelette, image dans le Deployment. Le cas `mission-distance-couches`
    les lance.
-3. **CI** : si la matrice change, mettre à jour l'attendu de `tests/fixtures/remote/ci_gitlab.py`
-   (cas `mission-distance-ci-gitlab`).
 4. **Toute la suite** : `uv run tests/run.py` sans échec avant la PR.
 5. **De bout en bout**, si vous avez Docker ou Podman : `docker compose up --build session-<id> hub` dans
    `dev/` (ou `dev/k8s/demarrer.sh`), créer une mission de la nouvelle méthode, vérifier le premier
@@ -179,10 +177,9 @@ ses sessions.
 ## 6. Déployer
 
 - La PR fusionnée, le pipeline construit `session-<id>` ; le déploiement passe son image à Helm.
-- Le hub doit être **redéployé** pour proposer la couche (les manifestes sont dans son image). Avec une
-  seule réplique, chacun se reconnecte après le redémarrage ; les sessions en cours continuent.
-- Le DaemonSet `prepull` ne précharge que l'image de la couche par défaut : la première session d'une
-  nouvelle couche sur un nœud attend le téléchargement de son image.
+- Le hub est **redéployé** par ce même pipeline pour proposer la couche (les manifestes sont dans son image). Les
+  connexions sont gardées et les sessions en cours continuent.
+- Le DaemonSet `prepull` précharge l'image de chaque couche sur chaque nœud.
 - Une mission prend sa couche par son topic GitLab `couche-<id>`, posé à la création. Une mission sans
   topic prend `defaultLayer`, sinon myskills.
 
@@ -191,7 +188,7 @@ ses sessions.
 - [ ] `layers/<id>/layer.json` valide, `source` épinglée, licence relue
 - [ ] `regles.md` écrit ; rien de propre à la session dans ce qui est commité dans la mission
 - [ ] cible `<id>` du `Dockerfile` hors ligne, fichiers à root, vérifications `test -f`
-- [ ] CI (matrice, `DIGEST_SESSION_<ID>`), chart, dev compose et dev Kubernetes à jour
+- [ ] liste `NOM` de la CI et dev compose à jour
 - [ ] contrôles dans `tests/fixtures/remote/couches.py`, `uv run tests/run.py` sans échec
 - [ ] tableau des couches du README à jour
 - [ ] titre de PR : `feat(remote-mission): couche <id> (...)`, vérifié par `scripts/check_commit.py`
