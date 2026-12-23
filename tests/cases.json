@@ -2027,7 +2027,8 @@
         {"copy": ["{fixtures}/ecodesign-review/option-mutualisee.result.json", "{out}/option-mutualisee.result.json"]},
         {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{out}/empreinte.json"], "exit": 0, "report": {"errors": [], "warnings": [], "best": "mutualise", "options.1.co2_kg": 187.2}},
         {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-invalide.json", "--out", "{out}/x.md"], "exit": 1, "report": {"output": null}, "report_contains": {"errors": "« oracle » non permis"}},
-        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-incoherente.json", "--out", "{out}/y.md"], "exit": 1, "report_contains": {"errors": "pays PL sans intensité carbone connue"}}
+        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-incoherente.json", "--out", "{out}/y.md"], "exit": 1, "report_contains": {"errors": "pays PL sans intensité carbone connue"}},
+        {"script": "{skills}/ecodesign-review/scripts/footprint.py", "args": ["{fixtures}/ecodesign-review/empreinte-sans-serveur.json", "--out", "{out}/z.md"], "exit": 1, "report": {"output": null}, "report_contains": {"errors": "ne décrit aucun serveur (0 vCPU)"}}
       ],
       "files": ["evaluation.md", "evaluation.csv", "empreinte.md"], "absent": ["i/invalide.md", "c/incoherent.md", "x.md", "y.md"],
       "contains": {"evaluation.md": ["95,8 % : 68 critère(s) conforme(s) sur 71 applicable(s)", "| 4.1 Le service numérique comporte-t-il uniquement"],

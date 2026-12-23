@@ -44,7 +44,7 @@ Codes de sortie : 0 déclaration écrite, ou grille écrite avec --draft ; 1 gri
 
 ### `footprint.py`
 
-Estime l'empreinte carbone annuelle de chaque option d'architecture à partir de son dimensionnement (résultat de capacity-sizing), selon la méthode de Cloud Carbon Footprint : énergie du calcul, de la mémoire, du stockage répliqué et du réseau, multipliée par le PUE de l'hébergeur, puis émissions par l'intensité carbone du pays ; par option et par poste, g CO2e pour 1 000 requêtes, option la plus sobre et écarts ; PUE, intensité ou taux d'usage propres exigent leur source. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+Estime l'empreinte carbone annuelle de chaque option d'architecture à partir de son dimensionnement (résultat de capacity-sizing), selon la méthode de Cloud Carbon Footprint : énergie du calcul, de la mémoire, du stockage répliqué et du réseau, multipliée par le PUE de l'hébergeur, puis émissions par l'intensité carbone du pays ; par option et par poste, g CO2e pour 1 000 requêtes, option la plus sobre et écarts ; PUE, intensité ou taux d'usage propres exigent leur source ; dimensionnement sans serveur (0 vCPU) refusé. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 
 ```text
 uv run scripts/footprint.py empreinte.json [--out empreinte.md] | --schema
