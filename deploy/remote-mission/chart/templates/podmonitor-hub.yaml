@@ -1,0 +1,15 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.podMonitor }}
+# Mesures du hub lues par Prometheus, sur chaque exemplaire.
+apiVersion: {{ .Values.monitoring.apiGroup }}/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "myskills.name" . }}
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {app: myskills-hub, app.kubernetes.io/instance: {{ .Release.Name }}}
+  podMetricsEndpoints:
+    - port: mesures
+      path: /metrics
+      interval: 60s
+{{- end }}

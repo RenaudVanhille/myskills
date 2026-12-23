@@ -279,3 +279,11 @@ networkPolicy:
   enabled: true
   # Contrôleur d'Ingress (entrée du hub).
   ingressNamespace: ingress-nginx
+
+# Supervision du hub : mesures Prometheus sans nom d'utilisateur ni de mission, sur le port 8781 que l'Ingress n'expose pas.
+monitoring:
+  enabled: false
+  namespace: monitoring   # celui de Prometheus, seul admis par la NetworkPolicy (Prometheus géré d'Azure : kube-system)
+  podMonitor: true
+  apiGroup: monitoring.coreos.com   # Prometheus géré d'Azure : azmonitoring.coreos.com
+  rules: false            # alertes : ressource PrometheusRule de l'opérateur Prometheus

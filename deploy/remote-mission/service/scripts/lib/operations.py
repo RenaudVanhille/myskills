@@ -83,12 +83,15 @@ class Operations:
                 op.status = DONE
             op.finished = time.time()
 
+    def running(self) -> int:
+        with self.lock:
+            return sum(1 for op in self.items.values() if not op.done)
+
     def drain(self, seconds: float) -> int:
         """Arrêt du hub : attend la fin des actions en cours ; nombre d'actions coupées au bout de seconds."""
         end = time.monotonic() + seconds
         while True:
-            with self.lock:
-                left = sum(1 for op in self.items.values() if not op.done)
+            left = self.running()
             if not left or time.monotonic() > end:
                 return left
             time.sleep(0.2)

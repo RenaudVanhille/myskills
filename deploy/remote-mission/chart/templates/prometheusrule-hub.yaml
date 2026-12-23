@@ -1,0 +1,36 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.rules }}
+# Alertes du hub (opérateur Prometheus ; Azure : les reprendre en groupes de règles, voir la doc de supervision).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "myskills.name" . }}
+  labels: {{- include "myskills.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: myskills-hub
+      rules:
+        - alert: HubMyskillsArrete
+          expr: (sum(myskills_hub_actif{namespace="{{ .Release.Namespace }}"}) or vector(0)) < 1
+          for: 3m
+          labels: {severity: critical}
+          annotations: {summary: "Aucun hub actif : les missions à distance ne répondent plus."}
+        - alert: HubMyskillsClusterIllisible
+          expr: myskills_plateforme_lisible{namespace="{{ .Release.Namespace }}"} == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations: {summary: "Le hub ne lit plus les sessions dans le cluster."}
+        - alert: HubMyskillsPlusDePlace
+          expr: myskills_places_libres{namespace="{{ .Release.Namespace }}"} < 1
+          for: 10m
+          labels: {severity: warning}
+          annotations: {summary: "Toutes les places de session sont prises."}
+        - alert: HubMyskillsControleEnPanne
+          expr: myskills_controle_age_secondes{namespace="{{ .Release.Namespace }}"} > {{ mul (int .Values.hub.sweepMinutes) 60 6 }}
+          for: 5m
+          labels: {severity: warning}
+          annotations: {summary: "Droits GitLab et sessions expirées ne sont plus contrôlés."}
+        - alert: HubMyskillsEchecs
+          expr: sum(increase(myskills_evenements_total{namespace="{{ .Release.Namespace }}",evenement=~"publication_echec|session_echec|suppression_echec|arret_echec|operation_echec|etat_non_garde"}[30m])) > 5
+          labels: {severity: warning}
+          annotations: {summary: "Échecs répétés du hub : voir son journal (publication, ouverture, arrêt, suppression)."}
+{{- end }}

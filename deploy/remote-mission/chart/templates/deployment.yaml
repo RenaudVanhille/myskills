@@ -55,7 +55,12 @@ spec:
         - name: hub
           image: {{ include "myskills.hubImage" . }}
           imagePullPolicy: {{ .Values.hubImage.pullPolicy }}
+          {{- if .Values.monitoring.enabled }}
+          args: [--metrics-port, "8781"]
+          ports: [{containerPort: 8780}, {containerPort: 8781, name: mesures}]
+          {{- else }}
           ports: [{containerPort: 8780}]
+          {{- end }}
           envFrom:
             - secretRef: {name: {{ .Values.secrets.hub }}}
             {{- if .Values.egress.enabled }}
@@ -65,6 +70,11 @@ spec:
           env:
             - {name: SSL_CERT_FILE, value: /ca/ca-bundle.crt}
           {{- end }}
+          livenessProbe:   # hub figé : redémarré après une minute et demie sans réponse
+            httpGet: {path: /sante, port: 8780, httpHeaders: [{name: Host, value: {{ .Values.hub.host | quote }}}]}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
           readinessProbe:
             httpGet: {path: /sante, port: 8780, httpHeaders: [{name: Host, value: {{ .Values.hub.host | quote }}}]}
           securityContext:

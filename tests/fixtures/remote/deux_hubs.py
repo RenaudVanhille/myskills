@@ -2,7 +2,7 @@
 
 Vrais processus : un seul actif, l'autre répond à la sonde et refuse le reste ; à l'arrêt de l'actif, le second prend le
 bail et l'étiquette que vise le Service en quelques secondes, avec l'état gardé. Bail seul : pris une fois expiré à
-l'horloge d'ici, jamais à deux (resourceVersion), rendu à l'arrêt, abandonné quand l'API ne répond plus.
+l'horloge d'ici, jamais à deux (resourceVersion), rendu à l'arrêt, abandonné quand l'API ne répond plus. Mesures Prometheus sans nom.
 
 Usage : python deux_hubs.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -10,6 +10,7 @@ Usage : python deux_hubs.py SKILLS ; rapport JSON (errors, warnings), code 1 si 
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,11 @@ LEASE = "/apis/coordination.k8s.io/v1/namespaces/m/leases/hub"
 errors: list[str] = []
 STORE: dict[str, dict] = {f"/api/v1/namespaces/m/pods/hub-{n}": {"metadata": {"name": f"hub-{n}", "labels": {"app": "myskills-hub"}}}
                           for n in "ab"}
+STORE["/apis/apps/v1/namespaces/m/deployments/s-1"] = {
+    "metadata": {"name": "s-1", "labels": {"app": "myskills-session", "myskills/sid": "a" * 32},
+                 "annotations": {"myskills/mission": "client/secrete", "myskills/owner": "alice", "myskills/created": str(int(time.time()))}},
+    "spec": {"replicas": 1}}
+STORE["/api/v1/namespaces/m/resourcequotas/q"] = {"metadata": {"name": "q"}, "status": {"hard": {"pods": "9"}, "used": {"pods": "5"}}}
 lock = threading.Lock()
 
 
@@ -149,8 +155,26 @@ def config(port: int) -> dict:
                                 "token_file": str(OUT / "jeton")}}}
 
 
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+MEASURES = {"hub-a": free_port(), "hub-b": free_port()}
+
+
+def measures(pod: str) -> str:
+    conn = http.client.HTTPConnection("127.0.0.1", MEASURES[pod], timeout=10)
+    conn.request("GET", "/metrics")
+    text = conn.getresponse().read().decode()
+    conn.close()
+    return text
+
+
 def start(pod: str) -> tuple[subprocess.Popen, int]:
-    process = subprocess.Popen([sys.executable, str(SCRIPTS / "hub_server.py"), "serve", "--config", str(OUT / "hub.json"), "--port", "0"],
+    process = subprocess.Popen([sys.executable, str(SCRIPTS / "hub_server.py"), "serve", "--config", str(OUT / "hub.json"), "--port", "0",
+                                "--metrics-port", str(MEASURES[pod])],
                                env={**os.environ, "HOSTNAME": pod}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     line = ""
     while "listening" not in line:
@@ -192,6 +216,13 @@ def check_processes(settings: dict) -> None:
         time.sleep(1)
         expect("second exemplaire : sonde ou attente", ask(port_b, "/sante") == 200 and ask(port_b, "/connexion") == 503)
         expect("connexion ouverte sur l'actif", ask(port_a, "/connexion") in (302, 303))
+        text = measures("hub-a")
+        lines = [row for row in text.splitlines() if not row.startswith("#")]
+        expect(f"mesures de l'actif : {text}", "myskills_hub_actif 1" in lines and "myskills_plateforme_lisible 1" in lines
+               and 'myskills_sessions{etat="active"} 1' in lines and "myskills_places_libres 4" in lines
+               and 'myskills_evenements_total{evenement="hub_actif"} 1' in lines)
+        expect("nom de mission ou d'utilisateur dans les mesures", "secrete" not in text and "alice" not in text)
+        expect("mesures de l'exemplaire en attente", "myskills_hub_actif 0" in measures("hub-b") and "myskills_sessions" not in measures("hub-b"))
         first.terminate()
         begun = time.monotonic()
         taken = until(lambda: active() == ["hub-b"], 15)
