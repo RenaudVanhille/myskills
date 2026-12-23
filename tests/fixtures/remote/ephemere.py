@@ -6,7 +6,7 @@ GitLab envoyé à la session ; documents joints à la création relayés à la p
 publié ; téléchargement noté, nouveau travail signalé ; suite de la mission dans une conversation neuve ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
 propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
-redémarrée ; envoi en échec sans projet laissé) ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
+redémarrée ; envoi en échec sans projet laissé) ; commentaires d'un relecteur, transmis par le propriétaire seul ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
 l'identifiant, ni traces Lens.
 
 Usage : python ephemere.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -346,12 +346,55 @@ def check_kept(hub, sid: str, post, settled, home) -> None:
         expect("jeton gardé dans l'état git", "tok-" not in Path(state, "config").read_text("utf-8"))
         expect("carte : mission encore éphémère", f"/sessions/{sid}/publier" in home() and f"/sessions/{sid}/gitlab" not in home())
         expect("second enregistrement accepté", post("alice", f"/sessions/{sid}/gitlab", titre=TITLE, groupe="archi")[0] == 403)
-        check_restart(hub, sid, bare)
+        check_restart(hub, sid, bare, post)
     finally:
         hub.known, creation.create, creation.discard = known, make, discard
 
 
-def check_restart(hub, sid: str, bare: Path) -> None:
+def check_comments(hub, sid: str, post, state: Path) -> None:
+    """Commentaires : bob (relecteur) écrit, alice (propriétaire) transmet ou écarte ; gardés par la porte, pas par le hub."""
+    path, calls = f"/sessions/{sid}/commentaires", OUT / "demarrage.txt"
+    page = lambda user: request("GET", "hub.localhost", path, f"moi={user}")
+    check, hub_server.access.check = hub_server.access.check, lambda *args, **more: None
+
+    def act(user: str, **form):
+        status = post(user, path, **form)[0]
+        op = hub.operations.of_key(f"commentaire:{sid}:{user}")
+        if op:
+            hub.operations.wait(op, 20)
+        return status, op.error if op else ""
+    try:
+        expect("commentaires ouverts sans invitation", page("bob")[0] == 404 and act("bob", action="ajouter", texte="x")[0] == 403)
+        hub.readers.add(sid, "bob")
+        expect("relecteur : champ de commentaire", b'name="texte"' in page("bob")[2] and b'name="texte"' not in page("alice")[2])
+        for text in ("Chiffrer la reprise <script>", "Hors sujet", "Revoir le coût"):
+            expect(f"commentaire refusé ({text})", act("bob", action="ajouter", texte=text) == (303, ""))
+        listed = json.loads((state / "myskills-commentaires.json").read_text("utf-8"))
+        ids = [c["id"] for c in listed]
+        body = page("alice")[2].decode()
+        expect("propriétaire : commentaires", "Chiffrer la reprise &lt;script&gt;" in body and "Transmettre les 3 nouveaux" in body)
+        expect("commentaires gardés par le hub", "Hors sujet" not in json.dumps(hub.saves, default=str) and hub.gate(
+            hub.backend.get(sid), "GET", "/_gate/etat", 10)["comments"] == 3)
+        expect("carte : commentaires à lire", "3 commentaires de relecteur" in request("GET", "hub.localhost", "/", "moi=alice")[2].decode())
+        expect("relecteur transmet lui-même", act("bob", action="transmettre", ids=ids[0])[0] == 403)
+        before = calls.read_text("utf-8")
+        expect("commentaire parti sans le propriétaire", "Chiffrer" not in before)
+        act("alice", action="ecarter", ids=ids[1])
+        calls.with_suffix(".busy").touch()
+        expect("transmis pendant que l'agent travaille", "travaille" in act("alice", action="transmettre", ids=",".join(ids))[1])
+        calls.with_suffix(".busy").unlink()
+        expect("transmission", act("alice", action="transmettre", ids=",".join(ids)) == (303, ""))
+        sent = calls.read_text("utf-8").removeprefix(before)
+        expect(f"message à l'agent : {sent}", "bob : « Chiffrer la reprise" in sent and "Revoir le coût" in sent and "Hors sujet" not in sent
+               and "avant mon accord" in sent)
+        expect("transmis deux fois", "aucun commentaire" in act("alice", action="transmettre", ids=ids[0])[1])
+        expect("états des commentaires", [c["status"] for c in json.loads((state / "myskills-commentaires.json").read_text("utf-8"))]
+               == ["transmis", "ecarte", "transmis"] and "Transmis à l’agent" in page("bob")[2].decode())
+    finally:
+        hub_server.access.check = check
+
+
+def check_restart(hub, sid: str, bare: Path, post) -> None:
     """Porte redémarrée comme celle d'une mission ordinaire, sur le même espace : reprise, puis publication."""
     port = free_port()
     env = {**{k: v for k, v in ENV.items() if k not in ("MISSION_EPHEMERAL", "MISSION_NAME")}, "MISSION_REPO": str(bare),
@@ -367,6 +410,9 @@ def check_restart(hub, sid: str, bare: Path) -> None:
             (OUT / "espace" / "mission" / "apres.md").write_text("après\n", encoding="utf-8")
             state = hub.synchro(record) or {}
             expect(f"publication après rattachement : {state.get('error')}", state.get("published"))
+            check_comments(hub, sid, post, Path(ENV["GIT_STATE"]))
+            expect("commentaires publiés", "Chiffrer" not in subprocess.run(["git", "--git-dir", str(bare), "log", "-p", "session/alice"],
+                                                                            capture_output=True, text=True, encoding="utf-8").stdout)
         finally:
             hub.backend.upstream = upstream
             gate.terminate()

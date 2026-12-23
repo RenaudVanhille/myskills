@@ -25,6 +25,7 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
+    GET  /sessions/ID/commentaires remarques des relecteurs ; POST : ajouter (relecteur), transmettre ou écarter (propriétaire)
     GET  /sessions/ID/suite     suite d'une mission (évolution, restitution) ; POST : nouvelle conversation avec l'agent
     GET  /sessions/ID/gitlab    mission éphémère à enregistrer dans GitLab (nom, groupe) ; POST : projet créé, travail
                                 envoyé, session rattachée au projet (suivi sur /operations/ID)
@@ -95,6 +96,7 @@ import budget  # noqa: E402
 import telemetrie  # noqa: E402
 import demarrage  # noqa: E402
 import backends  # noqa: E402
+import commentaires  # noqa: E402
 import couches  # noqa: E402
 import oauth  # noqa: E402
 import creation  # noqa: E402
@@ -117,7 +119,7 @@ MISSIONS_FRESH, MISSIONS_STALE = 20, 600  # cache des missions de l'accueil (sec
 ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
 PUBLICATION, VEILLE, SUPPRESSION = "Publication sur GitLab", "Mise en veille de la session", "Suppression de l’espace"
 PROJET, ENVOI, RATTACHEMENT = "Création du projet GitLab", "Envoi du travail dans GitLab", "Redémarrage de la session"
-REVEIL, CONVERSATION = "Démarrage de la session", "Ouverture de la conversation"
+REVEIL, CONVERSATION, COMMENTAIRE = "Démarrage de la session", "Ouverture de la conversation", "Envoi des commentaires"
 SORTIES, BUDGET, CREATION = "Sorties de la session", "Budget LLM de la session", "Création de l’espace de travail"
 DOCUMENTS_MAX = 20  # documents joints à la création d'une mission
 ACTIVITY_SECONDS, WATCHED_SECONDS = 4, 150  # activité des sessions relue ; onglet de session tenu pour ouvert
@@ -706,6 +708,31 @@ class Hub:
         info = record.get("ephemeral") or self.config["missions"].get(record["mission"], {})
         return self.layers.get(info.get("layer") or couches.default(self.config), {})
 
+    def comments_of(self, record: dict) -> list[dict] | None:
+        """Commentaires des relecteurs, lus dans la session sans la réveiller ni les garder ici ; None si elle dort."""
+        state = self.gate(record, "GET", "/_gate/commentaires", 10) if record.get("awake", True) else None
+        listed = state.pop("listed", None) if state else None
+        return [c for c in listed if isinstance(c, dict)] if isinstance(listed, list) else None
+
+    def comment_later(self, record: dict, by: str, action: str, notice: str, **fields) -> tuple[operations.Operation, bool]:
+        """Action sur les commentaires (ajouter, transmettre, ecarter), session réveillée s'il le faut."""
+        def work(op: operations.Operation) -> None:
+            end = time.monotonic() + 300
+            while not (self.gate(record, "GET", "/_gate/etat", 10) or {}).get("ready"):
+                if time.monotonic() > end:
+                    return op.fail("session encore en démarrage", "Réessayez dans quelques minutes.")
+                time.sleep(3)
+            op.goto(COMMENTAIRE)
+            body = json.dumps({"action": action, **fields}).encode()
+            state = self.gate(record, "POST", "/_gate/commentaires?h=" + hashlib.sha256(body).hexdigest(), 60, body)
+            if not state or not state.get("done"):
+                return op.fail((state or {}).get("problem") or (state or {}).get("error") or "session d’une version plus ancienne",
+                               "" if state else "Son propriétaire doit l’arrêter puis y entrer à nouveau.")
+            audit("commentaires", user=by, session=record["id"], action=action)
+            op.notice = notice
+        return self.operations.start(f"commentaire:{record['id']}:{by}", "commentaire", by, [REVEIL, COMMENTAIRE], work,
+                                     sid=record["id"], mission=record["mission"])
+
     def follow_later(self, record: dict, key: str, title: str, request: str) -> tuple[operations.Operation, bool]:
         """Suite d'une mission (évolution, restitution...) : conversation neuve où l'agent reçoit la demande."""
         layer = self.layer_of(record)
@@ -894,7 +921,9 @@ def slot(prefix: str, mission: str) -> str:
 
 
 VERBS = {"publier": "Publication", "arreter": "Arrêt", "supprimer": "Suppression", "quitter": "Déconnexion",
-         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement"}
+         "ouvrir": "Ouverture", "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement", "commentaire": "Envoi"}
+
+RETRY = {"enregistrer": "gitlab", "suite": "suite", "commentaire": "commentaires"}  # page à reprendre après un échec
 
 
 def notice_of(op: operations.Operation) -> dict | None:
@@ -1041,6 +1070,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.documents(url.path.split("/")[2], login_id, login, (parse_qs(url.query).get("nom") or [""])[0])
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/gitlab", url.path):
             return self.keep_page(url.path.split("/")[2], login_id, login)
+        if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/commentaires", url.path):
+            return self.comments_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and re.fullmatch(r"/sessions/[a-f0-9]{32}/suite", url.path):
             return self.follow_page(url.path.split("/")[2], login_id, login)
         if self.command == "GET" and url.path == "/missions/sorties":
@@ -1069,6 +1100,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.stop_session(parts[1], login_id, login)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "supprimer":
                 return self.delete_session(parts[1], login_id, login, form.get("confirmer") == "1")
+            if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "commentaires":
+                return self.comment(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "suite":
                 return self.start_follow(parts[1], login, form)
             if len(parts) == 3 and parts[0] == "sessions" and parts[2] == "gitlab":
@@ -1470,6 +1503,58 @@ class Handler(BaseHTTPRequestHandler):
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
         self.redirect(f"/operations/{op.id}")
 
+    def comments_page(self, sid: str, login_id: str, login: dict) -> None:
+        """Commentaires d'une session : un relecteur en ajoute, le propriétaire les transmet à l'agent ou les écarte."""
+        record = self.hub.backend.get(sid)
+        owner = bool(record) and record["owner"] == login["user"]
+        if not record or record.get("ephemeral") or not (owner and not self.hub.refusal(record, login["user"])
+                                                        or self.hub.reader_ok(record, login["user"])):
+            return self.fail("Session introuvable", "Cette session n'existe plus, ou vous n'y êtes pas invité.", 404)
+        token = f'<input type="hidden" name="csrf" value="{html.escape(self.hub.signer.token("csrf", login_id))}">'
+        act = lambda action, ids, label, kind="": (  # noqa: E731
+            f'<form method="post" action="/sessions/{sid}/commentaires">{token}<input type="hidden" name="action" value="{action}">'
+            f'<input type="hidden" name="ids" value="{html.escape(ids)}"><button class="btn small{kind}">{label}</button></form>')
+        listed = self.hub.comments_of(record)
+        marks = {commentaires.NEW: "", commentaires.SENT: "Transmis à l’agent", commentaires.DROPPED: "Écarté"}
+        rows = []
+        for c in reversed(listed or []):
+            ident = str(c.get("id") or "")
+            state = str(c.get("status") or "")
+            todo = (f'<div class="actions">{act("transmettre", ident, "Transmettre à l’agent", " primary")}{act("ecarter", ident, "Écarter")}</div>'
+                    if owner and state == commentaires.NEW else f'<div class="muted small">{marks.get(state, "")}</div>')
+            stamp = c.get("time") if isinstance(c.get("time"), int) else 0
+            rows.append(f'<article class="card"><div class="muted small">{html.escape(str(c.get("user") or "?"))} · {when(stamp)}</div>'
+                        f'<p class="comment">{html.escape(str(c.get("text") or ""))}</p>{todo}</article>')
+        new = [str(c.get("id")) for c in listed or [] if c.get("status") == commentaires.NEW]
+        whole = act("transmettre", ",".join(new), f"Transmettre les {len(new)} nouveaux", " primary") if owner and len(new) > 1 else ""
+        empty = ("La session est en pause ou démarre : ses commentaires s’affichent quand elle est active." if listed is None
+                 else "Aucun commentaire pour l’instant.")
+        write = "" if owner else (f"""<form method="post" action="/sessions/{sid}/commentaires" class="wizard-form">{token}
+<input type="hidden" name="action" value="ajouter"><fieldset class="fields"><legend>Votre commentaire</legend>
+<label for="texte" class="sr">Commentaire</label><textarea id="texte" name="texte" required maxlength="{commentaires.MAX_TEXT}" rows="4"
+ placeholder="Ex. La reprise des données n’est pas chiffrée dans le lot 2"></textarea>
+<span class="muted small">{html.escape(record["owner"])} le relit et décide de le transmettre à l’agent. Les autres relecteurs le voient aussi.</span></fieldset>
+<div class="end"><button class="btn primary">Envoyer</button></div></form>""")
+        self.html("Commentaires", f"""<main class="wizard"><div><a class="muted small" href="/">← Retour aux missions</a>
+<h1>Commentaires des relecteurs</h1><p class="muted">{html.escape(self.title_of(record, login) or record["mission"])}</p></div>
+{write}{whole}{"".join(rows) or f'<p class="muted">{empty}</p>'}</main>""", bar=self.bar(login_id, login),
+                  notices=[n for n in (notice_of(op) for op in self.hub.operations.unannounced(login["user"], ("commentaire",))) if n])
+
+    def comment(self, sid: str, login: dict, form: dict) -> None:
+        record = self.hub.backend.get(sid) if SID.match(sid or "") else None
+        action, user = form.get("action", ""), login["user"]
+        owner = bool(record) and record["owner"] == user
+        if not record or record.get("ephemeral") or not (
+                action == "ajouter" and self.hub.reader_ok(record, user)
+                or action in ("transmettre", "ecarter") and owner and not self.hub.refusal(record, user)):
+            audit("commentaire_refuse", user=user, session=sid)
+            return self.send(403, "session introuvable ou action réservée\n".encode())
+        ids = [i for i in form.get("ids", "").split(",") if i][:commentaires.MAX_COMMENTS]
+        fields = {"user": user, "text": form.get("texte", "")} if action == "ajouter" else {"ids": ids}
+        notice = {"ajouter": "Commentaire envoyé", "transmettre": "Transmis à l’agent", "ecarter": "Commentaire écarté"}[action]
+        op, _ = self.hub.comment_later(record, user, action, notice, **fields)
+        self.redirect(f"/operations/{op.id}")
+
     def follow_page(self, sid: str, login_id: str, login: dict) -> None:
         """Suites d'une mission : le choix et la demande ; l'agent vérifie ensuite que les étapes de départ sont validées."""
         record = self.own(sid, login)
@@ -1567,6 +1652,13 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
                     f'{"Reprise à la prochaine entrée" if temporary else "Envoie puis met en pause" if simple else "Publie puis arrête"} ; l’espace est gardé</small></span></button></form>')
         follow = (f'<a href="/sessions/{sid}/suite">{icon("refresh")}<span>Lancer une suite<small>Évolution, restitution... dans une nouvelle '
                   'conversation</small></span></a>' if self.hub.layer_of(s).get("follow_ups") else "")
+        comments = (state or {}).get("comments")
+        comments = comments if isinstance(comments, int) and not isinstance(comments, bool) and comments > 0 else 0
+        remarks = (f'<div class="status warn">{icon("comment")}<div><a href="/sessions/{sid}/commentaires">{comments} commentaire'
+                   f'{"s" if comments > 1 else ""} de relecteur à lire</a></div></div>' if comments else "")
+        if self.hub.readers.of(sid):
+            follow += (f'<a href="/sessions/{sid}/commentaires">{icon("comment")}<span>Commentaires<small>Remarques des relecteurs, à '
+                       'transmettre à l’agent</small></span></a>')
         link = self.hub.merge_request_url(s["mission"], state)
         review = (f'<a href="{html.escape(link)}" target="_blank" rel="noopener noreferrer">{icon("merge", 14)}'
                   f'Demande de fusion !{int(state["merge_request"])}</a>' if link else "")
@@ -1634,7 +1726,7 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
         return f"""<article class="card session{" busy" if running else ""}" id="s-{sid}"{poll} aria-busy="{"true" if running else "false"}"><div class="row"><div class="ident">{tile(title or s["mission"]) if temporary else tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{mission}</div></div></div>{badge}</div>
 {progress_lines(avancement.clean((state or {}).get("progress")))}
-<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}{text_tip}</div>{todo}</div></div>{confirm}
+<div class="status {kind}" role="status">{mark}<div><div>{html.escape(text)}{text_tip}</div>{todo}</div></div>{remarks}{confirm}
 {costs}{meta}{expiry}
 <div class="actions"><a class="btn primary" href="/entrer/{sid}" data-tour="entrer">{"Continuer" if simple else "Entrer"}{icon("arrow")}</a>
 {save}
@@ -1648,7 +1740,8 @@ plus supprimée après quelques jours, et l’équipe du groupe peut la voir.</p
         return f"""<article class="card session"><div class="row"><div class="ident">{tile(s["mission"])}<div>
 <div class="title">{html.escape(title or s["mission"])}</div><div class="muted small">{html.escape(s["mission"])} · session de {html.escape(s["owner"])}</div></div></div>
 <span class="tag">Lecture seule</span></div>
-<div class="actions"><a class="btn primary" href="/suivre/{s["id"]}">{icon("eye")}Suivre{icon("arrow")}</a></div></article>"""
+<div class="actions"><a class="btn primary" href="/suivre/{s["id"]}">{icon("eye")}Suivre{icon("arrow")}</a>
+<a class="btn" href="/sessions/{s["id"]}/commentaires">{icon("comment")}Commenter</a></div></article>"""
 
     def mission_row(self, m: dict, session: dict | None, others: list[str], csrf: str, progress: list[dict] | None = None,
                     cost: float | None = None, pending: tuple[bool, bool] = (False, False)) -> str:
@@ -1968,7 +2061,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                 return self.fragment("", headers=[("HX-Redirect", "/")])
             return self.fail("Action introuvable", "Cette action est terminée depuis longtemps ou n'est pas la vôtre.", 404)
         if op.status == operations.DONE or op.status == operations.CONFIRM:
-            target = "/"
+            target = f"/sessions/{op.sid}/commentaires" if op.kind == "commentaire" else "/"
             if op.kind in ("ouvrir", "suite") and op.result.get("sid"):
                 sid = op.result["sid"]
                 target = self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login)
@@ -1980,7 +2073,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         titles = {"ouvrir": f"Ouverture de la session {op.mission}",
                   "quitter": "Publication et arrêt de la session" if PUBLICATION in op.steps else "Arrêt de la session",
                   "arreter": "Arrêt de la session", "publier": "Publication", "supprimer": "Suppression de la session",
-                  "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement de la suite"}
+                  "enregistrer": "Enregistrement dans GitLab", "suite": "Lancement de la suite", "commentaire": "Envoi des commentaires"}
         if op.status == operations.FAILED:
             op.announced = True
             retry = (f'<form method="post" action="/sessions"><input type="hidden" name="csrf" value="'
@@ -1988,8 +2081,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                      f'<input type="hidden" name="mission" value="{html.escape(op.mission)}"><button class="btn primary">Réessayer</button></form>'
                      if op.kind == "ouvrir" and not op.ephemeral else
                      '<a class="btn primary" href="/missions/nouvelle">Recommencer</a>' if op.kind == "ouvrir" else
-                     f'<a class="btn primary" href="/sessions/{op.sid}/{"suite" if op.kind == "suite" else "gitlab"}">Recommencer</a>'
-                     if op.kind in ("enregistrer", "suite") else
+                     f'<a class="btn primary" href="/sessions/{op.sid}/{RETRY[op.kind]}">Recommencer</a>'
+                     if op.kind in RETRY else
                      (f'<a class="btn primary" href="/entrer/{op.sid}">Entrer dans la session</a>' if op.kind != "supprimer" else ""))
             return self.html("Missions", card(html.escape(f"{VERBS.get(op.kind, 'Action')} impossible"),
                                               f'<p class="alert">{html.escape(op.error)}</p>'
