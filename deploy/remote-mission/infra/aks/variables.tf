@@ -91,6 +91,26 @@ variable "node_max_count" {
   }
 }
 
+variable "sessions_vm_size" {
+  description = "Taille des nœuds d'un second pool, où chaque session a sa propre machine virtuelle (Kata, sessions.runtimeClassName du chart) ; génération 2 avec virtualisation imbriquée, par exemple Standard_D4ads_v6. null : pas de second pool."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.sessions_vm_size == null || !can(regex("^Standard_(B|[A-Z]+[0-9]+[a-z]*p)", var.sessions_vm_size))
+    error_message = "sessions_vm_size : ni série B, ni Arm64 (pas de virtualisation imbriquée)."
+  }
+}
+
+variable "sessions_node_max_count" {
+  description = "Nœuds au plus du pool des sessions isolées (un au moins)."
+  type        = number
+  default     = 3
+  validation {
+    condition     = var.sessions_node_max_count >= 1 && var.sessions_node_max_count <= 20
+    error_message = "sessions_node_max_count : de 1 à 20."
+  }
+}
+
 variable "os_disk_size_gb" {
   description = "Disque système d'un nœud (images des sessions comprises : plusieurs Gio chacune)."
   type        = number

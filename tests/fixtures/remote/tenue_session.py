@@ -237,7 +237,7 @@ def kube_config(image: str, **more) -> dict:
 def check_kube() -> None:
     plan = {"fp": "f1", "gate": "http://porte", "agent": "http://agent", "no_proxy": "127.0.0.1"}
     first = hub_server.Hub(kube_config("session:1", host_aliases=[{"ip": "10.0.0.1", "hostnames": ["gitlab"]}],
-                                       node_selector={"pool": "a"}), OUT).backend
+                                       node_selector={"pool": "a"}, runtime_class="kata"), OUT).backend
     items = dict(first.resources("archi/portail", "alice", SID, "https://127.0.0.1/depot.git", "develop", 5, first_layer(), plan))
     stored = items["deployments"]
     stored["spec"]["replicas"] = 0
@@ -260,7 +260,7 @@ def check_kube() -> None:
            and env.get("MISSION_BASE") == "develop" and env.get("MISSION_BRANCH") == "session/alice" and "WEB_SEARCH" in env)
     expect("réveil : sorties perdues ou jetons touchés", "HTTPS_PROXY" in {e["name"] for e in (spec.get("containers") or [{}])[0].get("env", [])}
            and "metadata" not in patches[0]["spec"]["template"])
-    expect("réveil : réglage retiré du hub gardé", spec.get("nodeSelector", 0) is None and spec.get("hostAliases", 0) is None
+    expect("réveil : réglage retiré du hub gardé", spec.get("nodeSelector", 0) is None and spec.get("runtimeClassName", 0) is None and spec.get("hostAliases", 0) is None
            and spec.get("dnsPolicy") == "None")
     container = stored["spec"]["template"]["spec"]["containers"][0]
     next(e for e in container["env"] if e["name"] == "GIT_STATE")["value"] = "/var/lib/myskills-git"

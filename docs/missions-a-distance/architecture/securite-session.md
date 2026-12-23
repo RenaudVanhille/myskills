@@ -16,6 +16,9 @@ Après l'audit de sécurité de décembre 2026 (PR #181, #186 à #190) :
   tour de sauvegarde automatique ; **liens symboliques** de l'agent jamais suivis par la porte.
 - **CSP** des pages d'OpenCode limitée à l'origine de la session : une image Markdown d'une réponse ne
   fait plus sortir de contenu vers un hôte tiers.
+- **Machine virtuelle par session, facultative** (`sessions.runtimeClassName`, [Kata Containers](https://katacontainers.io)) :
+  chaque session a son propre noyau ; une faille du noyau exploitée dans l'une n'atteint ni le nœud ni les autres.
+  Mise en place : [AKS](../exploitation/aks.md#sessions-isolées-dans-une-machine-virtuelle).
 - **Sans DNS** : `hostAliases` dans le pod de session (`dnsPolicy: None`).
 
 ```mermaid

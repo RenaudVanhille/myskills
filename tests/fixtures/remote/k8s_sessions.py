@@ -250,6 +250,16 @@ def main() -> int:
     expect("bases de composants non montées en lecture seule chez l'agent", agent["mounts"].get(k8s_sessions.COMPONENTS) is True
            and k8s_sessions.COMPONENTS not in gate["mounts"] and gate["env"].get("MYSKILLS_LIFECYCLE") == k8s_sessions.COMPONENTS
            and {"name": "composants", "persistentVolumeClaim": {"claimName": "myskills-composants", "readOnly": True}} in spec["volumes"])
+    # Session dans sa machine virtuelle : taillée sur les limites du pod, processeurs de l'agent compris.
+    isolated = json.loads(json.dumps(CONFIG))
+    isolated["hub"]["backend"]["runtime_class"] = "kata-vm-isolation"
+    expect("runtime_class refusé", hub_server.check(isolated, OUT) == [])
+    pods = [dict(hub_server.Hub(c, OUT).backend.resources("m", "bob", "d" * 32, "r", "main", 1))["deployments"]["spec"]["template"]["spec"]
+            for c in (isolated, CONFIG)]
+    limits = [[c["resources"]["limits"] for c in pod["containers"]] for pod in pods]
+    expect(f"machine virtuelle : classe ou limites ({limits})", pods[0].get("runtimeClassName") == "kata-vm-isolation"
+           and "runtimeClassName" not in pods[1] and limits[0][1].get("cpu") == k8s_sessions.VM_CPU and "cpu" not in limits[1][1]
+           and all("memory" in one for one in limits[0]))
     # Sessions sans DNS : adresses de GitLab et des modèles dans /etc/hosts du pod.
     quiet = json.loads(json.dumps(CONFIG))
     quiet["hub"]["backend"]["host_aliases"] = [{"ip": "10.0.0.10", "hostnames": ["gitlab.exemple.local"]}]

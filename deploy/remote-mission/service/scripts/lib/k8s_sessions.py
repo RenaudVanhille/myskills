@@ -49,6 +49,7 @@ GATE_UID, AGENT_UID, SESSION_GID = 10002, 10001, 10000
 LAUNCH_VOLUME = "/run/myskills"     # partagé ; lecture seule pour l'agent
 LAUNCH = f"{LAUNCH_VOLUME}/porte"    # dossier de la porte (0755, à elle seule) : lancement et configuration d'OpenCode
 AGENT_ENTRY = "/opt/myskills/deploy/remote-mission/service/scripts/agent_entry.py"
+VM_CPU = "2"  # processeurs de la machine virtuelle d'une session (runtime_class) : un seul sans limite, trop peu pour l'agent
 GATE_RESOURCES = {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "512Mi"}}
 # Sorties par domaine (lib/egress.py) : jetons de la session dans des annotations du modèle de pod, lus par la porte
 # (API descendante) ; le hub les renouvelle en changeant ces annotations, ce qui redémarre la session.
@@ -72,7 +73,7 @@ def ephemeral_of(notes: dict) -> dict:
 
 
 # Champs du pod que le hub pose ou non selon sa configuration : retirés au réveil quand elle ne les demande plus.
-OPTIONAL = ("hostAliases", "dnsPolicy", "dnsConfig", "imagePullSecrets", "nodeSelector", "tolerations")
+OPTIONAL = ("hostAliases", "dnsPolicy", "dnsConfig", "imagePullSecrets", "nodeSelector", "tolerations", "runtimeClassName")
 
 
 def egress_notes(plan: dict) -> dict:
@@ -283,6 +284,8 @@ class KubeBackend(Backend):
             pod_volumes.append({"name": "config", "configMap": {"name": b["config_map"]}})
         init = []
         resources = b.get("resources", {"requests": {"cpu": "250m", "memory": "1Gi"}, "limits": {"memory": "4Gi"}})
+        if b.get("runtime_class"):  # la machine virtuelle est taillée sur les limites du pod
+            resources = {**resources, "limits": {"cpu": VM_CPU, **resources.get("limits", {})}}
         agent_mounts = [{"name": "workspace", "mountPath": "/workspace"},
                         {"name": "launch", "mountPath": LAUNCH_VOLUME, "readOnly": True}]
         if b.get("components_claim"):  # bases publiques de composants, tenues à jour hors des sessions (chart)
@@ -339,9 +342,9 @@ class KubeBackend(Backend):
                 pod["hostAliases"] = b["host_aliases"]
         if b.get("image_pull_secrets"):
             pod["imagePullSecrets"] = [{"name": n} for n in b["image_pull_secrets"]]
-        for key in ("node_selector", "tolerations"):
+        for key, field in (("node_selector", "nodeSelector"), ("tolerations", "tolerations"), ("runtime_class", "runtimeClassName")):
             if b.get(key):
-                pod["nodeSelector" if key == "node_selector" else "tolerations"] = b[key]
+                pod[field] = b[key]
         deployment = {"apiVersion": "apps/v1", "kind": "Deployment",
                       "metadata": {"name": name, "labels": labels, "annotations": notes},
                       "spec": {"replicas": 1, "strategy": {"type": "Recreate"},  # volumes ReadWriteOnce

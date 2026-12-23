@@ -84,6 +84,10 @@ run "plan" {
     error_message = "pool unique de 1 à N nœuds, offre Free, attendu"
   }
   assert {
+    condition     = length(azurerm_kubernetes_cluster_node_pool.sessions) == 0
+    error_message = "pool des sessions isolées créé sans être demandé"
+  }
+  assert {
     condition     = azurerm_kubernetes_cluster.missions.default_node_pool[0].node_public_ip_enabled == false
     error_message = "nœuds avec adresse publique"
   }
@@ -134,6 +138,28 @@ run "plan" {
     ] : contains(split("\n", output.socle_env), ligne)])
     error_message = "socle_env : sorties du socle (ci/socle.sh) incomplètes"
   }
+}
+
+run "sessions_isolees" {
+  command = apply
+  variables {
+    sessions_vm_size = "Standard_D4ads_v6"
+  }
+
+  assert {
+    condition = (azurerm_kubernetes_cluster_node_pool.sessions[0].workload_runtime == "KataVmIsolation"
+      && azurerm_kubernetes_cluster_node_pool.sessions[0].os_sku == "AzureLinux"
+    && azurerm_kubernetes_cluster_node_pool.sessions[0].node_public_ip_enabled == false)
+    error_message = "pool des sessions isolées : Kata sur Azure Linux, sans adresse publique"
+  }
+}
+
+run "sessions_isolees_sans_virtualisation" {
+  command = plan
+  variables {
+    sessions_vm_size = "Standard_B4ms"
+  }
+  expect_failures = [var.sessions_vm_size]
 }
 
 run "sans_liste_blanche" {
