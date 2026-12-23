@@ -11,12 +11,14 @@ chiffrage (<nom>.totaux.json de solution-estimate), sans modèle :
   le support de soutenance s'il existe ;
 - chaque montant cité près d'un mot de coût (total, coût, budget, réalisation,
   fonctionnement...) correspond à un total du chiffrage, à l'arrondi affiché près ;
+  ou à un montant donné par l'acheteur (exigences, dépouillement) ;
   avec `scenario`, un montant d'une autre hypothèse est signalé ;
 - aucune date de démarrage, de livraison ou de mise en service avant la remise
   des offres, démarrage cité différent de celui du règlement signalé, date
   limite de remise passée ou proche ;
 - aucun lien ou image local cassé, aucun wikilien sans note ;
 - aucun reste de brouillon (TODO, à compléter, XXX, lorem ipsum) ;
+- aucune mention interne (provision pour risques, jury blanc, hypothèse de production) ;
 - avec remise.json (--pieces, sinon donnees/remise.json ou remise.json), chaque pièce à fournir du dépouillement a son fichier,
   présent et non vide ; sans lui, seul le mémoire technique est cherché.
 Sans ao.json ou sans livrable, ce qui ne peut être contrôlé est signalé en
@@ -55,8 +57,12 @@ COST_WORDS = re.compile(r"total|cout|budget|montant|prix|realisation|fonctionnem
                         r"|tco|complet|investissement|enveloppe")
 START_WORDS = re.compile(r"demarrage|debut des (travaux|prestations)|lancement du projet|livraison|mise en service"
                          r"|mise en production|go live")
-DRAFT_LEFT = re.compile(r"\bTODO\b|\bTBD\b|\bXXX+\b|\bFIXME\b|à compléter|a completer|à préciser|lorem ipsum",
+DRAFT_LEFT = re.compile(r"\bTODO\b|\bTBD\b|\bXXX+\b|\bFIXME\b|à compléter|a completer|à préciser|lorem ipsum"
+                        r"|section memoire/\S+ à écrire",
                         re.IGNORECASE)
+# Ce qui reste chez nous : provision, jury blanc, hypothèse de production, façon dont un prix a été cherché.
+INTERNAL = re.compile(r"provision (?:pour|de|des|calculee)[ a-z]*(?:risques?|aleas?)\b|jury blanc|\b(?:sans-ia|avec-ia|ia-natif)\b"
+                      r"|hypothese de production|aucun tarif (?:cherche|consulte)")
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 WIKI = re.compile(r"!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -133,6 +139,13 @@ def references(totals: list[dict], scenario: str | None) -> tuple[list[tuple], s
     return refs, known
 
 
+def buyer_amounts(folder: Path, tender: dict) -> set[float]:
+    """Montants écrits par l'acheteur (exigences et dépouillement) : l'offre peut les citer sans les chiffrer."""
+    catalog = first_existing(folder, ("donnees/exigences.json", "exigences.json"))
+    text = json.dumps(tender, ensure_ascii=False) + (catalog.read_text(encoding="utf-8") if catalog else "")
+    return {amount_value(match)[0] for match in AMOUNT.finditer(text)}
+
+
 def check_document(path: Path, rel: str, folder: Path, ctx: dict, findings: list[dict]) -> str:
     lines = text_lines(path)
     stems = ctx["stems"]
@@ -141,6 +154,9 @@ def check_document(path: Path, rel: str, folder: Path, ctx: dict, findings: list
         plain = normalize(line)
         if DRAFT_LEFT.search(line):
             findings.append(finding("erreur", "brouillon", where, f"reste de brouillon : « {line.strip()[:80]} »"))
+        if internal := INTERNAL.search(plain):
+            findings.append(finding("erreur", "interne", where,
+                                    f"mention interne à retirer avant envoi : « {internal.group(0)} »"))
         for target in LINK.findall(line):
             target = unquote(target.partition("#")[0])
             if target and not re.match(r"^[a-z][a-z0-9+.-]+:", target) and not (path.parent / target).exists():
@@ -156,6 +172,8 @@ def check_document(path: Path, rel: str, folder: Path, ctx: dict, findings: list
                     continue  # taux journalier, prix unitaire : hors totaux
                 hits = [ref for ref in ctx["refs"] if abs(ref[0] - value) <= tolerance]
                 shown = match.group(0).strip()
+                if not hits and value in ctx["buyer"]:
+                    continue  # budget, pénalité ou plafond donné par l'acheteur
                 if not hits:
                     findings.append(finding("erreur", "montants", where,
                                             f"{shown} ne correspond à aucun total du chiffrage"))
@@ -298,7 +316,8 @@ def main() -> int:
     stems = {p.stem.lower() for p in folder.rglob("*") if p.is_file()} | \
             {p.name.lower() for p in folder.rglob("*") if p.is_file()}
     ctx = {"refs": refs if totals else None, "scenario": scenario, "remise": remise_day,
-           "start": dates.get("demarrage"), "stems": stems, "matched": 0}
+           "start": dates.get("demarrage"), "stems": stems, "matched": 0,
+           "buyer": buyer_amounts(folder, tender)}
 
     # Pièces à fournir : fichiers de remise.json, sinon le seul mémoire technique.
     wanted = SUPPORT if args.soutenance else DOCUMENTS

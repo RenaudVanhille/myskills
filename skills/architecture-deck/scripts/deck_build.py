@@ -275,7 +275,7 @@ def readout_deck(readout, spec: dict, journeys: dict | None, totals: dict | None
     if spec.get("next_steps"):
         add("Prochaines étapes", "timeline", [f"{n}. {short(s, 90)}" for n, s in enumerate(spec["next_steps"], 1)])
     if tender:
-        extra, n = criteria_slides(tender, home)
+        extra, n = criteria_slides(tender, home, out.parent)
         lines += extra
         count += n
     # Annexe : le deck d'options, entier pour un public technique, sinon options et décision seulement.
@@ -295,9 +295,18 @@ def leaves(tender: dict) -> list[dict]:
     return [c for c in tender.get("criteria", []) if c["id"] not in parents]
 
 
-def criteria_slides(tender: dict, home: Path) -> tuple[list[str], int]:
+def memoire_section(home: Path, topic: str) -> Path:
+    """Section du mémoire qui répond à un thème de critère ; pour la méthode, le planning à défaut de section, comme
+    le gabarit memoire d'architecture-dossier. Le fichier rendu peut manquer."""
+    section_file = home / "memoire" / f"{MEMOIRE.get(topic, topic)}.md"
+    planning = home / "planning.md"
+    return planning if topic == "methode" and not section_file.is_file() and planning.is_file() else section_file
+
+
+def criteria_slides(tender: dict, home: Path, out_dir: Path) -> tuple[list[str], int]:
     """Une diapositive des critères et de leur poids, puis une par critère noté, tirée du mémoire."""
     lines: list[str] = []
+    dossier = load_module("architecture-dossier", "dossier_build.py")
     marked = leaves(tender)
     lines += section("Vos critères de notation", "table",
                      table(["Critère", "Poids"], [[c["label"], f"{c['weight']:g}"] for c in marked]),
@@ -307,8 +316,10 @@ def criteria_slides(tender: dict, home: Path) -> tuple[list[str], int]:
     for crit in marked:
         if crit["topic"] == "prix":
             continue
-        memo = home / "memoire" / f"{MEMOIRE.get(crit['topic'], crit['topic'])}.md"
+        memo = memoire_section(home, crit["topic"])
         text = memo.read_text(encoding="utf-8") if memo.is_file() else ""
+        if text and dossier:  # liens de la section, valables depuis memoire/, recalés sur le support
+            text = dossier.relink(text, memo.resolve(), out_dir.resolve())
         heads = [h.strip("# ").strip() for h in text.splitlines() if h.startswith("## ")]
         paras = [p.strip() for p in text.split("\n\n") if p.strip() and not p.lstrip().startswith(("#", "|", "!", "<"))]
         body = [f"- {short(h, 80)}" for h in heads[:PER_LIST]] or ([short(paras[0], 300)] if paras else
@@ -443,7 +454,7 @@ def main() -> int:
     if args.tender and not args.readout:
         lines = ["---", f"title: {json.dumps(short('Soutenance : ' + (tender.get('title') or 'offre').removeprefix('Dépouillement : '), 60), ensure_ascii=False)}",
                  "purpose: proposal", "trame: propale", "lang: fr", "---", "", f"# {(tender.get('title') or 'Soutenance').removeprefix('Dépouillement : ')}", ""]
-        extra, count = criteria_slides(tender, args.folder.resolve())
+        extra, count = criteria_slides(tender, args.folder.resolve(), out.parent)
         more, kept = annex(text, SOUTENANCE, "Annexe : la solution")
         text = "\n".join(lines + extra + more).rstrip() + "\n"
         report.update(sections=count + kept, angle="commercial")
@@ -465,8 +476,8 @@ def main() -> int:
             report["warnings"].append("aucun schéma de la restitution dans le support (schemas/**/*.png)")
     if tender:
         report["criteria"] = sum(1 for c in leaves(tender) if c["topic"] != "prix")
-        missing = [c["id"] for c in leaves(tender) if c["topic"] != "prix" and not (
-            args.folder / "memoire" / f"{MEMOIRE.get(c['topic'], c['topic'])}.md").is_file()]
+        missing = [c["id"] for c in leaves(tender) if c["topic"] != "prix"
+                   and not memoire_section(args.folder, c["topic"]).is_file()]
         report["warnings"] += [f"critère {c} sans section du mémoire (memoire/) : diapositive à compléter" for c in missing]
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:

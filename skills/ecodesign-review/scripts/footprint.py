@@ -15,7 +15,8 @@ script, et non le modèle, applique la méthode de Cloud Carbon Footprint
   1 000 requêtes ; options classées, écart à la plus sobre.
 Un PUE, une intensité ou un taux d'usage propres à l'option (`pue`, `grid`,
 `cpu_utilization`) priment, avec leur source (`basis`). La fabrication du
-matériel n'est pas comptée : c'est dit dans le livrable.
+matériel n'est pas comptée : c'est dit dans le livrable. Un dimensionnement sans
+serveur (0 vCPU, celui des seules exigences) est refusé : le résultat serait faux.
 
     uv run scripts/footprint.py empreinte.json [--out empreinte.md] | --schema
 """
@@ -73,7 +74,7 @@ def estimate(option: dict, sizing: dict, factors: dict, errors: list[str]) -> di
 def render(title: str, rows: list[dict], factors: dict) -> str:
     best = min(rows, key=lambda r: r["co2_kg"])
     out = [f"# Empreinte carbone des options : {title}", "",
-           "> [!summary] Option la plus sobre",
+           "> [!summary] " + ("Option la plus sobre" if len(rows) > 1 else "Empreinte estimée"),
            f"> {best['name']} : {num(best['co2_kg'])} kg CO2e et {num(best['kwh_total'])} kWh par an "
            "(utilisation seule, fabrication du matériel non comptée).", "",
            "| Option | Hébergeur | Pays | kWh par an | kg CO2e par an | g CO2e pour 1 000 requêtes | Écart |",
@@ -144,6 +145,11 @@ def main() -> int:
             continue
         if not isinstance(sizing, dict) or not isinstance(sizing.get("components"), list):
             errors.append(f"{option['id']} : {option['sizing']} n'est pas un résultat de size_build.py (components)")
+            continue
+        if not sum(c.get("vcpu", 0) for c in sizing["components"]):
+            errors.append(f"{option['id']} : {option['sizing']} ne décrit aucun serveur (0 vCPU), l'empreinte serait presque "
+                          "nulle à tort ; dimensionner les composants de l'option (size_build.py de capacity-sizing), "
+                          "sinon ne pas donner d'empreinte (retirer empreinte.json)")
             continue
         row = estimate(option, sizing, factors, errors)
         if row:

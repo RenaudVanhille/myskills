@@ -1212,7 +1212,7 @@
       ],
       "checks": [
         "ecodesign-review : rgesn_review.py donnees/ecoconception.json --draft --service <solution> (--no-ml sans algorithme d'apprentissage), critères évalués, puis rgesn_review.py donnees/ecoconception.json --requirements donnees/exigences.json : zéro erreur, chaque critère évalué",
-        "si l'option retenue est dimensionnée : ecodesign-review : footprint.py donnees/empreinte.json (sizing : dimensionnement-option.result.json)"
+        "si l'option retenue est dimensionnée : ecodesign-review : footprint.py donnees/empreinte.json (sizing : dimensionnement-option.result.json, avec ses serveurs ; jamais dimensionnement.result.json, qui ne décrit que le trafic et les volumes ; sans lui, pas d'empreinte)"
       ],
       "run": [
         {

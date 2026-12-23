@@ -421,7 +421,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 - **Livrables** : `donnees/ecoconception.json`, `ecoconception.md`
 - **Livrables possibles** : `donnees/ecoconception.csv`, `donnees/empreinte.json`, `empreinte.md`
 - **Contrôle** : ecodesign-review : rgesn_review.py donnees/ecoconception.json --draft --service <solution> (--no-ml sans algorithme d'apprentissage), critères évalués, puis rgesn_review.py donnees/ecoconception.json --requirements donnees/exigences.json : zéro erreur, chaque critère évalué
-- **Contrôle** : si l'option retenue est dimensionnée : ecodesign-review : footprint.py donnees/empreinte.json (sizing : dimensionnement-option.result.json)
+- **Contrôle** : si l'option retenue est dimensionnée : ecodesign-review : footprint.py donnees/empreinte.json (sizing : dimensionnement-option.result.json, avec ses serveurs ; jamais dimensionnement.result.json, qui ne décrit que le trafic et les volumes ; sans lui, pas d'empreinte)
 - **En mode hypothèses** : faite ou sautée par l'agent (à faire si l'acheteur note un critère environnemental ou demande une démarche d'écoconception)
 
 Étape facultative, à proposer quand le dépouillement a un critère environnemental (thème environnement). Évaluer les critères du RGESN sur ce que l'offre s'engage à faire, pas sur une intention : un critère que la solution chiffrée ne tient pas est non-conforme ou en-cours, avec son action. L'empreinte est une estimation de l'usage seul : l'écrire telle quelle. Le mémoire reprend le taux, les engagements et l'empreinte dans memoire/environnement.md ; la déclaration et l'empreinte vont en annexe.
