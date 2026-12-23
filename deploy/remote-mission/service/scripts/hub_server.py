@@ -152,6 +152,7 @@ class Hub:
         self.copying: set[str] = set()        # sessions dont la copie est en cours (prepare)
         self.readers = relecteurs.Store(base / config.get("workdir", "clones") / "_hub_relecteurs.json")
         self.waking: dict[str, tuple[float, float]] = {}  # session injoignable -> (première, dernière fois vue)
+        self.renewals: dict[str, float] = {}  # session et utilisateur -> dernier essai de renouvellement du cookie
         self.kickoffs: dict[str, dict] = {}   # session -> formulaire de la mission créée (démarrage par l'agent)
         self.layers = couches.configured(config)  # couches des sessions : manifeste, image, variables
         self.proxy_address: tuple[float, str] | None = None  # relais de sortie résolu (egress)
@@ -454,16 +455,34 @@ class Hub:
                 continue  # GitLab injoignable : droits relus au prochain contrôle
             if not record.get("ephemeral") and known:
                 refused = access.check(self.config, record["mission"], record["owner"], write=True, action="start")
+            if record["id"] in self.revoked and known and not refused:  # rôle rendu dans GitLab : entrée rouverte
+                self.restore(record)
             if record["id"] not in self.revoked and (refused or not known):
                 with self.lock:
                     self.revoked.add(record["id"])
                 audit("session_revoquee", user=record["owner"], session=record["id"], mission=record["mission"])
         idle = 60 * float(self.hub["backend"].get("idle_minutes", 60))
         for record in self.backend.all() if self.backend.can_sleep else []:  # plateforme sans mise à zéro seule
-            if record.get("awake") and time.time() - self.seen.get(record["id"], self.started) > idle:
+            quiet = time.time() - self.seen.get(record["id"], self.started)
+            if record.get("awake") and quiet > idle:
+                if quiet < idle + 3600 * float(self.hub["backend"].get("agent_hours", 8)) and self.agent_works(record):
+                    continue  # l'agent travaille, page fermée : la session reste éveillée jusqu'à la fin de sa réponse
                 self.backend.sleep(record["id"])
                 audit("session_en_veille", user=record["owner"], session=record["id"])
         return removed
+
+    def agent_works(self, record: dict) -> bool:
+        """L'agent de la session répond en ce moment, dit par sa porte ; porte muette ou plus ancienne : non."""
+        state = self.gate(record, "GET", "/_gate/etat", 15)
+        return bool(state and state.get("busy") is True)
+
+    def restore(self, record: dict) -> None:
+        """Session révoquée dont le propriétaire a retrouvé son droit d'écriture : entrée rouverte."""
+        with self.lock:
+            if record["id"] not in self.revoked:
+                return
+            self.revoked.discard(record["id"])
+        audit("session_retablie", user=record["owner"], session=record["id"], mission=record["mission"])
 
     def pause(self, record: dict, user: str, op: operations.Operation | None = None) -> dict | None:
         """Arrêt demandé par l'utilisateur : publication tentée, puis réplique à 0 (backends qui savent
@@ -678,21 +697,61 @@ class Hub:
             return False  # jamais dans GitLab
         return discovery.enabled(self.config) and discovery.register(self.config, mission)
 
-    def ticket(self, sid: str, user: str, role: str = relecteurs.OWNER) -> str:
+    def ticket(self, sid: str, login: dict, role: str = relecteurs.OWNER) -> str:
         value = secrets.token_urlsafe(32)
         with self.lock:
             now = time.time()
             self.tickets = {k: v for k, v in self.tickets.items() if v["exp"] > now}
-            self.tickets[value] = {"sid": sid, "user": user, "role": role, "exp": now + TICKET_SECONDS}
+            self.tickets[value] = {"sid": sid, "user": login["user"], "login": login.get("id", ""), "role": role,
+                                   "exp": now + TICKET_SECONDS}
         return value
 
-    def take_ticket(self, value: str, sid: str) -> tuple[str | None, str]:
-        """(utilisateur, rôle) du ticket d'entrée, une fois ; (None, "") s'il est inconnu, expiré ou d'une autre session."""
+    def take_ticket(self, value: str, sid: str) -> tuple[str | None, str, str]:
+        """(utilisateur, rôle, connexion) du ticket d'entrée, une fois ; (None, "", "") s'il est inconnu, expiré ou d'une
+        autre session."""
         with self.lock:
             found = self.tickets.pop(value or "", None)
         if not found or found["exp"] < time.time() or found["sid"] != sid:
-            return None, ""
-        return found["user"], found.get("role", relecteurs.OWNER)
+            return None, "", ""
+        return found["user"], found.get("role", relecteurs.OWNER), found.get("login", "")
+
+    def session_cookie(self, sid: str, user: str, login_id: str, reader: bool) -> tuple[str, str]:
+        """En-tête Set-Cookie de la session : signé, propre à son hôte, lié à l'utilisateur et à sa connexion au hub."""
+        seconds = 60 * self.hub.get("session_cookie_minutes", 60)
+        value = self.signer.sign("session", {"s": sid, "u": user, "l": login_id, **({"r": relecteurs.READER} if reader else {})}, seconds)
+        return "Set-Cookie", self.cookie("msk_s", value, seconds)
+
+    def renewed_cookie(self, record: dict, data: dict) -> list[tuple[str, str]]:
+        """Cookie de session renouvelé pendant l'usage, passé la moitié de sa durée : la page ouverte ne perd pas l'accès.
+        Seulement si la connexion au hub court encore et si GitLab donne toujours le droit ; un essai par minute."""
+        now, half = time.time(), 30 * self.hub.get("session_cookie_minutes", 60)
+        key = f'{record["id"]}:{data["u"]}'
+        with self.lock:
+            if data.get("exp", 0) - now > half or not data.get("l") or now - self.renewals.get(key, 0) < 60:
+                return []
+            self.renewals = {k: t for k, t in self.renewals.items() if now - t < 60}
+            self.renewals[key] = now
+        login = self.oauth.get(data["l"])
+        if not login or login["user"] != data["u"]:
+            return []
+        reader = data.get("r") == relecteurs.READER
+        if not reader and self.refusal(record, data["u"]):  # relecteur : droit déjà revu à chaque requête
+            return []
+        return [self.session_cookie(record["id"], data["u"], data["l"], reader)]
+
+    def refusal(self, record: dict, user: str) -> str:
+        """Raison qui ferme la session à son propriétaire (rôle GitLab sur la mission, ou sur le groupe d'une mission
+        éphémère) ; vide s'il peut y entrer."""
+        if record.get("ephemeral"):
+            try:
+                return self.group_problem(record["ephemeral"], user)
+            except (PermissionError, OSError, ValueError) as error:
+                return f"droits illisibles : {error}"
+        try:  # mission découverte dans GitLab : absente de la configuration après un redémarrage du hub
+            known = self.known(record["mission"])
+        except (PermissionError, OSError, ValueError):
+            known = False
+        return (access.check(self.config, record["mission"], user, write=True, action="start") or "") if known else "mission inconnue"
 
     def reader_ok(self, record: dict | None, user: str) -> bool:
         """Relecteur encore invité par le propriétaire et encore lecteur de la mission dans GitLab."""
@@ -1483,12 +1542,13 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             existing = None
         if existing:  # session déjà là : entrée directe (sorties remises au choix actuel de la mission)
             audit("session_ouverte", user=login["user"], mission=mission, session=existing["id"], couche=layer["id"])
+            self.hub.restore(existing)
             self.hub.apply_egress(existing, login["user"])
             if kickoff:
                 with self.hub.lock:
                     self.hub.kickoffs[existing["id"]] = kickoff
             return self.redirect(self.hub.session_url(existing["id"]) + "/_hub/entrer?ticket="
-                                 + self.hub.ticket(existing["id"], login["user"]))
+                                 + self.hub.ticket(existing["id"], login))
         op, _ = self.hub.open_later(mission, login["user"], layer, kickoff)  # création : suivie sur /operations/<id>
         self.redirect(f"/operations/{op.id}")
 
@@ -1503,20 +1563,15 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             known = False
         if not known:
             return self.fail("Mission inconnue", "Cette mission n'existe plus ou ne vous est pas ouverte dans GitLab.", 404)
-        if record.get("ephemeral"):
-            try:
-                refused = self.hub.group_problem(record["ephemeral"], login["user"])
-            except (PermissionError, OSError, ValueError) as error:
-                refused = f"droits illisibles : {error}"
-        else:
-            refused = access.check(self.hub.config, record["mission"], login["user"], write=True, action="start")
+        refused = self.hub.refusal(record, login["user"])
         if refused:
             audit("entree_refusee", user=login["user"], session=sid, mission=record["mission"])
             return self.fail("Accès refusé", refused, 403)
+        self.hub.restore(record)
         problem = self.hub.apply_egress(record, login["user"])
         if problem:
             return self.fail("Session non ouverte", problem, 503)
-        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"])
+        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login)
                       + (f"&page={page}" if page in ENTRY_PAGES else ""))
 
     def follow(self, sid: str, login: dict) -> None:
@@ -1526,7 +1581,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             audit("relecture_refusee", user=login["user"], session=sid)
             return self.fail("Lecture impossible", "Vous n'êtes pas (ou plus) invité à relire cette session, ou GitLab "
                              "ne vous ouvre plus la mission.", 403)
-        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"], relecteurs.READER))
+        self.redirect(self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login, relecteurs.READER))
 
     def invite(self, sid: str, login: dict, name: str, remove: bool) -> None:
         """Le propriétaire invite (ou retire) un relecteur : utilisateur GitLab qui peut voir la mission."""
@@ -1642,7 +1697,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             target = "/"
             if op.kind == "ouvrir" and op.result.get("sid"):
                 sid = op.result["sid"]
-                target = self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login["user"])
+                target = self.hub.session_url(sid) + "/_hub/entrer?ticket=" + self.hub.ticket(sid, login)
             if partial:
                 return self.fragment("", headers=[("HX-Redirect", target)])
             return self.redirect(target)
@@ -1683,36 +1738,36 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
                              [("Content-Security-Policy", "default-src 'none'"), ("Service-Worker-Allowed", "/")])
         record = self.hub.backend.get(sid)
         if url.path == "/_hub/entrer":
-            user, role = self.hub.take_ticket(parse_qs(url.query).get("ticket", [""])[0], sid)
+            user, role, login_id = self.hub.take_ticket(parse_qs(url.query).get("ticket", [""])[0], sid)
             reader = role == relecteurs.READER
             if not user or not record or (not self.hub.reader_ok(record, user) if reader else record["owner"] != user):
                 audit("ticket_refuse", session=sid)
                 return self.send(403, "ticket invalide ou expiré\n".encode())
-            minutes = self.hub.hub.get("session_cookie_minutes", 60)
-            value = self.hub.signer.sign("session", {"s": sid, "u": user, **({"r": role} if reader else {})}, 60 * minutes)
+            cookie = self.hub.session_cookie(sid, user, login_id, reader)
             audit("entree_relecteur" if reader else "entree", user=user, session=sid, mission=record["mission"])
             if reader:  # lecture de la conversation, jamais l'interface d'OpenCode
-                return self.redirect("/_myskills/lecture", [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
+                return self.redirect("/_myskills/lecture", [cookie])
             threading.Thread(target=self.hub.prepare, args=(record,), daemon=True).start()  # copie ou publication
             target = ENTRY_PAGES.get((parse_qs(url.query).get("page") or [""])[0], "/")
-            return self.redirect(target, [("Set-Cookie", self.hub.cookie("msk_s", value, 60 * minutes))])
+            return self.redirect(target, [cookie])
         data = self.hub.signer.read("session", self.hub.read_cookie(self.headers.get("Cookie"), "msk_s"))
         if sid in self.hub.revoked:
             return self.send(403, "session fermée : droit d'écriture retiré dans GitLab\n".encode())
         if url.path.startswith("/_gate/"):  # appels de la porte : réservés au hub, jamais relayés pour le navigateur
             return self.send(404, "inconnu\n".encode())
         if data and data.get("r") == relecteurs.READER and data.get("s") == sid:
-            return self.read_only(record, data.get("u", ""), url.path)
+            return self.read_only(record, data, url.path)
         if not data or data.get("s") != sid or not record or record["owner"] != data.get("u"):
             if self.command == "GET" and "text/html" in (self.headers.get("Accept") or "") and record:
                 return self.redirect(f"{self.hub.url}/entrer/{sid}")
             return self.send(401, "session : connexion requise\n".encode())
         if url.path == "/_hub/quitter":
             return self.leave(record)
-        self.relay(record)
+        self.relay(record, data)
 
-    def read_only(self, record: dict | None, user: str, path: str) -> None:
+    def read_only(self, record: dict | None, data: dict, path: str) -> None:
         """Relecteur : invitation et droit de lecture revus à chaque requête, lectures de la liste fermée seulement."""
+        user = data.get("u", "")
         if path == "/_hub/quitter":
             return self.send(200, json.dumps({"next": self.hub.url + "/"}).encode(), "application/json",
                              [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
@@ -1723,7 +1778,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         if not relecteurs.allowed(self.command, path):
             audit("relecteur_refuse", user=user, session=record["id"], methode=self.command, chemin=path[:80])
             return self.send(403, "lecture seule : action réservée au propriétaire de la session\n".encode())
-        self.relay(record, reader=True)
+        self.relay(record, data, reader=True)
 
     def leave(self, record: dict) -> None:
         """Déconnecter (bouton ajouté par la porte) : requête du script de la page, même origine, en-tête propre.
@@ -1738,7 +1793,7 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
         self.send(200, json.dumps({"next": f"{self.hub.url}/operations/{op.id}"}, ensure_ascii=False).encode(),
                   "application/json; charset=utf-8", [("Set-Cookie", self.hub.cookie("msk_s", "", 0))])
 
-    def relay(self, record: dict, reader: bool = False) -> None:
+    def relay(self, record: dict, data: dict, reader: bool = False) -> None:
         self.record = record  # page d'attente (unreachable) : étapes et durée du démarrage de cette session
         if not reader:  # dernière requête du propriétaire : mise en veille après inactivité (un relecteur ne la retarde pas)
             self.hub.seen[record["id"]] = time.time()
@@ -1765,7 +1820,8 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             headers[relay.HEADER] = relay.sign(target["key"], self.command, path)
         ours = self.hub.prefix + "msk"
         relay.forward(self, target["url"], headers, keep_cookie=lambda name: not name.startswith(ours),
-                      keep_set_cookie=lambda value: not value.lstrip().startswith(ours))
+                      keep_set_cookie=lambda value: not value.lstrip().startswith(ours),
+                      extra=self.hub.renewed_cookie(record, data))
 
     def unreachable(self, error: OSError) -> None:
         """Session injoignable (création ou démarrage à froid) : page qui se recharge pour le navigateur."""
@@ -1775,10 +1831,12 @@ n’ouvrez que ce dont elle a besoin. Le changement vaut à la prochaine entrée
             if now - last > 60:  # attente précédente finie : nouveau démarrage
                 first = now
             self.hub.waking[sid] = (first, now)
+            blocked = self.hub.backend.trouble(sid) if now - first >= 10 else ""  # démarrage normal : rien à demander
             body = page("Session", card(
                 "Votre session démarre",
                 f'<p class="muted">{html.escape(demarrage.elapsed(now - first))}. {html.escape(demarrage.USUAL)} '
                 "Cette page se recharge toute seule et ouvre la mission dès qu'elle est prête.</p>"
+                + demarrage.trouble(blocked)
                 + demarrage.steps("conteneur", ephemeral=bool(getattr(self, "record", {}).get("ephemeral"))),
                 f'<a class="btn" href="{html.escape(self.hub.url)}/">Retour aux missions</a>'),
                 home=self.hub.url + "/", scripts=False).replace(b"<head>", b'<head><meta http-equiv="refresh" content="5">', 1)

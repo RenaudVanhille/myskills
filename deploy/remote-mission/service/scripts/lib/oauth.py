@@ -2,7 +2,8 @@
 
 GitLabLogin garde en mémoire les connexions en cours (state OAuth et verifier PKCE, purgés et plafonnés)
 et les connexions établies (utilisateur, jeton OAuth read_api write_repository, échéance) : rien sur
-disque, un redémarrage du hub demande de se reconnecter. Le jeton ne quitte le hub que dans un appel
+disque, un redémarrage du hub demande de se reconnecter. Le jeton GitLab dure deux heures : il est renouvelé
+(refresh_token) REFRESH_BEFORE secondes avant sa fin, tant que la connexion (login_hours) court. Le jeton ne quitte le hub que dans un appel
 signé à la porte d'une session (publication), jamais gardé par elle. Signer : HMAC-SHA256 avec échéance
 (cookies du hub et des sessions, jetons CSRF, secrets dérivés de la clé du hub).
 Bibliothèque standard seulement.
@@ -22,6 +23,8 @@ from urllib.parse import urlencode
 
 MAX_STATES = 10_000  # connexions GitLab en cours (state OAuth), les plus anciennes retirées au-delà
 STATE_SECONDS = 600
+REFRESH_BEFORE = 300  # jeton GitLab renouvelé à moins de cinq minutes de sa fin
+REFRESH_RETRY = 30     # GitLab injoignable : prochain essai de renouvellement après ce délai
 SCOPE = "read_api write_repository"
 
 
@@ -73,6 +76,7 @@ class GitLabLogin:
         self.logins: dict[str, dict] = {}   # identifiant de connexion -> utilisateur, jeton OAuth
         self.states: dict[str, dict] = {}   # state OAuth -> verifier PKCE
         self.lock = threading.Lock()
+        self.renewing = threading.Lock()  # un renouvellement à la fois : un refresh_token ne sert qu'une fois
 
     def start(self) -> str:
         """Adresse d'autorisation GitLab (state et PKCE S256) vers laquelle renvoyer le navigateur."""
@@ -120,12 +124,15 @@ class GitLabLogin:
         if not user or user.get("state", "active") != "active" or not user.get("username"):
             return None, "compte GitLab inactif ou illisible"
         login = secrets.token_urlsafe(24)
+        now, hours = time.time(), 3600 * self.hub.get("login_hours", 8)
+        token_exp, renewal = now + float(grant.get("expires_in") or 7200), grant.get("refresh_token") or ""
         with self.lock:
-            self.logins[login] = {"user": user["username"].lower(), "name": user.get("name") or user["username"],
+            self.logins = {k: v for k, v in self.logins.items() if v["exp"] > now}
+            self.logins[login] = {"id": login, "user": user["username"].lower(), "name": user.get("name") or user["username"],
                                   "email": user.get("commit_email") or user.get("email") or "",
-                                  "token": token,
-                                  "exp": time.time() + min(3600 * self.hub.get("login_hours", 8),
-                                                           float(grant.get("expires_in") or 7200) - 300)}
+                                  "token": token, "refresh": renewal, "token_exp": token_exp,
+                                  # sans refresh_token, la connexion ne dure pas plus que le jeton
+                                  "exp": now + hours if renewal else min(now + hours, token_exp - REFRESH_BEFORE)}
         self.audit("connexion", user=user["username"].lower())
         return login, ""
 
@@ -133,13 +140,49 @@ class GitLabLogin:
         """Connexion encore valide, ou None."""
         with self.lock:
             login = self.logins.get(login_id)
-        return login if login and login["exp"] >= time.time() else None
+        return self.renewed(login) if login and login["exp"] >= time.time() else None
+
+    def renewed(self, login: dict) -> dict | None:
+        """Connexion au jeton GitLab renouvelé s'il arrive à sa fin ; None si GitLab le refuse (accès retiré) ou si le
+        jeton est mort sans avoir pu être renouvelé (GitLab injoignable : nouvel essai après REFRESH_RETRY)."""
+        def due() -> bool:
+            return bool(login.get("refresh")) and login["token_exp"] - time.time() < REFRESH_BEFORE
+        if due():
+            with self.renewing:
+                if due() and time.time() >= login.get("retry", 0):  # pas déjà fait par une autre requête
+                    self._renew(login)
+        return login if login["exp"] >= time.time() and login.get("token_exp", login["exp"]) > time.time() else None
+
+    def _renew(self, login: dict) -> None:
+        form = urlencode({"client_id": self.hub["gitlab"]["client_id"],
+                          "client_secret": os.environ.get(self.hub["gitlab"].get("client_secret_env", "HUB_GITLAB_SECRET"), ""),
+                          "refresh_token": login["refresh"], "grant_type": "refresh_token",
+                          "redirect_uri": self.url + "/oauth/callback"}).encode()
+        try:
+            request = urllib.request.Request(self.gitlab + "/oauth/token", data=form, method="POST",
+                                             headers={"Accept": "application/json"})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                grant = json.loads(response.read())
+            login.update(token=grant["access_token"], refresh=grant.get("refresh_token") or "",
+                         token_exp=time.time() + float(grant.get("expires_in") or 7200))
+        except urllib.error.HTTPError as error:
+            self.audit("jeton_non_renouvele", user=login["user"], code=error.code)
+            if error.code in (400, 401, 403):  # application révoquée, compte bloqué : reconnexion demandée
+                login["exp"] = 0.0
+            else:
+                login["retry"] = time.time() + REFRESH_RETRY
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.audit("jeton_non_renouvele", user=login["user"], erreur=type(error).__name__)
+            login["retry"] = time.time() + REFRESH_RETRY
 
     def of_user(self, user: str) -> dict | None:
         """Connexion valide la plus récente de l'utilisateur (son jeton GitLab sert à publier)."""
         with self.lock:
             found = [l for l in self.logins.values() if l["user"] == user and l["exp"] > time.time()]
-        return max(found, key=lambda l: l["exp"]) if found else None
+        for login in sorted(found, key=lambda l: -l["exp"]):
+            if self.renewed(login):
+                return login
+        return None
 
     def forget(self, login_id: str) -> None:
         """Déconnexion : la connexion et son jeton oubliés."""

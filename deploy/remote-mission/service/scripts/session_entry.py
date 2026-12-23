@@ -239,7 +239,8 @@ class Gate(BaseHTTPRequestHandler):
             log("refus", path=self.path.split("?")[0][:80])
             return self.json(401, {"error": "signature du hub absente ou invalide"})
         if self.path == "/_gate/etat" and self.command == "GET":
-            return self.json(200, self.repo.status())
+            state = self.repo.status()  # busy : l'agent répond ; le hub n'endort pas la session en plein travail
+            return self.json(200, {**state, "busy": bool(state["ready"]) and self.agent_busy(unknown=False)})
         if self.path.startswith("/_gate/synchro?h=") and self.command == "POST":
             return self.synchro()
         if self.path.startswith("/_gate/"):
@@ -452,13 +453,14 @@ class Gate(BaseHTTPRequestHandler):
         host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
         return self.headers.get(header) == "1" and not (origin and urllib.parse.urlparse(origin).netloc != host)
 
-    def agent_busy(self) -> bool:
-        """L'agent travaille (une conversation de la session est en cours) ; OpenCode injoignable : oui, par prudence."""
+    def agent_busy(self, unknown: bool = True) -> bool:
+        """L'agent travaille (une conversation de la session est en cours) ; OpenCode injoignable : unknown (oui par
+        défaut, par prudence)."""
         try:
             code, answer = opencode_call(int(self.upstream.rsplit(":", 1)[1]), self.auth, "GET", "/api/session/active", None, 10)
         except (OSError, ValueError):
-            return True
-        return code != 200 or not isinstance(answer, dict) or bool(answer.get("data"))
+            return unknown
+        return bool(answer.get("data")) if code == 200 and isinstance(answer, dict) else unknown
 
     def photo(self, action: str, args: dict) -> None:
         """Prendre une photo (nom) ou revenir à une photo (id), depuis la page des fichiers."""

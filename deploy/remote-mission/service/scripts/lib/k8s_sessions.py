@@ -9,8 +9,9 @@ foi : le hub n'a pas d'autre état et retrouve les sessions après un redémarra
 
 Kubernetes ne met pas un Deployment à zéro tout seul : le hub endort une session sans requête
 depuis backend.idle_minutes (réplique à 0, commit local de la porte à l'arrêt) et la réveille à
-la requête suivante (page d'attente le temps du démarrage). Appels REST à l'API du cluster avec
-le jeton du compte de service du hub (Role : deployments, services, secrets, PVC du namespace).
+la requête suivante (page d'attente le temps du démarrage), avec l'image et les réglages du moment : une session
+gardée des semaines suit les mises à jour du hub (wake). Appels REST à l'API du cluster avec
+le jeton du compte de service du hub (Role : deployments, services, secrets, PVC du namespace ; pods en lecture).
 Bibliothèque standard seulement.
 """
 
@@ -64,6 +65,10 @@ def ephemeral_of(notes: dict) -> dict:
         found = None
     return {"ephemeral": {"title": "Mission éphémère", "group": "", "nature": "", "exits": [],
                           **(found if isinstance(found, dict) else {})}}
+
+
+# Champs du pod que le hub pose ou non selon sa configuration : retirés au réveil quand elle ne les demande plus.
+OPTIONAL = ("hostAliases", "dnsPolicy", "dnsConfig", "imagePullSecrets", "nodeSelector", "tolerations")
 
 
 def egress_notes(plan: dict) -> dict:
@@ -344,6 +349,71 @@ class KubeBackend(Backend):
             if sid in self.cache:
                 self.cache[sid]["awake"] = replicas > 0
 
+    def wake(self, sid: str) -> None:
+        """Réplique à 1, avec l'image et les réglages actuels du hub (couche de la session comprise). Modèle de pod non
+        refait (lecture ou écriture en échec, état git rangé autrement) : la session repart telle quelle."""
+        try:
+            template = self.current_template(sid)
+            if template:
+                self.call("PATCH", self.path("deployments", name_of(sid)), {"spec": {"replicas": 1, "template": template}}, patch=True)
+                with self.lock:
+                    if sid in self.cache:
+                        self.cache[sid]["awake"] = True
+                return
+        except (KubeError, KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+            self.audit("mise_a_jour_echec", session=sid, erreur=str(error)[:200])
+        self.scale(sid, 1)
+
+    def current_template(self, sid: str) -> dict | None:
+        """Modèle de pod de la session refait avec la configuration actuelle ; dépôt, branche de départ, couche et sorties
+        repris du Deployment. None s'il ne faut pas y toucher."""
+        found = self.call("GET", self.path("deployments", name_of(sid)))
+        if not found:
+            return None
+        notes = found["metadata"].get("annotations") or {}
+        old = found["spec"]["template"]
+        env = {e["name"]: e.get("value", "") for e in old["spec"]["containers"][0].get("env", [])}
+        layers = couches.configured(self.config)
+        layer = layers.get(notes["myskills/layer"]) if notes.get("myskills/layer") else None
+        if notes.get("myskills/layer") and not layer:
+            self.audit("mise_a_jour_echec", session=sid, erreur=f"couche {notes['myskills/layer']} absente du hub")
+            return None
+        exits = None
+        if notes.get("myskills/egress"):  # jetons gardés dans les annotations du pod, renouvelés à l'entrée (set_egress)
+            pod_notes = (old.get("metadata") or {}).get("annotations") or {}
+            exits = {"fp": notes["myskills/egress"],
+                     **{key: pod_notes[f"myskills/egress-{key.replace('_', '-')}"] for key in set(EGRESS_NOTES.values())}}
+        items = dict(self.resources(notes.get("myskills/mission", ""), notes["myskills/owner"], sid, env.get("MISSION_REPO", ""),
+                                    env.get("MISSION_BASE") or "main", int(notes.get("myskills/created") or 0), layer, exits,
+                                    ephemeral_of(notes).get("ephemeral")))
+        new = items["deployments"]["spec"]["template"]
+        git_state = next((e.get("value") for e in new["spec"]["containers"][0]["env"] if e["name"] == "GIT_STATE"), None)
+        if env.get("GIT_STATE") != git_state:  # session d'avant les deux conteneurs : son historique est rangé ailleurs
+            return None
+        new["spec"].update({key: None for key in OPTIONAL if key in old["spec"] and key not in new["spec"]})
+        return {"spec": new["spec"]}
+
+    def trouble(self, sid: str) -> str:
+        """Démarrage bloqué, lu sur le Deployment (quota du namespace) puis sur son pod (nœud, image)."""
+        try:
+            found = self.call("GET", self.path("deployments", name_of(sid))) or {}
+            for condition in (found.get("status") or {}).get("conditions") or []:
+                if condition.get("type") == "ReplicaFailure" and condition.get("status") == "True" \
+                        and "quota" in str(condition.get("message", "")):
+                    return "quota"
+            pods = (self.call("GET", self.path("pods") + f"?labelSelector=myskills/sid%3D{sid}") or {}).get("items") or []
+        except KubeError:
+            return ""
+        for pod in pods:
+            status = pod.get("status") or {}
+            if any(c.get("type") == "PodScheduled" and c.get("status") == "False" and c.get("reason") == "Unschedulable"
+                   for c in status.get("conditions") or []):
+                return "place"
+            for item in (status.get("initContainerStatuses") or []) + (status.get("containerStatuses") or []):
+                if ((item.get("state") or {}).get("waiting") or {}).get("reason") in ("ErrImagePull", "ImagePullBackOff", "InvalidImageName"):
+                    return "image"
+        return ""
+
     def set_egress(self, sid: str, plan: dict) -> None:
         """Sorties de la session remises au choix actuel de la mission : nouvelles annotations du modèle de pod, donc
         redémarrage de la session avec ses nouveaux jetons (commit local de la porte à l'arrêt)."""
@@ -381,7 +451,7 @@ class KubeBackend(Backend):
         """Service interne de la session, réveillée si elle dort ; la porte ajoute le mot de passe d'OpenCode."""
         if not record.get("awake", True):
             try:
-                self.scale(record["id"], 1)
+                self.wake(record["id"])
             except KubeError as error:
                 self.audit("reveil_echec", session=record["id"], erreur=str(error)[:200])
         return {"url": f"http://{record['app']}.{self.ns}.svc", "password": "",

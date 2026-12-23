@@ -8,7 +8,7 @@ import inspect
 
 import backends
 
-METHODS = ("all", "get", "open", "stop", "touch", "upstream", "sleep", "set_egress")
+METHODS = ("all", "get", "open", "stop", "touch", "upstream", "sleep", "set_egress", "trouble")
 
 
 def shape(cls) -> list[str]:
@@ -57,6 +57,8 @@ def behaviour(backend, mission: str, user: str, sid: str, other: str, repo: str 
     if not (isinstance(target.get("url"), str) and target["url"].startswith("http") and isinstance(target.get("key"), bytes)
             and isinstance(target.get("password"), str)):
         errors.append(f"{name}.upstream : {{url, password, key}} attendu")
+    if backend.trouble(sid) != "":
+        errors.append(f"{name}.trouble : blocage annoncé pour une session saine")
     if backend.can_sleep:
         backend.sleep(sid)
         if (backend.get(sid) or {}).get("awake") is not False:

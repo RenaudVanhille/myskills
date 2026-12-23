@@ -413,6 +413,7 @@ def main() -> int:
         status, page = request(port, "GET", "/api", relay.sign(KEY.encode(), "GET", "/api"))
         expect("avant le hub : pas de page d'attente", status == 503 and "Votre session démarre" in page and 'class="now"' in page)
         expect("avant le hub : espace annoncé prêt", signed(port, "GET", "/_gate/etat")[1].get("ready") is False)
+        expect("avant le hub : agent annoncé au travail", signed(port, "GET", "/_gate/etat")[1].get("busy") is False)
 
         body = json.dumps({"token": TOKEN})
         digest = hashlib.sha256(body.encode()).hexdigest()

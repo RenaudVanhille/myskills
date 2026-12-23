@@ -19,6 +19,7 @@ Le modèle C4, les interactions clés et la sécurité de la session :
 | Je veux… | Page |
 | --- | --- |
 | Comprendre le hub, la porte et la session | [Fonctionnement](exploitation/fonctionnement.md) |
+| Savoir quand une session s'endort, se met à jour, disparaît | [Durée de vie d'une session](exploitation/duree-de-vie.md) |
 | Essayer ou développer sur mon poste | [Dev local](exploitation/dev-local.md) |
 | Choisir les méthodes proposées et construire les images | [Couches et images](exploitation/couches-et-images.md) |
 | Proposer des missions sans GitLab, supprimées après quelques jours | [Missions éphémères](exploitation/missions-ephemeres.md) |
@@ -31,8 +32,8 @@ Le modèle C4, les interactions clés et la sécurité de la session :
 
 ## Limites connues
 
-- Pas encore essayé sur Azure ni sur un cluster réel : chaque morceau est testé face à des API simulées
-  (Azure Resource Manager, API Kubernetes, GitLab), et le dev local de bout en bout sans Docker.
+- Déployé une fois sur un AKS privé (connexion, session) ; les tests automatiques se jouent face à des API
+  simulées (Azure Resource Manager, API Kubernetes, GitLab), et le dev local de bout en bout sans Docker.
 - AKS : un cluster arrêté (pipeline planifié) ne sert rien ; une session ouverte à ce moment reprend au démarrage
   suivant, avec son espace. Le premier nœud ajouté par la mise à l'échelle met quelques minutes à venir.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.

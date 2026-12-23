@@ -41,6 +41,25 @@ def steps(stage: str, resumed: bool = False, ephemeral: bool = False) -> str:
     return f'<ol class="boot" aria-label="Étapes du démarrage">{"".join(rows)}</ol>'
 
 
+TROUBLES = {  # Backend.trouble : ce qui bloque le démarrage, et quoi faire
+    "quota": ("Toutes les places sont prises",
+              "Le nombre maximal de sessions actives est atteint. La vôtre démarrera dès qu’une place se libère : mettez en "
+              "pause une session que vous n’utilisez pas, ou prévenez l’administrateur des missions. Votre travail est gardé."),
+    "place": ("En attente d’une machine libre",
+              "Les machines sont pleines. Une de plus peut s’ajouter toute seule en quelques minutes ; au-delà de dix minutes, "
+              "mettez en pause une session inutilisée ou prévenez l’administrateur des missions. Votre travail est gardé."),
+    "image": ("Session impossible à démarrer pour l’instant",
+              "Le programme de la session est introuvable. Attendre ne suffira sans doute pas : prévenez l’administrateur des "
+              "missions. Votre travail est gardé."),
+}
+
+
+def trouble(code: str) -> str:
+    """Encadré du blocage, vide si le démarrage suit son cours."""
+    title, text = TROUBLES.get(code, ("", ""))
+    return f'<p class="alert" role="alert"><b>{html.escape(title)}.</b> {html.escape(text)}</p>' if title else ""
+
+
 def elapsed(seconds: float) -> str:
     seconds = max(0, int(seconds))
     return f"Depuis {seconds} s" if seconds < 120 else f"Depuis {seconds // 60} min"
