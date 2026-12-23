@@ -25,7 +25,8 @@ STATIC = Path(__file__).resolve().parents[2] / "static"
 ASSETS = {"htmx.js": ("vendor/htmx-2.0.11.min.js", "text/javascript; charset=utf-8"),
           "driver.js": ("vendor/driver-1.14.0.js", "text/javascript; charset=utf-8"),
           "driver.css": ("vendor/driver-1.14.0.css", "text/css; charset=utf-8"),
-          "hub.js": ("hub/hub.js", "text/javascript; charset=utf-8")}
+          "hub.js": ("hub/hub.js", "text/javascript; charset=utf-8"),
+          "documents.js": ("hub/documents.js", "text/javascript; charset=utf-8")}
 HTMX_CONFIG = {"allowEval": False, "allowScriptTags": False, "selfRequestsOnly": True, "historyCacheSize": 0,
                "includeIndicatorStyles": False, "defaultSettleDelay": 120}
 _assets: dict[str, tuple[str, bytes, str]] = {}
@@ -429,6 +430,9 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .layer-title{font-size:14px;font-weight:600;color:var(--muted);margin-top:8px}
 .wizard .nav{display:none;justify-content:space-between;gap:12px}.js .wizard .nav{display:flex}
 .js .wizard [data-step][hidden]{display:none}.recap{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.recap dt{color:var(--muted)}.recap dd{margin:0}
+.wizard[hidden]{display:none}.wizard-form{display:flex;flex-direction:column;gap:16px}
+.documents ul,.sending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.documents li,.sending-list li{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sending{max-width:640px;margin:32px auto}
 .wizard .end{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 .narrow{max-width:760px;display:flex;flex-direction:column;gap:16px;padding-top:28px;padding-bottom:40px}
 .glossary{margin:0;display:flex;flex-direction:column;gap:4px}.glossary dt{font-weight:700;margin-top:14px}.glossary dd{margin:0;color:var(--muted)}
@@ -448,19 +452,20 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .suite{display:flex;gap:12px;flex-wrap:wrap}.suite .it{flex:1;min-width:260px;display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg)}
 .suite .ico{color:var(--accent)}
 span[data-where=local]{display:none}.local-pick span[data-where=local]{display:inline}.local-pick span[data-where=hub]{display:none}
-[data-keep=ephemere],.local-pick .keep,.ephemere-pick [data-keep=gitlab]{display:none}.ephemere-pick [data-keep=ephemere]{display:block}
+[data-keep=ephemere],.local-pick .keep,.local-pick [data-keep=espace],.ephemere-pick [data-keep=gitlab]{display:none}.ephemere-pick [data-keep=ephemere]{display:block}
 .driver-popover.visite .driver-popover-close-btn{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}""" + demarrage.CSS
 
 
 def page(title: str, body: str, bar: str = "", home: str = "/", tour: dict | None = None,
-         notices: list[dict] | None = None, scripts: bool = True) -> bytes:
+         notices: list[dict] | None = None, scripts: bool = True, more: tuple[str, ...] = ()) -> bytes:
     """Page du hub : bandeau (marque, utilisateur) et contenu ; scripts du hub seulement (CSP script-src 'self').
 
     tour : visite guidée (Driver.js) proposée à la première venue, avec ses réglages (jours de conservation) ;
     notices : notifications à montrer à l'arrivée ({message, kind}), résultats d'actions finies entre-temps ;
+    more : scripts du hub propres à la page (noms de ASSETS) ;
     scripts : False pour une page servie sur l'hôte d'une session (attente du réveil), où /_static n'est pas au hub."""
-    names = (["htmx.js", "hub.js"] + (["driver.js"] if tour else [])) if scripts else []
+    names = (["htmx.js", "hub.js"] + (["driver.js"] if tour else []) + list(more)) if scripts else []
     tags = "".join(f'<script src="{asset(n)[0]}" defer></script>' for n in names)
     if tour:
         tags += f'<link rel="stylesheet" href="{asset("driver.css")[0]}">'

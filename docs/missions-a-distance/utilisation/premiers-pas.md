@@ -91,6 +91,9 @@ phrase (client, besoin, échéance) : l'agent s'en sert pour démarrer.
 
 ![Nom et description](captures/09-creation-nom.png)
 
+**Documents de départ** joint jusqu'à 20 fichiers (cahier des charges, comptes rendus, schémas). Gardez la page
+ouverte : ils partent dès que votre espace est prêt, et l'agent les connaît à son premier message.
+
 ### 3. Récapitulatif
 
 Le récapitulatif rappelle ce qui va se passer : le projet est créé **privé** dans GitLab, avec le squelette
