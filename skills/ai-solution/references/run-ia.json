@@ -1,0 +1,55 @@
+{
+ "_doc": "Grille de départ du coût de run d'une solution à base d'IA, copiée dans ia.json par ai_build.py --draft --profile. Chaque valeur copiée est marquée assumed : une hypothèse à valider, à remplacer par la donnée du client, une mesure ou un devis. Aucun tarif n'est lu en ligne : mettre à jour prix, dates et checked ensemble. Prix hors taxes, à la demande, sans remise.",
+ "checked": "2026-12-23",
+ "eur_per_usd": 0.9342,
+ "eur_per_usd_source": "référence du 18 décembre 2026 publiée par la Banque d'Italie : 1 € = 1,0704 $",
+ "hours_per_month": 730,
+ "default_users": 100,
+ "profiles_basis": "hypothèses de départ, non mesurées : à remplacer dès qu'un prototype ou des journaux donnent les jetons réels",
+ "profiles": {
+  "assistant": {"name": "Question à l'assistant", "label": "assistant simple, sans documents", "calls_per_user": [10, 30, 80], "input_tokens": 2000, "output_tokens": 400, "turns": 1, "cached_share": 0.3},
+  "recherche": {"name": "Question sur les documents", "label": "recherche documentaire (RAG), extraits et historique dans la consigne", "calls_per_user": [10, 30, 80], "input_tokens": 8000, "output_tokens": 500, "turns": 1, "cached_share": 0.2, "sources": true},
+  "agent": {"name": "Tâche confiée à l'agent", "label": "agent avec outils, plusieurs tours par tâche", "calls_per_user": [5, 20, 60], "input_tokens": 15000, "output_tokens": 500, "turns": 8, "cached_share": 0.7, "sources": true},
+  "document": {"name": "Document traité", "label": "lecture d'un document : extraction, classement ou résumé", "calls_per_user": [20, 60, 150], "input_tokens": 12000, "output_tokens": 1000, "turns": 1, "cached_share": 0.1}
+ },
+ "deployments": [
+  {"provider": "aws", "kind": "cloud", "name": "Amazon Bedrock, région Paris", "hosting": "ue", "exposure": "droit américain applicable au fournisseur",
+   "source": "liste de prix publique AWS (offre AmazonBedrockFoundationModels, eu-west-3), tarif régional", "date": "2026-12-22", "currency": "USD",
+   "models": [
+    {"id": "aws-sonnet", "name": "Claude Sonnet 5.5", "input": 2.2, "cached_input": 0.11, "output": 11},
+    {"id": "aws-haiku", "name": "Claude Haiku 5.5 (consigne jusqu'à 100 000 jetons)", "input": 0.11, "cached_input": 0.011, "output": 0.55}
+   ]},
+  {"provider": "ovhcloud", "kind": "cloud", "name": "OVHcloud AI Endpoints", "hosting": "ue", "exposure": "fournisseur français ; qualifications de cette offre à vérifier",
+   "source": "catalogue AI Endpoints, ovhcloud.com/fr", "date": "2026-12-22", "currency": "EUR",
+   "models": [
+    {"id": "ovh-qwen", "name": "Qwen3.5-397B-A17B", "input": 0.6, "output": 3.6},
+    {"id": "ovh-gpt-oss", "name": "gpt-oss-120b", "input": 0.08, "output": 0.4}
+   ]},
+  {"provider": "mistral", "kind": "partenaire", "name": "Mistral AI, traitement régional", "hosting": "ue", "exposure": "fournisseur français ; qualifications à vérifier",
+   "source": "docs.mistral.ai/inference/pricing, majoration régionale de 10 % comprise (disponibilité du modèle dans l'Union à vérifier)", "date": "2026-12-22", "currency": "USD",
+   "models": [
+    {"id": "mistral-large", "name": "Mistral Large 4", "input": 0.77, "cached_input": 0.077, "output": 2.31},
+    {"id": "mistral-flash", "name": "Mistral 5 Flash", "input": 0.231, "cached_input": 0.0275, "output": 0.66}
+   ]}
+ ],
+ "gpus": {
+  "l40s": {"name": "OVHcloud l40s-90 (1 GPU L40S, 48 Go)", "hour": 1.4},
+  "h100": {"name": "OVHcloud h100-380 (1 GPU H100, 80 Go)", "hour": 2.8}
+ },
+ "gpus_source": "page de prix Public Cloud d'OVHcloud, à l'heure et hors taxes",
+ "gpus_date": "2026-12-22",
+ "self_hosted": [
+  {"id": "ouvert-moyen", "name": "Modèle à poids ouverts moyen (24 à 35 milliards de paramètres, quantifié)", "gpu": "l40s", "count": 2, "days": 3},
+  {"id": "ouvert-grand", "name": "Modèle à poids ouverts grand (environ 120 milliards de paramètres, experts multiples, quantifié)", "gpu": "h100", "count": 2, "days": 3}
+ ],
+ "self_hosted_basis": "deux serveurs pour la redondance, allumés en permanence ; tenue de la pointe à vérifier par un essai de charge",
+ "embedding": {"id": "vecteurs", "name": "bge-m3 (OVHcloud AI Endpoints), modèle de vecteurs", "hosting": "ue", "input": 0.01, "source": "catalogue AI Endpoints, ovhcloud.com/fr", "date": "2026-12-22"},
+ "run_basis": "hypothèse de départ, non mesurée",
+ "run": [
+  {"id": "indexation", "name": "Indexation des documents nouveaux ou modifiés", "tokens": 2000000, "sources": true, "note": "environ 2 500 pages par mois, 800 jetons par page"},
+  {"id": "corpus", "name": "Tenue des sources : documents retirés, droits, qualité des extraits", "days": 1, "sources": true},
+  {"id": "evaluation", "name": "Évaluation rejouée et relue", "days": 1},
+  {"id": "supervision", "name": "Supervision des réponses et des retours des utilisateurs", "days": 1.5},
+  {"id": "versions", "name": "Changement de version du modèle", "days": 0.5, "note": "deux changements par an, trois jours chacun"}
+ ]
+}

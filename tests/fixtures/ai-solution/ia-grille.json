@@ -1,0 +1,228 @@
+{
+ "title": "Assistant documentaire",
+ "need": "Les gestionnaires cherchent la bonne clause.",
+ "approaches": [
+  {
+   "kind": "recherche",
+   "why": "Réponse avec la clause citée.",
+   "chosen": true
+  },
+  {
+   "kind": "sans-ia",
+   "why": "Rate les reformulations."
+  }
+ ],
+ "models": [
+  {
+   "id": "aws-sonnet",
+   "name": "Claude Sonnet 5.5",
+   "hosting": "ue",
+   "price": {
+    "input": 2.05524,
+    "output": 10.2762,
+    "cached_input": 0.10276,
+    "source": "liste de prix publique AWS (offre AmazonBedrockFoundationModels, eu-west-3), tarif régional ; 0,9342 € pour 1 $",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  },
+  {
+   "id": "aws-haiku",
+   "name": "Claude Haiku 5.5 (consigne jusqu'à 100 000 jetons)",
+   "hosting": "ue",
+   "price": {
+    "input": 0.10276,
+    "output": 0.51381,
+    "cached_input": 0.01028,
+    "source": "liste de prix publique AWS (offre AmazonBedrockFoundationModels, eu-west-3), tarif régional ; 0,9342 € pour 1 $",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  },
+  {
+   "id": "mistral-large",
+   "name": "Mistral Large 4",
+   "hosting": "ue",
+   "price": {
+    "input": 0.71933,
+    "output": 2.158,
+    "cached_input": 0.07193,
+    "source": "docs.mistral.ai/inference/pricing, majoration régionale de 10 % comprise (disponibilité du modèle dans l'Union à vérifier) ; 0,9342 € pour 1 $",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  },
+  {
+   "id": "mistral-flash",
+   "name": "Mistral 5 Flash",
+   "hosting": "ue",
+   "price": {
+    "input": 0.2158,
+    "output": 0.61657,
+    "cached_input": 0.02569,
+    "source": "docs.mistral.ai/inference/pricing, majoration régionale de 10 % comprise (disponibilité du modèle dans l'Union à vérifier) ; 0,9342 € pour 1 $",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  },
+  {
+   "id": "ouvert-moyen",
+   "name": "Modèle à poids ouverts moyen (24 à 35 milliards de paramètres, quantifié)",
+   "hosting": "ue",
+   "retention": "aucun fournisseur de modèle, journaux tenus par l'exploitant",
+   "price": {
+    "input": 0,
+    "output": 0,
+    "source": "auto-hébergé, voir coût fixe",
+    "date": "2099-01-01"
+   }
+  },
+  {
+   "id": "vecteurs",
+   "name": "bge-m3 (OVHcloud AI Endpoints), modèle de vecteurs",
+   "hosting": "ue",
+   "price": {
+    "input": 0.01,
+    "output": 0,
+    "source": "catalogue AI Endpoints, ovhcloud.com/fr",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  }
+ ],
+ "deployments": [
+  {
+   "name": "Amazon Bedrock, région Paris",
+   "kind": "cloud",
+   "models": [
+    "aws-sonnet",
+    "aws-haiku"
+   ],
+   "exposure": "droit américain applicable au fournisseur",
+   "why": "Raison fictive.",
+   "chosen": true
+  },
+  {
+   "name": "Auto-hébergé : ouvert moyen",
+   "kind": "auto-heberge",
+   "models": [
+    "ouvert-moyen"
+   ],
+   "why": "Raison fictive.",
+   "fixed": {
+    "amount": 2044.0,
+    "days": 3,
+    "source": "2 x OVHcloud l40s-90 (1 GPU L40S, 48 Go), 1,4 € par heure, 730 h par mois ; page de prix Public Cloud d'OVHcloud, à l'heure et hors taxes ; deux serveurs pour la redondance, allumés en permanence ; tenue de la pointe à vérifier par un essai de charge",
+    "date": "2099-01-01",
+    "assumed": true
+   }
+  },
+  {
+   "name": "Mistral AI, traitement régional",
+   "kind": "partenaire",
+   "models": [
+    "mistral-large",
+    "mistral-flash"
+   ],
+   "exposure": "fournisseur français ; qualifications à vérifier",
+   "why": "Raison fictive."
+  }
+ ],
+ "sources": [],
+ "uses": [
+  {
+   "id": "recherche",
+   "name": "Question sur les documents",
+   "model": "aws-sonnet",
+   "calls_per_month": {
+    "low": 2000,
+    "expected": 6000,
+    "high": 16000
+   },
+   "input_tokens": 8000,
+   "output_tokens": 500,
+   "turns": 1,
+   "cached_share": 0.2,
+   "assumed": true,
+   "basis": "profil « recherche documentaire (RAG), extraits et historique dans la consigne », 200 utilisateurs actifs, 10 à 80 appels par mois chacun ; hypothèses de départ, non mesurées : à remplacer dès qu'un prototype ou des journaux donnent les jetons réels",
+   "fallback": "recherche par mots"
+  }
+ ],
+ "run": [
+  {
+   "id": "indexation",
+   "name": "Indexation des documents nouveaux ou modifiés",
+   "tokens": 2000000,
+   "source": "hypothèse de départ, non mesurée : environ 2 500 pages par mois, 800 jetons par page",
+   "assumed": true,
+   "model": "vecteurs"
+  },
+  {
+   "id": "corpus",
+   "name": "Tenue des sources : documents retirés, droits, qualité des extraits",
+   "days": 1,
+   "source": "hypothèse de départ, non mesurée",
+   "assumed": true
+  },
+  {
+   "id": "evaluation",
+   "name": "Évaluation rejouée et relue",
+   "days": 1,
+   "source": "hypothèse de départ, non mesurée",
+   "assumed": true
+  },
+  {
+   "id": "supervision",
+   "name": "Supervision des réponses et des retours des utilisateurs",
+   "days": 1.5,
+   "source": "hypothèse de départ, non mesurée",
+   "assumed": true
+  },
+  {
+   "id": "versions",
+   "name": "Changement de version du modèle",
+   "days": 0.5,
+   "source": "hypothèse de départ, non mesurée : deux changements par an, trois jours chacun",
+   "assumed": true
+  }
+ ],
+ "evaluation": [],
+ "guardrails": [
+  {
+   "risk": "LLM01",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM02",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM04",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM05",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM06",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM07",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM08",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM09",
+   "measure": "Mesure fictive."
+  },
+  {
+   "risk": "LLM10",
+   "measure": "Mesure fictive."
+  }
+ ]
+}

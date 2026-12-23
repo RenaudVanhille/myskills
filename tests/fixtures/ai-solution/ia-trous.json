@@ -20,6 +20,17 @@
     "source": "tarif public fictif",
     "date": "2099-01-01"
    }
+  },
+  {
+   "id": "ouvert",
+   "name": "Modèle à poids ouverts",
+   "hosting": "local",
+   "price": {
+    "input": 0,
+    "output": 0,
+    "source": "auto-hébergé",
+    "date": "2099-01-01"
+   }
   }
  ],
  "sources": [
@@ -128,6 +139,25 @@
   {
    "risk": "LLM10",
    "measure": "Réponse affichée en texte seul."
+  }
+ ],
+ "deployments": [
+  {
+   "name": "Interface de l'éditeur",
+   "kind": "partenaire",
+   "models": [
+    "courant"
+   ],
+   "why": "Le plus rapide.",
+   "chosen": true
+  },
+  {
+   "name": "Serveurs GPU du client",
+   "kind": "auto-heberge",
+   "models": [
+    "ouvert"
+   ],
+   "why": "À étudier."
   }
  ]
 }
