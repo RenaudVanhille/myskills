@@ -5,7 +5,8 @@ rôles de groupe : création refusée hors du groupe, sans l'option ou pour un p
 GitLab envoyé à la session ; squelette posé par la porte et message de démarrage sans projet GitLab ; rien n'est
 publié ; téléchargement noté, nouveau travail signalé ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
-propre ; droits du groupe revérifiés ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
+propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
+redémarrée ; envoi en échec sans projet laissé) ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
 l'identifiant, ni traces Lens.
 
 Usage : python ephemere.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -100,6 +101,9 @@ class OneGate(backends.StaticBackend):
 
     def sleep(self, sid: str) -> None:
         self.change(sid, awake=False)
+
+    def attach(self, sid: str, mission: str, repo: str, base: str) -> None:
+        self.change(sid, mission=mission, repo=repo, base=base, ephemeral=None, awake=True)
 
 
 def config(**ephemeral) -> dict:
@@ -226,6 +230,7 @@ def check_hub(mission: Path, calls: Path) -> None:
     post("alice", f"/sessions/{sid}/supprimer")
     expect("session endormie : supprimée sans confirmation ou réveillée",
            settled(sid).status == hub_server.operations.CONFIRM and len(sent) == before)
+    check_kept(hub, sid, post, settled, home)
     post("alice", f"/sessions/{sid}/supprimer", confirmer="1")
     settled(sid)
     expect("session non supprimée après confirmation", hub.backend.get(sid) is None)
@@ -243,6 +248,83 @@ def check_hub(mission: Path, calls: Path) -> None:
     expect("rôle retiré : entrée gardée", "1" * 32 in hub.revoked)
     expect("rôle retiré : nouvelle entrée", request("GET", "hub.localhost", "/entrer/" + "1" * 32, "moi=alice")[0] == 403)
     server.shutdown()
+
+
+def check_kept(hub, sid: str, post, settled, home) -> None:
+    """Mission éphémère enregistrée dans GitLab : projet créé, travail et historique envoyés, session rattachée ; envoi en
+    échec : projet supprimé, mission toujours éphémère."""
+    bare, state = OUT / "projet.git", os.environ["GIT_STATE"]
+    git = lambda *args: subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    created: list[tuple] = []
+    dropped: list[str] = []
+    seed = OUT / "graine"
+    seed.mkdir()
+    creation.write_skeleton(seed, couches.load("myskills"), {"title": TITLE, "nature": "avant-vente"})
+    git("init", "--quiet", "--bare", "-b", "main", str(bare))
+    git("-C", str(seed), "init", "--quiet", "-b", "main")
+    git("-C", str(seed), "add", "-A")
+    git("-C", str(seed), "-c", "user.name=hub", "-c", "user.email=hub@x", "commit", "--quiet", "-m", "squelette")
+    git("-C", str(seed), "push", "--quiet", str(bare), "main")
+
+    def create(settings, user, group, title, nature, description="", exits=None):
+        created.append((user, group, title, nature, exits))
+        repo = str(bare) if title != "Projet injoignable" else str(OUT / "absent.git")
+        settings["missions"][f"{group}/garde"] = {"repo": repo, "base": "main"}
+        return f"{group}/garde"
+    known, make, discard = hub.known, creation.create, creation.discard
+    hub.known, creation.create = lambda mission: mission in hub.config["missions"], create
+    creation.discard = lambda settings, path: dropped.append(path)
+    try:
+        page = request("GET", "hub.localhost", f"/sessions/{sid}/gitlab", "moi=alice")
+        expect("page d'enregistrement", page[0] == 200 and TITLE in page[2].decode() and f"/sessions/{sid}/gitlab" in home())
+        expect("enregistrement : session d'alice ouverte à bob", request("GET", "hub.localhost", f"/sessions/{sid}/gitlab", "moi=bob")[0] == 404
+               and post("bob", f"/sessions/{sid}/gitlab", titre="Vol", groupe="archi")[0] == 403 and not created)
+        hub.agent_works = lambda record: True
+        post("alice", f"/sessions/{sid}/gitlab", titre=TITLE, groupe="archi")
+        expect("agent au travail : enregistrement lancé", settled(sid).status == hub_server.operations.FAILED and not created)
+        hub.agent_works = lambda record: False
+        post("alice", f"/sessions/{sid}/gitlab", titre="Projet injoignable", groupe="archi")
+        op = settled(sid)
+        expect(f"envoi en échec : {op.error}", op.status == hub_server.operations.FAILED and dropped == ["archi/garde"]
+               and hub.backend.get(sid)["ephemeral"] and "archi/garde" not in hub.config["missions"])
+        status, headers, _ = post("alice", f"/sessions/{sid}/gitlab", titre="Étude gardée", groupe="archi")
+        op = settled(sid)
+        expect(f"enregistrement : {status} {op.error}", status == 303 and "archi/garde" in op.notice and len(dropped) == 1)
+        expect(f"projet demandé : {created[-1:]}", created[-1] == ("alice", "archi", "Étude gardée", "myskills/avant-vente", []))
+        record = hub.backend.get(sid)
+        expect("session non rattachée", record["mission"] == "archi/garde" and not record["ephemeral"] and record["repo"] == str(bare))
+        expect("travail absent de GitLab", git("--git-dir", str(bare), "show", "session/alice:nouveau.md") == "suite")
+        expect("branche sans lien avec le projet", git("--git-dir", str(bare), "merge-base", "main", "session/alice")
+               == git("--git-dir", str(bare), "rev-parse", "main"))
+        expect("historique de la session perdu", "mission éphémère créée" in git("--git-dir", str(bare), "log", "--format=%s", "session/alice"))
+        expect("jeton gardé dans l'état git", "tok-" not in Path(state, "config").read_text("utf-8"))
+        expect("carte : mission encore éphémère", f"/sessions/{sid}/publier" in home() and f"/sessions/{sid}/gitlab" not in home())
+        expect("second enregistrement accepté", post("alice", f"/sessions/{sid}/gitlab", titre=TITLE, groupe="archi")[0] == 403)
+        check_restart(hub, sid, bare)
+    finally:
+        hub.known, creation.create, creation.discard = known, make, discard
+
+
+def check_restart(hub, sid: str, bare: Path) -> None:
+    """Porte redémarrée comme celle d'une mission ordinaire, sur le même espace : reprise, puis publication."""
+    port = free_port()
+    env = {**{k: v for k, v in ENV.items() if k not in ("MISSION_EPHEMERAL", "MISSION_NAME")}, "MISSION_REPO": str(bare),
+           "MISSION_BASE": "main", "PORT": str(port), "OPENCODE_PORT": str(free_port())}
+    with (OUT / "porte-gitlab.log").open("w") as log:
+        gate = subprocess.Popen([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env, stdout=log, stderr=log)
+        upstream = hub.backend.upstream
+        hub.backend.upstream = lambda record: {**upstream(record), "url": f"http://127.0.0.1:{port}"}
+        try:
+            record = hub.backend.get(sid)
+            state = until(lambda: (lambda s: s if s and s.get("ready") else None)(hub.gate(record, "GET", "/_gate/etat", 10))) or {}
+            expect(f"reprise après rattachement : {state}", state.get("published") and "ephemeral" not in state)
+            (OUT / "espace" / "mission" / "apres.md").write_text("après\n", encoding="utf-8")
+            state = hub.synchro(record) or {}
+            expect(f"publication après rattachement : {state.get('error')}", state.get("published"))
+        finally:
+            hub.backend.upstream = upstream
+            gate.terminate()
+            gate.wait(timeout=30)
 
 
 def check_skeleton() -> None:
@@ -277,6 +359,17 @@ def check_kubernetes() -> None:
     env = {e["name"]: e.get("value") for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
     expect("variables de la porte", env.get("MISSION_EPHEMERAL") == "1" and env.get("MISSION_NAME") == TITLE and not env.get("MISSION_REPO"))
     notes = deployment["metadata"]["annotations"]
+    patches: list[dict] = []
+    backend.call = lambda method, path, body=None, **more: patches.append(body) or {} if method == "PATCH" else json.loads(json.dumps(deployment))
+    backend.cache = {"d" * 32: {"id": "d" * 32, "mission": "~ephemere/ab12", "ephemeral": info, "awake": False}}
+    backend.attach("d" * 32, "archi/garde", "https://gitlab/archi/garde.git", "main")
+    patch = patches[0]
+    after = {e["name"]: e.get("value") for e in patch["spec"]["template"]["spec"]["containers"][0]["env"]}
+    expect("rattachement : annotations", patch["metadata"]["annotations"] == {k8s_sessions.EPHEMERAL: None, "myskills/mission": "archi/garde"})
+    expect("rattachement : variables de la porte", after.get("MISSION_REPO") == "https://gitlab/archi/garde.git"
+           and not {"MISSION_EPHEMERAL", "MISSION_NAME"} & set(after) and after["GIT_STATE"] == env["GIT_STATE"])
+    expect("rattachement : session encore éphémère", backend.cache["d" * 32]["mission"] == "archi/garde"
+           and "ephemeral" not in backend.cache["d" * 32])
     expect("annotation non relue", k8s_sessions.ephemeral_of(notes) == {"ephemeral": info})
     expect("annotation abîmée : session prise pour une mission GitLab",
            k8s_sessions.ephemeral_of({k8s_sessions.EPHEMERAL: "{"})["ephemeral"]["group"] == "")
@@ -284,7 +377,7 @@ def check_kubernetes() -> None:
 
 
 def main() -> int:
-    global PORT, GATE
+    global PORT, GATE, ENV
     PORT, GATE = free_port(), free_port()
     access.group_level = lambda settings, group, user: LEVELS[user]
     fake, calls = OUT / "opencode.py", OUT / "demarrage.txt"
@@ -295,6 +388,7 @@ def main() -> int:
            "MISSION_BRANCH": "session/alice", "WORKSPACE": str(OUT / "espace"), "GIT_STATE": str(OUT / "etat"), "PORT": str(GATE),
            "OPENCODE_PORT": str(free_port()), "AUTOSAVE_SECONDS": "300", "FAKE_CALLS": str(calls),
            "OPENCODE_COMMAND": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {{port}}"}
+    ENV = env
     with (OUT / "porte.log").open("w") as log:
         gate = subprocess.Popen([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env, stdout=log, stderr=log)
         try:

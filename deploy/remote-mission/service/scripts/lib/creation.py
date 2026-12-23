@@ -171,7 +171,25 @@ def ephemeral_mission(config: dict, user: str, group: str, title: str, nature: s
     layer, nature = validated(config, user, group, title, nature, exits)
     if couches.where(layer, nature) == "local":
         raise CreationError("ce parcours lit du code et se mène sur votre poste : pas de mission éphémère")
-    return EPHEMERAL + secrets.token_hex(6), layer, {"title": title, "group": group, "nature": nature, "exits": sorted(set(exits or []))}
+    return EPHEMERAL + secrets.token_hex(6), layer, {
+        "title": title, "group": group, "layer": layer["id"], "nature": nature, "exits": sorted(set(exits or []))}
+
+
+def register_ephemeral(config: dict, user: str, info: dict, group: str, title: str, description: str = "") -> str:
+    """Projet GitLab d'une mission éphémère à garder : mêmes contrôles et même projet qu'une mission créée dans GitLab,
+    avec la nature et les sorties de la session. Renvoie son chemin ; CreationError sinon."""
+    layers = couches.configured(config)
+    name = info.get("layer") or next((n for n, layer in layers.items() if info.get("nature") in layer["natures"]), "")
+    catalog = (config.get("egress") or {}).get("catalog", {})
+    return create(config, user, group, title, f"{name}/{info.get('nature')}", description,
+                  [key for key in info.get("exits") or [] if key in catalog])
+
+
+def discard(config: dict, path: str) -> None:
+    """Supprime le projet que le hub vient de créer et qui n'a rien reçu."""
+    code, _ = _call(config, "DELETE", f"/projects/{quote(path, safe='')}")
+    if code not in (200, 202, 204, 404):
+        raise CreationError(f"projet {path} non supprimé (code {code})")
 
 
 def write_skeleton(folder: Path, layer: dict, info: dict) -> int:

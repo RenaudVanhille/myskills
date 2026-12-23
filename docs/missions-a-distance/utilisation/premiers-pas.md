@@ -104,8 +104,12 @@ travailler, Reporter pour suivre). **Créer et ouvrir** crée le projet puis ouv
 Si votre équipe l'a activé, l'étape du nom demande **Où garder le travail ?** Avec **Mission éphémère**,
 aucun projet n'est créé dans GitLab : vous seul avez accès à l'espace, et vous téléchargez le projet en zip
 quand vous voulez. Sans visite pendant 3 jours (réglage de votre équipe), tout est **supprimé
-définitivement** ; la date est sur la carte. Il n'y a ni relecteur, ni travail à plusieurs, ni envoi dans
-GitLab. Les parcours à mener sur votre poste ne le proposent pas.
+définitivement** ; la date est sur la carte. Il n'y a ni relecteur, ni travail à plusieurs. Les parcours à mener
+sur votre poste ne le proposent pas.
+
+Vous changez d'avis ? **Enregistrer dans GitLab**, sur la carte, crée le projet et y envoie tout votre travail. La
+mission devient ordinaire : elle n'est plus supprimée après 3 jours et vous pouvez inviter des relecteurs. La
+conversation continue là où elle en était.
 
 ## Les missions à mener sur votre poste
 

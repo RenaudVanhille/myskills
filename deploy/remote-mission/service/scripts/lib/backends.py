@@ -82,6 +82,11 @@ class Backend(ABC):
         """Sorties de la session remises au plan egress.plan (can_set_egress seulement) ; redémarre la session."""
         raise NotImplementedError(f"backend {self.kind} : sorties fixées au lancement")
 
+    def attach(self, sid: str, mission: str, repo: str, base: str) -> None:
+        """Mission éphémère enregistrée dans GitLab (can_ephemeral seulement) : la session devient celle de mission, clonée
+        de repo, et redémarre avec son espace."""
+        raise NotImplementedError(f"backend {self.kind} : sans missions éphémères")
+
     @classmethod
     def problems(cls, config: dict, local: bool) -> list[str]:
         """Contrôles de configuration propres au backend (hub_server.py check) ; local : hub sur la machine."""

@@ -108,8 +108,8 @@ fichiers de la mission en zip, travail en cours compris, pour continuer sur votr
 l'archive et ouvrez le dossier avec votre agent. La conversation, les photos d'étape et l'historique n'y
 sont pas. Un `LISEZMOI.md`, à côté du dossier, nomme les fichiers écartés.
 
-Pour une [mission éphémère](premiers-pas.md#une-mission-éphémère), c'est la seule façon de garder votre
-travail : **Télécharger**, sur la carte, ouvre cette page. La carte dit ensuite « Projet téléchargé », ou combien
+Pour une [mission éphémère](premiers-pas.md#une-mission-éphémère), c'est la façon de garder votre travail sans
+GitLab : **Télécharger**, sur la carte, ouvre cette page. La carte dit ensuite « Projet téléchargé », ou combien
 de changements sont arrivés depuis.
 
 ## Envoyer son travail dans GitLab

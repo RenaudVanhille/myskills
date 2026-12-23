@@ -364,9 +364,22 @@ class KubeBackend(Backend):
             self.audit("mise_a_jour_echec", session=sid, erreur=str(error)[:200])
         self.scale(sid, 1)
 
-    def current_template(self, sid: str) -> dict | None:
+    def attach(self, sid: str, mission: str, repo: str, base: str) -> None:
+        """Session éphémère rattachée à sa mission GitLab : annotations et variables d'une mission ordinaire, volumes gardés."""
+        template = self.current_template(sid, (mission, repo, base))
+        if not template:
+            raise KubeError("session trop ancienne ou couche absente du hub : rattachement impossible")
+        self.call("PATCH", self.path("deployments", name_of(sid)),
+                  {"metadata": {"annotations": {EPHEMERAL: None, "myskills/mission": mission}},
+                   "spec": {"replicas": 1, "template": template}}, patch=True)
+        with self.lock:
+            if sid in self.cache:
+                self.cache[sid].update(mission=mission, awake=True)
+                self.cache[sid].pop("ephemeral", None)
+
+    def current_template(self, sid: str, target: tuple[str, str, str] | None = None) -> dict | None:
         """Modèle de pod de la session refait avec la configuration actuelle ; dépôt, branche de départ, couche et sorties
-        repris du Deployment. None s'il ne faut pas y toucher."""
+        repris du Deployment. None s'il ne faut pas y toucher. target : (mission, dépôt, branche de départ) à rattacher."""
         found = self.call("GET", self.path("deployments", name_of(sid)))
         if not found:
             return None
@@ -383,9 +396,9 @@ class KubeBackend(Backend):
             pod_notes = (old.get("metadata") or {}).get("annotations") or {}
             exits = {"fp": notes["myskills/egress"],
                      **{key: pod_notes[f"myskills/egress-{key.replace('_', '-')}"] for key in set(EGRESS_NOTES.values())}}
-        items = dict(self.resources(notes.get("myskills/mission", ""), notes["myskills/owner"], sid, env.get("MISSION_REPO", ""),
-                                    env.get("MISSION_BASE") or "main", int(notes.get("myskills/created") or 0), layer, exits,
-                                    ephemeral_of(notes).get("ephemeral")))
+        mission, repo, base = target or (notes.get("myskills/mission", ""), env.get("MISSION_REPO", ""), env.get("MISSION_BASE") or "main")
+        items = dict(self.resources(mission, notes["myskills/owner"], sid, repo, base, int(notes.get("myskills/created") or 0), layer,
+                                    exits, None if target else ephemeral_of(notes).get("ephemeral")))
         new = items["deployments"]["spec"]["template"]
         git_state = next((e.get("value") for e in new["spec"]["containers"][0]["env"] if e["name"] == "GIT_STATE"), None)
         if env.get("GIT_STATE") != git_state:  # session d'avant les deux conteneurs : son historique est rangé ailleurs
