@@ -267,6 +267,12 @@ def check_kube() -> None:
     stored["status"] = {"conditions": [{"type": "ReplicaFailure", "status": "True", "message": "forbidden: exceeded quota: x"}]}
     expect("quota atteint non vu", backend.trouble(SID) == "quota")
 
+    quota = {"items": [{"status": {"hard": {"pods": "9"}, "used": {"pods": "7"}}}, {"status": {"hard": {"memory": "1Gi"}}}]}
+    backend.call = lambda method, path, *more, **options: quota if "/resourcequotas" in path else call(method, path, *more, **options)
+    expect("places libres", backend.free() == 2)
+    quota["items"].clear()
+    expect("places sans quota", backend.free() is None)
+
     port = serve(type("H", (hub_server.Handler,), {"hub": hub}))
     backend.cache[SID].update(owner="alice", mission="archi/portail", awake=True)
     backend.get = lambda sid: dict(backend.cache[SID])

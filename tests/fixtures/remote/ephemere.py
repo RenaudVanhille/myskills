@@ -6,7 +6,7 @@ GitLab envoyé à la session ; documents joints à la création relayés à la p
 publié ; téléchargement noté, nouveau travail signalé ; suite de la mission dans une conversation neuve ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
 propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
-redémarrée ; envoi en échec sans projet laissé) ; commentaires d'un relecteur, transmis par le propriétaire seul ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
+redémarrée ; envoi en échec sans projet laissé) ; administration sans contenu ; commentaires d'un relecteur, transmis par le propriétaire seul ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
 l'identifiant, ni traces Lens.
 
 Usage : python ephemere.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -253,6 +253,7 @@ def check_hub(mission: Path, calls: Path) -> None:
     post("alice", f"/sessions/{sid}/arreter")
     op = settled(sid)
     expect(f"arrêt : {op.notice}", "télécharger" in op.notice and hub.backend.get(sid)["awake"] is False and not any(sent))
+    check_admin(hub, sid, post)
     before = len(sent)
     post("alice", f"/sessions/{sid}/supprimer")
     expect("session endormie : supprimée sans confirmation ou réveillée",
@@ -349,6 +350,27 @@ def check_kept(hub, sid: str, post, settled, home) -> None:
         check_restart(hub, sid, bare, post)
     finally:
         hub.known, creation.create, creation.discard = known, make, discard
+
+
+def check_admin(hub, sid: str, post) -> None:
+    """Administration : occupation sans contenu, pour hub.admins seulement ; mise en pause d'une session active."""
+    page = lambda user: request("GET", "hub.localhost", "/administration", f"moi={user}")
+    expect("administration ouverte sans hub.admins", page("bob")[0] == 404)
+    hub.hub["admins"] = ["Bob"]
+    hub.backend.change(sid, awake=True)
+    status, _, body = page("bob")
+    text = body.decode()
+    expect(f"page d'administration ({status})", status == 200 and "alice" in text and "Mission éphémère" in text and "Mettre en pause" in text)
+    expect("contenu montré à l'administrateur", TITLE not in text)
+    expect("administration ouverte à un autre", page("alice")[0] == 404 and post("alice", "/administration/pause", session=sid)[0] == 404)
+    expect("lien d'administration", b'href="/administration"' in request("GET", "hub.localhost", "/", "moi=bob")[2]
+           and b'href="/administration"' not in request("GET", "hub.localhost", "/", "moi=alice")[2])
+    expect("session d'un autre ouverte par l'administrateur", request("GET", "hub.localhost", f"/entrer/{sid}", "moi=bob")[0] in (403, 404))
+    expect("pause par l'administrateur", post("bob", "/administration/pause", session=sid)[0] == 303)
+    hub.operations.wait(hub.operations.of_key("session:" + sid), 20)
+    expect("session encore active", hub.backend.get(sid)["awake"] is False and "Mettre en pause" not in page("bob")[2].decode())
+    expect("administrateur en double", hub_server.administration.problems({"admins": ["bob", "Bob"]}))
+    del hub.hub["admins"]
 
 
 def check_comments(hub, sid: str, post, state: Path) -> None:

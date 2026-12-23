@@ -435,6 +435,14 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .js .wizard [data-step][hidden]{display:none}.recap{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0}.recap dt{color:var(--muted)}.recap dd{margin:0}
 .btn[aria-pressed=true]{color:var(--accent);background:var(--accent-soft)}
 .comment{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.figures{display:flex;flex-wrap:wrap;gap:12px}
+.figures .card{flex:1 1 150px;margin:0}
+.figures b{font-size:1.5rem}
+.scroll{overflow-x:auto}
+.grid{width:100%;border-collapse:collapse}
+.grid th,.grid td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+.grid tbody tr:last-child td{border-bottom:0}
+.grid .cost{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wizard[hidden]{display:none}.wizard-form{display:flex;flex-direction:column;gap:16px}
 .documents ul,.sending-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.documents li,.sending-list li{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .sending{max-width:640px;margin:32px auto}

@@ -78,6 +78,10 @@ class Backend(ABC):
         « image » (image introuvable), ou vide (démarrage normal, plateforme muette)."""
         return ""
 
+    def free(self) -> int | None:
+        """Sessions qui peuvent encore s'éveiller avant le plafond de la plateforme ; None : sans plafond ou inconnu."""
+        return None
+
     def set_egress(self, sid: str, plan: dict) -> None:
         """Sorties de la session remises au plan egress.plan (can_set_egress seulement) ; redémarre la session."""
         raise NotImplementedError(f"backend {self.kind} : sorties fixées au lancement")

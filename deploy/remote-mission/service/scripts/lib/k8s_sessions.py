@@ -427,6 +427,16 @@ class KubeBackend(Backend):
                     return "image"
         return ""
 
+    def free(self) -> int | None:
+        """Pods encore admis par le quota du namespace (ResourceQuota du chart), un par session éveillée."""
+        try:
+            items = (self.call("GET", self.path("resourcequotas")) or {}).get("items") or []
+            left = [int(q["status"]["hard"]["pods"]) - int(q["status"]["used"]["pods"]) for q in items
+                    if "pods" in ((q.get("status") or {}).get("hard") or {})]
+        except (KubeError, KeyError, TypeError, ValueError):
+            return None
+        return max(0, min(left)) if left else None
+
     def set_egress(self, sid: str, plan: dict) -> None:
         """Sorties de la session remises au choix actuel de la mission : nouvelles annotations du modèle de pod, donc
         redémarrage de la session avec ses nouveaux jetons (commit local de la porte à l'arrêt)."""

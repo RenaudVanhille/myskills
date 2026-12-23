@@ -25,6 +25,7 @@ après avoir vérifié son cookie : signé, propre à cet hôte, lié à la sess
     POST /sessions/ID/arreter   arrête la session (publiée d'abord) ; l'espace reste, elle redémarre à l'entrée
     POST /sessions/ID/supprimer supprime la session et son espace (confirmation si travail non publié)
     POST /sessions/ID/relecteurs invite (nom) ou retire (retirer=1) un relecteur en lecture seule
+    GET  /administration         occupation, sessions et coûts (hub.admins) ; POST /administration/pause : mise en pause
     GET  /sessions/ID/commentaires remarques des relecteurs ; POST : ajouter (relecteur), transmettre ou écarter (propriétaire)
     GET  /sessions/ID/suite     suite d'une mission (évolution, restitution) ; POST : nouvelle conversation avec l'agent
     GET  /sessions/ID/gitlab    mission éphémère à enregistrer dans GitLab (nom, groupe) ; POST : projet créé, travail
@@ -96,6 +97,7 @@ import budget  # noqa: E402
 import telemetrie  # noqa: E402
 import demarrage  # noqa: E402
 import backends  # noqa: E402
+import administration  # noqa: E402
 import commentaires  # noqa: E402
 import couches  # noqa: E402
 import oauth  # noqa: E402
@@ -1055,6 +1057,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.new_mission(login_id, login)
         if self.command == "GET" and url.path == "/aide":
             return self.html("Aide", glossary(), bar=self.bar(login_id, login))
+        if url.path == "/administration" and self.command == "GET" and administration.allowed(self.hub.hub, login["user"]):
+            return self.administration(login_id, login)
         if self.command == "GET" and url.path == "/accueil/activite":
             return self.activity(login)
         if self.command == "GET" and url.path == "/accueil/details":
@@ -1087,6 +1091,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/mode":
                 chosen = form.get("mode") if form.get("mode") in MODES else MODES[0]
                 return self.redirect("/", [("Set-Cookie", self.hub.cookie("mode", chosen, 400 * 86400))])
+            if url.path == "/administration/pause" and administration.allowed(self.hub.hub, login["user"]):
+                return self.admin_pause(form.get("session", ""), login)
             if url.path == "/sessions":
                 return self.open_session(form.get("mission", ""), login)
             if url.path == "/missions":
@@ -1192,11 +1198,13 @@ class Handler(BaseHTTPRequestHandler):
                         f'{key.capitalize()}</button>' for key in MODES)
         visit = (f'<button class="btn quiet" type="button" id="visite" title="Revoir la visite guidée">'
                  f'{icon("flag")}<span class="who-text">Visite guidée</span></button>' if home else "")
+        admin = (f'<a class="btn quiet" href="/administration">{icon("server")}<span class="who-text">Administration</span></a>'
+                 if home and administration.allowed(self.hub.hub, login["user"]) else "")
         alerts = (f'<button class="btn quiet" type="button" id="alertes" aria-pressed="false" hidden>{icon("bell")}'
                   '<span class="who-text">Me prévenir</span></button>' if home else "")
         return (f'<div class="me"><form class="mode" method="post" action="/mode" data-tour="mode" '
                 f'aria-label="Affichage"><input type="hidden" name="csrf" value="{csrf}">{modes}</form>'
-                f'<a class="btn quiet" href="/aide">{icon("help")}<span class="who-text">Aide</span></a>{alerts}{visit}'
+                f'<a class="btn quiet" href="/aide">{icon("help")}<span class="who-text">Aide</span></a>{admin}{alerts}{visit}'
                 f'<span class="avatar">{html.escape(initials(login["user"]))}</span>'
                 f'<span class="who-text"><span class="name">{html.escape(login["name"])}</span><br><span class="muted small">'
                 f'{html.escape(login["user"])} · via GitLab</span></span>'
@@ -1502,6 +1510,26 @@ class Handler(BaseHTTPRequestHandler):
             "user": login["user"], "ephemeral": True, "documents": values["documents"]}, ephemeral=info)
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
         self.redirect(f"/operations/{op.id}")
+
+    def administration(self, login_id: str, login: dict) -> None:
+        """Occupation du service (hub.admins) : toutes les sessions, sans leur contenu."""
+        hub, records = self.hub, self.hub.backend.all()
+        ops = {r["id"]: hub.operations.of_key("session:" + r["id"]) for r in records}
+        token = f'<input type="hidden" name="csrf" value="{html.escape(hub.signer.token("csrf", login_id))}">'
+        audit("administration", user=login["user"])
+        self.html("Administration", administration.page(
+            records, hub.costs(records), hub.backend.free(), token, hub.backend.can_sleep,
+            {sid: op.label() + "…" for sid, op in ops.items() if op and not op.done}, set(hub.revoked), hub.days),
+            bar=self.bar(login_id, login),
+            notices=[n for n in (notice_of(op) for op in hub.operations.unannounced(login["user"], ("arreter",))) if n])
+
+    def admin_pause(self, sid: str, login: dict) -> None:
+        record = self.hub.backend.get(sid) if SID.match(sid) else None
+        if not record or not self.hub.backend.can_sleep:
+            return self.send(404, "session introuvable ou arrêt non pris en charge\n".encode())
+        audit("pause_administrateur", user=login["user"], session=sid, owner=record["owner"])
+        self.hub.stop_later(record, login["user"])
+        self.redirect("/administration")
 
     def comments_page(self, sid: str, login_id: str, login: dict) -> None:
         """Commentaires d'une session : un relecteur en ajoute, le propriétaire les transmet à l'agent ou les écarte."""
@@ -2285,7 +2313,7 @@ def check(config: dict, base: Path) -> list[str]:
     gitlab = urlparse(hub["gitlab"]["url"]).hostname
     if gitlab and not allowed(gitlab, hosts):
         errors.append(f"hub/gitlab/url : hôte « {gitlab} » absent de allowed_hosts")
-    errors += egress.problems(config)[0] + recherche_web.problems(config)
+    errors += administration.problems(hub) + egress.problems(config)[0] + recherche_web.problems(config)
     return errors
 
 

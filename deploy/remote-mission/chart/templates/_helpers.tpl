@@ -56,6 +56,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
         "retention_days" $v.hub.retentionDays
         "gitlab" (dict "url" $gitlab "client_id" $v.gitlab.oauthClientId)
         "backend" $backend)) -}}
+{{- if $v.hub.admins }}{{ $_ := set $config.hub "admins" $v.hub.admins }}{{ end -}}
 {{- if $v.layers }}{{ $_ := set $config "layers" $v.layers }}{{ end -}}
 {{- if $v.defaultLayer }}{{ $_ := set $config "default_layer" $v.defaultLayer }}{{ end -}}
 {{- if $v.gitlab.creation.groups }}{{ $_ := set $config "creation" (dict "groups" $v.gitlab.creation.groups "token_env" "GITLAB_CREATE_TOKEN" "level" $v.gitlab.creation.level) }}{{ end -}}
