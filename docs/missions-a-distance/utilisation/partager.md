@@ -28,6 +28,14 @@ Le relecteur clique sur **Commenter**, sous **À relire**, et écrit ses remarqu
 commentaires à lire. Il choisit pour chacun : **Transmettre à l'agent** l'envoie dans la conversation, **Écarter** le met
 de côté. L'agent ne voit que les commentaires transmis, et propose avant de modifier.
 
+## Passer la main à un collègue
+
+Congés, relais entre équipes : dans le menu **…** de la carte, **Passer la main**, puis le nom d'utilisateur GitLab du
+collègue. Il doit pouvoir modifier la mission et ne pas y avoir déjà une session. Votre travail part dans GitLab et
+votre session est mise en pause. Sur son accueil, il clique sur **Reprendre la mission** : sa session démarre sur
+votre travail et l'agent lui résume la mission (demande, décisions, questions ouvertes, suite). Il ne voit pas vos
+conversations. La proposition expire après 21 jours et s'annule depuis la même page.
+
 ## Qui peut faire quoi
 
 Les droits viennent du rôle sur le projet GitLab de la mission ; ils sont revérifiés régulièrement, et un

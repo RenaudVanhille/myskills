@@ -119,6 +119,7 @@ from gardes import (LAUNCH_ENV, PROJECT_CONFIG, chmod_nofollow, give, guard, gua
                     hand_over)
 from repo import Repo, log, own_state, state_unsafe  # noqa: E402
 
+BRANCH = re.compile(r"^[A-Za-z0-9][\w./-]{0,300}$")  # branche GitLab reçue du hub
 REQUIRED = ("SESSION_KEY", "OPENCODE_SERVER_PASSWORD", "MISSION_REPO", "MISSION_BRANCH")
 GATE_ONLY = ("SESSION_KEY", "GIT_DIR", "GIT_WORK_TREE", "GIT_STATE")  # jamais transmis à l'agent
 # Pod à deux conteneurs sans root (AGENT_LAUNCH) : la porte décrit le lancement d'OpenCode dans ce dossier partagé
@@ -673,7 +674,8 @@ class Gate(BaseHTTPRequestHandler):
         try:
             if not self.repo.ready.is_set():
                 kickoff = data.get("kickoff")
-                self.start(token, kickoff if isinstance(kickoff, dict) else None)
+                passed = data.get("passation") if isinstance(data.get("passation"), dict) else {}
+                self.start(token, kickoff if isinstance(kickoff, dict) else None, passed)
             if data.get("publish", True) and not self.repo.ephemeral:
                 self.repo.publish(token, " ".join(str(data.get("message") or "").split())[:200],
                                   data.get("merge_request") is True)
@@ -715,7 +717,7 @@ class Gate(BaseHTTPRequestHandler):
                 mission = {}
             if isinstance(mission, dict):
                 self.kickoff({"resume": True, "title": mission.get("name") or project_name() or self.repo.work.name,
-                              "nature": mission.get("nature") or ""})
+                              "nature": mission.get("nature") or "", "passed_by": self.repo.setting("passed-by")})
         return chat_id(self.repo.setting("kickoff-chat") or "")
 
     def raw(self, code: int, body: bytes, kind: str, headers=()) -> None:
@@ -1104,7 +1106,7 @@ def serve() -> int:
             return ""
         return chat["id"]
 
-    def launch(token: str = "", start_info: dict | None = None) -> None:
+    def launch(token: str = "", start_info: dict | None = None, passed: dict | None = None) -> None:
         """Espace prêt (copie la première fois, avec le jeton de l'appel), puis OpenCode et les commits automatiques."""
         with starting:
             if repo.ready.is_set():
@@ -1123,7 +1125,11 @@ def serve() -> int:
                 if not token:
                     return  # attend le premier appel du hub avec le jeton de l'utilisateur
                 try:
-                    how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"), token)
+                    start = str((passed or {}).get("branch") or "")
+                    how = repo.prepare(os.environ["MISSION_REPO"], os.environ.get("MISSION_BASE", "main"), token,
+                                       start if BRANCH.match(start) else "")
+                    if passed:
+                        repo.setting("passed-by", " ".join(str(passed.get("name") or "").split())[:100])
                 except RuntimeError as error:
                     repo.last_error = f"copie de la mission : {error}"[:300]
                     raise

@@ -100,7 +100,7 @@ class Operations:
         with self.lock:
             return self.items.get(self.by_key.get(key, ""))
 
-    def unannounced(self, owner: str, kinds: tuple[str, ...] = ("publier", "arreter", "supprimer", "quitter", "enregistrer", "suite")) -> list[Operation]:
+    def unannounced(self, owner: str, kinds: tuple[str, ...] = ("publier", "arreter", "supprimer", "quitter", "enregistrer", "suite", "passer")) -> list[Operation]:
         """Actions finies de l'utilisateur dont le résultat n'a pas encore été montré ; marquées montrées."""
         with self.lock:
             found = [op for op in self.items.values()

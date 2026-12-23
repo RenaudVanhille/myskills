@@ -6,7 +6,7 @@ GitLab envoyé à la session ; documents joints à la création relayés à la p
 publié ; téléchargement noté, nouveau travail signalé ; suite de la mission dans une conversation neuve ; page des fichiers ouverte depuis la carte ; publication et
 relecteur refusés ; arrêt sans publication ; suppression confirmée tant que tout n'est pas téléchargé ; rétention
 propre ; droits du groupe revérifiés ; enregistrement dans GitLab (projet, historique, session rattachée puis
-redémarrée ; envoi en échec sans projet laissé) ; administration sans contenu ; commentaires d'un relecteur, transmis par le propriétaire seul ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
+redémarrée ; envoi en échec sans projet laissé) ; administration sans contenu ; commentaires d'un relecteur, transmis par le propriétaire seul ; main passée à un collègue ; Kubernetes : annotation relue après redémarrage, ni dépôt, ni titre dans
 l'identifiant, ni traces Lens.
 
 Usage : python ephemere.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
@@ -416,6 +416,56 @@ def check_comments(hub, sid: str, post, state: Path) -> None:
         hub_server.access.check = check
 
 
+def check_handover(hub, sid: str, bare: Path, post, env: dict) -> None:
+    """Passer la main : alice publie et désigne bob ; la session de bob part de la branche d'alice, l'agent résume."""
+    path, check, fetch = f"/sessions/{sid}/passation", hub_server.access.check, hub.fetch_missions
+    mission = hub.backend.get(sid)["mission"]
+    hub_server.access.check = lambda config, name, user, **more: "rôle insuffisant" if user == "carol" else None
+    hub.fetch_missions = lambda login: ([{"path": mission, "title": "Étude gardée", "description": "", "level": 30, "updated": 0}], [])
+    hub.forget_missions()
+    home = lambda user: request("GET", "hub.localhost", "/", f"moi={user}")[2].decode()
+    port, folder = free_port(), OUT / "espace-bob"
+    env = {**env, "MISSION_BRANCH": "session/bob", "WORKSPACE": str(folder), "GIT_STATE": str(OUT / "etat-bob"), "PORT": str(port),
+           "OPENCODE_PORT": str(free_port()), "FAKE_CALLS": str(OUT / "bob.txt")}
+    gate = None
+    try:
+        expect("page de passation ouverte à un autre", request("GET", "hub.localhost", path, "moi=bob")[0] == 404)
+        expect("passation sans droit d'écriture", post("alice", path, nom="carol")[0] == 403)
+        expect("passation à soi-même", post("alice", path, nom="alice")[0] == 400)
+        (OUT / "espace" / "mission" / "passe.md").write_text("pour bob\n", encoding="utf-8")
+        expect("passation", post("alice", path, nom="@Bob")[0] == 303)
+        op = hub.operations.of_key("session:" + sid)
+        hub.operations.wait(op, 60)
+        expect(f"passation : {op.error}", "bob" in op.notice and hub.backend.get(sid)["awake"] is False)
+        expect("accueil de bob", "vous passe la main" in home("bob") and "vous passe la main" not in home("alice"))
+        expect("page : en attente", b"En attente de <b>bob</b>" in request("GET", "hub.localhost", path, "moi=alice")[2])
+        expect("passation prise par un autre", post("carol", "/passations", mission=mission, de="alice")[0] == 404)
+        with (OUT / "porte-bob.log").open("w") as log:
+            gate = subprocess.Popen([sys.executable, str(SCRIPTS / "session_entry.py"), "serve"], env=env, stdout=log, stderr=log)
+        expect("reprise", post("bob", "/passations", mission=mission, de="alice")[0] == 303)
+        op = hub.operations.of_key(f"ouvrir:bob:{mission}")
+        hub.operations.wait(op, 30)
+        record = {**hub.backend.get(op.result["sid"]), "owner": "bob"}
+        upstream = hub.backend.upstream
+        hub.backend.upstream = lambda r: {**upstream(r), "url": f"http://127.0.0.1:{port}"} if r["owner"] == "bob" else upstream(r)
+        state = until(lambda: (lambda s: s if s and s.get("ready") else None)(hub.synchro(record))) or {}
+        hub.backend.upstream = upstream
+        expect(f"reprise : {state}", (folder / "mission" / "passe.md").is_file() and state.get("branch") == "session/bob" and state.get("published"))
+        expect("passation encore proposée", not hub.passations.received("bob") and "vous passe la main" not in home("bob"))
+        text = hub_server.couches.kickoff_text(couches.load("myskills"), {"resume": True, "title": "T", "passed_by": "Alice"})
+        expect("résumé demandé à l'agent", "Alice me passe la main" in text and "décisions" in text)
+        name = subprocess.run(["git", "config", "--get", "myskills.passed-by"], env={**os.environ, "GIT_DIR": str(OUT / "etat-bob")},
+                              capture_output=True, text=True, encoding="utf-8").stdout.strip()
+        expect(f"nom du collègue ({name})", name == "Alice")
+        hub.backend.stop(record["id"])
+    finally:
+        if gate:
+            gate.terminate()
+            gate.wait(timeout=30)
+        hub_server.access.check, hub.fetch_missions = check, fetch
+        hub.forget_missions()
+
+
 def check_restart(hub, sid: str, bare: Path, post) -> None:
     """Porte redémarrée comme celle d'une mission ordinaire, sur le même espace : reprise, puis publication."""
     port = free_port()
@@ -433,6 +483,7 @@ def check_restart(hub, sid: str, bare: Path, post) -> None:
             state = hub.synchro(record) or {}
             expect(f"publication après rattachement : {state.get('error')}", state.get("published"))
             check_comments(hub, sid, post, Path(ENV["GIT_STATE"]))
+            check_handover(hub, sid, bare, post, env)
             expect("commentaires publiés", "Chiffrer" not in subprocess.run(["git", "--git-dir", str(bare), "log", "-p", "session/alice"],
                                                                             capture_output=True, text=True, encoding="utf-8").stdout)
         finally:
