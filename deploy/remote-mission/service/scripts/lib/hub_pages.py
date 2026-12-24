@@ -458,7 +458,7 @@ button.busy::after,form.htmx-request button::after{content:"";width:14px;height:
 .bar3{display:none;gap:12px;align-items:center;flex-wrap:wrap}.js .bar3{display:flex}
 .bar3 .find{flex:1;min-width:240px;display:flex;align-items:center;gap:8px;border:1px solid var(--field);border-radius:12px;padding:0 12px;background:var(--card)}
 .bar3 .find input{border:0;outline:0;background:none;flex:1;padding:10px 0;font:inherit;color:var(--text)}
-.bar3 .chips{display:flex;gap:4px;flex-wrap:wrap}.bar3 .chip{border:0;font:inherit;cursor:pointer}.bar3 .chip[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
+.bar3 .chips{display:flex;gap:4px;flex-wrap:wrap}.bar3 .chip{border:0;background:none;font:inherit;cursor:pointer}.bar3 .chip[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
 .nat[hidden]{display:none}
 .wizard section.local,.wizard section.suites{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
 .wizard section h3{margin:0;font-size:16px;display:flex;gap:8px;align-items:center}
