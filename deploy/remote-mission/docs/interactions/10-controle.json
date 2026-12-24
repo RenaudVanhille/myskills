@@ -35,12 +35,12 @@
        "block": "alt",
        "branches": [
         {
-         "when": "inutilisée depuis retention_days (21 j)",
+         "when": "inutilisée depuis retention_days (21 j, éphémère 3 j)",
          "messages": [
           {
            "from": "hub",
            "to": "pf",
-           "label": "supprime app ou Deployment et volumes, publié ou non",
+           "label": "supprime Deployment et volumes, publié ou non",
            "kind": "call"
           }
          ]
@@ -78,7 +78,7 @@
        "block": "opt",
        "branches": [
         {
-         "when": "Kubernetes, sans requête depuis idle_minutes",
+         "when": "sans requête depuis idle_minutes et agent au repos",
          "messages": [
           {
            "from": "hub",

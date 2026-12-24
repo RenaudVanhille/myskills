@@ -56,14 +56,14 @@
        "kind": "component",
        "label": "Connexion GitLab",
        "tech": "OAuth PKCE",
-       "description": "State, PKCE, jeton OAuth en mémoire, cookie msk signé"
+       "description": "State, PKCE, jeton OAuth chiffré dans le volume du hub, cookie msk signé"
       },
       {
        "id": "accueil",
        "kind": "component",
        "label": "Accueil et formulaires",
        "tech": "HTML, CSRF",
-       "description": "Missions, ouvrir, reprendre, publier, arrêter, supprimer"
+       "description": "Missions, sessions, relecteurs, passations, suites, administration"
       },
       {
        "id": "droits",
@@ -105,7 +105,7 @@
        "kind": "component",
        "label": "Contrôle périodique",
        "tech": "sweep",
-       "description": "Rétention 21 j, droits retirés, veille après inactivité (Kubernetes)"
+       "description": "Rétention, droits retirés, veille après inactivité"
       },
       {
        "id": "backend",
@@ -113,6 +113,13 @@
        "label": "Backend des sessions",
        "tech": "k8s_sessions.py",
        "description": "Crée, réveille, endort et supprime Deployment et volumes ; étiquettes = état"
+      },
+      {
+       "id": "bail",
+       "kind": "component",
+       "label": "Exemplaire actif",
+       "tech": "bail.py, memoire.py",
+       "description": "Facultatif : deux exemplaires, un seul actif ; connexions reprises, chiffrées"
       }
      ]
     },
@@ -335,7 +342,18 @@
   {
    "from": "backend",
    "to": "plateforme",
-   "label": "crée apps ou Deployments, volumes, secrets",
+   "label": "crée Deployments, volumes, secrets",
+   "tech": "API Kubernetes"
+  },
+  {
+   "from": "connexion",
+   "to": "bail",
+   "label": "garde les connexions"
+  },
+  {
+   "from": "bail",
+   "to": "plateforme",
+   "label": "bail, étiquette que vise le Service",
    "tech": "API Kubernetes"
   },
   {

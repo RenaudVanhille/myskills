@@ -3,7 +3,7 @@
 Documentation de l'architecture de `deploy/remote-mission/` selon le [modèle C4](https://c4model.com) :
 contexte, conteneurs, composants du hub et de la porte des sessions, puis les interactions clés en
 schémas de séquence et le déploiement sur Kubernetes (AKS privé ou cluster existant). Elle décrit **l'état de
-`main`**, sécurité de l'audit de décembre 2026 comprise (section « Sécurité de la session »).
+`main`**.
 
 Les sources et les rendus sont dans `deploy/remote-mission/docs/`, à côté du code :
 
@@ -50,7 +50,7 @@ recopiés des `.mmd` ; pour Confluence, Word ou PowerPoint, prendre les PNG (ou 
 
 | Conteneur | Technologie | Rôle | Données et secrets |
 | --- | --- | --- | --- |
-| Hub | Python, `hub_server.py`, image `Dockerfile.service` | seul point exposé : connexion, accueil, cycle de vie des sessions, relais de `s-<id>.<sessions_domain>` | connexions et jetons OAuth en mémoire ; `HUB_SECRET`, `HUB_GITLAB_SECRET`, `GITLAB_ACCESS_TOKEN`, `GITLAB_CREATE_TOKEN` facultatif ; état des sessions = étiquettes des Deployments |
+| Hub | Python, `hub_server.py`, image `Dockerfile.service` | seul point exposé : connexion, accueil, cycle de vie des sessions, relais de `s-<id>.<sessions_domain>` | connexions et jetons OAuth, chiffrés dans son volume ; `HUB_SECRET`, `HUB_GITLAB_SECRET`, `GITLAB_ACCESS_TOKEN`, `GITLAB_CREATE_TOKEN` facultatif ; état des sessions = étiquettes des Deployments |
 | Porte de la session | Python, `session_entry.py`, conteneur uid 10002 | vérifie chaque requête du hub, filtre OpenCode, relaie les appels de modèles, tient l'historique git, copie et publie | clé de session (dérivée de `HUB_SECRET`), clé du modèle, jeton GitLab chiffré, déchiffré le temps d'un appel, jamais écrit |
 | OpenCode web et agent | OpenCode 2.4.3 lancé par `agent_entry.py`, conteneur uid 10001 | interface web (127.0.0.1, mot de passe) et agent ; skills et scripts de la couche par `uv run` | aucun secret : clé du modèle remplacée par une valeur de substitution |
 | Espace de la session | volume `w-<id>` (PVC) | fichiers de la mission, conversation, `HOME` de l'agent | groupe de la session (10000), partagé par l'agent et la porte |
@@ -70,15 +70,22 @@ et sur sa branche.
 | Composant | Code | Responsabilité |
 | --- | --- | --- |
 | Aiguillage | `Handler.dispatch` | hôte du hub (accueil, connexion) ou hôte `s-<id>` (entrée, relais) ; tout autre hôte : 404 |
-| Connexion GitLab | `lib/oauth.py` (`GitLabLogin`, `Signer`), `Hub.who` | OAuth avec state et PKCE, connexion en mémoire (`login_hours`), cookie `__Host-msk` signé |
-| Accueil et formulaires | `home`, `open_session`, `publish_session`, `stop_session`, `delete_session`, `lib/hub_pages.py` | pages HTML (CSP stricte, gabarit et styles dans `hub_pages`), même origine et jeton anti-CSRF sur chaque POST |
+| Connexion GitLab | `lib/oauth.py` (`GitLabLogin`, `Signer`), `Hub.who` | OAuth avec state et PKCE, connexion de `login_hours`, cookie `__Host-msk` signé |
+| Accueil et formulaires | `Handler`, `lib/hub_pages.py` | pages HTML (CSP stricte, gabarit et styles dans `hub_pages`), même origine et jeton anti-CSRF sur chaque POST |
 | Droits et découverte | `lib/access.py`, `lib/discovery.py` | missions par topic avec le jeton de l'utilisateur ; rôle Reporter pour voir, Developer pour ouvrir, lu avec le jeton `read_api` du hub |
 | Nouvelle mission | `lib/creation.py`, `lib/couches.py` | projet privé, squelette de la couche, topics, Maintainer ; jeton de groupe ; défait tout en cas d'échec |
 | Mission éphémère | `lib/creation.py` (`ephemeral_mission`, `write_skeleton`), `Repo.create` | session sans projet ni jeton GitLab : [règles](../exploitation/missions-ephemeres.md) |
+| Actions longues | `lib/operations.py` | ouvrir, publier, arrêter, supprimer en tâche de fond, une à la fois par session |
+| Relecteurs, commentaires, passations | `lib/relecteurs.py`, `lib/passations.py` | invitations et passations gardées dans le volume du hub ; les commentaires restent chez la porte |
+| Administration | `lib/administration.py` | occupation et mise en pause pour `hub.admins`, sans le contenu des missions |
+| Deux exemplaires | `lib/bail.py`, `lib/memoire.py` | bail Kubernetes : un seul actif ; connexions et état repris, chiffrés |
+| Mesures | `lib/mesures.py` | `/metrics` pour Prometheus, port à part |
+| Avancement, coûts | `lib/avancement.py`, `lib/budget.py` | étape de chaque mission ; clé LiteLLM et budget par session, facultatifs |
+| Sorties | `lib/egress.py`, `egress_proxy.py` | domaines ouverts par mission, relais de sortie facultatif : [règles](../exploitation/securite.md#sorties-par-nom-de-domaine-relais-de-sortie) |
 | Entrée | `ticket`, `take_ticket`, `session` | ticket à usage unique (60 s) échangé sur l'hôte de la session contre un cookie `__Host-msk_s` lié à (session, utilisateur) |
-| Relais | `lib/relay.py`, `Handler.relay` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente |
+| Relais | `lib/relay.py`, `Handler.relay` | requêtes et SSE en flux, cookie du hub retiré, signature `X-Myskills-Signature` (HMAC de l'heure, de la méthode et du chemin, 60 s), page d'attente (`lib/demarrage.py`) |
 | Synchro | `Hub.synchro`, `prepare`, `refresh`, `gate` | `POST /_gate/synchro` (empreinte du corps dans le chemin) avec jeton chiffré par la clé de la session (`relay.seal`), nom, courriel ; `GET /_gate/etat` |
-| Contrôle périodique | `Hub.sweep`, `sweeper` | rétention, droits retirés, veille des sessions inactives (Kubernetes) |
+| Contrôle périodique | `Hub.sweep`, `sweeper` | rétention, droits retirés, veille des sessions inactives |
 | Backend des sessions | `lib/backends.py` (interface, `StaticBackend`), `lib/k8s_sessions.py` | ressources d'une session, réveil, veille, suppression ; secrets dérivés de `HUB_SECRET` |
 
 Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
@@ -93,11 +100,13 @@ Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 | Filtre OpenCode | `lib/opencode_routes.py`, `Gate.allowed` | 403 pour terminal, shell, appairage, identifiants, écriture de fichiers ou de configuration, chemins hors de l'espace, permissions élargies |
 | Relais OpenCode | `relay.forward`, `opencode_page`, `last_chat` | mot de passe Basic ajouté ; CSP des pages d'OpenCode limitée à l'origine de la session (`page_csp`) ; boutons Photos, Déposer, Déconnecter injectés ; entrée sur la dernière conversation |
 | Événements de fichiers | `lib/arbre.py` | événements `filesystem.changed` ajoutés au flux `/api/event` (git status toutes les `WATCH_SECONDS`) |
-| Fichiers et dépôt | `lib/fichiers.py`, `static/` | page des fichiers en lecture seule, dépôt de documents nouveaux seulement ; liens symboliques jamais suivis |
-| Projet complet | `lib/projet.py` | archive zip de tous les fichiers du dernier enregistrement, pour continuer sur le poste |
+| Fichiers et dépôt | `lib/fichiers.py`, `lib/vault_nav.py`, `static/` | page des fichiers en lecture seule, vault navigable, dépôt de documents nouveaux seulement ; liens symboliques jamais suivis |
+| Archives | `lib/projet.py`, `lib/livrables.py` | zip de tous les fichiers du dernier enregistrement, ou des seuls livrables validés |
+| Commentaires, conversation | `lib/commentaires.py`, `lib/lecture.py` | remarques des relecteurs, transmises à l'agent par le propriétaire seulement ; conversation en lecture ou en Markdown |
+| Recherche web | `lib/recherche_web.py` | fiche relue par l'utilisateur, envoyée par la porte, jamais par l'agent |
 | Photos d'étape | `lib/photos.py` | commits nommés, demandes de l'agent (`MYSKILLS_PHOTO_INBOX`), retour par un nouveau commit |
 | Historique git | `lib/repo.py` (`Repo`, `state_unsafe`, `own_state`) | copie, commits automatiques (`QUIET_SECONDS`, `AUTOSAVE_SECONDS`, arrêt), fusion, push, branche de secours ; jeton déchiffré (`relay.unseal`) le temps de l'appel ; config et crochets git coupés, état git refusé s'il n'est plus à la porte |
-| Lanceur | `launch`, `lib/gardes.py` (`guard`, `give`, `guards_intact`), `install_skills`, `apply_layer`, `apply_telemetry` | gardes de la config projet d'OpenCode, skills et règles de la couche dans `OPENCODE_CONFIG_DIR` (lecture seule pour l'agent), configuration d'OpenCode réécrite vers le relais LLM, `launch.json` pour l'agent, conversation de démarrage ou de reprise ; gardes remises si l'agent les retire |
+| Lanceur | `launch`, `lib/gardes.py` (`guard`, `give`, `guards_intact`), `install_skills`, `apply_layer`, `apply_telemetry` (`lib/telemetrie.py`) | gardes de la config projet d'OpenCode, skills et règles de la couche dans `OPENCODE_CONFIG_DIR` (lecture seule pour l'agent), configuration d'OpenCode réécrite vers le relais LLM, `launch.json` pour l'agent, conversation de démarrage ou de reprise ; gardes remises si l'agent les retire |
 | Relais LLM | `lib/llm_relay.py`, 127.0.0.1:8081 | ajoute la clé du modèle ; ne laisse passer que l'API du fournisseur, les modèles déclarés et les outils de l'agent (recherche web, exécution de code, MCP du fournisseur refusés) ; `LLM_RELAY=0` le coupe |
 
 ## Suite

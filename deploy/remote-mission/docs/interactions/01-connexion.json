@@ -92,7 +92,7 @@
    "kind": "reply"
   },
   {
-   "note": "connexion en mémoire : jeton, au plus login_hours, journal connexion",
+   "note": "connexion gardée au plus login_hours, chiffrée dans le volume du hub",
    "over": [
     "hub"
    ]

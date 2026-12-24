@@ -96,7 +96,7 @@ Points d'attention, tous contrôlés par `couches.check` ou par les tests :
   celles du schéma. `where: "local"` pour une nature qui lit du code (le hub crée seulement le projet).
 - `skeleton` : `files` (chemins dans la mission, sans `..`, champs `{title}`, `{description}`, `{nature}`)
   ou `mission-workspace` (réservé aux natures connues de `mission.py`).
-- `follow_ups` (facultatif) : suites d'une mission existante montrées dans le catalogue, jamais des natures.
+- `follow_ups` (facultatif) : suites lancées depuis la carte d'une session existante, jamais des natures.
 
 ### `regles.md`
 

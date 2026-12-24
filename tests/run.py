@@ -977,6 +977,22 @@ def _doc_rules(failures: list) -> None:
         failures.append(f"doc : {name} dans {DOC_TABLE} n'est ni un skill ni un agent")
 
 
+def _remote_doc_rules(failures: list) -> None:
+    """Missions à distance : schémas des pages identiques à leur source .mmd, chaque module cité dans l'architecture."""
+    remote, pages = ROOT / "deploy/remote-mission", ROOT / "docs/missions-a-distance/architecture"
+    sources = {p.read_text(encoding="utf-8").strip() for p in (remote / "docs").glob("*/*.mmd")}
+    for page in sorted(pages.glob("*.md")):
+        for block in re.findall(r"^```mermaid\n(.*?)\n```", page.read_text(encoding="utf-8"), re.M | re.S):
+            if block.strip() not in sources:
+                title = re.search(r'^title: "(.*)"', block, re.M)
+                failures.append(f"doc : {page.relative_to(ROOT).as_posix()} : schéma « {title[1] if title else '?'} » différent de sa "
+                                "source .mmd (deploy/remote-mission/docs) ; recopiez-la")
+    overview = (pages / "README.md").read_text(encoding="utf-8")
+    for module in sorted((remote / "service/scripts/lib").glob("*.py")):
+        if f"lib/{module.name}`" not in overview:
+            failures.append(f"doc : lib/{module.name} absent des composants de {pages.relative_to(ROOT).as_posix()}/README.md")
+
+
 def check_rules() -> dict:
     """Règles mécaniques d'AGENTS.md, celles marquées « vérifiée »."""
     failures, notices = [], []
@@ -994,6 +1010,7 @@ def check_rules() -> dict:
     _network_rules(failures)
     _command_rules(failures)
     _doc_rules(failures)
+    _remote_doc_rules(failures)
     return {"id": "regles", "skill": "tous", "ok": not failures, "failures": failures, "out": None,
             "notices": notices}
 

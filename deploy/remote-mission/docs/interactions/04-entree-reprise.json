@@ -117,7 +117,7 @@
    "kind": "reply"
   },
   {
-   "note": "cookie de session expiré (session_cookie_minutes) : retour par /entrer/<id>, droits GitLab revérifiés",
+   "note": "cookie renouvelé en cours d'usage, sinon retour par /entrer/<id>, droits GitLab revérifiés",
    "over": [
     "u",
     "hub"

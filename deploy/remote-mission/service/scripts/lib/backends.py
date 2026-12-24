@@ -33,7 +33,7 @@ class Backend(ABC):
 
     can_sleep : sait mettre une session en veille (sleep) sans perdre son espace ; le hub propose alors
     « Arrêter » et endort lui-même une session sans requête depuis backend.idle_minutes. Sans elle, la
-    plateforme met à zéro seule (Container Apps) ou la session tourne à part (static).
+    session tourne à part (static).
     can_set_egress : sait remettre les sorties d'une session au choix de la mission (set_egress).
     can_ephemeral : sait lancer une session sans dépôt GitLab (open avec ephemeral).
     """

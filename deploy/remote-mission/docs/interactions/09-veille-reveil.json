@@ -39,7 +39,7 @@
   {
    "from": "hub",
    "to": "pf",
-   "label": "replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)",
+   "label": "replicas 0 (aussi bouton Arrêter, ou inactivité une fois l'agent au repos)",
    "kind": "call"
   },
   {
@@ -69,7 +69,7 @@
   {
    "from": "hub",
    "to": "pf",
-   "label": "replicas 1 (upstream)",
+   "label": "replicas 1, image et réglages actuels",
    "kind": "call"
   },
   {

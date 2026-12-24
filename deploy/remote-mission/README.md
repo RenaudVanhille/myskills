@@ -28,12 +28,5 @@ Toute la documentation est dans [`docs/missions-a-distance/`](../../docs/mission
 
 - [Guide de l'utilisateur](../../docs/missions-a-distance/utilisation/README.md), écran par écran
 - [Architecture](../../docs/missions-a-distance/architecture/README.md) : modèle C4, interactions, sécurité de la session
-- Exploitation : [fonctionnement](../../docs/missions-a-distance/exploitation/fonctionnement.md),
-  [dev local](../../docs/missions-a-distance/exploitation/dev-local.md),
-  [couches et images](../../docs/missions-a-distance/exploitation/couches-et-images.md),
-  [modèles](../../docs/missions-a-distance/exploitation/modeles-llm.md),
-  [AKS privé](../../docs/missions-a-distance/exploitation/aks.md),
-  [chart Helm](../../docs/missions-a-distance/exploitation/kubernetes.md),
-  [GitLab CI](../../docs/missions-a-distance/exploitation/ci-gitlab.md),
-  [sécurité](../../docs/missions-a-distance/exploitation/securite.md),
-  [limites connues](../../docs/missions-a-distance/README.md#limites-connues)
+- [Exploitation](../../docs/missions-a-distance/README.md#exploitation) : une page par besoin, du dev local au pipeline
+- [Limites connues](../../docs/missions-a-distance/README.md#limites-connues)

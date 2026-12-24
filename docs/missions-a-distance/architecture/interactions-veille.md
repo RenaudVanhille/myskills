@@ -42,7 +42,8 @@ Image : [`interactions/08-photos.png`](../../../deploy/remote-mission/docs/inter
 
 ### 9. Déconnecter, veille et réveil
 
-Le hub met la réplique à zéro (Déconnecter, Arrêter, `idle_minutes` sans requête) et la remet à 1 au retour.
+Le hub met la réplique à zéro (Déconnecter, Arrêter, inactivité) et la remet à 1 au retour, avec l'image et les
+réglages actuels. Règles exactes : [Durée de vie d'une session](../exploitation/duree-de-vie.md).
 
 ```mermaid
 ---
@@ -62,12 +63,12 @@ sequenceDiagram
   end
   u->>hub: POST /_hub/quitter (bouton Déconnecter, X-Myskills-Quitter)
   hub->>porte: synchro : publication (schéma 7)
-  hub->>pf: replicas 0 (aussi après idle_minutes sans requête, ou bouton Arrêter)
+  hub->>pf: replicas 0 (aussi bouton Arrêter, ou inactivité une fois l'agent au repos)
   pf-)porte: SIGTERM : la porte fait le commit « arrêt de la session », l'agent s'arrête
   hub-->>u: cookie de session oublié, retour à l'accueil
   Note over pf: volumes w-<id> et g-<id> gardés : fichiers, commits locaux, conversation
   u->>hub: plus tard : Reprendre (schéma 4)
-  hub->>pf: replicas 1 (upstream)
+  hub->>pf: replicas 1, image et réglages actuels
   hub-->>u: page d'attente rechargée tant que la porte ne répond pas
   pf-)porte: démarre, espace repris tel quel, sans GitLab
 ```
@@ -91,15 +92,15 @@ sequenceDiagram
   end
   loop toutes les sweep_minutes (10)
     hub->>pf: liste des sessions (étiquettes : propriétaire, mission, dernier usage)
-    alt inutilisée depuis retention_days (21 j)
-      hub->>pf: supprime app ou Deployment et volumes, publié ou non
+    alt inutilisée depuis retention_days (21 j, éphémère 3 j)
+      hub->>pf: supprime Deployment et volumes, publié ou non
     else sinon
       hub->>gl: rôle Developer du propriétaire (jeton read_api)
       opt droit retiré
         Note over hub: entrée coupée tout de suite (403), session gardée
       end
     end
-    opt Kubernetes, sans requête depuis idle_minutes
+    opt sans requête depuis idle_minutes et agent au repos
       hub->>pf: replicas 0
     end
   end
