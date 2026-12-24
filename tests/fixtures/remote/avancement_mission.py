@@ -138,6 +138,7 @@ def check_gate(temp: Path) -> None:
 
 
 def check_hub(temp: Path) -> None:
+    import hub_pages
     import hub_server
     gitlab = ThreadingHTTPServer(("127.0.0.1", 0), GitLab)
     threading.Thread(target=gitlab.serve_forever, daemon=True).start()
@@ -162,7 +163,7 @@ def check_hub(temp: Path) -> None:
     before = len(SEEN)
     hub.progress(missions, {}, "jeton-alice")
     expect("hub : cache", len([s for s in SEEN[before:] if s[0] == "archi/portail"]) == 0)
-    html_rows = hub_server.progress_lines(found["archi/portail"])
+    html_rows = hub_pages.progress_lines(found["archi/portail"])
     expect("hub : texte échappé", "&lt;b&gt;cible&lt;/b&gt;" in html_rows and "<b>cible" not in html_rows
            and 'class="progress wait"' in html_rows)
     config["hub"]["progress"] = False
