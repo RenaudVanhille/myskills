@@ -15,7 +15,7 @@ import relecteurs
 from hub_pages import card, operation_steps
 from pages.commun import BACKEND_ERRORS, PUBLICATION, Page, SID, UNKNOWN_MISSION, VERBS, audit
 
-ENTRY_PAGES = {"fichiers": "/_myskills/fichiers"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
+ENTRY_PAGES = {"fichiers": "/_myskills/fichiers", "relire": "/_myskills/fichiers#relire"}  # /entrer/ID?page= : page de la session ouverte à l'entrée
 RETRY = {"enregistrer": "gitlab", "suite": "suite", "commentaire": "commentaires", "passer": "passation"}  # page à reprendre après un échec
 
 

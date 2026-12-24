@@ -181,7 +181,7 @@ def check_welcome(temp: Path) -> None:
     handler.home("alice-id", login, {})
     body, bar = pages[-1]
     expect("À faire par vous absent", "À faire par vous" in body and "Valider : Architecture cible" in body
-           and f'href="/entrer/{sid}"' in body)
+           and f'href="/entrer/{sid}?page=relire"' in body)
     expect("barre des zones absente ou état inconnu gardé", 'class="phases"' in body and body.count('<i class="p-') == 4
            and "Bidon" not in body)
     expect("mode simple : mots techniques visibles", "Tout votre travail est enregistré dans GitLab" in body

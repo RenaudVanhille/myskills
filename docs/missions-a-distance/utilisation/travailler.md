@@ -14,7 +14,12 @@ et la prochaine action, sans rien lancer sans votre accord.
 Écrivez comme à un collègue. L'agent avance étape par étape et s'arrête à chaque fin d'étape pour vous
 faire relire ses livrables.
 
-- **Valider** : dites-le simplement (« je valide les exigences »). L'étape passe à « validée », une photo
+- **Relire** (bouton en haut à droite, ou **Relire** sur l'accueil) ouvre les livrables de l'étape, avec deux
+  boutons : **Valider l'étape** et **Demander une correction**. Vous pouvez aussi le dire à l'agent.
+
+![Relire et valider une étape](captures/30-relire.png)
+
+- **Valider** : le bouton, ou une phrase (« je valide les exigences »). L'étape passe à « validée », une photo
   de la mission est prise et l'agent propose la suite.
 - **Corriger** : décrivez ce qui ne va pas (« ajoute une exigence sur l'accessibilité RGAA niveau AA »,
   « le chiffrage du lot 2 est trop optimiste ») ; l'agent reprend l'étape.
@@ -31,8 +36,8 @@ des commandes, laisser l'agent aller sur le web ou sortir de la mission. Ces pro
 dans l'espace et dans GitLab. Pour une retouche manuelle, modifiez le fichier dans GitLab ou sur votre
 poste : votre session reprendra la modification au prochain envoi.
 
-Trois boutons sont ajoutés en haut à droite : **Photos**, **Déposer** et **Déconnecter**, décrits plus bas. Un
-quatrième, **Recherche web**, apparaît si elle est ouverte pour la mission.
+Quatre boutons sont ajoutés en haut à droite : **Relire**, **Photos**, **Déposer** et **Déconnecter**. Un
+cinquième, **Recherche web**, apparaît si elle est ouverte pour la mission.
 
 ## Lire les fichiers de la mission
 

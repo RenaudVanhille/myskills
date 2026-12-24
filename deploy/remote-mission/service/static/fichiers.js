@@ -32,6 +32,7 @@
         if (data.ephemere) {
           document.querySelector(".brand .sub").textContent = "Mission éphémère · rien dans GitLab, téléchargez le projet complet";
         }
+        owner = !data.lecture;
         known = {}; byName = {};
         files.forEach(function (f) {
           known[f.p] = f;
@@ -79,6 +80,7 @@
     var hash = location.hash;
     if (hash === "#deposer") { openUpload(); return; }
     if (hash === "#photos") { openPhotos(); return; }
+    if (hash === "#relire") { startReview(); return; }
     if (hash.indexOf("#f=") === 0) show(decodeURIComponent(hash.slice(3)));
   }
 
@@ -91,7 +93,7 @@
   }
 
   function show(path) {
-    current = path; tree();
+    current = path; tree(); marks();
     var view = $("vue"), kind = ext(path);
     view.replaceChildren(header(path));
     view.scrollTop = 0;
@@ -276,7 +278,8 @@
     headers[header] = "1";
     return fetch(API + action, {method: "POST", headers: headers, credentials: "same-origin", body: JSON.stringify(data)})
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (answer) {
-        if (!r.ok) throw new Error(answer.error || "code " + r.status); return answer; }); });
+        if (!r.ok) { var e = new Error(answer.error || "code " + r.status); e.stale = answer.stale === true; throw e; }
+        return answer; }); });
   }
 
   function offer(id, text, data, done) {  // bloc « Prévenir l'agent » d'un dialogue : texte affiché, bouton, résultat
@@ -294,6 +297,101 @@
         if (done) done();
       }).catch(function (e) { say("Pas encore envoyé : " + e.message + ".", "err"); button.disabled = false; });
     };
+  }
+
+  // -- étapes à relire : livrables soumis, « Valider » ou « Demander une correction » ------------------
+  var reviews = [], told = {}, drafts = {}, shown = "", owner = false;
+  var RANK = ["md", "pdf", "docx", "pptx", "png", "svg", "xlsx", "csv", "html"];  // le plus lisible d'abord, les données ensuite
+  function rank(f) { var i = RANK.indexOf(ext(f.p)); return i < 0 ? RANK.length : i; }
+
+  function loadReviews() {
+    if (!owner) return Promise.resolve();
+    return fetch(API + "revue", {headers: {Accept: "application/json"}, cache: "no-store"})
+      .then(function (r) { if (!r.ok) throw new Error("code " + r.status); return r.json(); })
+      .then(function (data) {
+        reviews = data.reviews || [];
+        reviews.forEach(function (v) { v.files.sort(function (a, b) { return rank(a) - rank(b); }); });
+        var now = JSON.stringify(reviews);
+        if (now === shown) return;  // rien de neuf : une correction en cours d'écriture reste en place
+        shown = now;
+        $("revue").replaceChildren.apply($("revue"), reviews.map(review));
+        $("revue").hidden = !reviews.length;
+        marks();
+      }).catch(function () { /* relecture facultative : la conversation reste possible */ });
+  }
+
+  function marks() {  // livrable affiché, parmi ceux à relire
+    $("revue").querySelectorAll("a[data-p]").forEach(function (a) {
+      if (a.getAttribute("data-p") === current) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
+
+  function startReview() {
+    var first = reviews.length && reviews[0].files[0];
+    if (first) { location.replace("#f=" + encodeURIComponent(first.p)); return; }
+    var box = el("div", {class: "empty"});
+    box.append(el("h1", null, "Rien à relire pour l’instant"),
+               el("p", {class: "muted"}, "Aucune étape n’attend votre validation. L’agent vous préviendra dans la conversation."));
+    $("vue").replaceChildren(box);
+  }
+
+  function review(v) {
+    var box = el("article", {class: "review"}), what = el("div"), pieces = el("div", {class: "pieces"});
+    var acts = el("div", {class: "acts"}), state = el("p", {class: "small", role: "status"});
+    var fix = el("button", {class: "btn", type: "button"}, "Demander une correction"), ok = el("button", {class: "btn primary", type: "button"}, "Valider l’étape");
+    var moved = v.files.filter(function (f) { return f.changed; });
+    what.appendChild(el("h2", null, "À relire : " + v.stage));
+    pieces.appendChild(el("span", {class: "muted"}, v.workflow));
+    v.files.forEach(function (f) { pieces.appendChild(el("a", {href: "#f=" + encodeURIComponent(f.p), "data-p": f.p, title: f.p}, base(f.p))); });
+    if (v.more) pieces.appendChild(el("span", {class: "muted"}, "et " + v.more + " autres"));
+    what.appendChild(pieces);
+    acts.append(fix, ok);
+    box.append(what, acts, state);
+    var say = function (text, kind) { state.textContent = text; state.className = "small" + (kind ? " " + kind : ""); };
+    var done = function (text) {
+      acts.hidden = true;
+      say(text + " L’agent répond dans ", "ok");
+      state.append(el("a", {href: "/"}, "la conversation"), document.createTextNode("."));
+    };
+    var give = function (decision, text, form) {
+      ok.disabled = fix.disabled = true;
+      say("Envoi…");
+      return post("revue", "X-Myskills-Revue", {id: v.id, digest: v.digest, decision: decision, text: text}).then(function () {
+        if (form) form.remove();
+        told[v.id + v.digest] = decision === "valider" ? "Validation envoyée." : "Demande de correction envoyée.";
+        done(told[v.id + v.digest]);
+      }).catch(function (e) {
+        ok.disabled = moved.length > 0; fix.disabled = false;
+        say("Pas encore envoyé : " + e.message + ".", "err");
+        if (e.stale) { drafts[v.id] = text; loadReviews(); }  // étape soumise à nouveau : version à relire, texte gardé
+      });
+    };
+    if (told[v.id + v.digest]) { done(told[v.id + v.digest]); return box; }
+    if (moved.length) {
+      ok.disabled = true;
+      say((moved.length > 1 ? "Fichiers modifiés" : "Fichier modifié") + " depuis la fin de l’étape : " + moved.map(function (f) { return base(f.p); }).join(", ")
+          + ". Demandez à l’agent de soumettre l’étape à nouveau avant de la valider.", "err");
+    }
+    ok.addEventListener("click", function () { give("valider", ""); });
+    var write = function (draft) {
+      var form = el("form"), label = el("label", null, "Que faut-il corriger ?"), text = el("textarea", {maxlength: "4000", required: "", placeholder: "Ex. Ajoute une exigence sur l’accessibilité (RGAA niveau AA)"});
+      var line = el("div", {class: "acts"}), no = el("button", {class: "btn small", type: "button"}, "Annuler"), yes = el("button", {class: "btn small primary", type: "submit"}, "Envoyer la correction");
+      label.appendChild(text);
+      text.value = draft;
+      line.append(no, yes); form.append(label, line);
+      box.insertBefore(form, state);
+      acts.hidden = true;
+      no.addEventListener("click", function () { form.remove(); acts.hidden = false; if (!moved.length) say(""); });
+      form.addEventListener("submit", function (e) { e.preventDefault(); if (text.value.trim()) give("corriger", text.value.trim(), form); });
+      text.focus();
+    };
+    fix.addEventListener("click", function () { write(""); });
+    if (drafts[v.id]) {
+      write(drafts[v.id]);
+      delete drafts[v.id];
+      say("L’étape a changé : relisez-la, puis envoyez votre correction si elle est encore utile.", "err");
+    }
+    return box;
   }
 
   // -- dépôt ------------------------------------------------------------------------------------
@@ -413,6 +511,7 @@
     zone.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) sendAll(e.dataTransfer.files); });
     $("depot").addEventListener("close", function () { if (location.hash === "#deposer") history.replaceState(null, "", location.pathname); });
     window.addEventListener("hashchange", route);
-    load().then(route);
+    load().then(loadReviews).then(route);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) load().then(loadReviews); });
   });
 })();
