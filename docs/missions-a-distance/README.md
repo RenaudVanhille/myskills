@@ -39,8 +39,8 @@ Le modèle C4, les interactions clés et la sécurité de la session :
   suivant, avec son espace. Le premier nœud ajouté par la mise à l'échelle met quelques minutes à venir.
 - Backend `kubernetes` : une session endormie garde ses deux volumes ; le quota `maxVolumes` les borne.
 - Les pièces jointes passent par l'interface d'OpenCode. Le vault se parcourt dans la page des fichiers
-  (notes par type, recherche, liens dessinés, rétroliens, tableaux, cartes `.canvas`) ; les vues Bases autres que
-  celles de myskills et le graphe de tout le vault se lisent dans Obsidian, en local après publication.
+  (notes par type, recherche, graphe, liens dessinés, rétroliens, tableaux, cartes `.canvas`) ; les vues Bases autres que
+  celles de myskills se lisent dans Obsidian, en local après publication.
 - Couche `bmad` : l'image n'a pas encore été construite (pas de démon Docker dans l'environnement de
   développement) ; installation, roues des scripts et projet type vérifiés hors image. Installer ou
   mettre à jour BMAD (`npx`) est refusé dans la session : cela se fait sur le dépôt.

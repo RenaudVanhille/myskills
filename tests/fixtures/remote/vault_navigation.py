@@ -13,8 +13,10 @@ vault_ontology lue avec titres et chemins de la mission ; carte invalide ou host
 Usage : python vault_navigation.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
 
+import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -118,7 +120,7 @@ def check(temp: Path) -> None:
     expect(f"extrait lisible ({text[:80]})", "Le référentiel des connexions n'est pas répliqué." in text and len(text) < 260
            and [t for t, hit in found["excerpt"] if hit] == ["référentiel"] and found["label"] == "Risque")
     expect("relecteur : notes et recherche en lecture", all(relecteurs.allowed("GET", f"/_myskills/api/{r}?q=x")
-           and not relecteurs.allowed("POST", f"/_myskills/api/{r}") for r in ("notes", "cherche", "graphe", "carte")))
+           and not relecteurs.allowed("POST", f"/_myskills/api/{r}") for r in ("notes", "cherche", "graphe", "carte", "reseau")))
 
     note(work / "vault" / "cahier.md", "document", "Cahier des charges")
     near = vault_graphe.around(files, "vault/Exigences/EX-1.md", source)
@@ -141,6 +143,15 @@ def check(temp: Path) -> None:
     expect("même nom dans deux dossiers : le chemin du lien décide",
            [n["p"] for n in vault_nav.backlinks(files, "vault/second/D-1.md")] == ["vault/lit.md"]
            and [n["p"] for n in vault_nav.backlinks(files, "vault/un/D-1.md")] == ["vault/second/D-1.md"])
+
+    net = vault_graphe.network(files, source)
+    paths = [n["p"] for n in net["nodes"]]
+    pair = [paths.index("vault/Exigences/EX-1.md"), paths.index("vault/cahier.md")]
+    expect("graphe complet : liens entre notes, une fois par paire", pair in net["edges"] and pair[::-1] not in net["edges"]
+           and len({tuple(e) for e in net["edges"]}) == len(net["edges"]) and all(a != b for a, b in net["edges"]))
+    hidden = [t["label"] for t in net["types"] if t["hidden"]]
+    expect(f"graphe complet : types qui citent tout cachés au départ ({hidden})", hidden == ["Entrée du journal"]
+           and net["types"][-1]["label"] == "Autres notes")
 
     real = {"m/EX-9": ({"type": "exigence", "extrait-de": ["[[m/DOC|Doc]]"]}, ""), "m/DOC": ({"type": "document"}, "")}
     note(work / "vault" / "m" / "EX-9.md", "exigence", "Neuf")
@@ -171,7 +182,12 @@ def check(temp: Path) -> None:
     expect("porte : routes du vault", "/_myskills/api/retroliens" in gate and "/_myskills/api/tableau" in gate
            and "/_myskills/api/notes" in gate and "/_myskills/api/cherche" in gate
            and "/_myskills/api/graphe" in gate and "/_myskills/api/carte" in gate)
-    for script in ("notes.js", "graphe.js"):
+    vendor = SCRIPTS.parent / "static" / "vendor"
+    for name in re.search(r"^D3 = \((.*)\)$", gate, re.M).group(1).replace('"', "").split(", "):
+        digest = hashlib.sha256((vendor / name).read_bytes()).hexdigest()
+        expect(f"{name} : empreinte épinglée", f"| `{name}` |" in (readme := (vendor / "README.md").read_text(encoding="utf-8"))
+               and f"`{digest}`" in readme.split(f"| `{name}` |")[1].splitlines()[0])
+    for script in ("notes.js", "graphe.js", "reseau.js"):
         expect(f"{script} : rendu en texte", "innerHTML" not in (SCRIPTS.parent / "static" / script).read_text(encoding="utf-8"))
     viewer = (SCRIPTS.parent / "static" / "fichiers.js").read_text(encoding="utf-8")
     expect("aperçu : rétroliens et tableaux rendus en texte", "backlinks(path, box)" in viewer and "innerHTML" not in
