@@ -51,7 +51,9 @@ chaque étape avec ses fichiers.
 ![Journal de la mission](captures/16-fichiers-journal.png)
 
 Le **vault** se parcourt comme dans Obsidian : notes liées entre elles, rétroliens sous chaque note,
-encadrés « À faire maintenant ».
+encadrés « À faire maintenant ». Sous une note, **Autour de cette note** dessine à gauche les notes qui la
+citent et à droite celles qu'elle cite ; un clic ouvre la note visée. La **carte** d'un parcours
+(`Carte.canvas`) montre l'ensemble.
 
 ![Note du vault mise en forme](captures/17-fichiers-vault.png)
 
@@ -60,6 +62,8 @@ exigences, décisions, risques... Le champ du haut y cherche dans le texte des n
 ignorés ; une note doit contenir tous les mots.
 
 ![Recherche dans les notes](captures/31-notes.png)
+
+![Liens autour d'une note](captures/32-liens-note.png)
 
 Les **tableaux** (`Tableaux.base`) listent les notes d'un parcours (exigences, décisions, risques...) avec
 leurs propriétés, triées et filtrées.

@@ -81,6 +81,8 @@
   // -- panneau de gauche : fichiers, ou notes par type (notes.js) -----------------------------------
   var side = "fichiers", notes = window.myskillsNotes({api: API, el: el, link: noteLink, field: $("filtre"), panel: $("arbre"), state: $("arbre-etat")});
 
+  var graph = window.myskillsGraphe({api: API, el: el, link: noteLink});
+
   function aside(name) {
     side = name;
     var on = name === "notes";
@@ -117,20 +119,26 @@
     if (!known[path]) { view.appendChild(el("p", {class: "notice"}, "Fichier introuvable dans la mission.")); return; }
     if (kind === "md") return markdown(path, view);
     if (kind === "base") return bases(path, view);
+    if (kind === "canvas") {
+      return graph.canvas(path, view).catch(function (e) {
+        view.appendChild(el("p", {class: "notice"}, e.message + " : texte du fichier.")); plain(path, view);
+      });
+    }
     if (IMG.indexOf(kind) >= 0) { var box = el("div", {class: "doc"}); box.appendChild(el("img", {class: "media", src: raw(path), alt: base(path)})); view.appendChild(box); return; }
     if (MEDIA.indexOf(kind) >= 0) { view.appendChild(el(/^(mp3|m4a|wav)$/.test(kind) ? "audio" : "video", {class: "media", src: raw(path), controls: ""})); return; }
     if (kind === "pdf") { view.appendChild(el("iframe", {class: "pdf", src: raw(path), title: base(path)})); return; }
-    if (TEXT.indexOf(kind) >= 0 || !kind) {
-      fetch(raw(path)).then(function (r) { return r.text(); }).then(function (text) {
-        var box = el("div", {class: "doc"}), pre = el("pre");
-        pre.appendChild(el("code", null, text)); box.appendChild(pre); view.appendChild(box);
-      });
-      return;
-    }
+    if (TEXT.indexOf(kind) >= 0 || !kind) return plain(path, view);
     var info = el("div", {class: "doc"});
     info.appendChild(el("p", null, "Pas d’aperçu pour ce type de fichier."));
     info.appendChild(el("a", {class: "btn", href: raw(path)}, "Télécharger " + base(path)));
     view.appendChild(info);
+  }
+
+  function plain(path, view) {  // texte du fichier, tel quel
+    fetch(raw(path)).then(function (r) { return r.text(); }).then(function (text) {
+      var box = el("div", {class: "doc"}), pre = el("pre");
+      pre.appendChild(el("code", null, text)); box.appendChild(pre); view.appendChild(box);
+    });
   }
 
   function resolve(from, target) {
@@ -182,7 +190,7 @@
       box.appendChild(content); view.appendChild(box);
       links(path, content); callouts(content);
       diagrams(content);
-      backlinks(path, box);
+      graph.around(path, box).then(function () { backlinks(path, box); });
     });
   }
 
@@ -231,10 +239,7 @@
       })
       .catch(function (e) {
         view.appendChild(el("p", {class: "notice"}, (e.message || "Tableau illisible") + " : texte du fichier."));
-        fetch(raw(path)).then(function (r) { return r.text(); }).then(function (text) {
-          var box = el("div", {class: "doc"}), pre = el("pre");
-          pre.appendChild(el("code", null, text)); box.appendChild(pre); view.appendChild(box);
-        });
+        plain(path, view);
       });
   }
 
