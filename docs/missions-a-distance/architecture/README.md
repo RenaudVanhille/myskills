@@ -104,6 +104,7 @@ Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 | Fichiers et dépôt | `lib/fichiers.py`, `lib/vault_nav.py`, `static/` | page des fichiers en lecture seule, vault navigable, dépôt de documents nouveaux seulement ; liens symboliques jamais suivis |
 | Archives | `lib/projet.py`, `lib/livrables.py` | zip de tous les fichiers du dernier enregistrement, ou des seuls livrables validés |
 | Commentaires, conversation | `lib/commentaires.py`, `lib/lecture.py` | remarques des relecteurs, transmises à l'agent par le propriétaire seulement ; conversation en lecture ou en Markdown |
+| Messages à l'agent | `lib/messages.py`, `Gate.tell` | boutons « Prévenir l'agent » : la page dit de quoi il s'agit, la porte vérifie et écrit le texte |
 | Recherche web | `lib/recherche_web.py` | fiche relue par l'utilisateur, envoyée par la porte, jamais par l'agent |
 | Photos d'étape | `lib/photos.py` | commits nommés, demandes de l'agent (`MYSKILLS_PHOTO_INBOX`), retour par un nouveau commit |
 | Historique git | `lib/repo.py` (`Repo`, `state_unsafe`, `own_state`) | copie, commits automatiques (`QUIET_SECONDS`, `AUTOSAVE_SECONDS`, arrêt), fusion, push, branche de secours ; jeton déchiffré (`relay.unseal`) le temps de l'appel ; config et crochets git coupés, état git refusé s'il n'est plus à la porte |

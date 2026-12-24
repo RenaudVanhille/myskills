@@ -64,8 +64,9 @@ même nom n'est jamais remplacé : renommez la nouvelle version.
 
 ![Dépôt de documents](captures/19-deposer.png)
 
-Après le dépôt, la page donne la phrase à écrire à l'agent (par exemple « J'ai déposé
-documents/reglement-sinistres.pdf ») : il convertit le document et vous dit s'il change quelque chose.
+Après le dépôt, cliquez sur **Prévenir l'agent** : la page lui envoie le message affiché (« J'ai déposé ce
+document : documents/reglement-sinistres.pdf »). Il convertit le document et vous dit s'il change quelque
+chose. S'il travaille déjà, attendez la fin de sa réponse et cliquez à nouveau.
 
 ## Chercher des progiciels sur le web
 
@@ -76,7 +77,7 @@ de recherche générique ; vous la relisez et l'envoyez vous-même :
 2. Vérifiez qu'aucun mot ne désigne le client ou son projet. Un mot présent aussi dans le nom de la mission est
    signalé : confirmez qu'il est neutre, ou demandez à l'agent de reprendre la fiche.
 3. **Lancer la recherche** : quelques minutes au plus. L'agent reçoit la liste des produits et continue ; s'il
-   travaillait déjà, la page vous donne la phrase à lui écrire.
+   travaillait déjà, cliquez sur **Prévenir l'agent** quand il a fini.
 
 Les produits trouvés viennent du web : relisez les sources avant de les citer. Le nombre de recherches par session
 est limité. Sans le bouton, demandez à un mainteneur de la mission de l'ouvrir.
@@ -91,8 +92,8 @@ l'agent d'en prendre une (« prends une photo avant les corrections du client »
 
 **Revenir à cette photo** remet les fichiers de la mission dans l'état de la photo, après confirmation.
 L'état courant est gardé d'abord et l'historique n'est jamais réécrit : un retour se défait. Ce n'est pas
-possible pendant que l'agent travaille ; la conversation, elle, n'est pas remise en arrière : la page
-donne la phrase à écrire à l'agent pour qu'il reparte du bon état.
+possible pendant que l'agent travaille ; la conversation, elle, n'est pas remise en arrière :
+cliquez sur **Prévenir l'agent** pour qu'il reparte du bon état.
 
 ## Télécharger les livrables validés
 

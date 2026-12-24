@@ -69,7 +69,7 @@
   {
    "from": "porte",
    "to": "u",
-   "label": "201 chemin, phrase à écrire à l'agent",
+   "label": "201 chemin, message proposé",
    "kind": "reply"
   },
   {
@@ -80,8 +80,20 @@
   },
   {
    "from": "u",
+   "to": "hub",
+   "label": "« Prévenir l'agent » : POST /_myskills/api/message (type, chemins)",
+   "kind": "call"
+  },
+  {
+   "from": "hub",
+   "to": "porte",
+   "label": "relaie, signé",
+   "kind": "call"
+  },
+  {
+   "from": "porte",
    "to": "oc",
-   "label": "« convertis le document déposé… » (schéma 5)",
+   "label": "écrit le message (documents vérifiés) dans la dernière conversation (409 si l'agent travaille)",
    "kind": "call"
   }
  ]

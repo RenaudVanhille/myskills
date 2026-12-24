@@ -33,7 +33,7 @@ sequenceDiagram
     porte-->>u: 409 : attendre la fin de sa réponse
   else agent au repos
     porte->>porte: commit de l'état courant, fichiers suivis remis, commit « retour »
-    porte-->>u: fichiers changés (filesystem.changed), phrase à écrire à l'agent
+    porte-->>u: fichiers changés (filesystem.changed), « Prévenir l'agent » proposé
   end
   Note over porte,oc: l'historique n'est jamais réécrit : un retour se défait, la conversation n'est pas remise en arrière
 ```

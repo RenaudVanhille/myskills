@@ -16,6 +16,7 @@
     }));
     $("relire").hidden = !again;
     $("etat").hidden = !text;
+    $("prevenir").hidden = true;
   }
 
   function show(data) {
@@ -36,7 +37,8 @@
       if (data.etat === "en-cours") { say("Recherche en cours, quelques minutes au plus. Vous pouvez fermer cet onglet."); setTimeout(follow, 3000); return; }
       if (data.etat === "terminee") {
         say(data.candidats + " produit(s) trouvé(s), dans " + data.fichier + ". " + (data.reprise
-          ? "L’agent reprend son travail dans la conversation." : "Écrivez à l’agent :"), data.reprise ? [] : [data.phrase], true);
+          ? "L’agent reprend son travail dans la conversation." : "Il travaillait déjà : envoyez-lui ce message quand il a fini."), data.reprise ? [] : [data.phrase], true);
+        $("prevenir").hidden = data.reprise;
         return;
       }
       say(data.message || "Aucune recherche en cours.", [], true);
@@ -49,6 +51,13 @@
     call("GET", "").then(show).catch(function (e) { say(e.message, [], true); });
   }
 
+  $("prevenir").addEventListener("click", function () {
+    fetch("/_myskills/api/message", {method: "POST", headers: {"X-Myskills-Message": "1", "Content-Type": "application/json"},
+                                     body: JSON.stringify({type: "recherche"})})
+      .then(function (r) { return r.json().then(function (data) { if (!r.ok) throw new Error(data.error || "code " + r.status); }); })
+      .then(function () { say("Message envoyé : l’agent répond dans la conversation.", [], true); })
+      .catch(function (e) { say("Pas encore envoyé : " + e.message + ".", [], true); $("prevenir").hidden = false; });
+  });
   $("confirme").addEventListener("change", function () { $("envoyer").disabled = !this.checked; });
   $("relire").addEventListener("click", load);
   $("envoyer").addEventListener("click", function () {

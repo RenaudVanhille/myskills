@@ -270,6 +270,32 @@
     window.mermaid.run({nodes: blocks, suppressErrors: true}).catch(function () { /* schéma laissé en texte */ });
   }
 
+  // -- message à l'agent : la porte écrit le texte, le même que celui affiché ------------------------
+  function post(action, header, data) {
+    var headers = {"Content-Type": "application/json"};
+    headers[header] = "1";
+    return fetch(API + action, {method: "POST", headers: headers, credentials: "same-origin", body: JSON.stringify(data)})
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (answer) {
+        if (!r.ok) throw new Error(answer.error || "code " + r.status); return answer; }); });
+  }
+
+  function offer(id, text, data, done) {  // bloc « Prévenir l'agent » d'un dialogue : texte affiché, bouton, résultat
+    var button = $(id), state = $(id + "-etat");
+    var say = function (message, kind) { state.textContent = message; state.className = "small" + (kind ? " " + kind : ""); };
+    button.parentNode.querySelector(".msg").textContent = text;
+    button.closest(".tell").hidden = false;
+    button.disabled = false;
+    say("");
+    button.onclick = function () {
+      button.disabled = true;
+      say("Envoi…");
+      post("message", "X-Myskills-Message", data).then(function () {
+        say("Message envoyé : l’agent répond dans la conversation.", "ok");
+        if (done) done();
+      }).catch(function (e) { say("Pas encore envoyé : " + e.message + ".", "err"); button.disabled = false; });
+    };
+  }
+
   // -- dépôt ------------------------------------------------------------------------------------
   var sent = [];
   function openUpload() { var d = $("depot"); if (!d.open) d.showModal(); }
@@ -302,8 +328,9 @@
     Array.prototype.forEach.call(list, function (file) { chain = chain.then(function () { return send(file); }); });
     chain.then(function () {
       if (!sent.length) return;
-      $("phrase").textContent = "J’ai déposé " + (sent.length > 1 ? "ces documents" : "ce document") + " : " + sent.join(", ") + (sent.length > 1 ? ". Prends-les" : ". Prends-le") + " en compte pour la mission.";
-      $("dire").hidden = false;
+      var paths = sent.slice(), many = paths.length > 1;
+      offer("prevenir", "J’ai déposé " + (many ? "ces documents" : "ce document") + " : " + paths.join(", ") + (many ? ". Prends-les" : ". Prends-le") + " en compte pour la mission.",
+            {type: "depot", paths: paths}, function () { sent = sent.filter(function (p) { return paths.indexOf(p) < 0; }); });
       load();
     });
   }
@@ -351,8 +378,7 @@
         status("Retour en cours…");
         call("retour", "id=" + encodeURIComponent(p.id)).then(function (data) {
           status("Mission remise comme à la photo « " + data.label + " » (" + data.changed + " fichier(s)). L’état d’avant reste dans les photos.", "ok");
-          $("phrase-retour").textContent = "Je suis revenu à la photo « " + data.label + " ». Refais le point sur la mission avant de continuer.";
-          $("dire-retour").hidden = false;
+          offer("prevenir-retour", "Je suis revenu à la photo « " + data.label + " ». Refais le point sur la mission avant de continuer.", {type: "retour", id: p.id});
           load(); photoList();
         }).catch(function (e) { status("Retour refusé : " + e.message, "err"); acts.replaceChildren(go); });
       });
@@ -374,9 +400,6 @@
         $("nom-photo").value = ""; status("Photo « " + name + " » prise.", "ok"); photoList();
       }).catch(function (err) { status("Photo refusée : " + err.message, "err"); });
     });
-    $("copier-retour").addEventListener("click", function () {
-      if (navigator.clipboard) navigator.clipboard.writeText($("phrase-retour").textContent).then(function () { $("copier-retour").textContent = "Copié"; });
-    });
     $("photos").addEventListener("close", function () { if (location.hash === "#photos") history.replaceState(null, "", location.pathname); });
   });
 
@@ -388,10 +411,6 @@
     ["dragenter", "dragover"].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add("over"); }); });
     ["dragleave", "drop"].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove("over"); }); });
     zone.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) sendAll(e.dataTransfer.files); });
-    $("copier").addEventListener("click", function () {
-      var text = $("phrase").textContent;
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { $("copier").textContent = "Copié"; });
-    });
     $("depot").addEventListener("close", function () { if (location.hash === "#deposer") history.replaceState(null, "", location.pathname); });
     window.addEventListener("hashchange", route);
     load().then(route);

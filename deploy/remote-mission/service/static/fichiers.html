@@ -38,8 +38,9 @@
     <input id="choix" type="file" multiple class="sr">
   </label>
   <ul class="uploads" id="envois"></ul>
-  <div class="tell" id="dire" hidden><p class="small"><strong>Pour que l’agent les prenne en compte</strong>, écrivez-lui dans la conversation :</p>
-    <div class="say"><code id="phrase"></code><button class="btn small" id="copier" type="button">Copier</button></div></div>
+  <div class="tell" id="dire" hidden><p class="small">Pour que l’agent les prenne en compte, envoyez-lui ce message :</p>
+    <div class="say"><span class="msg" id="phrase"></span><button class="btn small primary" id="prevenir" type="button">Prévenir l’agent</button></div>
+    <p class="small" id="prevenir-etat" role="status"></p></div>
 </dialog>
 <dialog id="photos" aria-labelledby="photos-titre">
   <form method="dialog" class="dlg-head"><h2 id="photos-titre">Photos d’étape</h2><button class="btn icon" aria-label="Fermer">✕</button></form>
@@ -49,8 +50,9 @@
     <button class="btn primary" type="submit">Prendre une photo</button></form>
   <p class="small" id="photo-etat" role="status"></p>
   <ul class="photos" id="liste-photos"></ul>
-  <div class="tell" id="dire-retour" hidden><p class="small"><strong>Pour que l’agent reparte de cet état</strong>, écrivez-lui dans la conversation :</p>
-    <div class="say"><code id="phrase-retour"></code><button class="btn small" id="copier-retour" type="button">Copier</button></div></div>
+  <div class="tell" id="dire-retour" hidden><p class="small">Pour que l’agent reparte de cet état, envoyez-lui ce message :</p>
+    <div class="say"><span class="msg" id="phrase-retour"></span><button class="btn small primary" id="prevenir-retour" type="button">Prévenir l’agent</button></div>
+    <p class="small" id="prevenir-retour-etat" role="status"></p></div>
 </dialog>
 </body>
 </html>
