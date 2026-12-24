@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var API = "/_myskills/api/";
-  var files = [], known = {}, byName = {}, docs = "documents", maxMb = 50, current = "";
+  var files = [], known = {}, byName = {}, byBase = {}, docs = "documents", maxMb = 50, current = "";
   var $ = function (id) { return document.getElementById(id); };
   var raw = function (path) { return API + "fichier?f=" + encodeURIComponent(path); };
   var ext = function (path) { var m = /\.([^./]+)$/.exec(path); return m ? m[1].toLowerCase() : ""; };
@@ -33,10 +33,11 @@
           document.querySelector(".brand .sub").textContent = "Mission éphémère · rien dans GitLab, téléchargez le projet complet";
         }
         owner = !data.lecture;
-        known = {}; byName = {};
+        known = {}; byName = {}; byBase = {};
         files.forEach(function (f) {
           known[f.p] = f;
           var name = base(f.p).toLowerCase(), stem = name.replace(/\.md$/, "");
+          (byBase[name] = byBase[name] || []).push(f.p);
           if (!byName[name] || f.p.length < byName[name].length) byName[name] = f.p;
           if (/\.md$/.test(name) && (!byName[stem] || f.p.length < byName[stem].length)) byName[stem] = f.p;
         });
@@ -152,15 +153,47 @@
     return byName[base(target).toLowerCase()] || byName[base(target).toLowerCase().replace(/\.md$/, "")] || "";
   }
 
-  function wikilinks(text) {
-    return text.replace(/(!?)\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g, function (all, bang, target, anchor, alias) {
-      target = target.replace(/\\$/, "");  // [[note\|alias]] dans un tableau Markdown
-      var path = byName[target.trim().toLowerCase()] || byName[base(target.trim()).toLowerCase()] || "";
-      var label = (alias || target).trim().replace(/[[\]]/g, "");
-      if (bang && path && IMG.indexOf(ext(path)) >= 0) return "![" + label + "](<msk:" + path + ">)";
-      if (bang && path && ext(path) === "md") return "[↪ " + label + "](<msk:" + path + ">)";
-      return path ? "[" + label + "](<msk:" + path + ">)" : "[" + label + "](<msk-absent:" + target.trim() + ">)";
+  var WIKI = /(!?)\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g;
+
+  function wiki(target) {  // chemin depuis la racine du vault (un dossier de la mission), sinon nom de fichier ; "" si absente
+    var full = target.trim().toLowerCase(), name = base(full);
+    if (full.indexOf("/") >= 0) {
+      var ends = (byBase[name] || []).concat(byBase[name + ".md"] || []).filter(function (p) {
+        var path = "/" + p.toLowerCase(); return path.slice(-full.length - 1) === "/" + full || path.slice(-full.length - 4) === "/" + full + ".md";
+      }).sort(function (a, b) { return a.length - b.length; });
+      if (ends.length) return ends[0];
+    }
+    return byName[name] || "";
+  }
+
+  function wikiparts(target, anchor, alias) {  // cible et libellé d'un [[lien]]
+    target = target.replace(/\\$/, "").trim();  // [[note\|alias]] dans un tableau Markdown
+    return {path: target ? wiki(target) : "", target: target, label: (alias || (alias == null && target ? base(target).replace(/\.md$/, "") : "") || (anchor || "").replace(/^#+\^?/, "") || target).trim()};
+  }
+
+  function wikilinks(text) {  // ni dans un bloc de code ou un schéma Mermaid (A[[sous-programme]]), ni dans du code en ligne
+    return text.split(/(^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*$|`[^`\n]+`)/m).map(function (part, i) {
+      if (i % 3 === 2) return "";  // clôture capturée pour elle-même, déjà dans le bloc
+      return i % 3 ? part : part.replace(WIKI, function (all, bang, target, anchor, alias) {
+        var w = wikiparts(target, anchor, alias), label = w.label.replace(/[[\]]/g, "");
+        if (!w.target) return label;  // titre de la même note
+        if (bang && w.path && IMG.indexOf(ext(w.path)) >= 0) return "![" + label + "](<msk:" + w.path + ">)";
+        if (bang && w.path && ext(w.path) === "md") return "[↪ " + label + "](<msk:" + w.path + ">)";
+        return "[" + label + "](<" + (w.path ? "msk:" + w.path : "msk-absent:" + w.target) + ">)";
+      });
+    }).join("");
+  }
+
+  function property(node, text) {  // valeur d'une propriété, posée en texte, ses [[liens]] cliquables
+    var last = 0;
+    text.replace(WIKI, function (all, bang, target, anchor, alias, at) {
+      var w = wikiparts(target, anchor, alias);
+      node.appendChild(document.createTextNode(text.slice(last, at)));
+      node.appendChild(w.path ? noteLink(w.path, w.label) : w.target ? el("a", {class: "missing", title: "Note absente de la mission"}, w.label) : document.createTextNode(w.label));
+      last = at + all.length;
+      return all;
     });
+    node.appendChild(document.createTextNode(text.slice(last)));
   }
 
   function frontmatter(text, box) {
@@ -172,6 +205,7 @@
       if (kv) { key = kv[1]; dl.appendChild(el("dt", null, key)); dl.appendChild(el("dd", null, kv[2].replace(/^["']|["']$/g, ""))); }
       else if (item && key) { var dd = dl.lastChild; dd.textContent += (dd.textContent ? ", " : "") + item[1].replace(/^["']|["']$/g, ""); }
     });
+    dl.querySelectorAll("dd").forEach(function (dd) { var value = dd.textContent; dd.textContent = ""; property(dd, value); });
     if (dl.childNodes.length) box.appendChild(dl);
     return text.slice(m[0].length);
   }
@@ -229,7 +263,11 @@
           v.rows.forEach(function (row) {
             var tr = el("tr"), first = el("td");
             first.appendChild(noteLink(row.p, row.title)); tr.appendChild(first);
-            row.cells.forEach(function (c) { tr.appendChild(el("td", null, c)); });
+            row.cells.forEach(function (c) {  // morceaux [texte, note visée]
+              var td = el("td");
+              c.forEach(function (p) { td.appendChild(p[1] ? noteLink(p[1], p[0]) : document.createTextNode(p[0])); });
+              tr.appendChild(td);
+            });
             table.appendChild(tr);
           });
           box.appendChild(table);

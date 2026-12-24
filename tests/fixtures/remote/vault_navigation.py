@@ -72,7 +72,8 @@ def check(temp: Path) -> None:
     expect(f"tableau des exigences trié par priorité ({first.get('rows')})",
            [r["title"] for r in first.get("rows", [])] == ["Journal d'audit", "Connexion unique"])
     expect(f"colonnes libellées ({first.get('columns')})", first.get("columns", [])[:3] == ["Note", "Priorité", "Nature"])
-    expect("wikilink rendu en texte", "Cahier des charges" in (first.get("rows") or [{}])[-1].get("cells", []))
+    expect("wikilink d'une cellule : libellé, note absente sans lien",
+           [["Cahier des charges", ""]] in (first.get("rows") or [{}])[-1].get("cells", []))
     second = views[1] if len(views) > 1 else {}
     expect(f"constats ouverts seuls, triés par gravité ({second.get('rows')})",
            second.get("name") == "Constats ouverts"
@@ -131,6 +132,15 @@ def check(temp: Path) -> None:
     expect("graphe : côté borné, reste compté", len(near["before"]) == vault_graphe.SIDE and near["more_before"] == 8
            and near["before"][0]["relation"] == "porte sur")
     expect("graphe : note inconnue", vault_graphe.around(files, "absente.md", source)["note"] is None)
+
+    cells = [c for v in vault_nav.table(files, "vault/Exigences/Tableaux.base")["views"] for row in v["rows"] for c in row["cells"]]
+    expect(f"wikilink d'une cellule : note visée ({cells})", [["Cahier des charges", "vault/cahier.md"]] in cells)
+    note(work / "vault" / "un" / "D-1.md", "decision", "Première")
+    note(work / "vault" / "second" / "D-1.md", "decision", "Seconde", "[[un/D-1]] et [[Second/D-1.md|autre]]")
+    note(work / "vault" / "lit.md", "hub", "Lit", "[[second/D-1|seconde]]")
+    expect("même nom dans deux dossiers : le chemin du lien décide",
+           [n["p"] for n in vault_nav.backlinks(files, "vault/second/D-1.md")] == ["vault/lit.md"]
+           and [n["p"] for n in vault_nav.backlinks(files, "vault/un/D-1.md")] == ["vault/second/D-1.md"])
 
     real = {"m/EX-9": ({"type": "exigence", "extrait-de": ["[[m/DOC|Doc]]"]}, ""), "m/DOC": ({"type": "document"}, "")}
     note(work / "vault" / "m" / "EX-9.md", "exigence", "Neuf")
