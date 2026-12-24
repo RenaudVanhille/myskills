@@ -11,7 +11,7 @@ d'Ingress, émetteur DNS-01 par workload identity, plage invalide et chart alté
 pipeline : syntaxe shell de chaque job (ancres et !reference résolues) ; chaîne d'approvisionnement (images d'outils
 par empreinte, binaires vérifiés contre une empreinte écrite dans le pipeline, verrou OpenTofu en lecture seule, ni
 dind ni privileged) ; identifiants (pas de secret Azure, federated token, ACR par acr-env, jobs sensibles sur
-références protégées seulement) ; AKS : images tirées de l'ACR, agent GitLab exigé, pipelines planifiés qui
+étiquettes vX.Y.Z protégées seulement, arrêt et démarrage planifiés sur la branche par défaut) ; AKS : images tirées de l'ACR, agent GitLab exigé, pipelines planifiés qui
 n'arrêtent ou ne démarrent que le cluster ; déploiements manuels dans un environnement, plan chiffré seul en
 artefact, Secrets Kubernetes jamais créés. Sans bash : avertissement.
 
@@ -425,10 +425,15 @@ def check_pipeline(temp: Path) -> None:
     expect(f"images : kaniko.sh non lancé, ou liste NOM différente de layers/ (attendu : {IMAGES})", "sh deploy/remote-mission/ci/kaniko.sh" in jobs["images"]["script"]
            and jobs["images"]["parallel"]["matrix"][0]["NOM"] == IMAGES)
     expect("images : empreintes non transmises", pipeline[".kaniko"]["artifacts"]["reports"]["dotenv"] == "images.env")
-    for name in ("images", "azure:plan", "azure:apply", "aks:arreter", "aks:demarrer", "aks:deploy", "kubernetes:deploy"):
-        rules = jobs[name].get("rules") or pipeline[".kaniko"]["rules"]
-        expect(f"{name} : lancé hors d'une référence protégée", all(r.get("when") == "never" or "$CI_COMMIT_REF_PROTECTED == \"true\"" in r.get("if", "")
-                                                                   for r in rules))
+    tag = r'$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/'
+    # Jobs qui touchent un registre ou un cloud, trouvés par leur étape : un job ajouté est contrôlé aussi.
+    for name, job in jobs.items():
+        if job.get("stage", pipeline.get(job.get("extends", ""), {}).get("stage")) == "verifier" or name in ("aks:arreter", "aks:demarrer"):
+            continue
+        rules = [r for r in job.get("rules") or pipeline[job["extends"]]["rules"] if r.get("when") != "never"]
+        expect(f"{name} : lancé hors d'une étiquette vX.Y.Z protégée", bool(rules) and all(
+            r.get("if", "").endswith(" && " + tag) and "||" not in r["if"] for r in rules))
+    expect("images : étiquette autre que la version", variables["IMAGE_TAG"] == "$CI_COMMIT_TAG")
     for name in ("azure:apply", "aks:deploy", "kubernetes:deploy"):
         rules = jobs[name]["rules"]
         expect(f"{name} : déploiement non manuel", all(r.get("when") in ("manual", "never") for r in rules))
@@ -457,7 +462,7 @@ def check_pipeline(temp: Path) -> None:
         rules = job["rules"]
         expect(f"{name} : hors pipeline planifié de la branche par défaut protégée", len(rules) == 1
                and f'$AKS_ACTION == "{action}"' in rules[0]["if"] and '$CI_PIPELINE_SOURCE == "schedule"' in rules[0]["if"]
-               and '$CI_COMMIT_REF_PROTECTED == "true"' in rules[0]["if"])
+               and '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH' in rules[0]["if"])
         expect(f"{name} : aks.sh non lancé", job["script"] == [f"sh deploy/remote-mission/ci/aks.sh {action}"]
                and pipeline[".aks-alimentation"]["id_tokens"]["AZURE_ID_TOKEN"]["aud"] == "api://AzureADTokenExchange")
     for name, job in jobs.items():

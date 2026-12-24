@@ -13,7 +13,8 @@
 #              tant qu'une étape signale une ressource absente : avec assign_roles = false, le premier apply
 #              s'arrête avant le cluster, faute des rôles posés ici)
 #   etat     groupe, Key Vault et clé de chiffrement de l'état OpenTofu (state_key_vault_uri, state_key_name)
-#   gitlab   chemin du pipeline, branche et environnement protégés, variables CI/CD, pipelines planifiés
+#   gitlab   chemin du pipeline, branche, étiquettes v* et environnement protégés, identifiant fédéré de ces étiquettes,
+#            variables CI/CD, pipelines planifiés
 #   roles    rôles de assign_roles = false, coffre des secrets, droits de la CI limités au namespace
 #   cluster  socle (Traefik, cert-manager) et namespace, par az aks command invoke (cluster privé)
 #   secrets  les 6 secrets du hub dans le Key Vault (2 tirés au hasard, 4 demandés sans écho)
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
     --simulation) SIMULATION=1; shift ;;
     --remplacer-secrets) REMPLACER=1; shift ;;
     --sans-socle) SOCLE=0; shift ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     avant) ETAPES+=(etat gitlab); shift ;;
     apres) ETAPES+=(roles cluster secrets gitlab bilan); shift ;;
     etat|gitlab|roles|cluster|secrets|bilan) ETAPES+=("$1"); shift ;;
@@ -188,6 +189,25 @@ etape_etat() {
   fi
 }
 
+federe_etiquettes() {  # identifiant du projet GitLab : l'identité de la CI accepte les étiquettes v*, qui seules déploient
+  local expression identite url
+  expression="claims['sub'] matches 'project_path:$GL_PROJET:ref_type:tag:ref:v*' and claims['project_id'] eq '$1'"
+  if [ -n "$CI_CLIENT" ]; then
+    note "identité existante $CI_CLIENT : lui ajouter l'identifiant fédéré flexible des étiquettes (docs/missions-a-distance/exploitation/ci-gitlab.md) : $expression"
+    return 0
+  fi
+  identite=$(lire identity show -g "$CI_RG" -n "$CI_NOM" --query id -o tsv)
+  [ -n "$identite" ] || { note "identifiant fédéré des étiquettes non créé : identité $CI_NOM absente (étape etat)"; return 0; }
+  # Sujet à joker : identifiant fédéré « flexible », que seule l'API ARM sait écrire (pas az identity).
+  url="https://management.azure.com$identite/federatedIdentityCredentials/gitlab-etiquettes?api-version=2025-01-31-preview"
+  if [ "$(lire rest --method get --url "$url" --query properties.claimsMatchingExpression.value -o tsv)" = "$expression" ]; then
+    note "identifiant fédéré des étiquettes v* déjà présent"
+  else
+    ecrire rest --method put --url "$url" --body "$(jq -nc --arg i "https://$GL_HOTE" --arg e "$expression" \
+      '{properties: {issuer: $i, audiences: ["api://AzureADTokenExchange"], claimsMatchingExpression: {value: $e, languageVersion: 1}}}')"
+  fi
+}
+
 gl() {  # méthode chemin [fichier JSON du corps] : appel de l'API GitLab par glab
   local args=(api --hostname "$GL_HOTE" -X "$1" "$2")
   [ -z "${3:-}" ] || args+=(-H "Content-Type: application/json" --input "$3")
@@ -232,6 +252,13 @@ etape_gitlab() {
   else
     gl_ecrire POST "projects/$PROJET_URL/protected_branches" "$(corps --arg b "$GL_BRANCHE" '{name: $b, push_access_level: 40, merge_access_level: 40}')"
   fi
+  # Avant l'identifiant fédéré : sans protection, tout développeur pourrait créer une étiquette v* et obtenir l'identité.
+  if gl GET "projects/$PROJET_URL/protected_tags/v%2A" >/dev/null 2>&1; then
+    note "étiquettes v* déjà protégées"
+  else
+    gl_ecrire POST "projects/$PROJET_URL/protected_tags" "$(corps '{name: "v*", create_access_level: 40}')"
+  fi
+  federe_etiquettes "$(jq -r .id "$TMP/projet.json")"
   if [ -z "$(gl GET "projects/$PROJET_URL/environments?name=$GL_ENV" | jq -r '.[0].id // empty')" ]; then
     gl_ecrire POST "projects/$PROJET_URL/environments" "$(corps --arg e "$GL_ENV" '{name: $e}')"
   fi

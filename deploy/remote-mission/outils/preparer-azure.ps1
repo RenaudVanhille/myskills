@@ -16,7 +16,8 @@ risque. Aucun secret en argument de commande ni dans l'historique.
   apres    = roles + cluster + secrets + gitlab + bilan     après azure:apply (relancer après chaque azure:apply
              tant qu'une étape signale une ressource absente)
   etat     groupe, Key Vault et clé de chiffrement de l'état OpenTofu (state_key_vault_uri, state_key_name)
-  gitlab   chemin du pipeline, branche et environnement protégés, variables CI/CD, pipelines planifiés
+  gitlab   chemin du pipeline, branche, étiquettes v* et environnement protégés, identifiant fédéré de ces étiquettes,
+           variables CI/CD, pipelines planifiés
   roles    rôles de assign_roles = false, coffre des secrets, droits de la CI limités au namespace
   cluster  socle (Traefik, cert-manager) et namespace, par az aks command invoke (cluster privé)
   secrets  les 6 secrets du hub dans le Key Vault (2 tirés au hasard, 4 demandés sans écho)
@@ -210,6 +211,26 @@ function Etape-etat {
   }
 }
 
+function FedereEtiquettes([string]$ProjetId) {  # l'identité de la CI accepte les étiquettes v*, qui seules déploient
+  $expression = "claims['sub'] matches 'project_path:${GlProjet}:ref_type:tag:ref:v*' and claims['project_id'] eq '$ProjetId'"
+  if ($CiClient) {
+    Note "identité existante ${CiClient} : lui ajouter l'identifiant fédéré flexible des étiquettes (docs/missions-a-distance/exploitation/ci-gitlab.md) : $expression"
+    return
+  }
+  $identite = Lire identity show -g $CiRg -n $CiNom --query id -o tsv
+  if (-not $identite) { Note "identifiant fédéré des étiquettes non créé : identité $CiNom absente (étape etat)"; return }
+  # Sujet à joker : identifiant fédéré « flexible », que seule l'API ARM sait écrire (pas az identity).
+  $url = "https://management.azure.com$identite/federatedIdentityCredentials/gitlab-etiquettes?api-version=2025-01-31-preview"
+  if ((Lire rest --method get --url $url --query properties.claimsMatchingExpression.value -o tsv) -eq $expression) {
+    Note "identifiant fédéré des étiquettes v* déjà présent"; return
+  }
+  $f = Join-Path $Tmp "federe.json"   # corps par fichier : Windows PowerShell 5.1 perd les guillemets en argument
+  $corps = @{ properties = @{ issuer = "https://$GlHote"; audiences = @("api://AzureADTokenExchange")
+      claimsMatchingExpression = @{ value = $expression; languageVersion = 1 } } }
+  [IO.File]::WriteAllText($f, ($corps | ConvertTo-Json -Compress -Depth 5), $Utf8)
+  Exige (Ecrire rest --method put --url $url --body "@$f") "identifiant fédéré des étiquettes"
+}
+
 function ApiGitLab([string]$Methode, [string]$Chemin, $Corps = $null) {  # appel de l'API GitLab : @{ok; json}
   $glArgs = @("api", "--hostname", $GlHote, "-X", $Methode, $Chemin)
   if ($null -ne $Corps) {
@@ -259,6 +280,10 @@ function Etape-gitlab {
   if ((Val $projet.json "ci_config_path") -ne $cheminCi) { GlEcrire PUT "projects/$ProjetUrl" @{ ci_config_path = $cheminCi } }
   if ((ApiGitLab GET "projects/$ProjetUrl/protected_branches/$GlBranche").ok) { Note "branche $GlBranche déjà protégée" }
   else { GlEcrire POST "projects/$ProjetUrl/protected_branches" @{ name = $GlBranche; push_access_level = 40; merge_access_level = 40 } }
+  # Avant l'identifiant fédéré : sans protection, tout développeur pourrait créer une étiquette v* et obtenir l'identité.
+  if ((ApiGitLab GET "projects/$ProjetUrl/protected_tags/v%2A").ok) { Note "étiquettes v* déjà protégées" }
+  else { GlEcrire POST "projects/$ProjetUrl/protected_tags" @{ name = "v*"; create_access_level = 40 } }
+  FedereEtiquettes (Val $projet.json "id")
   if (-not @((ApiGitLab GET "projects/$ProjetUrl/environments?name=$GlEnv").json | Where-Object { $_ })) {
     GlEcrire POST "projects/$ProjetUrl/environments" @{ name = $GlEnv }
   }

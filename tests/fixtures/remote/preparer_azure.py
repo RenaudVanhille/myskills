@@ -7,7 +7,7 @@ est installé, pour PowerShell (pwsh) : sinon avertissement.
 
 Contrôles : « avant » sur un abonnement vierge (coffre et clé de l'état, identité fédérée au projet et à la branche,
 rôles de la CI sans droit d'attribution, identité existante réutilisée, Contributor sur l'abonnement tant que le groupe n'existe pas ; chemin du
-pipeline, branche et environnement protégés, variables protégées dont TOFU_VARS en fichier, HELM_VALUES retenue
+pipeline, branche, étiquettes v* et environnement protégés, identifiant fédéré des étiquettes après leur protection, variables protégées dont TOFU_VARS en fichier, HELM_VALUES retenue
 tant qu'elle contient A-FOURNIR, pipelines planifiés avec AKS_ACTION) ; relance sans aucune création ;
 --simulation sans aucune écriture ; « apres » (rôles d'assign_roles = false, coffre des secrets, CI limitée au
 namespace, socle et namespace par az aks command invoke, 6 secrets écrits par fichier et jamais en argument,
@@ -114,6 +114,13 @@ elif cmd == "identity federated-credential show":
     sortie(etat["federated"].get(opt("--identity-name")))
 elif cmd == "identity federated-credential create":
     etat["federated"][opt("--identity-name")] = opt("--subject"); save()
+elif cmd == "rest":
+    nom = opt("--url").split("/")[-1].split("?")[0]
+    if opt("--method") == "get":
+        sortie(etat["flexibles"].get(nom, {}).get("properties", {}).get("claimsMatchingExpression", {}).get("value"))
+    else:
+        b = opt("--body")
+        etat["flexibles"][nom] = {**json.loads(open(b[1:], encoding="utf-8").read() if b.startswith("@") else b), "url": opt("--url")}; save()
 elif cmd == "acr show":
     sortie(f"{rg_id(opt('-g'))}/registries/{opt('-n')}")
 elif cmd == "role assignment list":
@@ -163,10 +170,13 @@ if not chemin.startswith(base):
 reste = chemin[len(base):]
 if reste == "":
     if methode == "PUT": gl["ci_config_path"] = corps["ci_config_path"]
-    fin({"ci_config_path": gl.get("ci_config_path")})
+    fin({"id": 42, "ci_config_path": gl.get("ci_config_path")})
 if reste.startswith("/protected_branches"):
     if methode == "POST": gl["branches"].append(corps["name"]); fin({})
     fin(code=0 if reste.split("/")[-1] in gl["branches"] else 1)
+if reste.startswith("/protected_tags"):
+    if methode == "POST": gl["tags"].append(corps); fin({})
+    fin(code=0 if reste.split("/")[-1] in [t["name"] for t in gl["tags"]] else 1)
 if reste == "/environments":
     if methode == "POST": gl["envs"].append(corps["name"]); fin({})
     fin([{"id": 1}] if gl["envs"] else [])
@@ -191,8 +201,8 @@ fin(code=1)
 
 def etat_initial() -> dict:
     return {"sub": SUB, "tenant": TENANT, "admin": ADMIN, "groups": ["rg-litellm-prod"], "vaults": {}, "keys": [],
-            "secrets": [], "identities": {}, "federated": {}, "roles": [], "cluster": False,
-            "gitlab": {"branches": [], "envs": [], "penvs": [], "vars": {}, "schedules": []}}
+            "secrets": [], "identities": {}, "federated": {}, "flexibles": {}, "roles": [], "cluster": False,
+            "gitlab": {"branches": [], "tags": [], "envs": [], "penvs": [], "vars": {}, "schedules": []}}
 
 
 def apply_simule(etat: dict) -> None:
@@ -244,6 +254,8 @@ def ecritures(appels: list[dict]) -> list[dict]:
         if c["outil"] == "glab":
             if c["methode"] != "GET":
                 out.append(c)
+        elif c["args"][:3] == ["rest", "--method", "get"]:
+            continue
         elif not (c["args"][1:2] and c["args"][1] in ("show", "list")) and c["args"][:2] != ["account", "set"] \
                 and c["args"][:3] not in (["keyvault", "key", "show"], ["keyvault", "secret", "show"],
                                           ["role", "assignment", "list"], ["identity", "federated-credential", "show"],
@@ -291,6 +303,16 @@ def scenario(nom: str, cmd: list[str]) -> None:
         gl = etat["gitlab"]
         expect(f"{nom} : chemin du pipeline", gl.get("ci_config_path") == "deploy/remote-mission/.gitlab-ci.yml")
         expect(f"{nom} : branche ou environnement non protégés", gl["branches"] == ["main"] and gl["penvs"] == ["missions-azure"])
+        expect(f"{nom} : étiquettes v* non protégées : {gl['tags']}", gl["tags"] == [{"name": "v*", "create_access_level": 40}])
+        flexible = etat["flexibles"].get("gitlab-etiquettes", {})
+        expect(f"{nom} : identifiant fédéré des étiquettes : {flexible}", flexible.get("properties") == {
+            "issuer": "https://gitlab.exemple.fr", "audiences": ["api://AzureADTokenExchange"],
+            "claimsMatchingExpression": {"languageVersion": 1, "value":
+                "claims['sub'] matches 'project_path:groupe/myskills:ref_type:tag:ref:v*' and claims['project_id'] eq '42'"}}
+               and "/identities/gitlab-myskills/federatedIdentityCredentials/" in flexible["url"])
+        ordre = [i for i, c in enumerate(appels) if (c["outil"] == "glab" and c["methode"] == "POST" and c["chemin"].endswith("/protected_tags"))
+                 or (c["outil"] == "az" and c["args"][:3] == ["rest", "--method", "put"])]
+        expect(f"{nom} : identité ouverte aux étiquettes avant leur protection", len(ordre) == 2 and appels[ordre[0]]["outil"] == "glab")
         v = gl["vars"]
         expect(f"{nom} : variables CI : {sorted(v)}", {"DEPLOY_TARGET", "AZURE_CLIENT_ID", "AZURE_TENANT_ID",
                "AZURE_SUBSCRIPTION_ID", "AZURE_ACR", "AKS_RESOURCE_GROUP", "AKS_NAME", "TOFU_VARS"} <= set(v))
@@ -376,7 +398,8 @@ def scenario_identite_existante(nom: str, cmd: list[str]) -> None:
         code, sortie, appels = lancer(cmd + ["avant"], dossier, stubs)
         etat = json.loads((dossier / "etat.json").read_text(encoding="utf-8"))
         expect(f"{nom} : identité existante : avant en échec ({code}) {sortie[-400:]}", code == 0)
-        expect(f"{nom} : identité de la CI recréée alors qu'elle existe", not etat["identities"] and not etat["federated"])
+        expect(f"{nom} : identité de la CI recréée alors qu'elle existe", not etat["identities"] and not etat["federated"]
+               and not etat["flexibles"] and "ref_type:tag:ref:v*" in sortie)
         expect(f"{nom} : rôles de l'identité existante : {etat['roles']}",
                any(r.startswith("sp-cid-existante|AcrPush|") for r in etat["roles"]))
         expect(f"{nom} : AZURE_CLIENT_ID de l'identité existante",
