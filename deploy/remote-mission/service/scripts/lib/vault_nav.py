@@ -20,6 +20,7 @@ from fichiers import FilesError
 MAX_NOTE = 1024 * 1024
 MAX_NOTES = 5000
 MAX_ROWS = 500
+MAX_CELL = 1000
 WIKI = re.compile(r"!?\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\\?\|[^\]\n]*)?\]\]")
 MDLINK = re.compile(r"\]\(<?([^)\s>]+\.md)(?:#[^)\s>]*)?>?\)")
 FRONT = re.compile(r"^---\r?\n(.*?)\r?\n---\r?\n?", re.S)
@@ -87,7 +88,7 @@ def notes(files) -> dict[str, dict]:
     return found
 
 
-def target(source: str, link: str, index: dict[str, str], known: dict) -> str:
+def target(source: str, link: str, index: dict[str, list[str]], known: dict) -> str:
     """Note visée par un lien de source ; vide si elle n'est pas dans la mission."""
     if link.startswith("./"):  # lien Markdown relatif
         parts = []
@@ -98,16 +99,17 @@ def target(source: str, link: str, index: dict[str, str], known: dict) -> str:
                 parts.append(part)
         path = "/".join(parts)
         return path if path in known else ""
-    name = link.lower()
-    return index.get(name) or index.get(name.rsplit("/", 1)[-1]) or (link if link in known else "")
+    name = link.lower().removesuffix(".md")
+    same = index.get(name.rsplit("/", 1)[-1], [])
+    # Chemin depuis la racine du vault, qui est un dossier de la mission ; à défaut, la note de ce nom.
+    return next((path for path in same if f"/{path.lower()}".endswith(f"/{name}.md")), same[0] if same else "")
 
 
-def by_name(known: dict) -> dict[str, str]:
-    """{nom de fichier, avec et sans .md: chemin} ; nom ambigu : le chemin le plus court gagne (Obsidian)."""
-    index: dict[str, str] = {}
-    for path in sorted(known, key=len, reverse=True):
-        stem = PurePosixPath(path).name.lower()
-        index[stem] = index[stem.removesuffix(".md")] = path
+def by_name(known: dict) -> dict[str, list[str]]:
+    """{nom de fichier sans .md: chemins} ; nom ambigu : le chemin le plus court d'abord (Obsidian)."""
+    index: dict[str, list[str]] = {}
+    for path in sorted(known, key=len):
+        index.setdefault(PurePosixPath(path).stem.lower(), []).append(path)
     return index
 
 
@@ -203,10 +205,16 @@ def _match(rule: str, path: str, meta: dict) -> bool:
     raise Unsupported(f"filtre : {rule[:60]}")
 
 
-def _cell(meta: dict, name: str) -> str:
-    """Valeur d'une colonne en texte : un wikilink [[cible|alias]] devient alias (sinon cible)."""
-    text = ", ".join(_values(meta, name))
-    return re.sub(r"\[\[([^\]|]+)(?:\\?\|([^\]]+))?\]\]", lambda m: (m.group(2) or m.group(1)).strip(), text)[:300]
+def _cell(source: str, meta: dict, name: str, index: dict, known: dict) -> list[list[str]]:
+    """Valeur d'une colonne en morceaux [texte, note visée] : un wikilink [[cible|alias]] montre alias (sinon cible)."""
+    text, out, last = ", ".join(_values(meta, name)), [], 0
+    for m in re.finditer(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\\?\|([^\]]+))?\]\]", text):
+        link = m.group(1).strip().rstrip("\\")
+        out += [[text[last:m.start()], ""], [(m.group(2) or link).strip(), target(source, link, index, known)]]
+        last = m.end()
+        if last > MAX_CELL:
+            return [p for p in out if p[0]] + [[" …", ""]]
+    return [p for p in [*out, [text[last:last + MAX_CELL], ""]] if p[0]]
 
 
 def _rank(formula: str) -> tuple[str, list[str]]:
@@ -222,7 +230,9 @@ def table(files, rel: str) -> dict:
     base = parse_base(text)
     folder = str(PurePosixPath(rel).parent)
     prefix = "" if folder == "." else folder + "/"
-    known = {p: n for p, n in notes(files).items() if p.startswith(prefix)}
+    every = notes(files)
+    index = by_name(every)
+    known = {p: n for p, n in every.items() if p.startswith(prefix)}
     views = []
     for view in base["views"]:
         rows = [(p, n) for p, n in known.items()
@@ -249,7 +259,7 @@ def table(files, rel: str) -> dict:
         views.append({"name": view["name"] or "Tableau",
                       "columns": ["Note"] + [base["labels"].get(c) or c[5:] for c in columns],
                       "rows": [{"p": p, "title": n["title"],
-                                "cells": [_cell(n["meta"], c[5:]) for c in columns]}
+                                "cells": [_cell(p, n["meta"], c[5:], index, every) for c in columns]}
                                for p, n in rows[:MAX_ROWS]],
                       "more": max(0, len(rows) - MAX_ROWS)})
     return {"views": views}
