@@ -106,6 +106,7 @@ import ecriture  # noqa: E402
 import egress  # noqa: E402
 import livrables  # noqa: E402
 import llm_relay  # noqa: E402
+import messages  # noqa: E402
 import lecture  # noqa: E402
 import relay  # noqa: E402
 import recherche_web  # noqa: E402
@@ -402,6 +403,8 @@ class Gate(BaseHTTPRequestHandler):
                 return self.json(200, {"photos": photos.listing(self.repo), "busy": self.agent_busy()})
             if self.command == "POST" and path in ("/_myskills/api/photo", "/_myskills/api/retour"):
                 return self.photo(path.rsplit("/", 1)[1], args)
+            if self.command == "POST" and path == "/_myskills/api/message":  # bouton « Prévenir l'agent »
+                return self.message(files)
         except FilesError as error:
             return self.json(error.code, {"error": str(error)})
         except OSError as error:
@@ -526,6 +529,46 @@ class Gate(BaseHTTPRequestHandler):
         log("retour_photo", fichiers=len(changed))
         return self.json(200, {"label": photo["label"], "changed": len(changed)})
 
+    def page_body(self, header: str) -> bytes | None:
+        """Corps d'une demande du script de la page ; None une fois le refus envoyé."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not self.page_request(header) or not 0 < length <= messages.MAX_BODY:
+            self.discard(relay.Body(self.rfile, length))
+            self.json(403, {"error": "refusé : utilisez la page des fichiers de la mission"})
+            return None
+        return self.rfile.read(length)
+
+    def message(self, files: Files) -> None:
+        """Message à l'agent demandé par un bouton de la page des fichiers : la porte en écrit le texte."""
+        body = self.page_body(messages.HEADER)
+        if body is None:
+            return None
+        found = str(self.web.status().get("phrase") or "") if self.web is not None else ""
+        try:
+            data = messages.read(body)
+            text = messages.text(data, files, photos.listing(self.repo), found)
+        except ValueError as error:
+            return self.json(400, {"error": f"message refusé : {error}"})
+        return self.sent(self.tell(text), str(data["type"]))
+
+    def sent(self, problem: str, kind: str) -> None:
+        if problem:
+            return self.json(409, {"error": problem})
+        log("message_agent", type=kind)
+        return self.json(200, {"sent": True})
+
+    def tell(self, text: str) -> str:
+        """Message de l'utilisateur à l'agent, dans la dernière conversation ; problème, vide si tout va bien."""
+        chat = self.last_chat()
+        if not chat or self.agent_busy():
+            return "l’agent travaille : attendez la fin de sa réponse" if chat else "aucune conversation avec l’agent"
+        try:
+            code, _ = opencode_call(int(self.upstream.rsplit(":", 1)[1]), self.auth, "POST", f"/api/session/{chat}/prompt",
+                                    {"text": text})
+        except (OSError, ValueError):
+            code = 0
+        return "" if code == 200 else "message refusé par l’agent"
+
     def web_search(self, args: dict) -> None:
         """Recherche web : état (etat=1), fiche à relire (GET), envoi de la fiche affichée (POST h=empreinte)."""
         opened = self.web is not None and self.headers.get(recherche_web.HEADER) == "1" and not self.reader()
@@ -540,17 +583,8 @@ class Gate(BaseHTTPRequestHandler):
                 return self.json(200, {**self.web.preview(), "restantes": self.web.left()})
             if self.command != "POST":
                 return self.json(405, {"error": "méthode refusée"})
-            chat, port = self.last_chat(), int(self.upstream.rsplit(":", 1)[1])
-
-            def resume(text: str) -> bool:
-                """Reprise par l'agent dans la conversation ; il travaille déjà : l'utilisateur le lui dira."""
-                if not chat or self.agent_busy():
-                    return False
-                try:
-                    return opencode_call(port, self.auth, "POST", f"/api/session/{chat}/prompt", {"text": text})[0] == 200
-                except (OSError, ValueError):
-                    return False
-            self.web.start(args.get("h", ""), args.get("mots") == "1", resume)
+            # reprise par l'agent dans la conversation ; s'il travaille déjà, l'utilisateur le préviendra par le bouton
+            self.web.start(args.get("h", ""), args.get("mots") == "1", lambda text: not self.tell(text))
             return self.json(202, self.web.status())
         except recherche_web.Refused as error:
             return self.json(error.code, {"error": str(error)})
@@ -628,16 +662,9 @@ class Gate(BaseHTTPRequestHandler):
         """Commentaires envoyés à l'agent dans la dernière conversation ; problème, vide si tout va bien."""
         if not items:
             return "aucun commentaire à transmettre"
-        chat = self.last_chat()
-        if not chat or self.agent_busy():
-            return "l’agent travaille : attendez la fin de sa réponse" if chat else "aucune conversation avec l’agent"
-        try:
-            code, _ = opencode_call(int(self.upstream.rsplit(":", 1)[1]), self.auth, "POST", f"/api/session/{chat}/prompt",
-                                    {"text": commentaires.message(items)})
-        except (OSError, ValueError):
-            code = 0
-        if code != 200:
-            return "message refusé par l’agent"
+        problem = self.tell(commentaires.message(items))
+        if problem:
+            return problem
         commentaires.close(self.repo.state, [c["id"] for c in items], commentaires.SENT)
         log("commentaires_transmis", nombre=len(items))
         return ""

@@ -113,7 +113,7 @@
       {
        "from": "porte",
        "to": "u",
-       "label": "fichiers changés (filesystem.changed), phrase à écrire à l'agent",
+       "label": "fichiers changés (filesystem.changed), « Prévenir l'agent » proposé",
        "kind": "reply"
       }
      ]

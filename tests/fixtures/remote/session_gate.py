@@ -8,7 +8,7 @@ et jeton absents de l'environnement de l'agent et de tout fichier ; commits loca
 publication au nom de l'utilisateur ; retouche GitLab fusionnée, avance depuis un IDE reprise,
 GitLab injoignable signalé ; arrêt : commit local ; redémarrage : espace repris sans GitLab ;
 conflit : branche de secours, retouche GitLab intacte ; photos d'étape (bouton, demande de l'agent, retour
-refusé pendant que l'agent travaille) ; mission créée depuis le hub : conversation
+refusé pendant que l'agent travaille) ; bouton « Prévenir l'agent » ; mission créée depuis le hub : conversation
 de démarrage ouverte avec l'agent d'orientation et le formulaire, première visite menée à elle ;
 fonctions d'OpenCode hors de la mission (terminal, shell, identifiants, dossier extérieur) refusées.
 Relecteur invité (rôle du hub) : lectures seules, conversation en texte sans script.
@@ -251,6 +251,39 @@ def check_photos(port: int, mission: Path, inbox: Path) -> None:
     expect("retour : commit retour absent", photo_list(port).get("photos", [{}])[0].get("kind") == "retour")
 
 
+def told(port: int, data: object, headers: dict | None = None) -> tuple[int, dict]:
+    body = data if isinstance(data, bytes) else json.dumps(data).encode()
+    code, _, answer = call(port, "POST", "/_myskills/api/message", body, {"X-Myskills-Message": "1", **(headers or {})})
+    return code, json.loads(answer)
+
+
+def check_messages(port: int) -> None:
+    """Bouton « Prévenir l'agent » : texte écrit par la porte, pour un document ou une photo qui existent."""
+    calls = OUT / "opencode-calls.jsonl"
+
+    def last() -> str:
+        return json.loads(calls.read_text(encoding="utf-8").splitlines()[-1])["body"].get("text", "")
+    before = last()
+    document = {"type": "depot", "paths": ["mission.json"]}
+    expect("message sans en-tête de la page accepté", told(port, document, {"X-Myskills-Message": "0"})[0] == 403)
+    expect("message d'une autre origine accepté", told(port, document, {"Origin": "https://ailleurs.exemple"})[0] == 403)
+    for bad, want in ((b"pas du json", 400), ([], 400), ({"type": "libre", "text": "x"}, 400), ({"type": "depot", "paths": []}, 400),
+                      ({"type": "depot", "paths": ["absent.pdf"]}, 404), ({"type": "depot", "paths": ["../git-state/HEAD"]}, 400),
+                      ({"type": "retour", "id": "0" * 40}, 400), ({"type": "recherche"}, 400)):
+        expect(f"message {bad} non refusé", told(port, bad)[0] == want)
+    busy = Path(str(calls) + ".busy")
+    busy.write_text("1", encoding="utf-8")
+    code, answer = told(port, document)
+    expect(f"message envoyé pendant que l'agent travaille ({code})", code == 409 and "travaille" in answer.get("error", ""))
+    busy.unlink()
+    expect("message refusé envoyé quand même", last() == before)
+    code, answer = told(port, document)
+    expect(f"dépôt : agent non prévenu ({code} {answer})", code == 200 and "ce document : mission.json. Prends-le" in last())
+    photo = next(p for p in photo_list(port)["photos"] if p["kind"] == "photo")
+    code, answer = told(port, {"type": "retour", "id": photo["id"]})
+    expect(f"retour : agent non prévenu ({code} {answer})", code == 200 and f"« {photo['label']} »" in last())
+
+
 def check_routes(port: int, mission: Path) -> None:
     """Fonctions d'OpenCode hors de la mission refusées par la porte (403), le reste relayé avec son corps."""
     work = str(mission.resolve())
@@ -281,7 +314,7 @@ def check_reader(port: int) -> None:
     """Relecteur invité (rôle posé par le hub) : lectures de la liste fermée seulement, conversation en texte."""
     role = {"X-Myskills-Role": "lecteur", "Accept": "text/html"}
     for method, path in (("GET", "/"), ("GET", "/api?x=1"), ("GET", "/page"), ("PUT", "/_myskills/api/depot?nom=a.txt"),
-                         ("POST", "/_myskills/api/photo?nom=x"), ("POST", "/_myskills/api/retour?id=x"), ("GET", "/_myskills/entree.js")):
+                         ("POST", "/_myskills/api/photo?nom=x"), ("POST", "/_myskills/api/retour?id=x"), ("POST", "/_myskills/api/message"), ("GET", "/_myskills/entree.js")):
         code, _, _ = call(port, method, path, b"", role)
         expect(f"relecteur : {method} {path} accepté ({code})", code == 403)
     code, headers, page = call(port, "GET", "/_myskills/lecture", b"", role)
@@ -449,6 +482,7 @@ def main() -> int:
         check_files(port, mission)
         check_routes(port, mission)
         check_photos(port, mission, workspace / "home" / ".myskills-photos")
+        check_messages(port)
         check_reader(port)
 
         expect("OpenCode non lancé", until(lambda: (OUT / "agent-env.json").exists()))
