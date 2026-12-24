@@ -1,0 +1,8 @@
+sequenceDiagram
+  participant a as Navigateur
+  participant b as Service exposé
+  participant c as Service interne
+  participant d as Base de données
+  a->>b: demande envoyée par la personne, avec un libellé assez long pour écarter les colonnes
+  b->>c: demande relayée et signée, avec un libellé assez long pour écarter les colonnes
+  c->>d: lecture des données, avec un libellé assez long pour écarter les colonnes
