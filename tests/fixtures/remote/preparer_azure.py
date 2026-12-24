@@ -118,8 +118,9 @@ elif cmd == "rest":
     nom = opt("--url").split("/")[-1].split("?")[0]
     if opt("--method") == "get":
         sortie(etat["flexibles"].get(nom, {}).get("properties", {}).get("claimsMatchingExpression", {}).get("value"))
-    b = opt("--body")
-    etat["flexibles"][nom] = {**json.loads(open(b[1:], encoding="utf-8").read() if b.startswith("@") else b), "url": opt("--url")}; save()
+    else:
+        b = opt("--body")
+        etat["flexibles"][nom] = {**json.loads(open(b[1:], encoding="utf-8").read() if b.startswith("@") else b), "url": opt("--url")}; save()
 elif cmd == "acr show":
     sortie(f"{rg_id(opt('-g'))}/registries/{opt('-n')}")
 elif cmd == "role assignment list":
