@@ -59,6 +59,15 @@ def title(rel: str, text: str, meta: dict) -> str:
     return " ".join(str(heading.group(1) if heading else alias or PurePosixPath(rel).stem).split())[:200]
 
 
+def read(files, rel: str) -> str | None:
+    """Texte d'une note ; None si elle a disparu ou n'est pas un fichier ordinaire (lien, tube nommé, caché)."""
+    try:
+        path = files.resolve(rel)
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+    except (OSError, ValueError, FilesError):
+        return None
+
+
 def notes(files) -> dict[str, dict]:
     """Notes Markdown de la mission : {chemin: {title, meta, links}} ; recalculé quand un fichier change."""
     listed = [f for f in files.tree() if f["p"].endswith(".md") and f["s"] <= MAX_NOTE][:MAX_NOTES]
@@ -67,9 +76,8 @@ def notes(files) -> dict[str, dict]:
         return _cache["notes"]
     found = {}
     for item in listed:
-        try:
-            text = files.resolve(item["p"]).read_text(encoding="utf-8", errors="replace")
-        except (OSError, ValueError, FilesError):  # fichier disparu, lien, caché : note ignorée
+        text = read(files, item["p"])
+        if text is None:
             continue
         meta = frontmatter(text)
         links = {m.group(1).strip().rstrip("\\") for m in WIKI.finditer(text)}

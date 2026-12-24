@@ -113,6 +113,7 @@ import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
 import revue  # noqa: E402
 import vault_nav  # noqa: E402
+import vault_notes  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
 import photos  # noqa: E402
@@ -392,6 +393,10 @@ class Gate(BaseHTTPRequestHandler):
                     return self.json(200, vault_nav.table(files, args["f"]))
                 except vault_nav.Unsupported as error:
                     return self.json(422, {"error": f"tableau non pris en charge par l'aperçu ({error})"})
+            if self.command == "GET" and path in ("/_myskills/api/notes", "/_myskills/api/cherche"):  # par type, dans le texte
+                labels = vault_notes.ontology(Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")))
+                return self.json(200, vault_notes.listing(files, labels) if path.endswith("notes")
+                                 else vault_notes.search(files, args.get("q", ""), labels))
             if self.command == "PUT" and path == "/_myskills/api/depot":
                 return self.upload(files, args)
             if self.command == "GET" and path == "/_myskills/api/livrables":  # archive des livrables validés

@@ -8,6 +8,7 @@
 <script src="/_myskills/static/marked.js" defer></script>
 <script src="/_myskills/static/purify.js" defer></script>
 <script src="/_myskills/static/mermaid.js" defer></script>
+<script src="/_myskills/static/notes.js" defer></script>
 <script src="/_myskills/static/fichiers.js" defer></script>
 </head>
 <body>
@@ -15,7 +16,7 @@
   <div class="brand"><span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4"/><path d="M3 17l9 4 9-4"/></svg></span>
     <span><span class="name" id="mission">Mission</span><span class="sub">Fichiers · lecture seule</span></span></div>
   <div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <label class="sr" for="filtre">Filtrer les fichiers</label><input id="filtre" type="search" placeholder="Filtrer les fichiers" autocomplete="off"></div>
+    <label class="sr" for="filtre" id="filtre-nom">Filtrer les fichiers</label><input id="filtre" type="search" placeholder="Filtrer les fichiers" autocomplete="off"></div>
   <a class="btn" id="lire-conversation" href="/_myskills/lecture" hidden>Conversation</a>
   <a class="btn" id="livrables" href="/_myskills/api/livrables" download title="Archive zip des livrables des étapes validées, dans leur version validée"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>Livrables validés</a>
   <a class="btn" id="exporter" href="/_myskills/api/conversation" download title="Échanges avec l’agent, en un fichier Markdown"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>Conversation</a>
@@ -25,7 +26,11 @@
 </header>
 <section class="reviews" id="revue" aria-label="Étapes à relire" hidden></section>
 <div class="layout">
-  <nav class="tree" id="arbre" aria-label="Fichiers de la mission"><p class="muted pad">Chargement…</p></nav>
+  <div class="side">
+    <div class="tabs" role="group" aria-label="Parcourir la mission"><button type="button" id="cote-fichiers" aria-pressed="true">Fichiers</button><button type="button" id="cote-notes" aria-pressed="false" title="Notes de la mission rangées par type, et recherche dans leur texte">Notes</button></div>
+    <p class="muted small pad" id="arbre-etat" role="status" hidden></p>
+    <nav class="tree" id="arbre" aria-label="Fichiers de la mission"><p class="muted pad">Chargement…</p></nav>
+  </div>
   <main class="view" id="vue">
     <div class="empty"><h1>Choisissez un fichier</h1><p class="muted">Les notes Markdown s’affichent mises en forme, avec leurs schémas Mermaid, leurs images et leurs liens.</p></div>
   </main>
