@@ -35,13 +35,17 @@ def fold(text: str) -> str:
     return text.translate(FOLD).translate({c: chr(c + 32) for c in range(65, 91)})
 
 
-def ontology(source: Path) -> dict[str, str]:
-    """{type: libellé} dans l'ordre de l'ontologie de l'image ; vide si elle manque."""
+def ontology(source: Path) -> dict:
+    """Ontologie du vault de l'image (types, relations) ; vide si elle manque."""
     try:
-        types = json.loads((source / ONTOLOGY).read_text(encoding="utf-8"))["types"]
-        return {name: str(spec.get("label") or name) for name, spec in types.items()}
-    except (OSError, ValueError, KeyError, AttributeError):
+        return json.loads((source / ONTOLOGY).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return {}
+
+
+def labels(onto: dict) -> dict[str, str]:
+    """{type: libellé} dans l'ordre de l'ontologie."""
+    return {name: str(spec.get("label") or name) for name, spec in (onto.get("types") or {}).items()}
 
 
 def kind(meta: dict) -> str:
@@ -55,18 +59,18 @@ def kind(meta: dict) -> str:
     return ""
 
 
-def label(name: str, labels: dict[str, str]) -> str:
-    return labels.get(name) or name.replace("-", " ").capitalize() or "Autres notes"
+def label(name: str, named: dict[str, str]) -> str:
+    return named.get(name) or name.replace("-", " ").capitalize() or "Autres notes"
 
 
-def listing(files, labels: dict[str, str]) -> dict:
+def listing(files, named: dict[str, str]) -> dict:
     """Notes rangées par type : {groups: [{type, label, notes: [{p, title}]}]}, titres triés."""
     groups: dict[str, list] = {}
     for path, info in vault_nav.notes(files).items():
         groups.setdefault(kind(info["meta"]), []).append({"p": path, "title": info["title"]})
-    order = {name: rank for rank, name in enumerate(labels)}
+    order = {name: rank for rank, name in enumerate(named)}
     names = sorted(groups, key=lambda n: (not n, order.get(n, len(order)), n))
-    return {"groups": [{"type": n, "label": label(n, labels),
+    return {"groups": [{"type": n, "label": label(n, named),
                         "notes": sorted(groups[n], key=lambda r: fold(r["title"]))} for n in names]}
 
 
@@ -98,7 +102,7 @@ def excerpt(body: str, words: list[str]) -> list[list]:
     return _marked(("… " if start or first else "") + text + (" …" if first + len(text) < len(piece) else ""), words)
 
 
-def search(files, query: str, labels: dict[str, str]) -> dict:
+def search(files, query: str, named: dict[str, str]) -> dict:
     """Notes qui contiennent tous les mots : {results: [{p, title, label, excerpt}], more, partial}."""
     words = list(dict.fromkeys(fold(unicodedata.normalize("NFC", query[:MAX_QUERY])).split()))[:MAX_WORDS]
     if sum(map(len, words)) < MIN_QUERY:
@@ -127,6 +131,6 @@ def search(files, query: str, labels: dict[str, str]) -> dict:
     for _, _, _, path, info, text in found[:MAX_RESULTS]:
         front = vault_nav.FRONT.match(text)
         body = re.sub(r"\A\s*#\s+.*\n?", "", text[front.end():] if front else text)  # titre déjà affiché
-        results.append({"p": path, "title": _marked(info["title"], words), "label": label(kind(info["meta"]), labels),
+        results.append({"p": path, "title": _marked(info["title"], words), "label": label(kind(info["meta"]), named),
                         "excerpt": excerpt(body, words)})
     return {"results": results, "more": max(0, len(found) - MAX_RESULTS), "partial": partial}

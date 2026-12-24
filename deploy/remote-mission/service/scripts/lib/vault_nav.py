@@ -87,7 +87,8 @@ def notes(files) -> dict[str, dict]:
     return found
 
 
-def _targets(source: str, link: str, by_name: dict[str, str], known: dict) -> str:
+def target(source: str, link: str, index: dict[str, str], known: dict) -> str:
+    """Note visée par un lien de source ; vide si elle n'est pas dans la mission."""
     if link.startswith("./"):  # lien Markdown relatif
         parts = []
         for part in [*PurePosixPath(source).parent.parts, *link[2:].split("/")]:
@@ -98,18 +99,24 @@ def _targets(source: str, link: str, by_name: dict[str, str], known: dict) -> st
         path = "/".join(parts)
         return path if path in known else ""
     name = link.lower()
-    return by_name.get(name) or by_name.get(name.rsplit("/", 1)[-1]) or (link if link in known else "")
+    return index.get(name) or index.get(name.rsplit("/", 1)[-1]) or (link if link in known else "")
 
 
-def backlinks(files, target: str) -> list[dict]:
-    """Notes qui lient target (chemin de la mission), triées par titre."""
-    known = notes(files)
-    by_name: dict[str, str] = {}
-    for path in sorted(known, key=len, reverse=True):  # nom ambigu : le chemin le plus court gagne (Obsidian)
+def by_name(known: dict) -> dict[str, str]:
+    """{nom de fichier, avec et sans .md: chemin} ; nom ambigu : le chemin le plus court gagne (Obsidian)."""
+    index: dict[str, str] = {}
+    for path in sorted(known, key=len, reverse=True):
         stem = PurePosixPath(path).name.lower()
-        by_name[stem] = by_name[stem.removesuffix(".md")] = path
+        index[stem] = index[stem.removesuffix(".md")] = path
+    return index
+
+
+def backlinks(files, rel: str) -> list[dict]:
+    """Notes qui lient rel (chemin de la mission), triées par titre."""
+    known = notes(files)
+    index = by_name(known)
     out = [{"p": path, "title": info["title"]} for path, info in known.items()
-           if path != target and any(_targets(path, link, by_name, known) == target for link in info["links"])]
+           if path != rel and any(target(path, link, index, known) == rel for link in info["links"])]
     return sorted(out, key=lambda r: r["title"].lower())
 
 

@@ -112,6 +112,7 @@ import relay  # noqa: E402
 import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
 import revue  # noqa: E402
+import vault_graphe  # noqa: E402
 import vault_nav  # noqa: E402
 import vault_notes  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
@@ -394,9 +395,19 @@ class Gate(BaseHTTPRequestHandler):
                 except vault_nav.Unsupported as error:
                     return self.json(422, {"error": f"tableau non pris en charge par l'aperçu ({error})"})
             if self.command == "GET" and path in ("/_myskills/api/notes", "/_myskills/api/cherche"):  # par type, dans le texte
-                labels = vault_notes.ontology(Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")))
+                labels = vault_notes.labels(self.ontology())
                 return self.json(200, vault_notes.listing(files, labels) if path.endswith("notes")
                                  else vault_notes.search(files, args.get("q", ""), labels))
+            if self.command == "GET" and path == "/_myskills/api/graphe":  # liens autour d'une note
+                files.resolve(args.get("f", ""))
+                return self.json(200, vault_graphe.around(files, args["f"], self.ontology()))
+            if self.command == "GET" and path == "/_myskills/api/carte":  # carte Obsidian
+                if not args.get("f", "").endswith(".canvas"):
+                    raise FilesError(400, "fichier .canvas attendu")
+                try:
+                    return self.json(200, vault_graphe.canvas(files, args["f"], self.ontology()))
+                except vault_graphe.Unreadable as error:
+                    return self.json(422, {"error": f"carte illisible ({error})"})
             if self.command == "PUT" and path == "/_myskills/api/depot":
                 return self.upload(files, args)
             if self.command == "GET" and path == "/_myskills/api/livrables":  # archive des livrables validés
@@ -419,6 +430,11 @@ class Gate(BaseHTTPRequestHandler):
             log("fichiers_echec", erreur=type(error).__name__)
             return self.json(500, {"error": f"lecture ou écriture impossible ({type(error).__name__})"})
         return self.json(404, {"error": "inconnu"})
+
+    @staticmethod
+    def ontology() -> dict:
+        """Ontologie du vault, dans la copie des skills de l'image (couche myskills)."""
+        return vault_notes.ontology(Path(os.environ.get("SKILLS_SOURCE", "/opt/myskills")))
 
     def deliverables(self) -> None:
         """Archive zip des livrables validés, lue dans l'historique de la porte (lecture seule, rien n'est écrit)."""

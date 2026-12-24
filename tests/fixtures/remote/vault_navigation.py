@@ -7,6 +7,8 @@ propriété (statut ouvert), tri par rang d'énumération, colonnes libellées, 
 forme non prise en charge refusée ; gate : routes /_myskills/api/retroliens et /_myskills/api/tableau.
 Notes (lib/vault_notes.py) : rangées par type dans l'ordre de l'ontologie, sans type à la fin ; recherche sans accents
 ni majuscules, tous les mots, titre d'abord, extrait en morceaux, mots trouvés marqués ; tube nommé jamais ouvert.
+Liens (lib/vault_graphe.py) : notes avant et après, relation de l'ontologie, côté borné ; Carte.canvas écrite par
+vault_ontology lue avec titres et chemins de la mission ; carte invalide ou hostile refusée, sans chemin hors mission.
 
 Usage : python vault_navigation.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -22,6 +24,7 @@ SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(SCRIPTS / "lib"))
 sys.path.insert(1, str(SKILLS / "markdown-to-obsidian" / "scripts" / "lib"))
 import relecteurs  # noqa: E402
+import vault_graphe  # noqa: E402
 import vault_nav  # noqa: E402
 import vault_notes  # noqa: E402
 import vault_ontology  # noqa: E402
@@ -93,7 +96,8 @@ def check(temp: Path) -> None:
     (work / "vault" / "libre.md").write_text("Un texte sans titre ni type.\n", encoding="utf-8")
     note(work / "vault" / "Risques" / "R-1.md", "risque", "Perte d'accès",
          "# Contexte\n\nLe **référentiel** des [[EX-1|connexions]] n'est pas répliqué.\n" + "Suite. " * 200, id="R-1")
-    labels = vault_notes.ontology(SKILLS.parent)
+    source = vault_notes.ontology(SKILLS.parent)
+    labels = vault_notes.labels(source)
     groups = vault_notes.listing(files, labels)["groups"]
     expect(f"notes par type, ordre de l'ontologie, sans type à la fin ({[g['label'] for g in groups]})",
            [g["label"] for g in groups] == ["Exigence", "Constat", "Risque", "Hub", "Autres notes"])
@@ -113,12 +117,52 @@ def check(temp: Path) -> None:
     expect(f"extrait lisible ({text[:80]})", "Le référentiel des connexions n'est pas répliqué." in text and len(text) < 260
            and [t for t, hit in found["excerpt"] if hit] == ["référentiel"] and found["label"] == "Risque")
     expect("relecteur : notes et recherche en lecture", all(relecteurs.allowed("GET", f"/_myskills/api/{r}?q=x")
-           and not relecteurs.allowed("POST", f"/_myskills/api/{r}") for r in ("notes", "cherche")))
+           and not relecteurs.allowed("POST", f"/_myskills/api/{r}") for r in ("notes", "cherche", "graphe", "carte")))
+
+    note(work / "vault" / "cahier.md", "document", "Cahier des charges")
+    near = vault_graphe.around(files, "vault/Exigences/EX-1.md", source)
+    expect(f"graphe : notes liées et relation ({near['after']})", [(c["title"], c["label"], c["relation"]) for c in near["after"]]
+           == [("Cahier des charges", "Document importé", "extrait du document")] and near["note"]["color"] == "#16a34a")
+    expect(f"graphe : notes qui lient ({[c['title'] for c in near['before']]})", len(near["before"]) == 5
+           and near["before"][0]["title"] == "Journal d'audit" and near["before"][0]["relation"] == "")
+    for i in range(20):
+        note(work / "vault" / "Risques" / f"S-{i}.md", "risque", f"Série {i}", **{"porte-sur": ["[[EX-2]]"]})
+    near = vault_graphe.around(files, "vault/Exigences/EX-2.md", source)
+    expect("graphe : côté borné, reste compté", len(near["before"]) == vault_graphe.SIDE and near["more_before"] == 8
+           and near["before"][0]["relation"] == "porte sur")
+    expect("graphe : note inconnue", vault_graphe.around(files, "absente.md", source)["note"] is None)
+
+    real = {"m/EX-9": ({"type": "exigence", "extrait-de": ["[[m/DOC|Doc]]"]}, ""), "m/DOC": ({"type": "document"}, "")}
+    note(work / "vault" / "m" / "EX-9.md", "exigence", "Neuf")
+    note(work / "vault" / "m" / "DOC.md", "document", "Doc")
+    vault_ontology.write_canvas(onto, work / "vault", "m", real)
+    drawn = vault_graphe.canvas(files, "vault/m/Carte.canvas", source)
+    expect(f"carte de myskills ({drawn})", [(n["title"], n["p"], n["x"]) for n in drawn["nodes"]]
+           == [("Doc", "vault/m/DOC.md", 0), ("Neuf", "vault/m/EX-9.md", 520)] and drawn["width"] == 880
+           and [(e["from"], e["to"], e["label"]) for e in drawn["edges"]] == [(1, 0, "extrait du document")])
+
+    def carte(data) -> dict | None:
+        (work / "essai.canvas").write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+        try:
+            return vault_graphe.canvas(files, "essai.canvas", source)
+        except vault_graphe.Unreadable:
+            return None
+    box = {"id": "a", "type": "file", "file": "../../etc/passwd", "x": -5, "y": 0, "width": 10, "height": 1e9, "color": "red;x"}
+    drawn = carte({"nodes": [box, {**box, "id": "g", "type": "group", "label": "Zone", "color": "4"}],
+                   "edges": [{"fromNode": "a", "toNode": "absent"}, {"fromNode": "a", "toNode": "g", "fromSide": "<b>"}]})
+    expect(f"carte hostile neutralisée ({drawn})", bool(drawn) and drawn["nodes"][0]["p"] == "" and drawn["nodes"][0]["color"] == ""
+           and drawn["nodes"][0]["h"] == 1e4 and drawn["nodes"][0]["x"] == 0 and drawn["nodes"][1]["color"] == "#16a34a"
+           and len(drawn["edges"]) == 1 and drawn["edges"][0]["sides"] == ["", ""])
+    expect("carte vide", carte("{}")["nodes"] == [])
+    refused = ["pas du JSON", "[1]", '{"nodes": 3}', '{"nodes": [1]}', '{"nodes": [{"x": NaN, "y": 0}]}', '{"nodes": [{}]}']
+    expect("cartes invalides refusées", [t for t in refused if carte(t) is not None] == [])
 
     gate = (SCRIPTS / "session_entry.py").read_text(encoding="utf-8")
     expect("porte : routes du vault", "/_myskills/api/retroliens" in gate and "/_myskills/api/tableau" in gate
-           and "/_myskills/api/notes" in gate and "/_myskills/api/cherche" in gate)
-    expect("notes rendues en texte", "innerHTML" not in (SCRIPTS.parent / "static" / "notes.js").read_text(encoding="utf-8"))
+           and "/_myskills/api/notes" in gate and "/_myskills/api/cherche" in gate
+           and "/_myskills/api/graphe" in gate and "/_myskills/api/carte" in gate)
+    for script in ("notes.js", "graphe.js"):
+        expect(f"{script} : rendu en texte", "innerHTML" not in (SCRIPTS.parent / "static" / script).read_text(encoding="utf-8"))
     viewer = (SCRIPTS.parent / "static" / "fichiers.js").read_text(encoding="utf-8")
     expect("aperçu : rétroliens et tableaux rendus en texte", "backlinks(path, box)" in viewer and "innerHTML" not in
            viewer.split("function backlinks", 1)[1].split("// -- dépôt", 1)[0])

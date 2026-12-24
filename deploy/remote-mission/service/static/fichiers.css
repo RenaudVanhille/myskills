@@ -95,3 +95,14 @@ dialog::backdrop{background:rgba(15,18,28,.45);backdrop-filter:blur(2px)}
 [hidden]{display:none !important}
 .backlinks{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}.backlinks h2{font-size:15px;margin:0 0 8px}.backlinks ul{margin:0;padding-left:20px}
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.doc.wide{max-width:none;padding:16px}.around{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}.around h2{font-size:15px;margin:0 0 12px;border:0;padding:0}
+.graph{overflow:auto}.graph.big{height:calc(100vh - 290px);min-height:320px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+.graph:focus-visible,.graph .node:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stage{position:relative}.stage svg{position:absolute;inset:0;overflow:visible;pointer-events:none}
+.stage .edge{fill:none;stroke:var(--muted);stroke-opacity:.45;stroke-width:1.5;pointer-events:stroke}.stage marker path{fill:var(--muted)}.stage .edge.on{stroke-opacity:1;stroke:var(--accent);stroke-width:2.5}
+.stage .node{--kind:var(--field);position:absolute;overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:4px 10px 4px 12px;border:1px solid var(--line);border-left:4px solid var(--kind);border-radius:8px;background:var(--card);color:var(--text);font-size:13px;line-height:1.35;text-decoration:none}
+.stage .node b,.stage .node small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage .node b{font-weight:600}.stage .node small{font-size:11.5px;color:var(--muted)}
+.stage a.node:hover{background:var(--soft);border-color:var(--accent)}.stage .node.center{background:var(--soft)}
+.stage .node.text{border-left-width:1px;justify-content:flex-start;overflow:auto}.stage .node.text b{font-weight:400;white-space:pre-wrap;overflow:visible}
+.stage .node.group{border-style:dashed;border-left-width:1px;background:none;justify-content:flex-start}.big .node{font-size:17px}.big .node small{font-size:14px}
+.zoom{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
