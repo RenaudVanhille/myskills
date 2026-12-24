@@ -2,7 +2,7 @@
 # Options Helm des images à déployer, toutes par empreinte : hub, sessions, puis une par couche de layers/. Partagé par
 # les deux déploiements de .gitlab-ci.yml (kubernetes:deploy et ci/aks-deploy.sh) : une couche ajoutée n'y change rien.
 #
-#   REGISTRY_IMAGE=registry.exemple/archi/myskills IMAGE_TAG=main DIGEST_HUB=sha256:... DIGEST_SESSION=sha256:... \
+#   REGISTRY_IMAGE=registry.exemple/archi/myskills IMAGE_TAG=v3.11.0 DIGEST_HUB=sha256:... DIGEST_SESSION=sha256:... \
 #     [DIGEST_SESSION_<COUCHE>=sha256:...] sh deploy/remote-mission/ci/images.sh
 #
 # Sortie : une ligne, sans espace dans les valeurs. La couche myskills est l'image session ; elle est toujours déclarée, sinon

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Déploie le chart des missions sur le cluster AKS privé par l'API d'Azure (runCommand, ce que fait
 # az aks command invoke), sans agent GitLab ni accès réseau à l'API du cluster. Lancé par .gitlab-ci.yml (job
-# kubernetes:deploy, cible azure) depuis la racine du dépôt :
+# aks:deploy, sur une étiquette vX.Y.Z) depuis la racine du dépôt :
 #
 #   AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_SUBSCRIPTION_ID=... AZURE_ID_TOKEN=<id_token GitLab> \
 #   AZURE_ID_TOKEN_AKS=<second id_token GitLab> AKS_RESOURCE_GROUP=rg-missions AKS_NAME=myskills-aks \
-#   HELM_VALUES=mes-valeurs.yaml REGISTRY_IMAGE=registre.azurecr.io/myskills IMAGE_TAG=main \
+#   HELM_VALUES=mes-valeurs.yaml REGISTRY_IMAGE=registre.azurecr.io/myskills IMAGE_TAG=v3.11.0 \
 #   DIGEST_HUB=sha256:... DIGEST_SESSION=sha256:... [DIGEST_SESSION_<COUCHE>=sha256:...] sh deploy/remote-mission/ci/aks-deploy.sh
 #
 # Deux id_token GitLab (federated token), chacun échangé une fois par l'identité fédérée de la CI : un jeton ARM
@@ -40,7 +40,7 @@ jeton() {  # id_token portée -> jeton Entra ID
 arm=$(jeton "$AZURE_ID_TOKEN" "$ARM/.default") || true
 cluster_jeton=$(jeton "$AZURE_ID_TOKEN_AKS" "$AKS_SERVEUR/.default") || true
 [ -n "$arm" ] && [ -n "$cluster_jeton" ] || {
-  echo "échange du federated token refusé par Entra ID (identifiant fédéré du projet et de la branche ?)" >&2; exit 1; }
+  echo "échange du federated token refusé par Entra ID (identifiant fédéré du projet et de ses étiquettes v* ?)" >&2; exit 1; }
 CLUSTER="$ARM/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AKS_RESOURCE_GROUP/providers/Microsoft.ContainerService/managedClusters/$AKS_NAME"
 
 # Pièce jointe : le chart du dépôt et les valeurs, rien d'autre.

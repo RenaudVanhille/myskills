@@ -4,7 +4,8 @@
 #
 # Cible : variable DEPLOY_TARGET du projet. azure : images dans l'ACR existant, cluster AKS (OpenTofu), chart ;
 # kubernetes : chart seul, sur un cluster existant ; vide : vérifications seulement. Pipelines planifiés (AKS_ACTION
-# stop ou start) : arrêt et démarrage du cluster hors des heures d'usage. Variables, rôles et menaces couvertes :
+# stop ou start) : arrêt et démarrage du cluster hors des heures d'usage. Images, OpenTofu et déploiements : seulement
+# sur une étiquette de version protégée (vX.Y.Z) ; branche par défaut et merge requests : vérifications. Variables, rôles et menaces couvertes :
 # docs/missions-a-distance/exploitation/ci-gitlab.md. Aucun secret dans ce fichier ni dans les journaux.
 #
 # Chaîne d'approvisionnement : chaque image d'outil est épinglée par empreinte, chaque binaire téléchargé est
@@ -15,8 +16,9 @@
 # Identifiants : aucun secret Azure. Une identité Entra ID (AZURE_CLIENT_ID) construit, pousse vers l'ACR, crée le
 # cluster et l'arrête ou le démarre ; chaque job Azure reçoit un id_token GitLab (federated token) que l'identité
 # échange elle-même. L'API du cluster est privée : le chart passe par l'API d'Azure (runCommand, ci/aks-deploy.sh),
-# avec des droits limités au namespace. Jobs qui touchent un registre ou un cloud : branche par défaut
-# protégée (et tags protégés pour Kubernetes) ; déploiements manuels, dans un environnement GitLab protégé.
+# avec des droits limités au namespace. Jobs qui touchent un registre ou un cloud : étiquettes vX.Y.Z
+# protégées (branche par défaut protégée pour l'arrêt et le démarrage planifiés) ; déploiements manuels, dans un
+# environnement GitLab protégé.
 
 workflow:
   rules:
@@ -30,7 +32,7 @@ stages: [verifier, images, plan, deployer]
 
 variables:
   DEPLOY_TARGET: ""                      # azure (AKS + chart) | kubernetes (chart seul) ; vide : vérifications
-  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  IMAGE_TAG: $CI_COMMIT_TAG              # étiquette git vX.Y.Z : images et déploiements ne tournent que sur elle
   REGISTRY_IMAGE: $CI_REGISTRY_IMAGE     # images poussées sous <REGISTRY_IMAGE>/hub, /session...
   AZURE_ACR: ""                          # Azure : nom de l'ACR existant (sans .azurecr.io)
   AKS_ACTION: ""                         # pipelines planifiés : stop | start (cluster AKS)
@@ -185,7 +187,6 @@ verifier:opentofu:
     - |
       debut registres "Registres"
       requis REGISTRY_IMAGE
-      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
       DESTINATIONS=$REGISTRY_IMAGE
       auth=$(printf 'gitlab-ci-token:%s' "$CI_JOB_TOKEN" | base64 | tr -d '\n')
       aides=""
@@ -207,8 +208,7 @@ verifier:opentofu:
   rules: &regles-images
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $DEPLOY_TARGET == "kubernetes" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
+    - if: $DEPLOY_TARGET =~ /^(azure|kubernetes)$/ && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
 
 images:
   extends: .kaniko
@@ -295,7 +295,7 @@ azure:plan:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
   artifacts:
     paths: [deploy/remote-mission/infra/aks/plan.tfplan]   # chiffré par OpenTofu (plan enforced)
     expire_in: 1 day
@@ -317,7 +317,7 @@ azure:apply:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
       when: manual
 
 # Arrêt et démarrage du cluster (ci/aks.sh) : pipelines planifiés de la branche par défaut, variable AKS_ACTION (stop
@@ -387,7 +387,6 @@ kubernetes:deploy:
   script:
     - |
       requis HELM_VALUES DIGEST_HUB DIGEST_SESSION
-      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
       debut secrets "Secrets attendus dans $KUBE_NAMESPACE"
       reessaie kubectl -n "$KUBE_NAMESPACE" get secret myskills-hub myskills-session -o name
       fin secrets
@@ -400,7 +399,7 @@ kubernetes:deploy:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $DEPLOY_TARGET == "kubernetes" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)
+    - if: $DEPLOY_TARGET == "kubernetes" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
       when: manual
 
 # AKS privé : le chart part par l'API d'Azure (runCommand, ci/aks-deploy.sh), sans agent GitLab : la même identité
@@ -421,11 +420,10 @@ aks:deploy:
   script:
     - |
       requis HELM_VALUES DIGEST_HUB DIGEST_SESSION AZURE_ACR AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AKS_RESOURCE_GROUP AKS_NAME
-      [ -z "$CI_COMMIT_TAG" ] || IMAGE_TAG=$CI_COMMIT_TAG
       apk add --no-cache zip > /dev/null
       REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills" sh deploy/remote-mission/ci/aks-deploy.sh
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
-    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $DEPLOY_TARGET == "azure" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/
       when: manual
