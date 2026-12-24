@@ -5,8 +5,8 @@
 # Cible : variable DEPLOY_TARGET du projet. azure : images dans l'ACR existant, cluster AKS (OpenTofu), chart ;
 # kubernetes : chart seul, sur un cluster existant ; vide : vérifications seulement. Pipelines planifiés (AKS_ACTION
 # stop ou start) : arrêt et démarrage du cluster hors des heures d'usage. Images, OpenTofu et déploiements : seulement
-# sur une étiquette de version protégée (vX.Y.Z) ; branche par défaut et merge requests : vérifications. Variables, rôles et menaces couvertes :
-# docs/missions-a-distance/exploitation/ci-gitlab.md. Aucun secret dans ce fichier ni dans les journaux.
+# sur une étiquette de version protégée (vX.Y.Z) ; branche par défaut et merge requests : vérifications.
+# Variables, rôles et menaces couvertes : docs/missions-a-distance/exploitation/ci-gitlab.md. Aucun secret dans ce fichier ni dans les journaux.
 #
 # Chaîne d'approvisionnement : chaque image d'outil est épinglée par empreinte, chaque binaire téléchargé est
 # vérifié contre une empreinte écrite ici (pas contre un fichier servi avec lui), les fournisseurs OpenTofu contre
