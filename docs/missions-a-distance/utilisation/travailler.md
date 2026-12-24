@@ -55,6 +55,12 @@ encadrés « À faire maintenant ».
 
 ![Note du vault mise en forme](captures/17-fichiers-vault.png)
 
+L'onglet **Notes**, à gauche (ou le bouton « Notes » de la conversation), range toutes les notes par type :
+exigences, décisions, risques... Le champ du haut y cherche dans le texte des notes, accents et majuscules
+ignorés ; une note doit contenir tous les mots.
+
+![Recherche dans les notes](captures/31-notes.png)
+
 Les **tableaux** (`Tableaux.base`) listent les notes d'un parcours (exigences, décisions, risques...) avec
 leurs propriétés, triées et filtrées.
 

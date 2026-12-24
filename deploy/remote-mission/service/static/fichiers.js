@@ -41,12 +41,14 @@
           if (/\.md$/.test(name) && (!byName[stem] || f.p.length < byName[stem].length)) byName[stem] = f.p;
         });
         $("depot-dest").textContent = "Les fichiers vont dans le dossier « " + docs + " » de la mission ; un fichier du même nom n’est jamais remplacé. " + maxMb + " Mo au plus par fichier.";
+        if (side === "notes") return notes.refresh();
         tree();
       })
       .catch(function (e) { $("arbre").replaceChildren(el("p", {class: "muted pad"}, "Fichiers illisibles (" + e.message + ").")); });
   }
 
   function tree() {
+    if (side === "notes") { notes.mark(current); return; }
     var needle = $("filtre").value.trim().toLowerCase(), root = {dirs: {}, files: []};
     files.forEach(function (f) {
       if (needle && f.p.toLowerCase().indexOf(needle) < 0) return;
@@ -76,11 +78,26 @@
     $("arbre").replaceChildren(list.childNodes.length ? list : el("p", {class: "muted pad"}, needle ? "Aucun fichier ne correspond." : "Mission vide."));
   }
 
+  // -- panneau de gauche : fichiers, ou notes par type (notes.js) -----------------------------------
+  var side = "fichiers", notes = window.myskillsNotes({api: API, el: el, link: noteLink, field: $("filtre"), panel: $("arbre"), state: $("arbre-etat")});
+
+  function aside(name) {
+    side = name;
+    var on = name === "notes";
+    $("cote-notes").setAttribute("aria-pressed", String(on)); $("cote-fichiers").setAttribute("aria-pressed", String(!on));
+    $("arbre").setAttribute("aria-label", on ? "Notes de la mission" : "Fichiers de la mission");
+    $("filtre").value = ""; $("filtre").placeholder = $("filtre-nom").textContent = on ? "Chercher dans les notes" : "Filtrer les fichiers";
+    $("arbre-etat").hidden = true;
+    if (on) return notes.refresh().then(function () { notes.mark(current); });
+    tree();
+  }
+
   function route() {
     var hash = location.hash;
     if (hash === "#deposer") { openUpload(); return; }
     if (hash === "#photos") { openPhotos(); return; }
     if (hash === "#relire") { startReview(); return; }
+    if (hash === "#notes") { aside("notes"); $("filtre").focus(); return; }
     if (hash.indexOf("#f=") === 0) show(decodeURIComponent(hash.slice(3)));
   }
 
@@ -502,7 +519,9 @@
   });
 
   document.addEventListener("DOMContentLoaded", function () {
-    $("filtre").addEventListener("input", tree);
+    $("filtre").addEventListener("input", function () { if (side === "notes") notes.typed(); else tree(); });
+    $("cote-notes").addEventListener("click", function () { aside("notes"); });
+    $("cote-fichiers").addEventListener("click", function () { aside("fichiers"); });
     $("ouvrir-depot").addEventListener("click", openUpload);
     $("choix").addEventListener("change", function (e) { sendAll(e.target.files); e.target.value = ""; });
     var zone = $("zone");

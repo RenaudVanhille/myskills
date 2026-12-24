@@ -5,11 +5,14 @@ elle-même, ni une note cachée ou en lien symbolique ; titre # de la note qui l
 par vault_ontology.base_text (ontologie réelle) calculé sur les notes de son dossier : filtre de type, égalité de
 propriété (statut ouvert), tri par rang d'énumération, colonnes libellées, wikilinks rendus en texte ;
 forme non prise en charge refusée ; gate : routes /_myskills/api/retroliens et /_myskills/api/tableau.
+Notes (lib/vault_notes.py) : rangées par type dans l'ordre de l'ontologie, sans type à la fin ; recherche sans accents
+ni majuscules, tous les mots, titre d'abord, extrait en morceaux, mots trouvés marqués ; tube nommé jamais ouvert.
 
 Usage : python vault_navigation.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -18,7 +21,9 @@ SKILLS = Path(sys.argv[1]).resolve()
 SCRIPTS = SKILLS.parent / "deploy" / "remote-mission" / "service" / "scripts"
 sys.path.insert(0, str(SCRIPTS / "lib"))
 sys.path.insert(1, str(SKILLS / "markdown-to-obsidian" / "scripts" / "lib"))
+import relecteurs  # noqa: E402
 import vault_nav  # noqa: E402
+import vault_notes  # noqa: E402
 import vault_ontology  # noqa: E402
 from fichiers import Files  # noqa: E402
 
@@ -84,8 +89,36 @@ def check(temp: Path) -> None:
     except vault_nav.Unsupported:
         pass
 
+    os.mkfifo(work / "vault" / "tube.md")  # posé par l'agent : l'ouvrir bloquerait la porte
+    (work / "vault" / "libre.md").write_text("Un texte sans titre ni type.\n", encoding="utf-8")
+    note(work / "vault" / "Risques" / "R-1.md", "risque", "Perte d'accès",
+         "# Contexte\n\nLe **référentiel** des [[EX-1|connexions]] n'est pas répliqué.\n" + "Suite. " * 200, id="R-1")
+    labels = vault_notes.ontology(SKILLS.parent)
+    groups = vault_notes.listing(files, labels)["groups"]
+    expect(f"notes par type, ordre de l'ontologie, sans type à la fin ({[g['label'] for g in groups]})",
+           [g["label"] for g in groups] == ["Exigence", "Constat", "Risque", "Hub", "Autres notes"])
+    expect("titres triés dans un type", [n["title"] for n in groups[0]["notes"]] == ["Connexion unique", "Journal d'audit"])
+    expect("sans ontologie : nom du type", vault_notes.ontology(temp) == {}
+           and vault_notes.label("option-architecture", {}) == "Option architecture")
+
+    def search(query: str) -> list[str]:
+        return ["".join(t for t, _ in r["title"]) for r in vault_notes.search(files, query, labels)["results"]]
+    expect(f"recherche sans accent ni majuscule ({search('REFERENTIEL replique')})", search("REFERENTIEL replique") == ["Perte d'accès"])
+    expect("recherche : tous les mots", search("referentiel introuvable") == [])
+    expect(f"recherche : propriété et nom de fichier ({search('r-1')})", search("r-1") == ["Perte d'accès"])
+    expect(f"recherche : titre d'abord ({search('connexion')})", search("connexion")[0] == "Connexion unique" and len(search("connexion")) == 4)
+    expect("recherche trop courte", search("a") == [] and search("  ") == [])
+    found = vault_notes.search(files, "référentiel", labels)["results"][0]
+    text = "".join(t for t, _ in found["excerpt"])
+    expect(f"extrait lisible ({text[:80]})", "Le référentiel des connexions n'est pas répliqué." in text and len(text) < 260
+           and [t for t, hit in found["excerpt"] if hit] == ["référentiel"] and found["label"] == "Risque")
+    expect("relecteur : notes et recherche en lecture", all(relecteurs.allowed("GET", f"/_myskills/api/{r}?q=x")
+           and not relecteurs.allowed("POST", f"/_myskills/api/{r}") for r in ("notes", "cherche")))
+
     gate = (SCRIPTS / "session_entry.py").read_text(encoding="utf-8")
-    expect("porte : routes du vault", "/_myskills/api/retroliens" in gate and "/_myskills/api/tableau" in gate)
+    expect("porte : routes du vault", "/_myskills/api/retroliens" in gate and "/_myskills/api/tableau" in gate
+           and "/_myskills/api/notes" in gate and "/_myskills/api/cherche" in gate)
+    expect("notes rendues en texte", "innerHTML" not in (SCRIPTS.parent / "static" / "notes.js").read_text(encoding="utf-8"))
     viewer = (SCRIPTS.parent / "static" / "fichiers.js").read_text(encoding="utf-8")
     expect("aperçu : rétroliens et tableaux rendus en texte", "backlinks(path, box)" in viewer and "innerHTML" not in
            viewer.split("function backlinks", 1)[1].split("// -- dépôt", 1)[0])

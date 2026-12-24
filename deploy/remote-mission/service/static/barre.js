@@ -1,5 +1,5 @@
 // Boutons de myskills ajoutés à OpenCode par la porte (isolés de son interface par un shadow DOM) :
-// Relire ouvre les étapes qui attendent une validation, Déposer la page de dépôt de documents dans un onglet à part, Photos ses photos d'étape ; Déconnecter demande au hub de
+// Relire ouvre les étapes qui attendent une validation, Notes les notes de la mission (types, recherche), Déposer la page de dépôt de documents dans un onglet à part, Photos ses photos d'étape ; Déconnecter demande au hub de
 // publier le travail et d'arrêter la session (POST /_hub/quitter), puis ouvre la page de suivi de l'action au hub.
 (function () {
   "use strict";
@@ -24,11 +24,13 @@
     bar.setAttribute("aria-label", "Fichiers de la mission");
     var icons = {
       relire: '<path d="M4 12l5 5L20 6"/>',
+      notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7"/><path d="M9 15h5"/>',
       quitter: '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
       deposer: '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M5 20h14"/>',
       photos: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'
     };
     [["relire", "Relire", "Relire les livrables d’une étape, la valider ou demander une correction", "#relire"],
+     ["notes", "Notes", "Parcourir les notes de la mission par type et chercher dans leur texte", "#notes"],
      ["photos", "Photos", "Photos d’étape : prendre une photo de la mission ou revenir à une photo", "#photos"],
      ["deposer", "Déposer", "Déposer des documents dans la mission", "#deposer"],
      ["quitter", "Déconnecter", "Quitter et arrêter la session (travail publié d'abord, sauf mission éphémère ; l'espace est gardé, elle redémarre à l'entrée)", ""]
