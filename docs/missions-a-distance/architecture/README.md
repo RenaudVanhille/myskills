@@ -99,12 +99,13 @@ Journal : une ligne JSON par événement (`audit`), sans contenu ni secret.
 | --- | --- | --- |
 | Contrôle de signature | `Gate.handle_any`, `relay.verify` | 401 sans signature valide (seul `/_gate/sante` y échappe, pour la sonde) |
 | Filtre OpenCode | `lib/opencode_routes.py`, `Gate.allowed` | 403 pour terminal, shell, appairage, identifiants, écriture de fichiers ou de configuration, chemins hors de l'espace, permissions élargies |
-| Relais OpenCode | `relay.forward`, `opencode_page`, `last_chat` | mot de passe Basic ajouté ; CSP des pages d'OpenCode limitée à l'origine de la session (`page_csp`) ; boutons Photos, Déposer, Déconnecter injectés ; entrée sur la dernière conversation |
+| Relais OpenCode | `relay.forward`, `opencode_page`, `last_chat` | mot de passe Basic ajouté ; CSP des pages d'OpenCode limitée à l'origine de la session (`page_csp`) ; boutons Relire, Photos, Déposer, Déconnecter injectés ; entrée sur la dernière conversation |
 | Événements de fichiers | `lib/arbre.py` | événements `filesystem.changed` ajoutés au flux `/api/event` (git status toutes les `WATCH_SECONDS`) |
 | Fichiers et dépôt | `lib/fichiers.py`, `lib/vault_nav.py`, `static/` | page des fichiers en lecture seule, vault navigable, dépôt de documents nouveaux seulement ; liens symboliques jamais suivis |
 | Archives | `lib/projet.py`, `lib/livrables.py` | zip de tous les fichiers du dernier enregistrement, ou des seuls livrables validés |
 | Commentaires, conversation | `lib/commentaires.py`, `lib/lecture.py` | remarques des relecteurs, transmises à l'agent par le propriétaire seulement ; conversation en lecture ou en Markdown |
 | Messages à l'agent | `lib/messages.py`, `Gate.tell` | boutons « Prévenir l'agent » : la page dit de quoi il s'agit, la porte vérifie et écrit le texte |
+| Relecture d'une étape | `lib/revue.py`, `Gate.review` | étapes en revue et livrables soumis ; « Valider » ou « Demander une correction » transmis à l'agent, liés à l'empreinte de ce que la page a montré |
 | Recherche web | `lib/recherche_web.py` | fiche relue par l'utilisateur, envoyée par la porte, jamais par l'agent |
 | Photos d'étape | `lib/photos.py` | commits nommés, demandes de l'agent (`MYSKILLS_PHOTO_INBOX`), retour par un nouveau commit |
 | Historique git | `lib/repo.py` (`Repo`, `state_unsafe`, `own_state`) | copie, commits automatiques (`QUIET_SECONDS`, `AUTOSAVE_SECONDS`, arrêt), fusion, push, branche de secours ; jeton déchiffré (`relay.unseal`) le temps de l'appel ; config et crochets git coupés, état git refusé s'il n'est plus à la porte |

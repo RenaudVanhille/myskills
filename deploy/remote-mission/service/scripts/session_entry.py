@@ -111,6 +111,7 @@ import lecture  # noqa: E402
 import relay  # noqa: E402
 import recherche_web  # noqa: E402
 import relecteurs  # noqa: E402
+import revue  # noqa: E402
 import vault_nav  # noqa: E402
 from fichiers import Files, FilesError  # noqa: E402
 import opencode_routes  # noqa: E402
@@ -403,6 +404,8 @@ class Gate(BaseHTTPRequestHandler):
                 return self.json(200, {"photos": photos.listing(self.repo), "busy": self.agent_busy()})
             if self.command == "POST" and path in ("/_myskills/api/photo", "/_myskills/api/retour"):
                 return self.photo(path.rsplit("/", 1)[1], args)
+            if path == "/_myskills/api/revue" and self.command in ("GET", "POST"):  # étape à relire, avis transmis à l'agent
+                return self.review(files)
             if self.command == "POST" and path == "/_myskills/api/message":  # bouton « Prévenir l'agent »
                 return self.message(files)
         except FilesError as error:
@@ -550,6 +553,21 @@ class Gate(BaseHTTPRequestHandler):
         except ValueError as error:
             return self.json(400, {"error": f"message refusé : {error}"})
         return self.sent(self.tell(text), str(data["type"]))
+
+    def review(self, files: Files) -> None:
+        """Étapes en revue (GET) ; « Valider » ou « Demander une correction » (POST), dit à l'agent au nom de l'utilisateur."""
+        if self.command == "GET":
+            return self.json(200, {"reviews": revue.pending(files), "busy": self.agent_busy()})
+        body = self.page_body(revue.HEADER)
+        if body is None:
+            return None
+        try:
+            text, decision = revue.message(body, revue.pending(files))
+        except revue.Stale as error:
+            return self.json(409, {"error": str(error), "stale": True})
+        except ValueError as error:
+            return self.json(400, {"error": str(error)})
+        return self.sent(self.tell(text), f"revue_{decision}")
 
     def sent(self, problem: str, kind: str) -> None:
         if problem:

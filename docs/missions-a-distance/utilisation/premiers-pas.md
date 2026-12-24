@@ -31,8 +31,8 @@ Une **visite guidée** montre chaque bouton en une minute. Elle s'ouvre seule la
 
 Une fois au travail, l'accueil met en avant :
 
-- **À faire par vous** : les étapes de vos sessions qui attendent votre validation. **Relire** ouvre la
-  session sur la conversation.
+- **À faire par vous** : les étapes de vos sessions qui attendent votre validation. **Relire** ouvre
+  les livrables de l'étape, à valider ou à faire corriger.
 - **Mes espaces de travail** : une carte par session, avec l'avancement du parcours (zone, étape, ce
   qu'elle attend), la barre des zones (lecture, cadrage, solutioning, chiffrage, restitution), l'état de
   l'envoi vers GitLab et les boutons **Continuer**, **Envoyer**, **Relecteurs** et **…** (suite, passer

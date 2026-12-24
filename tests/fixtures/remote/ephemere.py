@@ -210,6 +210,9 @@ def check_hub(mission: Path, calls: Path) -> None:
     status, headers, _ = request("GET", entry.hostname or "x", f"{entry.path}?{entry.query}")
     expect(f"Télécharger : page des fichiers non ouverte ({headers.get('Location')})", headers.get("Location") == "/_myskills/fichiers")
     cookie = (headers.get("Set-Cookie") or "").split(";")[0]
+    entry = urlparse(request("GET", "hub.localhost", f"/entrer/{sid}?page=relire", "moi=alice")[1]["Location"])
+    expect("Relire : livrables à relire non ouverts",
+           request("GET", entry.hostname, f"{entry.path}?{entry.query}")[1]["Location"] == "/_myskills/fichiers#relire")
     entry = urlparse(request("GET", "hub.localhost", f"/entrer/{sid}?page=https://ailleurs.exemple", "moi=alice")[1]["Location"])
     expect("page d'entrée hors liste suivie", request("GET", entry.hostname, f"{entry.path}?{entry.query}")[1]["Location"] == "/")
     expect("bob entre dans la session d'alice", request("GET", "hub.localhost", f"/entrer/{sid}", "moi=bob")[0] == 403)

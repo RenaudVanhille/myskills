@@ -79,16 +79,17 @@ class Accueil(Page):
             for item in avancement.clean((self.hub.saves.get(s["id"]) or {}).get("progress")):
                 if item["status"] not in ("en-revue", "a-reprendre"):
                     continue
-                verb = "Valider" if item["status"] == "en-revue" else "Reprendre"
+                review = item["status"] == "en-revue"
+                verb = "Valider" if review else "Reprendre"
                 items.append(f'<div class="it">{tile(s["mission"])}<div class="t"><b>{verb} : {html.escape(item["stage"] or item["workflow"])}</b>'
                              f'<span class="muted small">{html.escape(titles.get(s["mission"]) or s["mission"])} · '
                              f'{html.escape(item["workflow"])}, étape {item["position"]} sur {item["total"]}</span></div>'
-                             f'<span class="pill">{"En revue" if item["status"] == "en-revue" else "À reprendre"}</span>'
-                             f'<a class="btn primary" href="/entrer/{s["id"]}">{"Relire" if item["status"] == "en-revue" else "Reprendre"}{icon("arrow")}</a></div>')
+                             f'<span class="pill">{"En revue" if review else "À reprendre"}</span>'
+                             f'<a class="btn primary" href="/entrer/{s["id"]}{"?page=relire" if review else ""}">{"Relire" if review else "Reprendre"}{icon("arrow")}</a></div>')
         if not items:
             return ""
         return (f'<section class="todo" aria-labelledby="afaire" data-tour="afaire"><h2 id="afaire">{icon("flag")}À faire par vous '
-                f'<span class="count">{len(items)}</span>{tip("L’agent a fini une étape et attend votre avis avant de continuer. Entrez dans la session pour relire et valider.")}</h2>'
+                f'<span class="count">{len(items)}</span>{tip("L’agent a fini une étape et attend votre avis avant de continuer. « Relire » ouvre ses livrables, à valider ou à faire corriger.")}</h2>'
                 f'{"".join(items[:8])}</section>')
 
     def hero(self, login: dict, can_create: bool) -> str:
