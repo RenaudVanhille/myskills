@@ -9,11 +9,11 @@ rôle, que la porte vérifie à son tour. Ni l'interface d'OpenCode, ni dépôt,
 Invitations gardées par le hub dans un fichier JSON de son dossier de travail. Bibliothèque standard seulement.
 """
 
-import json
-import os
 import re
 import threading
 from pathlib import Path
+
+import ecriture
 
 ROLE_HEADER = "X-Myskills-Role"
 READER = "lecteur"
@@ -39,19 +39,11 @@ class Store:
         self.path, self.lock = path, threading.Lock()
 
     def _read(self) -> dict[str, list[str]]:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return {k: [u for u in v if isinstance(u, str)] for k, v in data.items() if isinstance(v, list)} \
-            if isinstance(data, dict) else {}
+        return {k: [u for u in v if isinstance(u, str)] for k, v in ecriture.read_json(self.path, {}).items() if isinstance(v, list)}
 
     def _write(self, data: dict) -> None:
-        temp = self.path.with_suffix(".tmp")
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(temp, self.path)
+            ecriture.write_json(self.path, data)
         except OSError as error:
             raise StoreError(f"invitations non enregistrées ({type(error).__name__} sur {self.path.parent}) : "
                              "workdir de hub.json inscriptible attendu") from None

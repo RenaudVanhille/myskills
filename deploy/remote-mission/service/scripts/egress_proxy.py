@@ -27,7 +27,6 @@ import argparse
 import base64
 import ipaddress
 import json
-import os
 import select
 import signal
 import socket

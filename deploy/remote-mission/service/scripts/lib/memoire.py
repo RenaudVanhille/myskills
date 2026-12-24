@@ -7,10 +7,10 @@ seulement.
 """
 
 import json
-import os
 import threading
 from pathlib import Path
 
+import ecriture
 import relay
 
 EVERY_SECONDS = 5
@@ -37,13 +37,8 @@ class Memory:
         with self.lock:
             if text == self.last:
                 return
-            temp = self.path.with_suffix(".tmp")
             try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(handle, "w", encoding="utf-8") as out:
-                    out.write(relay.seal(self.key, text))
-                os.replace(temp, self.path)
+                ecriture.write_text(self.path, relay.seal(self.key, text))
             except OSError as error:
                 self.audit("etat_non_garde", erreur=type(error).__name__)
             self.last = text

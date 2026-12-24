@@ -7,12 +7,11 @@ l'espace copié, annulée, ou après MAX_DAYS. Bibliothèque standard seulement.
 """
 
 import html
-import json
-import os
 import threading
 import time
 from pathlib import Path
 
+import ecriture
 import hub_pages
 import relecteurs
 
@@ -25,19 +24,12 @@ class Store:
         self.path, self.lock = path, threading.Lock()
 
     def _read(self) -> list[dict]:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        return [p for p in data if isinstance(p, dict) and all(isinstance(p.get(k), str) for k in FIELDS)
-                and time.time() - (p.get("time") or 0) < MAX_DAYS * 86400] if isinstance(data, list) else []
+        return [p for p in ecriture.read_json(self.path, []) if isinstance(p, dict) and all(isinstance(p.get(k), str) for k in FIELDS)
+                and time.time() - (p.get("time") or 0) < MAX_DAYS * 86400]
 
     def _write(self, items: list[dict]) -> None:
-        temp = self.path.with_suffix(".tmp")
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
-            os.replace(temp, self.path)
+            ecriture.write_json(self.path, items)
         except OSError as error:
             raise relecteurs.StoreError(f"passation non enregistrée ({type(error).__name__})") from None
 
@@ -81,7 +73,7 @@ class Store:
 
 def card(p: dict, title: str, csrf: str) -> str:
     """Passation reçue, sur l'accueil du collègue."""
-    fields = (f'<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="mission" value="{html.escape(p["mission"])}">'
+    fields = (f'{hub_pages.csrf_field(csrf)}<input type="hidden" name="mission" value="{html.escape(p["mission"])}">'
               f'<input type="hidden" name="de" value="{html.escape(p["owner"])}">')
     return f"""<article class="card session"><div class="row"><div class="ident">{hub_pages.tile(p["mission"])}<div>
 <div class="title">{html.escape(title)}</div><div class="muted small">{html.escape(p["name"] or p["owner"])} vous passe la main</div></div></div></div>
@@ -91,7 +83,7 @@ def card(p: dict, title: str, csrf: str) -> str:
 
 def page(title: str, sid: str, csrf: str, given: dict | None) -> str:
     """Page « Passer la main » du propriétaire."""
-    token = f'<input type="hidden" name="csrf" value="{csrf}">'
+    token = hub_pages.csrf_field(csrf)
     pending = (f'<div class="card"><p>En attente de <b>{html.escape(given["to"])}</b>.</p><form method="post" action="/sessions/{sid}/passation">'
                f'{token}<input type="hidden" name="annuler" value="1"><button class="btn">Annuler cette passation</button></form></div>'
                if given else "")

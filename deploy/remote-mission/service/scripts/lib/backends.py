@@ -15,13 +15,14 @@ Bibliothèque standard seulement.
 """
 
 import importlib
-import json
 import os
 import threading
 import time
 from abc import ABC, abstractmethod
 from pathlib import Path
 from urllib.parse import urlparse
+
+import ecriture
 
 
 class BackendError(RuntimeError):
@@ -121,16 +122,10 @@ class StaticBackend(Backend):
         self.lock = threading.Lock()
 
     def _read(self) -> dict:
-        try:
-            return json.loads(self.state.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        return ecriture.read_json(self.state, {})
 
     def _write(self, data: dict) -> None:
-        self.state.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.state.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.state)
+        ecriture.write_json(self.state, data)
 
     def all(self) -> list[dict]:
         with self.lock:
