@@ -1,0 +1,24 @@
+{
+  "title": "Dossier de cadrage",
+  "sections": [
+    {"id": "synthese", "title": "Synthèse", "required": true, "sources": ["synthese.md"], "help": "besoin, périmètre, option retenue, coût, questions ouvertes, décisions attendues"},
+    {"id": "contexte", "title": "Contexte et périmètre", "sources": ["contexte.md"]},
+    {"id": "processus", "title": "Processus métier", "sources": ["processus/*.processus.md"], "help": "process-diagram : un couloir par acteur"},
+    {"id": "exigences", "title": "Exigences", "required": true, "sources": ["exigences.md"], "help": "requirements-catalog : req_build.py exigences.json"},
+    {"id": "dimensionnement", "title": "Dimensionnement", "sources": ["dimensionnement.md"], "help": "capacity-sizing : size_build.py dimensionnement.json"},
+    {"id": "secteur", "title": "Référentiel du secteur", "sources": ["secteur.md"]},
+    {"id": "domaines", "title": "Domaines et style d'architecture", "sources": ["domaines.md"]},
+    {"id": "donnees", "title": "Modèle de données", "sources": ["modele.md"], "help": "data-model : model_build.py modele.json"},
+    {"id": "progiciels", "title": "Choix de progiciel", "sources": ["progiciels.md"]},
+    {"id": "options", "title": "Options étudiées", "required": true, "sources": ["options.md"], "help": "architecture-options : options_build.py options.json"},
+    {"id": "decision", "title": "Décision d'architecture", "required": true, "sources": ["adr-*.md"], "help": "architecture-options : options_build.py options.json --decision decision.json"},
+    {"id": "ia", "title": "Partie IA de la solution", "sources": ["ia.md"]},
+    {"id": "schemas", "title": "Schémas", "kind": "images", "sources": ["schemas/*.png"]},
+    {"id": "interfaces", "title": "Interfaces et séquences", "sources": ["api.api.md", "api.sequences.md"], "help": "api-contract : api_build.py et api_sequences.py"},
+    {"id": "droits", "title": "Droits d'accès", "sources": ["droits.md"]},
+    {"id": "recette", "title": "Plan de recette", "sources": ["recette.md"], "help": "test-plan : test_build.py recette.json"},
+    {"id": "chiffrage", "title": "Chiffrage", "sources": ["chiffrage.md"], "help": "solution-estimate : estimate_build.py chiffrage.json"},
+    {"id": "comptes-rendus", "title": "Annexe : comptes rendus des ateliers", "sources": ["comptes-rendus/*.md"]},
+    {"id": "journal", "title": "Annexe : journal des décisions", "sources": ["journal.md"]}
+  ]
+}

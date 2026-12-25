@@ -1127,13 +1127,20 @@ def init_workflow(args, folder: Path, errors: list[str]) -> dict:
 def reuse(folder: Path, state: dict, origin: Path, source: dict) -> list[str]:
     """Étapes déjà validées dans un autre workflow de la mission, reprises dans celui-ci : fichiers copiés, étape
     validée, empreinte des originaux gardée (`external`) pour signaler leur changement."""
-    names = reusable(state["definition"], source, lambda record: not changed_files(origin, record))
+    def intact(record: dict) -> bool:  # ni l'original, ni un fichier déjà présent dans le nouveau dossier, ne diffère
+        return not changed_files(origin, record) and all(
+            digest(folder / f) == h for f, h in record["files"].items() if (folder / f).exists())
+
+    names = reusable(state["definition"], source, intact)
     records = {s["id"]: s for s in source["stages"]}
-    kept = {n: [f for f in records[n]["files"] if not (folder / f).exists()] for n in names}
-    copy_files([(origin / f, folder / f) for n in names for f in kept[n]])
-    for name in names:
+    taken = {}
+    for name, given in names.items():
+        wanted = stage_definition(state, name)
+        taken[name] = sorted(matching(records[given]["files"], wanted["deliverables"] + wanted.get("optional", [])))
+    copy_files([(origin / f, folder / f) for f in sorted({f for files in taken.values() for f in files})
+                if not (folder / f).exists()])
+    for name, files in taken.items():
         stage = next(s for s in state["stages"] if s["id"] == name)
-        files = sorted(records[name]["files"])
         stage["status"], stage["files"] = "validee", {f: digest(folder / f) for f in files}
         if items := {f: found for f in files if (found := items_of(folder / f))}:
             stage["items"] = items
@@ -1143,7 +1150,7 @@ def reuse(folder: Path, state: dict, origin: Path, source: dict) -> list[str]:
             stage["received"] = documents
         add_entry(state, name, "validation", "agent", f"reprise de l'étape validée dans « {source['title']} » "
                   f"({Path(os.path.relpath(origin, folder)).as_posix()})", files=files)
-    return names
+    return list(names)
 
 
 def integrate(args, folder: Path, state: dict, errors: list[str], warnings: list[str]) -> str | None:

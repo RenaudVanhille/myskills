@@ -2,11 +2,11 @@
 
 # Cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette
 
-Workflow `cadrage` : 16 étapes, dont 8 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `cadrage` : 19 étapes, dont 11 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Workflow de cadrage de l'agent architecture-workflow : comptes rendus des ateliers et documents, au choix processus métier en couloirs, catalogue d'exigences, découpage en domaines facultatif, puis modèle de données par contexte et options d'architecture en parallèle, dimensionnement, contrats d'interface avec leurs séquences et plan de recette, puis au choix export vers BMAD Method pour le développement ; une porte de revue par étape.
+Workflow de cadrage de l'agent architecture-workflow : comptes rendus des ateliers et documents, au choix processus métier en couloirs, catalogue d'exigences, découpage en domaines facultatif, puis modèle de données par contexte et options d'architecture en parallèle, dimensionnement, décision, au choix les schémas de l'option retenue, contrats d'interface avec leurs séquences et plan de recette, puis au choix le chiffrage, le dossier de cadrage et les spécifications pour le développement ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -38,13 +38,19 @@ flowchart TD
     s_solution_ia["10. Partie IA de la solution<br/><small>architecture-workflow</small>"]
     s_architectures["11. Options d'architecture<br/><small>architecture-workflow</small>"]
     s_decision["12. Décision d'architecture<br/><small>architecture-workflow</small>"]
-    s_interfaces["13. Interfaces et séquences<br/><small>architecture-workflow</small>"]
-    s_droits["14. Matrice des droits<br/><small>architecture-workflow</small>"]
-    s_recette["15. Plan de recette<br/><small>architecture-workflow</small>"]
+    s_schemas["13. Schémas de l'option retenue<br/><small>schema-designer</small>"]
+    s_interfaces["14. Interfaces et séquences<br/><small>architecture-workflow</small>"]
+    s_droits["15. Matrice des droits<br/><small>architecture-workflow</small>"]
+    s_recette["16. Plan de recette<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
+  subgraph z_chiffrage["Chiffrage"]
+    s_chiffrage["17. Chiffrage de l'option retenue<br/><small>solution-estimator</small>"]
+  end
+  style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_developpement["16. Passage au développement (spécifications)<br/><small>architecture-workflow</small>"]
+    s_dossier["18. Dossier de cadrage<br/><small>architecture-workflow</small>"]
+    s_developpement["19. Passage au développement (spécifications)<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_processus
@@ -66,10 +72,23 @@ flowchart TD
   s_progiciel --> s_architectures
   s_solution_ia --> s_architectures
   s_architectures --> s_decision
+  s_decision --> s_schemas
   s_decision --> s_interfaces
   s_modele_donnees --> s_interfaces
   s_interfaces --> s_droits
   s_exigences --> s_recette
+  s_decision --> s_chiffrage
+  s_interfaces --> s_chiffrage
+  s_recette --> s_chiffrage
+  s_solution_ia --> s_chiffrage
+  s_progiciel --> s_chiffrage
+  s_schemas --> s_dossier
+  s_chiffrage --> s_dossier
+  s_interfaces --> s_dossier
+  s_droits --> s_dossier
+  s_recette --> s_dossier
+  s_modele_donnees --> s_dossier
+  s_processus --> s_dossier
   s_modele_donnees --> s_developpement
   s_interfaces --> s_developpement
   s_recette --> s_developpement
@@ -77,13 +96,14 @@ flowchart TD
   s_solution_ia --> s_developpement
   s_comptes_rendus ~~~ s_processus
   s_secteur ~~~ s_modele_donnees
-  s_recette ~~~ s_developpement
+  s_recette ~~~ s_chiffrage
+  s_chiffrage ~~~ s_dossier
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_comptes_rendus,s_exigences,s_dimensionnement,s_domaines,s_secteur,s_modele_donnees,s_progiciel,s_solution_ia,s_architectures,s_decision,s_interfaces,s_droits,s_recette,s_developpement moteur
-  class s_documents,s_processus agent
-  class s_comptes_rendus,s_processus,s_domaines,s_secteur,s_progiciel,s_solution_ia,s_droits,s_developpement facultative
+  class s_comptes_rendus,s_exigences,s_dimensionnement,s_domaines,s_secteur,s_modele_donnees,s_progiciel,s_solution_ia,s_architectures,s_decision,s_interfaces,s_droits,s_recette,s_dossier,s_developpement moteur
+  class s_documents,s_processus,s_schemas,s_chiffrage agent
+  class s_comptes_rendus,s_processus,s_domaines,s_secteur,s_progiciel,s_solution_ia,s_schemas,s_droits,s_chiffrage,s_dossier,s_developpement facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer ; une étape sur demande est sautée s'il n'en parle pas). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
@@ -91,8 +111,11 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 Étapes prêtes en même temps, menées en parallèle :
 - 1. Documents en Markdown, 2. Comptes rendus des ateliers
 - 3. Processus métier, 4. Catalogue des exigences
-- 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Référentiel du secteur, 9. Choix de progiciel, 15. Plan de recette
+- 5. Dimensionnement, 6. Domaines et style d'architecture, 7. Référentiel du secteur, 9. Choix de progiciel, 16. Plan de recette
 - 8. Modèle de données, 10. Partie IA de la solution
+- 13. Schémas de l'option retenue, 14. Interfaces et séquences
+- 15. Matrice des droits, 17. Chiffrage de l'option retenue
+- 18. Dossier de cadrage, 19. Passage au développement (spécifications)
 
 ## Étapes
 
@@ -110,10 +133,13 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 10. Partie IA de la solution (sur demande) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 4, 5 |
 | 11. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 6, 5, 7, 9, 10 |
 | 12. Décision d'architecture | Solutioning | simple | `architecture-workflow` | `architecture-options` | `donnees/decision.json`, `adr-architecture.md` | 11 |
-| 13. Interfaces et séquences | Solutioning | moyen | `architecture-workflow` | `api-contract`, `mermaid-diagram` | `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md` | 12, 8 |
-| 14. Matrice des droits (facultative) | Solutioning | moyen | `architecture-workflow` | `access-matrix` | `donnees/droits.json`, `droits.md`, `donnees/droits.recette.json` | 13 |
-| 15. Plan de recette | Solutioning | moyen | `architecture-workflow` | `test-plan` | `donnees/recette.json`, `recette.md`, `donnees/recette.csv` | 4 |
-| 16. Passage au développement (spécifications) (facultative) | Restitution | simple | `architecture-workflow` | `spec-pack` | `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md` | 8, 13, 15, 14, 10 |
+| 13. Schémas de l'option retenue (facultative) | Solutioning | moyen | `schema-designer` | `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export` | `schemas/architectures.drawio`, `schemas/*.png` | 12 |
+| 14. Interfaces et séquences | Solutioning | moyen | `architecture-workflow` | `api-contract`, `mermaid-diagram` | `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md` | 12, 8 |
+| 15. Matrice des droits (facultative) | Solutioning | moyen | `architecture-workflow` | `access-matrix` | `donnees/droits.json`, `droits.md`, `donnees/droits.recette.json` | 14 |
+| 16. Plan de recette | Solutioning | moyen | `architecture-workflow` | `test-plan` | `donnees/recette.json`, `recette.md`, `donnees/recette.csv` | 4 |
+| 17. Chiffrage de l'option retenue (facultative) | Chiffrage | moyen | `solution-estimator` | `solution-estimate`, `capacity-sizing`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 12, 14, 16, 10, 9 |
+| 18. Dossier de cadrage (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-cadrage.md` | 13, 17, 14, 15, 16, 8, 3 |
+| 19. Passage au développement (spécifications) (facultative) | Restitution | simple | `architecture-workflow` | `spec-pack` | `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md` | 8, 14, 16, 15, 10 |
 
 ### 1. Documents en Markdown
 
@@ -224,7 +250,20 @@ Après le découpage : avec donnees/domaines.json (étape domaines menée), doma
 
 donnees/decision.json reprend le choix fait par l'utilisateur à la revue des options : option, by, ses mots dans why, date, refs. Interfaces et spécifications partent de cette option ; pas encore tranché, demander le choix ici. Après une avant-vente ou une architecture dans la même mission, le choix est déjà dans ../donnees/decision.json : le reprendre et le faire confirmer, sans reposer la question.
 
-### 13. Interfaces et séquences
+### 13. Schémas de l'option retenue
+
+- **Entrées** : `donnees/options.json`, `donnees/decision.json`
+- **Livrables** : `schemas/architectures.drawio`, `schemas/*.png`
+- **Livrables possibles** : `schemas/architectures.json`, `schemas/option-*.drawio`, `schemas/option-*.conventions.md`, `schemas/pos-option-*.drawio`
+- **Contrôle** : drawio-diagram : drawio_build.py schemas/architectures.json --export png
+- **Contrôle** : cloud-architecture : cloud_build.py schemas/option-<id>.cloud.json --export png (option cloud retenue), puis well-architected-review : wa_check.py --scope conventions --out schemas/option-<id>.conventions.md sur ce fichier (option-<id>.wa.md, validé à l'étape architectures, ne change pas)
+- **Contrôle** : urbanization-map : pos_build.py schemas/pos-option-<id>.json (POS cible de chaque option, si POS)
+- **Contrôle** : diagram-export : export.py en PNG des schémas construits sans --export (POS), puis relire chaque image une fois
+- **En mode hypothèses** : faite (un cadrage se présente avec un schéma de la solution retenue)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Seule l'option de donnees/decision.json est dessinée. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer.
+
+### 14. Interfaces et séquences
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/modele.json`, `donnees/decision.json`
 - **Livrables** : `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md`
@@ -233,7 +272,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue des op
 
 Ébauche tirée du glossaire et des exigences, ressources alignées sur les entités du modèle de données, puis relue : opérations fusionnées ou ajoutées, événements, sécurité. Une exigence fonctionnelle indispensable sans interface se justifie au journal. À la revue, montrer les séquences des exigences indispensables.
 
-### 14. Matrice des droits
+### 15. Matrice des droits
 
 - **Entrées** : `donnees/exigences.json`, `donnees/api.json`, `donnees/modele.json`
 - **Livrables** : `donnees/droits.json`, `droits.md`, `donnees/droits.recette.json`
@@ -243,7 +282,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue des op
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Rôles tirés des exigences, périmètre le plus étroit ; un droit non tranché reste étroit et se note au journal. Présenter à la revue les accès larges à des données sensibles et les cumuls interdits. Les cas d'accès de donnees/droits.recette.json s'ajoutent au plan de recette, renumérotés à la suite ; recette déjà validée : proposer de la reprendre.
 
-### 15. Plan de recette
+### 16. Plan de recette
 
 - **Entrées** : `donnees/exigences.json`
 - **Livrables** : `donnees/recette.json`, `recette.md`, `donnees/recette.csv`
@@ -252,7 +291,28 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue des op
 
 Un cas par exigence au départ, étapes et données décrites ensuite ; une exigence importante non couverte se note au journal avec sa raison. donnees/recette.lots.json passe au chiffrage (estimate_build.py --draft --lots donnees/recette.lots.json).
 
-### 16. Passage au développement (spécifications)
+### 17. Chiffrage de l'option retenue
+
+- **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement.json`, `donnees/recette.lots.json`, `donnees/ia.json`, `donnees/progiciels.json`
+- **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
+- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `donnees/chiffrage.totaux.json`, `donnees/chiffrage.parcours.json`
+- **Contrôle** : capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
+- **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
+- **En mode hypothèses** : faite (un cadrage sert à décider : il lui faut un ordre de grandeur)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Le découpage en lots et les estimations à trois points passent à solution-estimator ; totaux, fourchette et coût total sont calculés par le script. solution-estimator est lancé au niveau de l'étape (moyen) sur le brouillon estimate_build.py donnees/chiffrage.json --draft (lots tirés des composants de l'option retenue), qu'il complète et arbitre ; il ne remonte au niveau complexe que s'il bute. Les volumes viennent de l'étape dimensionnement : avant de passer la main, donnees/dimensionnement-option.json reprend donnees/dimensionnement.json avec les components de l'option retenue, puis size_build.py donnees/dimensionnement-option.json (--provider et --option pour une option cloud) dimensionne les instances et écrit donnees/dimensionnement-option.couts.json ; cost_build.py sur ce fichier --infra <option> donne les lignes d'infrastructure. Aucune question de volumétrie n'est reposée, une valeur manquante est une hypothèse notée au journal. Si l'étape solution-ia est faite, le coût de run du modèle est celui du déploiement retenu dans donnees/ia.json, sans le recalculer. Les lots de recette viennent de donnees/recette.lots.json (--lots), sans les refaire.
+
+### 18. Dossier de cadrage
+
+- **Entrées** : `comptes-rendus/*.md`, `processus/*.md`, `exigences.md`, `dimensionnement.md`, `domaines.md`, `secteur.md`, `modele.md`, `progiciels.md`, `ia.md`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `api.api.md`, `api.sequences.md`, `droits.md`, `recette.md`, `chiffrage.md`, `journal.md`
+- **Livrables** : `synthese.md`, `dossier-cadrage.md`
+- **Contrôle** : architecture-dossier : dossier_build.py . --template cadrage --out dossier-cadrage.md --strict
+- **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer dossier-cadrage.md à document-publisher
+- **En mode hypothèses** : faite (un seul document à relire et à faire valider en comité)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Écrire synthese.md (une page : besoin, périmètre et hors périmètre, option retenue et pourquoi, coût s'il est chiffré, questions ouvertes, décisions attendues) à partir des rapports des étapes, sans relire les livrables ; le reste est assemblé par le script.
+
+### 19. Passage au développement (spécifications)
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/modele.json`, `donnees/api.json`, `donnees/recette.json`, `donnees/decision.json`, `donnees/ia.json`
 - **Livrables** : `specs/README.md`, `specs/fonctionnel.md`, `specs/tests.md`, `specs/livraison.md`
