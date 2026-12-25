@@ -17,19 +17,36 @@ def plain(text: str) -> str:
     return " ".join("".join(c for c in text if not unicodedata.combining(c)).lower().split())
 
 
-def markdown_rows(text: str) -> list[dict]:
-    """Lignes du premier tableau Markdown qui a une colonne zone (note Obsidian d'inventaire)."""
+def markdown_rows(text: str, column: str = "zone") -> list[dict]:
+    """Lignes du premier tableau Markdown qui a cette colonne (note Obsidian d'inventaire)."""
     table: list[list[str]] = []
     for line in text.splitlines() + [""]:
         stripped = line.strip()
         if stripped.startswith("|"):
             table.append([c.strip() for c in stripped.strip("|").split("|")])
             continue
-        if table and "zone" in [plain(c) for c in table[0]]:
+        if table and column in [plain(c) for c in table[0]]:
             body = [r for r in table[1:] if not set("".join(r)) <= set("-: ")]
             return [dict(zip(table[0], r)) for r in body]
         table = []
     return []
+
+
+def csv_rows(text: str) -> list[dict]:
+    """Lignes d'un CSV, séparateur « , », « ; » ou tabulation reconnu sur l'en-tête."""
+    try:
+        dialect = csv.Sniffer().sniff(text.split("\n", 1)[0], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    return list(csv.DictReader(text.splitlines(), dialect=dialect))
+
+
+def read_text(path: Path) -> str:
+    """Texte UTF-8 ; un CSV peut venir d'Excel sous Windows, qui l'enregistre en cp1252 par défaut."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        return path.read_text(encoding="cp1252")
 
 
 def rows_to_spec(rows: list[dict], label: str, errors: list[str]) -> dict:
@@ -74,18 +91,10 @@ def read_inventory(path: Path, errors: list[str]) -> dict:
     try:
         if suffix == ".json":
             return json.loads(path.read_text(encoding="utf-8"))
-        try:
-            text = path.read_text(encoding="utf-8-sig")
-        except UnicodeDecodeError:
-            # Excel sous Windows enregistre ses CSV en cp1252 par défaut.
-            text = path.read_text(encoding="cp1252")
+        text = read_text(path)
     except (OSError, ValueError) as error:
         errors.append(f"POS illisible {path} ({error})")
         return {"zones": []}
     if suffix == ".md":
         return rows_to_spec(markdown_rows(text), path.name, errors)
-    try:
-        dialect = csv.Sniffer().sniff(text.split("\n", 1)[0], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
-    return rows_to_spec(list(csv.DictReader(text.splitlines(), dialect=dialect)), "CSV", errors)
+    return rows_to_spec(csv_rows(text), "CSV", errors)

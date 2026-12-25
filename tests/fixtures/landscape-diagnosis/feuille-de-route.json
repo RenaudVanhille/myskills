@@ -1,0 +1,26 @@
+{
+ "title": "Schéma directeur 2027-2029",
+ "start": "2027-01-04",
+ "waves": {
+  "file": "cible.waves.json",
+  "lot": "Paliers",
+  "after": [
+   "GOUV"
+  ]
+ },
+ "items": [
+  {
+   "id": "GOUV",
+   "name": "Gouvernance et règles d'urbanisme",
+   "weeks": 4
+  },
+  {
+   "id": "FIN",
+   "name": "Cible atteinte",
+   "weeks": 0,
+   "after": [
+    "P2"
+   ]
+  }
+ ]
+}

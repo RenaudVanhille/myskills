@@ -64,6 +64,7 @@ Codes de sortie : 0 impacts calculés et POS cibles écrits (avertissements poss
 - Utilise [`drawio-diagram`](drawio-diagram.md) (`check_drawio.py`, facultatif) : vérifier le .drawio produit.
 - Passe la main à [`diagram-export`](diagram-export.md) : exporter et relire l'image.
 - Passe la main à [`drawio-diagram`](drawio-diagram.md) : retoucher le .drawio à la main, ou dessiner les flux entre applications (cartographie applicative).
+- Passe la main à [`landscape-diagnosis`](landscape-diagnosis.md) : chercher les doublons, l'obsolescence, les données sans source de vérité et le couplage du SI, ou préparer sa cible.
 
 ## Exemples tirés des tests
 

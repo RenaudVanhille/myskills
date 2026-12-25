@@ -1,0 +1,7 @@
+Source;Cible;Données;Mode
+CRM Agences;Gestion des contrats;Client;Base partagée
+CRM Siège;CRM Agences;Client;Fichier nocturne
+Fichier prospects;CRM Agences;Client;Ressaisie
+Gestion des contrats;Comptabilité;Contrat, Écriture comptable;Fichier
+Comptabilité;Paie externalisé;Écriture comptable;SFTP
+CRM Siège;Comptabilité;Client;API REST

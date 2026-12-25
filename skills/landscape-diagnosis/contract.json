@@ -1,0 +1,1427 @@
+{
+  "skill": "landscape-diagnosis",
+  "level": "complexe",
+  "inputs": [
+    "Inventaire des applications du SI (CSV, note Markdown ou POS d'urbanization-map) et, s'il existe, CSV des flux (source, cible, donnees, mode, via)",
+    "Description JSON du SI (landscape_build.py --schema), tirée de l'inventaire par --draft puis complétée",
+    "Pour la cible : description JSON des seuls changements (landscape_target.py --schema)"
+  ],
+  "outputs": [
+    "<si>.md : ce que l'inventaire permet de conclure, constats URB-01 à URB-09, orientation des applications, données de référence, flux, informations manquantes",
+    "<cible>.md : règles d'urbanisme, paliers, sort de chaque application, constats réglés, restants et nouveaux ; <cible>.csv : le sort de chaque application",
+    "<cible>.waves.json : les paliers, repris par transition-roadmap (waves)",
+    "Avec --pos : le plan d'occupation des sols de l'existant ou de la transformation, à construire avec pos_build.py"
+  ],
+  "scripts": [
+    {
+      "name": "landscape_build.py",
+      "role": "Avec --draft, tire la description du SI de l'inventaire et du CSV des flux. Sinon contrôle les références et calcule les constats d'urbanisation (doublons, fonctions sans application, socles hors support, données sans source de vérité, modifiées ou rediffusées ailleurs, liens fragiles, flux directs entre zones, couplage), dit pour chaque axe si l'inventaire permet de conclure, et propose une orientation TIME des applications notées.",
+      "usage": "uv run scripts/landscape_build.py SI.json [--out-dir DOSSIER] [--pos POS.json] [--today AAAA-MM-JJ] | SI.json --draft --from INVENTAIRE [--flows FLUX.csv] [--title TITRE] | --schema",
+      "options": {
+        "SI.json": "description du SI",
+        "--draft": "écrit la description depuis --from (jamais par-dessus un fichier existant)",
+        "--from": "avec --draft : inventaire .csv, note .md avec un tableau, ou POS .json",
+        "--flows": "avec --draft : CSV ou tableau des flux (source, cible, donnees, mode, via)",
+        "--title": "avec --draft : titre",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--pos": "écrit aussi la description du POS de l'existant",
+        "--today": "date de référence des fins de support (défaut : aujourd'hui)",
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+      },
+      "exit_codes": {
+        "0": "brouillon ou diagnostic écrit (avertissements possibles : valeur illisible, application absente de l'inventaire)",
+        "1": "description invalide, référence inconnue, inventaire illisible ou brouillon déjà présent ; aucun fichier produit"
+      },
+      "input": {
+        "format": "json",
+        "description": "Applications, fonctions, données de référence et flux du SI.",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "applications"
+          ],
+          "patternProperties": {
+            "^_": {}
+          },
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "date de l'inventaire"
+            },
+            "horizon": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "fin du schéma directeur : un support terminé avant est signalé"
+            },
+            "max_links": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "applications reliées au-delà desquelles une application est trop couplée (défaut 8)"
+            },
+            "objectives": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "objectifs stratégiques"
+            },
+            "functions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "objectives": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "objectifs stratégiques qu'elle sert : non couverte, elle est de gravité haute"
+                  }
+                }
+              },
+              "description": "fonctions que le SI doit assurer, y compris celles qu'aucune application ne couvre"
+            },
+            "functions_source": {
+              "type": "string",
+              "minLength": 1,
+              "description": "d'où vient la liste des fonctions, hors inventaire (référentiel métier, atelier, POS) ; sans elle, l'axe couverture ne conclut pas"
+            },
+            "applications": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "identifiant court (APP-01)"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "zone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "zone du POS"
+                  },
+                  "quartier": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "ilot": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "kind": {
+                    "enum": [
+                      "pilotage",
+                      "operations",
+                      "support",
+                      "referentiel",
+                      "echanges"
+                    ],
+                    "description": "type de la zone, pour le POS"
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "statut du POS (en place, externe, à remplacer...) ; externe : ni socle ni état technique attendus"
+                  },
+                  "exchange": {
+                    "type": "boolean",
+                    "description": "plateforme d'échange (bus, API management, EAI) : seule valeur permise dans via"
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "responsable métier"
+                  },
+                  "criticality": {
+                    "enum": [
+                      "haute",
+                      "moyenne",
+                      "basse"
+                    ]
+                  },
+                  "technology": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "end_of_support": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "description": "fin de support du socle"
+                  },
+                  "users": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "annual_cost": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "coût annuel en euros"
+                  },
+                  "functions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "fonctions assurées (functions)"
+                  },
+                  "business_fit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4,
+                    "description": "réponse au besoin métier, 4 : très bonne"
+                  },
+                  "technical_fit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4,
+                    "description": "état technique, 4 : très bon"
+                  },
+                  "no_flow": {
+                    "type": "boolean",
+                    "description": "confirmée sans aucun flux"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              },
+              "minItems": 1
+            },
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "master": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui fait foi ; absente : à désigner"
+                  },
+                  "writers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "applications qui la modifient"
+                  }
+                }
+              },
+              "description": "données de référence partagées"
+            },
+            "flows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "from",
+                  "to"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "F-01"
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui envoie"
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui reçoit"
+                  },
+                  "data": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "données transportées (data)"
+                  },
+                  "mode": {
+                    "enum": [
+                      "api",
+                      "messages",
+                      "fichier",
+                      "base-partagee",
+                      "manuel"
+                    ]
+                  },
+                  "via": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "plateforme d'échange traversée"
+                  },
+                  "frequency": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "accepted": {
+              "type": "array",
+              "description": "constats acceptés par l'utilisateur",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule",
+                  "on",
+                  "why"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "pattern": "^URB-0[1-9]$"
+                  },
+                  "on": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "élément du constat (id, ou SI pour URB-08)"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Compteurs, conclusion par axe, constats ouverts, informations manquantes.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "outputs",
+            "applications",
+            "flows",
+            "data",
+            "functions",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "applications": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "flows": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "data": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "functions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "draft": {
+              "type": "boolean",
+              "description": "--draft : brouillon écrit, rien de diagnostiqué"
+            },
+            "axes": {
+              "type": "object",
+              "additionalProperties": {
+                "enum": [
+                  "concluant",
+                  "partiel",
+                  "non-concluant"
+                ]
+              },
+              "description": "ce que l'inventaire permet de conclure, par axe"
+            },
+            "findings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "haute": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "moyenne": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "basse": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "constats ouverts par gravité"
+            },
+            "top": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "constats ouverts de gravité haute"
+            },
+            "missing": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "applications à compléter, par information"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "landscape_target.py",
+      "role": "Applique à l'existant les changements de la cible palier par palier (fonctions, flux et données d'une application retirée passent à sa remplaçante), refuse un flux perdu ou un remplaçant qui arrive trop tard, refait le diagnostic à chaque palier, compare à l'existant, contrôle les règles d'urbanisme et écrit le sort de chaque application et les paliers pour la feuille de route.",
+      "usage": "uv run scripts/landscape_target.py CIBLE.json [--out-dir DOSSIER] [--pos POS.json] [--today AAAA-MM-JJ] [--strict] | --schema",
+      "options": {
+        "CIBLE.json": "changements qui mènent à la cible",
+        "--out-dir": "dossier des fichiers produits (défaut : celui du .json)",
+        "--pos": "écrit aussi la description du POS de la transformation (créées, à faire évoluer, à remplacer)",
+        "--today": "date de référence des fins de support (défaut : aujourd'hui)",
+        "--strict": "code 1 si la cible garde un constat ouvert de gravité haute ou enfreint une règle (les fichiers sont écrits quand même)",
+        "--schema": "affiche le schéma JSON de la description sur une ligne, puis s'arrête"
+      },
+      "exit_codes": {
+        "0": "cible écrite (avertissements possibles : choix contraire à l'orientation, inventaire incomplet)",
+        "1": "description invalide, référence inconnue, flux perdu, remplaçant trop tardif : aucun fichier produit ; ou, avec --strict, constat haut ou règle enfreinte"
+      },
+      "input": {
+        "format": "json",
+        "description": "Changements par palier appliqués à la description de l'existant.",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "base"
+          ],
+          "patternProperties": {
+            "^_": {}
+          },
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "base": {
+              "type": "string",
+              "minLength": 1,
+              "description": "description de l'existant (landscape_build.py), relative au fichier"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "step",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "description": "nom des paliers"
+            },
+            "principles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "rule"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "rule": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^URB-0[1-9]$"
+                    },
+                    "description": "constats qui montrent que la règle est enfreinte ; sans eux, contrôle en revue"
+                  }
+                }
+              },
+              "description": "règles d'urbanisme"
+            },
+            "retire": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "app",
+                  "step",
+                  "why",
+                  "effort",
+                  "risk"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "app": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "replaced_by": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application, créée ou existante, qui reprend ses fonctions, ses flux et ses données"
+                  },
+                  "drop_functions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "fonctions abandonnées"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "raison, en une phrase"
+                  },
+                  "effort": {
+                    "enum": [
+                      "S",
+                      "M",
+                      "L",
+                      "XL"
+                    ]
+                  },
+                  "risk": {
+                    "enum": [
+                      "faible",
+                      "moyen",
+                      "eleve"
+                    ]
+                  }
+                }
+              }
+            },
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "app",
+                  "step",
+                  "why",
+                  "effort",
+                  "risk"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "app": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "patternProperties": {
+                      "^_": {}
+                    },
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "identifiant court (APP-01)"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "zone du POS"
+                      },
+                      "quartier": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "ilot": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "enum": [
+                          "pilotage",
+                          "operations",
+                          "support",
+                          "referentiel",
+                          "echanges"
+                        ],
+                        "description": "type de la zone, pour le POS"
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "statut du POS (en place, externe, à remplacer...) ; externe : ni socle ni état technique attendus"
+                      },
+                      "exchange": {
+                        "type": "boolean",
+                        "description": "plateforme d'échange (bus, API management, EAI) : seule valeur permise dans via"
+                      },
+                      "owner": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "responsable métier"
+                      },
+                      "criticality": {
+                        "enum": [
+                          "haute",
+                          "moyenne",
+                          "basse"
+                        ]
+                      },
+                      "technology": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "end_of_support": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "fin de support du socle"
+                      },
+                      "users": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "annual_cost": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "coût annuel en euros"
+                      },
+                      "functions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "fonctions assurées (functions)"
+                      },
+                      "business_fit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "description": "réponse au besoin métier, 4 : très bonne"
+                      },
+                      "technical_fit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "description": "état technique, 4 : très bon"
+                      },
+                      "no_flow": {
+                        "type": "boolean",
+                        "description": "confirmée sans aucun flux"
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "raison, en une phrase"
+                  },
+                  "effort": {
+                    "enum": [
+                      "S",
+                      "M",
+                      "L",
+                      "XL"
+                    ]
+                  },
+                  "risk": {
+                    "enum": [
+                      "faible",
+                      "moyen",
+                      "eleve"
+                    ]
+                  }
+                }
+              },
+              "description": "applications créées"
+            },
+            "change": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "app",
+                  "step",
+                  "why",
+                  "effort",
+                  "risk"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "app": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "set": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [],
+                    "patternProperties": {
+                      "^_": {}
+                    },
+                    "properties": {
+                      "zone": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "zone du POS"
+                      },
+                      "quartier": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "ilot": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "kind": {
+                        "enum": [
+                          "pilotage",
+                          "operations",
+                          "support",
+                          "referentiel",
+                          "echanges"
+                        ],
+                        "description": "type de la zone, pour le POS"
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "statut du POS (en place, externe, à remplacer...) ; externe : ni socle ni état technique attendus"
+                      },
+                      "exchange": {
+                        "type": "boolean",
+                        "description": "plateforme d'échange (bus, API management, EAI) : seule valeur permise dans via"
+                      },
+                      "owner": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "responsable métier"
+                      },
+                      "criticality": {
+                        "enum": [
+                          "haute",
+                          "moyenne",
+                          "basse"
+                        ]
+                      },
+                      "technology": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "end_of_support": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "fin de support du socle"
+                      },
+                      "users": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "annual_cost": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "coût annuel en euros"
+                      },
+                      "functions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "fonctions assurées (functions)"
+                      },
+                      "business_fit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "description": "réponse au besoin métier, 4 : très bonne"
+                      },
+                      "technical_fit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4,
+                        "description": "état technique, 4 : très bon"
+                      },
+                      "no_flow": {
+                        "type": "boolean",
+                        "description": "confirmée sans aucun flux"
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "champs qui changent (functions remplace la liste)"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "raison, en une phrase"
+                  },
+                  "effort": {
+                    "enum": [
+                      "S",
+                      "M",
+                      "L",
+                      "XL"
+                    ]
+                  },
+                  "risk": {
+                    "enum": [
+                      "faible",
+                      "moyen",
+                      "eleve"
+                    ]
+                  }
+                }
+              }
+            },
+            "functions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "objectives": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "objectifs stratégiques qu'elle sert : non couverte, elle est de gravité haute"
+                  }
+                }
+              },
+              "description": "fonctions nouvelles"
+            },
+            "data_add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "master": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui fait foi ; absente : à désigner"
+                  },
+                  "writers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "applications qui la modifient"
+                  }
+                }
+              },
+              "description": "données de référence nouvelles"
+            },
+            "masters": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "data",
+                  "app"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "app": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui fait foi ; elle devient la seule à modifier la donnée"
+                  },
+                  "writers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "autres applications qui la modifient encore"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier (défaut : le dernier)"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "source de vérité désignée"
+            },
+            "flows_add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "from",
+                  "to"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "F-01"
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui envoie"
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "application qui reçoit"
+                  },
+                  "data": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "données transportées (data)"
+                  },
+                  "mode": {
+                    "enum": [
+                      "api",
+                      "messages",
+                      "fichier",
+                      "base-partagee",
+                      "manuel"
+                    ]
+                  },
+                  "via": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "plateforme d'échange traversée"
+                  },
+                  "frequency": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier (défaut : le dernier)"
+                  }
+                }
+              }
+            },
+            "flows_remove": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "flows"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "flows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "flux supprimés"
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier (défaut : le dernier)"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "flows_change": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "flows"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "flows": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "inter-zones"
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    ],
+                    "description": "identifiants, ou inter-zones : tous les flux directs entre zones"
+                  },
+                  "via": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "mode": {
+                    "enum": [
+                      "api",
+                      "messages",
+                      "fichier",
+                      "base-partagee",
+                      "manuel"
+                    ]
+                  },
+                  "step": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "palier (défaut : le dernier)"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "accepted": {
+              "type": "array",
+              "description": "constats acceptés par l'utilisateur",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule",
+                  "on",
+                  "why"
+                ],
+                "patternProperties": {
+                  "^_": {}
+                },
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "pattern": "^URB-0[1-9]$"
+                  },
+                  "on": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "élément du constat (id, ou SI pour URB-08)"
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema"
+        }
+      },
+      "report": {
+        "format": "json",
+        "description": "Sort des applications, état à chaque palier, constats réglés, restants et nouveaux, règles enfreintes.",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "outputs",
+            "errors",
+            "warnings"
+          ],
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "errors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fates": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "conserver": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "evoluer": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "remplacer": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "retirer": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "creer": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "description": "applications par sort"
+            },
+            "steps": {
+              "type": "array",
+              "description": "état du SI à la fin de chaque palier (0 : existant)",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "step",
+                  "applications",
+                  "open",
+                  "high",
+                  "annual_cost",
+                  "costed"
+                ],
+                "properties": {
+                  "step": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "applications": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "open": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "high": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "annual_cost": {
+                    "type": "number"
+                  },
+                  "costed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "applications dont le coût est connu"
+                  }
+                }
+              }
+            },
+            "findings": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resolved": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "remaining": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "new": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "broken_rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "règles d'urbanisme enfreintes"
+            },
+            "high": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "constats ouverts de gravité haute dans la cible"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "requires": [
+    {
+      "skill": "urbanization-map",
+      "script": "lib/inventory.py",
+      "why": "lecture de l'inventaire (CSV, note Markdown, POS) avec --draft"
+    }
+  ],
+  "handoffs": [
+    {
+      "to": "urbanization-map",
+      "kind": "skill",
+      "when": "dessiner le POS écrit par --pos (existant ou transformation)"
+    },
+    {
+      "to": "transition-roadmap",
+      "kind": "skill",
+      "when": "dater les paliers de <cible>.waves.json (waves) et ajouter les chantiers transverses"
+    },
+    {
+      "to": "component-lifecycle",
+      "kind": "skill",
+      "when": "les fins de support manquent alors que les composants et leurs versions sont connus"
+    },
+    {
+      "to": "migration-assessment",
+      "kind": "skill",
+      "when": "la cible change l'hébergement des applications : stratégie 6R et vagues"
+    },
+    {
+      "to": "domain-design",
+      "kind": "skill",
+      "when": "une application à refondre doit être découpée en domaines"
+    },
+    {
+      "to": "utilisateur",
+      "kind": "utilisateur",
+      "when": "compléter l'inventaire d'un axe non concluant ; valider les retraits, les sources de vérité et les constats acceptés"
+    }
+  ]
+}
