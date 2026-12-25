@@ -1,5 +1,94 @@
 # Journal des versions
 
+## [3.11.0](https://github.com/RenaudVanhille/myskills/compare/v3.10.0...v3.11.0) (2026-12-25)
+
+
+### Ajouts
+
+* **access-matrix:** matrice des droits et tests d'accès ([#272](https://github.com/RenaudVanhille/myskills/issues/272)) ([ca97338](https://github.com/RenaudVanhille/myskills/commit/ca97338cc753d39e7d4240fee0af04f8baef4779))
+* **accessibility-audit:** audit RGAA 4.1.2 et déclaration d'accessibilité ([#267](https://github.com/RenaudVanhille/myskills/issues/267)) ([0defca2](https://github.com/RenaudVanhille/myskills/commit/0defca2b0f70f95f06a937ba045014b8e08bc9a6))
+* **ai-solution:** étudier l'IA avant les options, avec déploiements du modèle et coûts de run ([#298](https://github.com/RenaudVanhille/myskills/issues/298)) ([66b006a](https://github.com/RenaudVanhille/myskills/commit/66b006ac3bff6a2b0cd13dea73a567e3a169c379))
+* **ai-solution:** solution à base d'IA, évaluation, garde-fous et coût ([#286](https://github.com/RenaudVanhille/myskills/issues/286)) ([0a238b6](https://github.com/RenaudVanhille/myskills/commit/0a238b6a5d24e4c182d672182ffde41a80947214))
+* **component-lifecycle:** obsolescence, vulnérabilités et SBOM des composants ([#278](https://github.com/RenaudVanhille/myskills/issues/278)) ([218165a](https://github.com/RenaudVanhille/myskills/commit/218165aadc19d74b38d35c7744b70adee02c31d7))
+* **data-migration:** plan de reprise des données et bascule ([#270](https://github.com/RenaudVanhille/myskills/issues/270)) ([d868946](https://github.com/RenaudVanhille/myskills/commit/d868946fdf1ed9a6262a12a7f80d8a35b07ce5e7))
+* **decision-log:** choisir les étapes facultatives de l'avant-vente en une seule question ([#295](https://github.com/RenaudVanhille/myskills/issues/295)) ([0314f9a](https://github.com/RenaudVanhille/myskills/commit/0314f9ab438719a495ca6aee7a19f536b994d880))
+* **decision-log:** corriger les dépendances des étapes et proposer le progiciel en cadrage ([#289](https://github.com/RenaudVanhille/myskills/issues/289)) ([cef91e2](https://github.com/RenaudVanhille/myskills/commit/cef91e290434573838590726a604887b1fddc94d))
+* **decision-log:** étapes facultatives des nouveaux skills dans les workflows ([#280](https://github.com/RenaudVanhille/myskills/issues/280)) ([4a41ada](https://github.com/RenaudVanhille/myskills/commit/4a41ada2c6652e33c3d5fb74fd0d6b2d9bb0272a))
+* **decision-log:** questions au client plus tôt, exploitation chiffrée, soutenance après contrôle ([#294](https://github.com/RenaudVanhille/myskills/issues/294)) ([b49f016](https://github.com/RenaudVanhille/myskills/commit/b49f016cf6ab73a0f7495b38c7ae99652da7cd8e))
+* **decision-log:** risques, écoconception, jury blanc, contrôle de l'offre et DORA/NIS2 en étapes ([#269](https://github.com/RenaudVanhille/myskills/issues/269)) ([6877b60](https://github.com/RenaudVanhille/myskills/commit/6877b60ee5e7aee907657b0e0d39d2c363832b22))
+* **decision-log:** soutenance rangée par critère de notation et note de synthèse de l'offre ([#259](https://github.com/RenaudVanhille/myskills/issues/259)) ([b690a2b](https://github.com/RenaudVanhille/myskills/commit/b690a2bf5c6cb92683a1a86459e93602f76776ef))
+* **decision-log:** workflow d'urbanisation du SI, de l'inventaire au schéma directeur ([#335](https://github.com/RenaudVanhille/myskills/issues/335)) ([6410c00](https://github.com/RenaudVanhille/myskills/commit/6410c00b22a19251dbf958b2da55aa0deb4c4b37))
+* **drawio-diagram:** schémas placés par le script, plus sur une seule ligne ([#282](https://github.com/RenaudVanhille/myskills/issues/282)) ([33731ff](https://github.com/RenaudVanhille/myskills/commit/33731ff7dd84ee9d3ccf987c6f7d9378b25559a2))
+* **ecodesign-review:** écoconception RGESN 2024 et empreinte carbone des options ([#263](https://github.com/RenaudVanhille/myskills/issues/263)) ([83951db](https://github.com/RenaudVanhille/myskills/commit/83951dbbd27f0ce5127b903a318a1b9f36567f0b))
+* **landscape-diagnosis:** diagnostic d'urbanisation du SI et cible par paliers ([#334](https://github.com/RenaudVanhille/myskills/issues/334)) ([13b3dd2](https://github.com/RenaudVanhille/myskills/commit/13b3dd2fb0d68180671890460fc6e816468e375d))
+* **operations-dossier:** plan de réversibilité ([#285](https://github.com/RenaudVanhille/myskills/issues/285)) ([92625f7](https://github.com/RenaudVanhille/myskills/commit/92625f7ea457c6f1b7707a59c6f1a2c5f1db1342))
+* **regulatory-compliance:** conformité DORA et NIS2 d'une solution ([#265](https://github.com/RenaudVanhille/myskills/issues/265)) ([a091156](https://github.com/RenaudVanhille/myskills/commit/a091156463d7f1db89fb1bde91ca59607db86c19))
+* **regulatory-compliance:** Data Act, CRA, accessibilité et PCI DSS ([#273](https://github.com/RenaudVanhille/myskills/issues/273)) ([0545150](https://github.com/RenaudVanhille/myskills/commit/0545150ba96516731938bda17ac87ef2cf100b18))
+* **remote-mission:** bouton Prévenir l'agent, sans phrase à copier ([#326](https://github.com/RenaudVanhille/myskills/issues/326)) ([e4db671](https://github.com/RenaudVanhille/myskills/commit/e4db671b9e6f5a44d413456c79d3f893ae14c788))
+* **remote-mission:** commentaires des relecteurs transmis par le propriétaire ([#310](https://github.com/RenaudVanhille/myskills/issues/310)) ([721f93f](https://github.com/RenaudVanhille/myskills/commit/721f93fa0c505eb7739a73e88e81ba82d8faeffb))
+* **remote-mission:** deuxième exemplaire du hub qui prend le relais ([#314](https://github.com/RenaudVanhille/myskills/issues/314)) ([d96c5af](https://github.com/RenaudVanhille/myskills/commit/d96c5afa08b1b812fb192c4950dade4c7a509173))
+* **remote-mission:** documents joints dès la création d'une mission ([#306](https://github.com/RenaudVanhille/myskills/issues/306)) ([ed406aa](https://github.com/RenaudVanhille/myskills/commit/ed406aafebfb3cb33e036224392969beb526d24d))
+* **remote-mission:** enregistrer une mission éphémère dans GitLab ([#304](https://github.com/RenaudVanhille/myskills/issues/304)) ([89dc7c4](https://github.com/RenaudVanhille/myskills/commit/89dc7c46a6666770789aa8246b0ffa38bf5695b3))
+* **remote-mission:** lancer une évolution ou une restitution depuis le hub ([#309](https://github.com/RenaudVanhille/myskills/issues/309)) ([2a9a768](https://github.com/RenaudVanhille/myskills/commit/2a9a768a2ff47d6774605a182fa97721818cbe62))
+* **remote-mission:** liens autour d'une note et carte Obsidian dessinés ([#330](https://github.com/RenaudVanhille/myskills/issues/330)) ([3906b20](https://github.com/RenaudVanhille/myskills/commit/3906b20a125e855e61024b314cd53622daa79ac4))
+* **remote-mission:** mesures, alertes et sauvegarde du hub ([#315](https://github.com/RenaudVanhille/myskills/issues/315)) ([c7005b4](https://github.com/RenaudVanhille/myskills/commit/c7005b4e2720ab093009fb1a690bd56543482235))
+* **remote-mission:** mission éphémère sans projet GitLab ([#301](https://github.com/RenaudVanhille/myskills/issues/301)) ([226b95b](https://github.com/RenaudVanhille/myskills/commit/226b95bd1f81767cfa449e456392d28451097b84))
+* **remote-mission:** notes de la mission par type et recherche dans leur texte ([#329](https://github.com/RenaudVanhille/myskills/issues/329)) ([7813fd3](https://github.com/RenaudVanhille/myskills/commit/7813fd334c50bbec51e4bf81dbadc2d28d396685))
+* **remote-mission:** page d'administration du hub ([#311](https://github.com/RenaudVanhille/myskills/issues/311)) ([8bb9cff](https://github.com/RenaudVanhille/myskills/commit/8bb9cffee45d29556758ca5a88e772c706620463))
+* **remote-mission:** passer la main à un collègue avec un résumé ([#312](https://github.com/RenaudVanhille/myskills/issues/312)) ([b0eabb1](https://github.com/RenaudVanhille/myskills/commit/b0eabb12050aafd9a00a7c9d84d468693252d2df))
+* **remote-mission:** prévenir l'utilisateur quand l'agent a fini ([#307](https://github.com/RenaudVanhille/myskills/issues/307)) ([54f0fd3](https://github.com/RenaudVanhille/myskills/commit/54f0fd3b32ac4eac2fa9d02287a6388f7f29e633))
+* **remote-mission:** recherche web validée par l'utilisateur et bases de composants des sessions ([#292](https://github.com/RenaudVanhille/myskills/issues/292)) ([a327661](https://github.com/RenaudVanhille/myskills/commit/a327661ba11cb1a0335f5718abdf12d934a3b1a7))
+* **remote-mission:** redémarrage du hub sans déconnexion ([#313](https://github.com/RenaudVanhille/myskills/issues/313)) ([0f1d244](https://github.com/RenaudVanhille/myskills/commit/0f1d244b540b7f6f0474eebf327b047eabbc8b2d))
+* **remote-mission:** relire et valider une étape par boutons ([#327](https://github.com/RenaudVanhille/myskills/issues/327)) ([67ba9c4](https://github.com/RenaudVanhille/myskills/commit/67ba9c406bf600169790d06d611087fa6b240bbe))
+* **remote-mission:** session isolée dans sa machine virtuelle ([#318](https://github.com/RenaudVanhille/myskills/issues/318)) ([9e5ca33](https://github.com/RenaudVanhille/myskills/commit/9e5ca33ab070b0f3afa520e7c769ce47cb518012))
+* **remote-mission:** télécharger la conversation avec l'agent ([#308](https://github.com/RenaudVanhille/myskills/issues/308)) ([5e3a06b](https://github.com/RenaudVanhille/myskills/commit/5e3a06bf973b6d5a9562181dccd03b46c2583a46))
+* **remote-mission:** télécharger le projet complet d'une session en zip ([#300](https://github.com/RenaudVanhille/myskills/issues/300)) ([2a7bd17](https://github.com/RenaudVanhille/myskills/commit/2a7bd171ba37d77685ae1571777c2150e8760d9d))
+* **remote-mission:** une seule liste pour ajouter une méthode ([#319](https://github.com/RenaudVanhille/myskills/issues/319)) ([4ca70a5](https://github.com/RenaudVanhille/myskills/commit/4ca70a5e999a4d180e229478758ed49c178a4a07))
+* **remote-mission:** vue graphe des notes de la mission, cliquable ([#332](https://github.com/RenaudVanhille/myskills/issues/332)) ([098b6c8](https://github.com/RenaudVanhille/myskills/commit/098b6c8cf06db0652f4d5066d79fc94e329b355b))
+* restitution fonctionnelle, technique ou commerciale, avec retour sur investissement ([#258](https://github.com/RenaudVanhille/myskills/issues/258)) ([18dda31](https://github.com/RenaudVanhille/myskills/commit/18dda31fa7a82908fcd004f2e7b74cb1d9c5640c))
+* **risk-register:** registre des risques chiffrés et provision pour risques ([#262](https://github.com/RenaudVanhille/myskills/issues/262)) ([f81a12e](https://github.com/RenaudVanhille/myskills/commit/f81a12e65bae710c4a4e260eb11678a678a40cfb))
+* **sector-reference:** référentiel métier par secteur, transport de voyageurs ([#279](https://github.com/RenaudVanhille/myskills/issues/279)) ([7da05ab](https://github.com/RenaudVanhille/myskills/commit/7da05ab4af3119b9bea01b92aa161801df6b89cd))
+* **software-selection:** choix de progiciel face aux exigences ([#271](https://github.com/RenaudVanhille/myskills/issues/271)) ([d39ba6a](https://github.com/RenaudVanhille/myskills/commit/d39ba6a259a2b5b34189c0999bc36b45105896ce))
+* **software-selection:** recherche web de progiciels par un agent isolé ([#277](https://github.com/RenaudVanhille/myskills/issues/277)) ([e2c8cd9](https://github.com/RenaudVanhille/myskills/commit/e2c8cd9d4095f31abfaf4e3d3968bd431e874f28))
+* **software-selection:** sécuriser la fiche et les réponses de l'agent web ([#288](https://github.com/RenaudVanhille/myskills/issues/288)) ([716e168](https://github.com/RenaudVanhille/myskills/commit/716e1687d1d7db4e936c157f901535283360d89f))
+* **solution-estimate:** plusieurs scénarios de solution chiffrés et comparés sur demande ([#281](https://github.com/RenaudVanhille/myskills/issues/281)) ([6053b5b](https://github.com/RenaudVanhille/myskills/commit/6053b5be060625d6a747d6f2c7a7c706022d035b))
+* **tender-evaluator:** agent jury blanc d'une réponse à appel d'offres ([#264](https://github.com/RenaudVanhille/myskills/issues/264)) ([9e2de00](https://github.com/RenaudVanhille/myskills/commit/9e2de00d8eeefbe11bedbfcc2af9410105382170))
+* **tender-response:** contrôle de l'offre avant envoi ([#261](https://github.com/RenaudVanhille/myskills/issues/261)) ([79afdbd](https://github.com/RenaudVanhille/myskills/commit/79afdbd7713f668640da3f58f4ec8ea406cd1893))
+* **transition-roadmap:** conduite du changement ([#275](https://github.com/RenaudVanhille/myskills/issues/275)) ([0c481aa](https://github.com/RenaudVanhille/myskills/commit/0c481aa7e57b267ea413f506b141e6e65eaa4fbe))
+
+
+### Corrections
+
+* descriptions vides refusées et schémas anyOf validés en entier ([#254](https://github.com/RenaudVanhille/myskills/issues/254)) ([533fb9b](https://github.com/RenaudVanhille/myskills/commit/533fb9b1195cb94d53ccc263c35efd34469f055b))
+* **diagram-export:** export draw.io relancé quand sa capture échoue ([#283](https://github.com/RenaudVanhille/myskills/issues/283)) ([1a900ab](https://github.com/RenaudVanhille/myskills/commit/1a900abb1ee212e9bb4b9fde38378bad35fc0570))
+* **diagram-export:** schémas Mermaid larges exportés à leur taille réelle ([#320](https://github.com/RenaudVanhille/myskills/issues/320)) ([962314e](https://github.com/RenaudVanhille/myskills/commit/962314e2f8283e5da59abb8e7195e5fa0b9bafed))
+* faux liens cassés du mémoire et date de démarrage prise pour date cible d'une phase ([#260](https://github.com/RenaudVanhille/myskills/issues/260)) ([f7f5874](https://github.com/RenaudVanhille/myskills/commit/f7f5874cc8c4c3efce6a5727d2341d0bf89da881))
+* **remote-mission:** demandes rapprochées à la porte traitées au lieu d'être refusées ([#337](https://github.com/RenaudVanhille/myskills/issues/337)) ([c623654](https://github.com/RenaudVanhille/myskills/commit/c623654e6149f9ad6ea929a83ec86a293dd7a7f8))
+* **remote-mission:** filtres de Nouvelle mission lisibles en thème sombre ([#325](https://github.com/RenaudVanhille/myskills/issues/325)) ([78b11ac](https://github.com/RenaudVanhille/myskills/commit/78b11aced9fb73855433a02e192233166bbc8033))
+* **remote-mission:** liens [[...]] résolus dans les propriétés et les tableaux des notes ([#331](https://github.com/RenaudVanhille/myskills/issues/331)) ([9613893](https://github.com/RenaudVanhille/myskills/commit/9613893220805ae0e1dd979d3c7cff68f2e4974a))
+* **remote-mission:** motif d'un dépôt refusé toujours reçu ([#284](https://github.com/RenaudVanhille/myskills/issues/284)) ([ca46180](https://github.com/RenaudVanhille/myskills/commit/ca46180d355235b79dd9a8111a0dd33f23f27b91))
+* **remote-mission:** pages de session fermées dès la déconnexion ([#316](https://github.com/RenaudVanhille/myskills/issues/316)) ([a58c700](https://github.com/RenaudVanhille/myskills/commit/a58c700b00a8a40d09d39f6ebaac1ac3bfe503b7))
+* **remote-mission:** sessions qui ne se coupent plus et suivent les mises à jour du hub ([#303](https://github.com/RenaudVanhille/myskills/issues/303)) ([0f53f8f](https://github.com/RenaudVanhille/myskills/commit/0f53f8fa440f4686e0e24c63cf5eec1bcc3ff60d))
+* **tender-response:** lire le journal depuis donnees/ et signaler un document reçu en cours de route ([#293](https://github.com/RenaudVanhille/myskills/issues/293)) ([6f37582](https://github.com/RenaudVanhille/myskills/commit/6f375823096a407e48e700c15ad38f9bb9f3c929))
+* **tender-response:** refuser une mention interne dans l'offre et réparer les liens de la soutenance ([#297](https://github.com/RenaudVanhille/myskills/issues/297)) ([989e26d](https://github.com/RenaudVanhille/myskills/commit/989e26d23e6c6d8dde74253704a36e597458a5f0))
+
+
+### Coût et performances
+
+* consignes de decision-log et des agents allégées vers references/ ([#255](https://github.com/RenaudVanhille/myskills/issues/255)) ([7c29a6d](https://github.com/RenaudVanhille/myskills/commit/7c29a6d7ff2dc2bad60107d6e5059e653ed20309))
+
+
+### Documentation
+
+* **remote-mission:** documentation, schémas et captures remis à jour ([#321](https://github.com/RenaudVanhille/myskills/issues/321)) ([bf8590b](https://github.com/RenaudVanhille/myskills/commit/bf8590be2f7f1003a0228260ce6cc1faec987795))
+
+
+### Remaniements
+
+* **remote-mission:** démarrage de la porte découpé en étapes ([#324](https://github.com/RenaudVanhille/myskills/issues/324)) ([67fe5d9](https://github.com/RenaudVanhille/myskills/commit/67fe5d914c1073163bc9170d885e65f763730b48))
+* **remote-mission:** pages du hub rangées par sujet ([#323](https://github.com/RenaudVanhille/myskills/issues/323)) ([db5f6e6](https://github.com/RenaudVanhille/myskills/commit/db5f6e6964323696c8cb65b789807fe59f4dbecc))
+* **remote-mission:** table des adresses du hub et répétitions retirées ([#322](https://github.com/RenaudVanhille/myskills/issues/322)) ([0d4857f](https://github.com/RenaudVanhille/myskills/commit/0d4857f96303febb701c5a4bd081d2773f124a20))
+
 ## [3.10.0](https://github.com/RenaudVanhille/myskills/compare/v3.9.0...v3.10.0) (2026-12-17)
 
 
