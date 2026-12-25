@@ -344,10 +344,10 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 ### 17. Revue d'architecture
 
-- **Entrées** : `donnees/options.json`, `donnees/exigences.json`, `donnees/decision.json`, `adr-architecture.md`, `schemas/option-*.cloud.json`
+- **Entrées** : `donnees/options.json`, `donnees/exigences.json`, `donnees/decision.json`, `adr-architecture.md`, `schemas/option-*.cloud.json`, `donnees/domaines.json`
 - **Livrables** : `donnees/revue.json`, `revue.md`
 - **Livrables possibles** : `schemas/option-*.threats.md`
-- **Contrôle** : architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (avis calculé ; constat de gravité haute traité ou accepté avec la raison de l'utilisateur)
+- **Contrôle** : architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (avis calculé ; constat de gravité haute traité ou accepté avec la raison de l'utilisateur ; avec donnees/domaines.json, donnees/revue.json porte domains et les règles DOM- contrôlent le découpage)
 - **Contrôle** : si l'option retenue est cloud et que l'utilisateur veut les menaces : threat-model : stride.py schemas/option-<id>.cloud.json, avec --vault <vault> --folder <dossier> --option <id> si le workflow a un vault
 - **En mode hypothèses** : faite (l'option retenue sans l'utilisateur gagne à être relue (risques, compromis) avant l'offre)
 

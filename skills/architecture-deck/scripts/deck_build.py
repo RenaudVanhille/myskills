@@ -22,7 +22,9 @@ Avec --readout synthese.json (readout.py, skill architecture-dossier), le suppor
 le public de la synthèse : en bref, proposition de valeur (commercial), décisions attendues, besoin,
 solution, bénéfices, coût (par parcours, coût complet et retour sur investissement repris de readout.py),
 risques, schémas du public visé, suite ; le deck d'options passe en annexe (entier pour un public
-technique, options et décision seulement sinon).
+technique, options et décision seulement sinon). Un dossier sans options.json (migration, urbanisation,
+conformité, rétro-documentation) se restitue de même : pas de deck d'options, et pour un public technique
+les PNG de ses schémas en annexe.
 
     uv run scripts/deck_build.py DOSSIER [--out presentation.md]
                                  [--readout synthese.json [--journeys P.json] [--totals T.json] [--scenario ID]]
@@ -212,6 +214,17 @@ def annex(technical: str, keep: tuple[str, ...] | None, part: str) -> tuple[list
         rest = "\n".join(x for x in rest.split("\n") if not x.startswith("<!-- part:"))
         lines += [f"## {head}"] + ([f"<!-- part: {part} -->"] if index == 0 else []) + [rest.rstrip(), ""]
     return lines, len(kept)
+
+
+def folder_pictures(folder: Path, out: Path) -> tuple[list[str], int]:
+    """Annexe d'un dossier sans options comparées : ses schémas exportés (cible, POS...), quatre au plus."""
+    lines: list[str] = []
+    pictures = sorted(p for p in folder.glob("schemas/*.png") if p.is_file())[:4]
+    for index, picture in enumerate(pictures):
+        rel = Path(os.path.relpath(picture, out.parent)).as_posix()
+        lines += section(f"Schéma du dossier : {picture.stem.removesuffix('.drawio').replace('-', ' ')}", "image",
+                         [f"![{picture.stem}]({rel})"], part="Annexe : les schémas du dossier" if index == 0 else None)
+    return lines, len(pictures)
 
 
 def readout_deck(readout, spec: dict, journeys: dict | None, totals: dict | None, scenario: str | None,
@@ -414,6 +427,30 @@ def main() -> int:
         return code
 
     source = data_file(args.folder, "options.json")
+    # Dossier sans options comparées (migration, urbanisation...) : le support tient à la seule synthèse.
+    if not source.is_file() and not args.tender and pick(args.readout):
+        args.readout, out = pick(args.readout), args.out or args.folder / "presentation.md"
+        found = load_readout(args, report["errors"], report["warnings"])
+        if found is None:
+            return done(1)
+        readout, synthese, journeys, totals = found
+        home = args.readout.resolve().parent
+        home = home.parent if home.name == "donnees" else home
+        text, report["sections"], report["images"], report["angle"] = readout_deck(
+            readout, synthese, journeys, totals, args.scenario, home, out.resolve(), "")
+        if report["angle"] == "technique":
+            extra, count = folder_pictures(args.folder.resolve(), out.resolve())
+            text = "\n".join([text.rstrip(), ""] + extra).rstrip() + "\n"
+            report["sections"] += count
+            report["images"] += count
+        report["warnings"].append("dossier sans options.json : support sans annexe des options")
+        if not report["images"]:
+            report["warnings"].append("aucun schéma de la restitution dans le support (schemas/**/*.png)")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with open(out, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        report["output"] = str(out)
+        return done(0)
     try:
         spec = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:

@@ -22,7 +22,7 @@ Assemble la présentation d'un dossier d'architecture (besoin, exigences, option
 
 ### `deck_build.py`
 
-Assemble la présentation du dossier à partir des étapes validées, sans rien demander au modèle : options.json (validé contre le schéma d'options_build.py), le catalogue d'exigences et son glossaire, decision.json, les PNG des schémas déjà exportés. Mêmes scores et contrôles qu'options_build.py ; une diapositive par information (chiffres clés, exigences indispensables, glossaire, notes par critère en graphique, scores, écarts, comparaison, un schéma par option, décision, couverture par l'option retenue, questions ouvertes), le détail dans les notes de l'orateur. Avec --readout synthese.json, le support d'une restitution suit le public de la synthèse : en bref, proposition de valeur, décisions attendues, besoin, solution, bénéfices, schémas du public, coût par parcours, coût complet et retour sur investissement, risques et parades, suite ; le deck d'options passe en annexe (entier pour un public technique, options et décision sinon). Avec --tender ao.json, c'est le support de soutenance : critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère noté tirée de memoire/&lt;thème&gt;.md (critère sans section signalé), la note de l'offre en tête avec --readout, la solution (options, schéma, décision, couverture) en annexe.
+Assemble la présentation du dossier à partir des étapes validées, sans rien demander au modèle : options.json (validé contre le schéma d'options_build.py), le catalogue d'exigences et son glossaire, decision.json, les PNG des schémas déjà exportés. Mêmes scores et contrôles qu'options_build.py ; une diapositive par information (chiffres clés, exigences indispensables, glossaire, notes par critère en graphique, scores, écarts, comparaison, un schéma par option, décision, couverture par l'option retenue, questions ouvertes), le détail dans les notes de l'orateur. Avec --readout synthese.json, le support d'une restitution suit le public de la synthèse : en bref, proposition de valeur, décisions attendues, besoin, solution, bénéfices, schémas du public, coût par parcours, coût complet et retour sur investissement, risques et parades, suite ; le deck d'options passe en annexe (entier pour un public technique, options et décision sinon) ; un dossier sans options.json (migration, urbanisation...) se restitue sans cette annexe, ses propres schémas en annexe pour un public technique. Avec --tender ao.json, c'est le support de soutenance : critères de notation dans l'ordre du règlement avec leur poids, une diapositive par critère noté tirée de memoire/&lt;thème&gt;.md (critère sans section signalé), la note de l'offre en tête avec --readout, la solution (options, schéma, décision, couverture) en annexe.
 
 ```text
 uv run scripts/deck_build.py DOSSIER [--out presentation.md] [--readout synthese.json [--journeys chiffrage.parcours.json] [--totals chiffrage.totaux.json] [--scenario ID]] [--tender ao.json]
@@ -30,7 +30,7 @@ uv run scripts/deck_build.py DOSSIER [--out presentation.md] [--readout synthese
 
 | Option | Effet |
 | --- | --- |
-| `DOSSIER` | dossier du workflow : options.json, son catalogue d'exigences, decision.json s'il existe, schemas/*.png |
+| `DOSSIER` | dossier du workflow : options.json (facultatif avec --readout), son catalogue d'exigences, decision.json s'il existe, schemas/*.png |
 | `--out` | Markdown à écrire (défaut : DOSSIER/presentation.md) |
 | `--readout` | synthese.json de readout.py : support de restitution pour son public (angle fonctionnel, commercial ou technique), deck d'options en annexe ; un motif sans fichier est ignoré |
 | `--journeys` | avec --readout : &lt;nom&gt;.parcours.json du chiffrage, coût par parcours ; un motif sans fichier est ignoré |
@@ -55,6 +55,7 @@ Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui su
 
 - **soutenance-criteres** : Support de soutenance d'une avant-vente : note de l'offre (readout.py, angle commercial, coût complet repris du chiffrage) en tête, critères de notation du dépouillement avec leur poids, une diapositive par critère noté tirée de memoire/ (critère sans section signalé), solution en annexe ; sans note de l'offre (motif sans fichier), le support commence aux critères ; liens d'une section recalés sur le support, planning repris à défaut de méthodologie.
 - **presentation** : Présentation assemblée depuis les fichiers validés du workflow, puis demande préparée pour l'agent externe concepteur-deck (doublure).
+- **restitution-sans-options** : Restitution d'un dossier sans options comparées (migration, urbanisation) : support tiré de la seule synthèse, sans annexe des options, les schémas du dossier en annexe pour un public technique, gabarit technique rempli par migration.md ; sans synthèse, options.json reste obligatoire.
 
 ## Fichiers
 

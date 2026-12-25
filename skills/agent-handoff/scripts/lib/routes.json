@@ -318,7 +318,7 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Restitution d'une architecture retenue au comité ou aux décideurs",
-   "description": "Workflow de restitution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier d'architecture aux étapes validées (architecture, cadrage, avant-vente, migration), sous l'angle du public (fonctionnel pour un client, un PO ou un BA ; technique pour un comité d'architecture ; décideur ou acheteur, avec proposition de valeur, coût complet et retour sur investissement) : synthèse d'une page mise en page par script (décisions attendues, besoin, solution, bénéfices reliés aux exigences, coût par parcours, trois risques, suite), schémas métier (vue d'ensemble, processus) avec les vues techniques en annexe, coût par parcours et découpage en lots en option, glossaire automatique et contrôle de lisibilité (phrases longues, sigles sans définition, jargon), support de présentation et document assemblé ; une porte de revue par étape.",
+   "description": "Workflow de restitution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier d'architecture aux étapes validées (architecture, cadrage, avant-vente, migration, urbanisation, conformité, rétro-documentation), sous l'angle du public (fonctionnel pour un client, un PO ou un BA ; technique pour un comité d'architecture ; décideur ou acheteur, avec proposition de valeur, coût complet et retour sur investissement) : synthèse d'une page mise en page par script (décisions attendues, besoin, solution, bénéfices reliés aux exigences, coût par parcours, trois risques, suite), schémas métier (vue d'ensemble, processus) avec les vues techniques en annexe, coût par parcours et découpage en lots en option, glossaire automatique et contrôle de lisibilité (phrases longues, sigles sans définition, jargon), support de présentation et document assemblé ; une porte de revue par étape.",
    "stages": [
     "messages",
     "parcours (facultative)",
@@ -334,7 +334,11 @@
     "../chiffrage.md",
     "../revue.md",
     "../donnees/*.parcours.json",
-    "../donnees/*.totaux.json"
+    "../donnees/*.totaux.json",
+    "../migration.md",
+    "../cible.md",
+    "../feuille-de-route.md",
+    "../synthese.md"
    ],
    "match": "Décision attendue et messages architecture-dossier diagram-brief Vue par parcours utilisateur solution-estimate Schémas pour le public visé Support de présentation architecture-deck Document de restitution architecture-dossier comité de direction décideurs présentation public non technique option retenue client PO BA lisible métier retour sur investissement ROI coût complet restitution technique restitution fonctionnelle proposition de valeur"
   },

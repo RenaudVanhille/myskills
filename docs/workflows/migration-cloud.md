@@ -48,6 +48,7 @@ flowchart LR
   s_evaluation --> s_feuille_de_route
   s_cible --> s_chiffrage
   s_reprise --> s_chiffrage
+  s_exploitation --> s_chiffrage
   s_chiffrage --> s_dossier
   s_feuille_de_route --> s_dossier
   s_exploitation --> s_dossier
@@ -79,7 +80,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 4. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 3 |
 | 5. Dossier d'exploitation (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 3 |
 | 6. Feuille de route de transition | Solutioning | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 2 |
-| 7. Chiffrage de la migration (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 3, 4 |
+| 7. Chiffrage de la migration (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 3, 4, 5 |
 | 8. Dossier de migration (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-migration.md` | 7, 6, 5, 4 |
 
 ### 1. Catalogue des exigences
@@ -140,13 +141,13 @@ Reprendre les vagues (waves.file : donnees/migration.waves.json) et ajouter les 
 
 ### 7. Chiffrage de la migration
 
-- **Entrées** : `donnees/migration.json`, `schemas/cible.json`, `donnees/exigences.json`, `donnees/reprise.json`
+- **Entrées** : `donnees/migration.json`, `schemas/cible.json`, `donnees/exigences.json`, `donnees/reprise.json`, `donnees/exploitation.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
 - **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`
 - **Contrôle** : cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault
 
-Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json, le périmètre se décrit dans scope : un composant par application migrée. Un lot par vague ; les efforts S à XL de donnees/migration.json servent de base aux estimations à trois points.
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json, le périmètre se décrit dans scope : un composant par application migrée. Un lot par vague ; les efforts S à XL de donnees/migration.json servent de base aux estimations à trois points. Exploitation, si l'étape est faite : astreinte, support et supervision de donnees/exploitation.json ont leurs postes de run, sans les compter deux fois ; estimate_build.py avertit d'une astreinte promise sans ligne.
 
 ### 8. Dossier de migration
 
