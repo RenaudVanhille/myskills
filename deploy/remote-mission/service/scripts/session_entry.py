@@ -450,7 +450,7 @@ class Gate(BaseHTTPRequestHandler):
 
     def project(self) -> None:
         """Archive zip de tous les fichiers de la mission : travail en cours enregistré, puis archive envoyée en flux."""
-        if not self.zipping.acquire(blocking=False):
+        if not self.zipping.acquire(timeout=2):  # l'archive d'avant, déjà reçue, finit d'être rangée
             return self.json(409, {"error": "un téléchargement du projet est déjà en cours : réessayez quand il sera fini"})
         try:
             with tempfile.TemporaryDirectory(prefix="myskills-projet-") as temp:
@@ -627,6 +627,9 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(202, self.web.status())
         except recherche_web.Refused as error:
             return self.json(error.code, {"error": str(error)})
+        except RuntimeError as error:  # état git de la porte : sans réponse, la page n'aurait qu'une connexion coupée
+            log("recherche_web_echec", erreur=str(error)[:200])
+            return self.json(500, {"error": "recherche non lancée : réessayez dans un instant"})
 
     def mission_name(self) -> str:
         try:

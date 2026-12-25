@@ -94,6 +94,7 @@ class Repo:
         self.author = ("myskills-session", "myskills-session@localhost")
         self.last_error = ""
         self.lock = threading.Lock()  # commits automatiques et demandes du hub
+        self.writing = threading.Lock()  # réglages : git refuse d'écrire sa configuration deux fois en même temps
         self.seen_progress: tuple[str, list] = ("", [])  # (commit, avancement) : relu quand HEAD change
         self.ready = threading.Event()
         self.stage = "copie"  # étape du démarrage montrée pendant l'attente (lib/demarrage.py)
@@ -128,7 +129,8 @@ class Repo:
     def setting(self, name: str, value: str | None = None) -> str:
         """Réglage gardé dans l'état git (volume de la porte) : branche poussée, dernière publication."""
         if value is not None:
-            self.run("config", f"myskills.{name}", value)
+            with self.writing:
+                self.run("config", f"myskills.{name}", value)
             return value
         return self.run("config", "--get", f"myskills.{name}", check=False).stdout.strip()
 

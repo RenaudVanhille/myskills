@@ -7,7 +7,7 @@ communs avec la mission non confirmés refusés ; nombre de recherches borné. M
 d'une recherche suspendue (pause_turn) avec les blocs inchangés, clé ajoutée par la porte, absente de l'agent ;
 réponse neutralisée, écrite pour l'agent et reprise dans la conversation ; réponse inutilisable ou critères changés
 refusés sans rien écrire. Hub : recherche ouverte par l'administrateur et le topic, topic lu. LiteLLM : appel de /v1/messages avec
-la clé de la session. Réponse sans vraie recherche web refusée.
+la clé de la session. Réponse sans vraie recherche web refusée. Réglages git écrits en même temps, ou impossibles à écrire.
 
 Usage : python recherche_web.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -20,6 +20,7 @@ import signal
 import sys
 import threading
 import types
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -33,6 +34,7 @@ sys.path.insert(0, str(SCRIPTS / "lib"))
 import discovery  # noqa: E402
 import llm_relay  # noqa: E402
 import recherche_web  # noqa: E402
+import repo  # noqa: E402
 sys.path.insert(0, str(SCRIPTS))
 import hub_server  # noqa: E402
 
@@ -157,6 +159,11 @@ def check_gate(port: int, mission: Path, calls: Path) -> None:
 
     write()
     shown = ask(port, "GET")[1]
+    lock = gate.OUT / "git-state" / "config.lock"  # réglage git impossible à écrire : un motif, pas une connexion coupée
+    lock.touch()
+    code, state = ask(port, "POST", "?h=" + shown["empreinte"])
+    lock.unlink()
+    expect(f"réglage non écrit : pas de message ({code} {state})", code == 500 and "réessayez" in state.get("error", "") and SEEN == [])
     code, state = ask(port, "POST", "?h=" + shown["empreinte"])
     expect(f"recherche validée refusée ({code} {state})", code == 202)
     state = finished(port)
@@ -226,6 +233,17 @@ def check_hub() -> None:
            and discovery.entry(config, {**project, "topics": []})["web_search"] is False)
 
 
+def check_settings(out: Path) -> None:
+    """Réglages écrits en même temps (démarrage de la conversation, recherche, publication) : aucun refusé ni perdu."""
+    gate.git("init", "--quiet", "--bare", str(out / "reglages.git"))
+    settings = repo.Repo(out, out / "reglages.git", "session/alice")
+    names = [f"essai-{letter}" for letter in "abcdefghijklmnopqrstuvwx"]
+    with ThreadPoolExecutor(8) as pool:
+        failed = [f.exception() for f in [pool.submit(settings.setting, name, "1") for name in names] if f.exception()]
+    expect(f"réglages simultanés refusés ({len(failed)} : {failed[:1]})", not failed)
+    expect("réglage simultané perdu", all(settings.setting(name) == "1" for name in names))
+
+
 def check_litellm(upstream: str) -> None:
     """Fournisseur LiteLLM de la session : même appel, sur /v1/messages ; recherche absente ou en erreur refusée."""
     env = {"LITELLM_BASE_URL": f"{upstream}/v1", "LITELLM_API_KEY": "cle-litellm"}
@@ -258,6 +276,7 @@ def main() -> int:
         return 0
     check_hub()
     out = gate.OUT
+    check_settings(out)
     model = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=model.serve_forever, daemon=True).start()
     check_litellm(f"http://127.0.0.1:{model.server_port}")

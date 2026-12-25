@@ -151,6 +151,9 @@ def check(temp: Path) -> None:
         check_conversation(gate, port, work)
         with gate.zipping:
             expect("deux archives à la fois", call(port)[0] == 409)
+        gate.zipping.acquire()  # archive d'avant déjà reçue, encore en cours de rangement
+        threading.Timer(0.5, gate.zipping.release).start()
+        expect("téléchargement refusé juste après le précédent", call(port)[0] == 200)
         limit, projet.MAX_TOTAL = projet.MAX_TOTAL, 5000
         try:
             read = contents(call(port)[2])
