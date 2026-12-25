@@ -7,6 +7,9 @@
     {"id": "cible", "title": "Cible et sort des applications", "sources": ["cible.md"], "required": true, "help": "landscape-diagnosis : landscape_target.py donnees/cible.json"},
     {"id": "trajectoire", "title": "Trajectoire", "sources": ["feuille-de-route.md"], "required": true, "help": "transition-roadmap : roadmap_build.py donnees/feuille-de-route.json"},
     {"id": "chiffrage", "title": "Chiffrage", "sources": ["chiffrage*.md"]},
+    {"id": "changement", "title": "Conduite du changement", "sources": ["changement.md"],
+     "help": "transition-roadmap : change_build.py changement.json"},
+    {"id": "risques", "title": "Risques", "sources": ["risques.md"], "help": "risk-register : risk_build.py risques.json"},
     {"id": "donnees", "title": "Annexe : données", "kind": "files", "sources": ["donnees/inventaire.csv", "donnees/flux.csv", "donnees/cible.csv", "donnees/feuille-de-route.csv"]},
     {"id": "journal", "title": "Annexe : journal des décisions", "sources": ["journal.md"]}
   ]

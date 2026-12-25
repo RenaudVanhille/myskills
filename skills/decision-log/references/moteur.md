@@ -120,7 +120,7 @@ souvent) : convertir le seul document changé, puis suivre `impacts.redo`.
   dites lesquelles, et continuez dans le sous-dossier. L'original reste la
   référence : s'il change, `status` le signale.
 - Évolution adoptée : `journal.py integrate DOSSIER --from evolution --text
-  "<ses mots>"` reporte exigences, contrat et modèle dans le dossier validé,
+  "<ses mots>"` reporte exigences, contrat, modèle et recette dans le dossier validé,
   seulement à la demande de l'utilisateur. Une exigence nouvelle hors de
   l'option d'origine (`MIS-01` de `mission.py check`) s'accepte en citant
   l'ADR de l'évolution.

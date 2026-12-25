@@ -2,11 +2,11 @@
 
 # Urbanisation d'un SI et schéma directeur
 
-Workflow `urbanisation` : 6 étapes, dont 1 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
+Workflow `urbanisation` : 7 étapes, dont 2 facultatives. Point de départ : documents du projet. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers, au choix le chiffrage, puis le dossier du schéma directeur ; une porte de revue par étape.
+De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers et conduite du changement, au choix le chiffrage et le registre des risques, puis le dossier du schéma directeur ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -36,10 +36,11 @@ flowchart LR
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_chiffrage["Chiffrage"]
     s_chiffrage["5. Chiffrage de la trajectoire<br/><small>solution-estimator</small>"]
+    s_risques["6. Registre des risques et provision<br/><small>solution-estimator</small>"]
   end
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_dossier["6. Dossier du schéma directeur<br/><small>architecture-workflow</small>"]
+    s_dossier["7. Dossier du schéma directeur<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_inventaire --> s_diagnostic
@@ -47,18 +48,21 @@ flowchart LR
   s_cible --> s_trajectoire
   s_cible --> s_chiffrage
   s_trajectoire --> s_chiffrage
+  s_chiffrage --> s_risques
+  s_trajectoire --> s_risques
   s_trajectoire --> s_dossier
   s_chiffrage --> s_dossier
+  s_risques --> s_dossier
   s_inventaire ~~~ s_diagnostic
   s_diagnostic ~~~ s_cible
   s_trajectoire ~~~ s_chiffrage
-  s_chiffrage ~~~ s_dossier
+  s_risques ~~~ s_dossier
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
   class s_inventaire,s_diagnostic,s_cible,s_trajectoire,s_dossier moteur
-  class s_chiffrage agent
-  class s_chiffrage facultative
+  class s_chiffrage,s_risques agent
+  class s_chiffrage,s_risques facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
@@ -72,7 +76,8 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 3. SI cible, règles d'urbanisme et paliers | Solutioning | complexe | `architecture-workflow` | `landscape-diagnosis`, `urbanization-map`, `diagram-export` | `donnees/cible.json`, `cible.md`, `donnees/cible.waves.json`, `schemas/pos-cible.json`, `schemas/pos-cible.drawio`, `schemas/pos-cible*.png` | 2 |
 | 4. Trajectoire et feuille de route | Solutioning | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 3 |
 | 5. Chiffrage de la trajectoire (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate` | `donnees/chiffrage.json`, `chiffrage*.md` | 3, 4 |
-| 6. Dossier du schéma directeur | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `schema-directeur.md` | 4, 5 |
+| 6. Registre des risques et provision (facultative) | Chiffrage | moyen | `solution-estimator` | `risk-register` | `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json` | 5, 4 |
+| 7. Dossier du schéma directeur | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `schema-directeur.md` | 4, 5, 6 |
 
 ### 1. Inventaire et POS de l'existant
 
@@ -108,11 +113,12 @@ Décrire les seuls changements, base si.json : règles d'urbanisme (principles, 
 
 - **Entrées** : `donnees/cible.waves.json`, `cible.md`
 - **Livrables** : `donnees/feuille-de-route.json`, `feuille-de-route.md`
-- **Livrables possibles** : `donnees/feuille-de-route.csv`, `feuille-de-route-*.png`
+- **Livrables possibles** : `donnees/feuille-de-route.csv`, `feuille-de-route-*.png`, `donnees/changement.json`, `changement.md`, `donnees/changement.csv`
 - **Contrôle** : transition-roadmap : roadmap_build.py donnees/feuille-de-route.json (zéro erreur ; chemin critique et échéance)
 - **Contrôle** : si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md
+- **Contrôle** : si le programme change le travail d'utilisateurs : transition-roadmap : change_build.py donnees/changement.json (zéro erreur ; trous CHG-01 à CHG-08)
 
-Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et ajouter les chantiers transverses : gouvernance de l'urbanisme, reprise des données, conduite du changement, décommissionnement après le palier qui remplace, jalons de comité. Échéance : l'horizon du schéma directeur. Chaque durée prise sans source se note au journal comme hypothèse.
+Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et ajouter les chantiers transverses : gouvernance de l'urbanisme, reprise des données, conduite du changement, décommissionnement après le palier qui remplace, jalons de comité. Échéance : l'horizon du schéma directeur. Chaque durée prise sans source se note au journal comme hypothèse. Si un palier change le travail d'utilisateurs, proposer dans la même revue le plan de conduite du changement (donnees/changement.json : publics et effectifs donnés par l'utilisateur, jamais inventés ; dates de mise en service de la feuille de route).
 
 ### 5. Chiffrage de la trajectoire
 
@@ -123,9 +129,19 @@ Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et aj
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json ni catalogue d'exigences, le périmètre se décrit dans scope : un composant par application créée, changée ou retirée. Un lot par application créée, changée ou retirée, groupé par palier ; les efforts S à XL de donnees/cible.json servent de base aux estimations à trois points. À ce stade c'est un ordre de grandeur : le dire.
 
-### 6. Dossier du schéma directeur
+### 6. Registre des risques et provision
 
-- **Entrées** : `si.md`, `cible.md`, `feuille-de-route.md`, `schemas/*.png`, `chiffrage*.md`, `journal.md`
+- **Entrées** : `donnees/si.json`, `donnees/cible.json`, `donnees/feuille-de-route.json`, `donnees/chiffrage.json`, `donnees/chiffrage.totaux.json`
+- **Livrables** : `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json`
+- **Livrables possibles** : `donnees/risques.csv`
+- **Contrôle** : risk-register : risk_build.py donnees/risques.json --totals donnees/chiffrage.totaux.json (si le chiffrage est fait) : zéro erreur ; provision (P80) et percent lus dans le rapport
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le programme est chiffré ou si une application critique change)
+
+Étape facultative, proposée après le chiffrage : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/risques.json tient un risque par cause, tiré des constats du diagnostic (obsolescence, couplage, axes non concluants), des applications critiques remplacées ou retirées, du chemin critique et des hypothèses du chiffrage ; rate est le taux moyen du chiffrage ou celui que l'utilisateur donne. À la revue, présenter les cinq risques les plus exposés et la provision calculée ; si elle diffère de contingency du chiffrage, proposer de la reporter : retour sur chiffrage (review --decision retour), puis risques est repassé au contrôle, un seul aller-retour.
+
+### 7. Dossier du schéma directeur
+
+- **Entrées** : `si.md`, `cible.md`, `feuille-de-route.md`, `schemas/*.png`, `chiffrage*.md`, `journal.md`, `risques.md`, `changement.md`
 - **Livrables** : `synthese.md`, `schema-directeur.md`
 - **Contrôle** : architecture-dossier : dossier_build.py . --template urbanisation --out schema-directeur.md --strict
 - **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer schema-directeur.md à document-publisher ; une présentation PowerPoint pour la direction : lui passer synthese.md et les POS
