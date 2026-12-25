@@ -97,7 +97,9 @@ traitements et AIPD. `--template migration` (workflow `migration-cloud`,
 avec `--out dossier-migration.md`) : synthèse, évaluation 6R, feuille de
 route, cible et chiffrage. `--template urbanisation` (workflow
 `urbanisation`, `--out schema-directeur.md`) : synthèse, POS, diagnostic,
-cible, trajectoire et chiffrage. `--template documentation` (workflow
+cible, trajectoire et chiffrage. `--template cadrage` (workflow
+`cadrage`, `--out dossier-cadrage.md`) : synthèse, processus, exigences,
+modèle, options, décision, interfaces, recette et chiffrage. `--template documentation` (workflow
 `documentation`, `--out documentation.md`) : synthèse, schémas, index et
 documents d'origine. `--template restitution` (workflow `restitution`,
 `--out restitution.md`) : en deux niveaux de lecture, la synthèse, le coût
