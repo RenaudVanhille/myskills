@@ -218,7 +218,8 @@
         "chiffrage*.md"
       ],
       "optional": [
-        "donnees/chiffrage*.csv"
+        "donnees/chiffrage*.csv",
+        "donnees/chiffrage.totaux.json"
       ],
       "checks": [
         "solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault"

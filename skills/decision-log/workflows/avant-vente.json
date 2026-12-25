@@ -972,7 +972,9 @@
         "ia.md",
         "donnees/exploitation.json",
         "donnees/reversibilite.json",
-        "donnees/scenario-*.json"
+        "donnees/scenario-*.json",
+        "donnees/decoupage.lots.json",
+        "donnees/decoupage-back.lots.json"
       ],
       "deliverables": [
         "donnees/chiffrage.json",
@@ -988,7 +990,10 @@
         "donnees/dimensionnement-option.result.json",
         "donnees/dimensionnement-option.couts.json",
         "donnees/chiffrage.phases.json",
-        "variantes.md"
+        "variantes.md",
+        "donnees/chiffrage.totaux.json",
+        "donnees/chiffrage.parcours.json",
+        "donnees/chiffrage.charges.csv"
       ],
       "checks": [
         "capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)",

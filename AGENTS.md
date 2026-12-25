@@ -101,7 +101,8 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   ceux de l'agent **(vérifiée)**. Une étape qui ne dépend pas de la
   précédente le dit dans `after`, qui ne cite que des étapes placées avant
   **(vérifiée)**. Une étape dépend de celles dont elle lit un livrable
-  (`inputs`) **(vérifiée)**. Chaque étape livrée a une `phase` (lecture, cadrage,
+  (`inputs`), et une étape déclare tout fichier de `donnees/` qu'une autre lit
+  **(vérifiée)**. Chaque étape livrée a une `phase` (lecture, cadrage,
   solutioning, chiffrage, restitution) ; les étapes se listent zone par
   zone, dans cet ordre, et aucune ne dépend d'une zone placée après
   **(vérifiée)**. Chaque workflow a au moins un cas dans

@@ -141,7 +141,7 @@ Partir du brouillon tiré du graphe : nommer chaque conteneur par son rôle, reg
 
 ### 7. Domaines et style d'architecture
 
-- **Entrées** : `donnees/c4.json`, `donnees/modele.json`, `donnees/exigences.json`
+- **Entrées** : `donnees/c4.json`, `donnees/modele.json`, `../donnees/exigences.json`
 - **Livrables** : `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio`
 - **Livrables possibles** : `donnees/domaines.carte.json`, `domaines.carte.drawio.png`, `donnees/modele.json`, `modele.md`, `donnees/modele.mmd`, `donnees/modele.sql`
 - **Contrôle** : data-model : model_build.py donnees/modele.json (modèle actuel de l'étape donnees, s'il existe)

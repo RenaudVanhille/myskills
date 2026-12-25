@@ -249,7 +249,7 @@
       "inputs": [
         "donnees/c4.json",
         "donnees/modele.json",
-        "donnees/exigences.json"
+        "../donnees/exigences.json"
       ],
       "deliverables": [
         "donnees/domaines.json",

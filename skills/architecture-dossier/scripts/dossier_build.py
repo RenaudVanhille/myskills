@@ -12,7 +12,9 @@ le reste vient des livrables déjà validés du workflow, sans recopie.
 
 Le script relit le dossier produit : chaque image et chaque lien local doit
 exister. Une section obligatoire sans pièce est signalée (erreur avec
---strict, sans fichier produit).
+--strict, sans fichier produit). Un livrable Markdown du dossier qu'aucune
+section ne reprend est nommé dans `unused` : à l'agent de dire s'il manque au
+gabarit ou s'il est interne.
 
 Avec --tender ao.json (dépouillement de tender-response), le dossier est un
 mémoire technique : les sections à thème suivent l'ordre des critères de
@@ -43,6 +45,8 @@ TEMPLATE = Path(__file__).resolve().parent.parent / "references" / "gabarit-dat.
 LINK = re.compile(r"(!?\[[^\]]*\])\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 FRONTMATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
+# Dossiers déjà assemblés et journal : jamais un livrable oublié.
+ASSEMBLED = re.compile(r"^(dossier-.*|journal|memoire-technique|schema-directeur|restitution|documentation|README)\.md$")
 # Pages d'un mémoire estimées sans rendu : mots par page, part de page d'une image.
 WORDS_PER_PAGE = 450
 IMAGE_PAGE = 0.5
@@ -190,7 +194,7 @@ def main() -> int:
             template_path = TEMPLATE.with_name(f"gabarit-restitution-{view}.json")
     report = {"input": str(args.folder), "template": str(template_path), "output": None, "sections": 0,
               "included": [], "missing": [], "pieces": 0, "images": 0, "criteria": None, "pages": None,
-              "page_budget": None, "errors": errors, "warnings": warnings}
+              "page_budget": None, "unused": [], "errors": errors, "warnings": warnings}
     if not args.folder.is_dir():
         errors.append(f"dossier introuvable : {args.folder}")
     try:
@@ -276,6 +280,9 @@ def main() -> int:
         if kind == "files":
             body.append("")
     report["sections"] = len(toc)
+    taken = {p.resolve() for s in sections for p in matches(folder, s["sources"], out)}
+    report["unused"] = [p.name for p in sorted(folder.glob("*.md"))
+                        if p.resolve() not in taken and p.resolve() != out.resolve() and not ASSEMBLED.match(p.name)]
     if tender:
         uncovered = [c for c in criteria if c["topic"] not in covered]
         report["criteria"] = {"covered": [c["id"] for c in criteria if c["topic"] in covered],

@@ -205,7 +205,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 - **Entrées** : `donnees/exigences.json`, `donnees/options.json`, `donnees/decision.json`, `donnees/dimensionnement.json`, `donnees/scenario-*.json`, `donnees/ia.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
-- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `variantes.md`
+- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/dimensionnement-option.json`, `dimensionnement-option.md`, `donnees/dimensionnement-option.result.json`, `donnees/dimensionnement-option.couts.json`, `variantes.md`, `donnees/chiffrage.totaux.json`, `donnees/chiffrage.parcours.json`
 - **Contrôle** : capacity-sizing : size_build.py donnees/dimensionnement-option.json (--provider <fournisseur> --option <option> pour une option cloud), puis cloud-cost : cost_build.py donnees/dimensionnement-option.couts.json --infra <option> (ou donnees/couts.json s'il complète le dimensionnement) pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
 - **Contrôle** : si l'étape scenarios est faite : solution-estimate : solutions_compare.py donnees --final donnees/chiffrage.json : variantes.md, même comparaison avec le chiffrage final
@@ -214,7 +214,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue préc�
 
 ### 12. Dossier d'architecture technique
 
-- **Entrées** : `exigences.md`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `revue.md`, `chiffrage.md`, `journal.md`, `ia.md`
+- **Entrées** : `exigences.md`, `options.md`, `adr-architecture.md`, `schemas/*.png`, `revue.md`, `chiffrage.md`, `journal.md`, `ia.md`, `dimensionnement.md`, `domaines.md`, `progiciels.md`
 - **Livrables** : `synthese.md`, `dossier-architecture.md`
 - **Livrables possibles** : `plan-actions.md`, `donnees/plan-actions.csv`
 - **Contrôle** : architecture-dossier : actions.py . si une revue, des menaces ou une AIPD ont été faites (plan d'actions repris par le dossier)
