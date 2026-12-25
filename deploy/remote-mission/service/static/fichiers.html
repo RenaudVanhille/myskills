@@ -10,6 +10,8 @@
 <script src="/_myskills/static/mermaid.js" defer></script>
 <script src="/_myskills/static/notes.js" defer></script>
 <script src="/_myskills/static/graphe.js" defer></script>
+<script src="/_myskills/static/d3.js" defer></script>
+<script src="/_myskills/static/reseau.js" defer></script>
 <script src="/_myskills/static/fichiers.js" defer></script>
 </head>
 <body>
@@ -29,6 +31,7 @@
 <div class="layout">
   <div class="side">
     <div class="tabs" role="group" aria-label="Parcourir la mission"><button type="button" id="cote-fichiers" aria-pressed="true">Fichiers</button><button type="button" id="cote-notes" aria-pressed="false" title="Notes de la mission rangées par type, et recherche dans leur texte">Notes</button></div>
+    <a class="btn small wide" id="ouvrir-graphe" href="#graphe" hidden>Graphe des notes</a>
     <p class="muted small pad" id="arbre-etat" role="status" hidden></p>
     <nav class="tree" id="arbre" aria-label="Fichiers de la mission"><p class="muted pad">Chargement…</p></nav>
   </div>

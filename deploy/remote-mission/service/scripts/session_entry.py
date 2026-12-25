@@ -135,6 +135,8 @@ MAX_BODY = 8192
 DISCARD_MAX = 200 * 1024 * 1024  # corps d'une requête refusée : lu et jeté jusque-là
 STATIC = HERE.parent / "static"
 LIBS = {"marked.js": "marked.umd.js", "purify.js": "purify.min.js", "mermaid.js": "mermaid.min.js"}
+# Placement du graphe des notes : copies exactes de static/vendor, servies en un fichier (d3-force après ses dépendances).
+D3 = ("d3-dispatch-3.0.1.min.js", "d3-timer-3.0.1.min.js", "d3-quadtree-3.0.1.min.js", "d3-force-3.0.0.min.js")
 KINDS = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
 BAR = b'<script src="/_myskills/static/barre.js" defer></script>'
 PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
@@ -148,6 +150,7 @@ def load_assets() -> dict:
     assets = {}
     for path in STATIC.glob("*.*"):
         assets[path.name] = (path.read_bytes(), KINDS.get(path.suffix, "application/octet-stream"))
+    assets["d3.js"] = (b"\n".join((STATIC / "vendor" / name).read_bytes() for name in D3), KINDS[".js"])
     libs = Path(os.environ.get("VIEWER_LIBS", "/opt/myskills-viewer"))
     for name, source in LIBS.items():
         if (libs / source).is_file():
@@ -401,6 +404,8 @@ class Gate(BaseHTTPRequestHandler):
             if self.command == "GET" and path == "/_myskills/api/graphe":  # liens autour d'une note
                 files.resolve(args.get("f", ""))
                 return self.json(200, vault_graphe.around(files, args["f"], self.ontology()))
+            if self.command == "GET" and path == "/_myskills/api/reseau":  # vue graphe : toutes les notes
+                return self.json(200, vault_graphe.network(files, self.ontology()))
             if self.command == "GET" and path == "/_myskills/api/carte":  # carte Obsidian
                 if not args.get("f", "").endswith(".canvas"):
                     raise FilesError(400, "fichier .canvas attendu")

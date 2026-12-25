@@ -84,13 +84,15 @@
 
   var graph = window.myskillsGraphe({api: API, el: el, link: noteLink});
 
+  var net = window.myskillsReseau({api: API, el: el});
+
   function aside(name) {
     side = name;
     var on = name === "notes";
     $("cote-notes").setAttribute("aria-pressed", String(on)); $("cote-fichiers").setAttribute("aria-pressed", String(!on));
     $("arbre").setAttribute("aria-label", on ? "Notes de la mission" : "Fichiers de la mission");
     $("filtre").value = ""; $("filtre").placeholder = $("filtre-nom").textContent = on ? "Chercher dans les notes" : "Filtrer les fichiers";
-    $("arbre-etat").hidden = true;
+    $("arbre-etat").hidden = true; $("ouvrir-graphe").hidden = !on;
     if (on) return notes.refresh().then(function () { notes.mark(current); });
     tree();
   }
@@ -100,6 +102,12 @@
     if (hash === "#deposer") { openUpload(); return; }
     if (hash === "#photos") { openPhotos(); return; }
     if (hash === "#relire") { startReview(); return; }
+    if (hash === "#graphe") {
+      if (side !== "notes") aside("notes");
+      $("vue").replaceChildren(); $("vue").scrollTop = 0; $("ouvrir-graphe").setAttribute("aria-current", "page");
+      net.open($("vue"), current);
+      return;
+    }
     if (hash === "#notes") { aside("notes"); $("filtre").focus(); return; }
     if (hash.indexOf("#f=") === 0) show(decodeURIComponent(hash.slice(3)));
   }
@@ -113,7 +121,7 @@
   }
 
   function show(path) {
-    current = path; tree(); marks();
+    current = path; tree(); marks(); $("ouvrir-graphe").removeAttribute("aria-current");
     var view = $("vue"), kind = ext(path);
     view.replaceChildren(header(path));
     view.scrollTop = 0;

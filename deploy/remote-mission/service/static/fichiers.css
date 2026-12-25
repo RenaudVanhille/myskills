@@ -106,3 +106,9 @@ dialog::backdrop{background:rgba(15,18,28,.45);backdrop-filter:blur(2px)}
 .stage .node.text{border-left-width:1px;justify-content:flex-start;overflow:auto}.stage .node.text b{font-weight:400;white-space:pre-wrap;overflow:visible}
 .stage .node.group{border-style:dashed;border-left-width:1px;background:none;justify-content:flex-start}.big .node{font-size:17px}.big .node small{font-size:14px}
 .zoom{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.btn.wide{margin:4px 12px;justify-content:center}.btn[aria-current]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.graph.net{padding:0;overflow:hidden;height:calc(100vh - 340px)}.net canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.zoom input{height:32px;width:200px;padding:0 10px;border:1px solid var(--field);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.kind-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.kind-chip i{width:10px;height:10px;border-radius:50%;background:var(--muted)}.kind-chip[aria-pressed=false]{color:var(--muted);text-decoration:line-through;background:none}.kind-chip[aria-pressed=false] i{opacity:.35}
+.kind-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

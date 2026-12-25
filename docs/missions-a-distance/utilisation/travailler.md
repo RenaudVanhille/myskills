@@ -63,6 +63,11 @@ ignorés ; une note doit contenir tous les mots.
 
 ![Recherche dans les notes](captures/31-notes.png)
 
+**Graphe des notes** montre toutes les notes et leurs liens, comme dans Obsidian : molette pour zoomer, clic
+pour ouvrir une note, types à afficher ou non (journal et suivi des étapes sont cachés au départ).
+
+![Graphe des notes](captures/33-graphe-notes.png)
+
 ![Liens autour d'une note](captures/32-liens-note.png)
 
 Les **tableaux** (`Tableaux.base`) listent les notes d'un parcours (exigences, décisions, risques...) avec

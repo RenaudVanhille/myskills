@@ -2,6 +2,7 @@
 
 - Autour d'une note : notes qui la lient (à gauche) et notes qu'elle lie (à droite), avec le libellé de la relation
   de l'ontologie quand le lien vient d'une propriété, au plus SIDE par côté.
+- Graphe : toutes les notes et leurs liens, comme la vue graphe d'Obsidian.
 - Carte : fichier JSON Canvas (Carte.canvas de myskills, ou une carte dessinée dans Obsidian), nœuds et liens
   vérifiés et bornés ; un nœud « fichier » porte le titre de la note et son chemin dans la mission.
 
@@ -19,6 +20,8 @@ import vault_notes
 SIDE = 12
 MAX_CANVAS = 4 * 1024 * 1024
 MAX_NODES, MAX_EDGES = 1000, 3000
+MAX_LINKS = 20000
+HIDDEN = ("mission", "workflow", "etape", "revue", "decision")
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 PRESETS = {"1": "#ef4444", "2": "#f97316", "3": "#eab308", "4": "#16a34a", "5": "#0891b2", "6": "#a855f7"}  # couleurs d'Obsidian
 
@@ -119,3 +122,23 @@ def canvas(files, rel: str, onto: dict) -> dict:
              for e in links[:MAX_EDGES] if str(e.get("fromNode")) in place and str(e.get("toNode")) in place]
     return {"width": max((n["x"] + n["w"] for n in nodes), default=0), "height": max((n["y"] + n["h"] for n in nodes), default=0),
             "nodes": nodes, "edges": edges, "more": max(0, len(raw) - MAX_NODES)}
+
+
+def network(files, onto: dict) -> dict:
+    """Toutes les notes et leurs liens : {types: [{label, color, hidden}], nodes: [{p, title, type}], edges: [[i, j]]}.
+
+    Un nœud nomme son type par son rang ; un lien va de la note qui cite à la note citée, une fois par paire.
+    Types cachés au départ (HIDDEN) : ils citent presque tout et masquent les autres liens."""
+    known = vault_nav.notes(files)
+    index, named = vault_nav.by_name(known), vault_notes.labels(onto)
+    rank = {path: i for i, path in enumerate(known)}
+    kinds = {path: vault_notes.kind(info["meta"]) for path, info in known.items()}
+    order = {name: i for i, name in enumerate(named)}
+    present = sorted(set(kinds.values()), key=lambda n: (not n, order.get(n, len(order)), n))
+    place = {name: i for i, name in enumerate(present)}
+    edges = {(rank[path], rank[found]) for path, info in known.items() for link in info["links"]
+             if (found := vault_nav.target(path, link, index, known)) and found != path}
+    return {"types": [{"label": vault_notes.label(n, named), "hidden": n in HIDDEN,
+                       "color": _color((onto.get("types") or {}).get(n, {}).get("color"))} for n in present],
+            "nodes": [{"p": path, "title": info["title"], "type": place[kinds[path]]} for path, info in known.items()],
+            "edges": [list(e) for e in sorted(edges)[:MAX_LINKS]], "more": max(0, len(edges) - MAX_LINKS)}
