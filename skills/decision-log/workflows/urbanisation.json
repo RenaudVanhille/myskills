@@ -1,0 +1,271 @@
+{
+  "name": "urbanisation",
+  "title": "Urbanisation d'un SI et schéma directeur",
+  "description": "De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers, au choix le chiffrage, puis le dossier du schéma directeur ; une porte de revue par étape.",
+  "ask": [
+    "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
+    "l'inventaire des applications (tableur, CSV, POS ou documents) et la liste des flux, s'ils ne sont pas dans documents/",
+    "les objectifs stratégiques et l'horizon du schéma directeur (sans réponse : hypothèses notées au journal)"
+  ],
+  "keywords": [
+    "schéma directeur",
+    "urbaniser le SI",
+    "rationaliser le SI",
+    "rationalisation des applications",
+    "SI cible",
+    "règles d'urbanisme",
+    "système d'information entier",
+    "applications en doublon"
+  ],
+  "stages": [
+    {
+      "id": "inventaire",
+      "phase": "lecture",
+      "label": "Inventaire et POS de l'existant",
+      "level": "moyen",
+      "skills": [
+        "doc-to-markdown",
+        "urbanization-map",
+        "diagram-export"
+      ],
+      "inputs": [
+        "documents/*",
+        "sources/*.md"
+      ],
+      "deliverables": [
+        "donnees/inventaire.csv",
+        "schemas/pos-existant.drawio",
+        "schemas/pos-existant*.png"
+      ],
+      "optional": [
+        "donnees/flux.csv",
+        "sources/*.md"
+      ],
+      "checks": [
+        "doc-to-markdown : convert.py <documents> --out sources, puis validate.py sources (documents hors Markdown et CSV seulement)",
+        "urbanization-map : pos_build.py donnees/inventaire.csv --title \"POS de l'existant\" --zoom --out schemas/pos-existant.drawio (zéro erreur)",
+        "diagram-export : export.py schemas/pos-existant.drawio --format png, puis relire la vue d'ensemble une fois"
+      ],
+      "run": [
+        {
+          "skill": "urbanization-map",
+          "script": "pos_build.py",
+          "args": [
+            "donnees/inventaire.csv",
+            "--title",
+            "POS de l'existant",
+            "--zoom",
+            "--out",
+            "schemas/pos-existant.drawio"
+          ]
+        }
+      ],
+      "instructions": "Une ligne par application dans donnees/inventaire.csv, sans en inventer : application, zone, quartier, ilot, statut, et si les documents le disent propriétaire, criticité, technologie, fin de support, coût annuel, fonctions, adéquation métier, état technique, référence pour, plateforme d'échange. Une case inconnue reste vide. Un inventaire déjà en CSV se reprend tel quel, avec une zone pour chaque application. Le classement en zones et quartiers qui n'est pas dans les documents se note au journal comme hypothèse. Flux trouvés dans donnees/flux.csv : source, cible, données, mode, via."
+    },
+    {
+      "id": "diagnostic",
+      "phase": "cadrage",
+      "label": "Flux, données de référence et diagnostic",
+      "level": "complexe",
+      "skills": [
+        "landscape-diagnosis"
+      ],
+      "inputs": [
+        "donnees/inventaire.csv",
+        "donnees/flux.csv",
+        "sources/*.md",
+        "documents/*"
+      ],
+      "deliverables": [
+        "donnees/si.json",
+        "si.md"
+      ],
+      "checks": [
+        "landscape-diagnosis : landscape_build.py donnees/si.json --draft --from donnees/inventaire.csv (--flows donnees/flux.csv s'il existe), compléter la description, puis landscape_build.py donnees/si.json : zéro erreur, axes non concluants dits à l'utilisateur"
+      ],
+      "run": [
+        {
+          "skill": "landscape-diagnosis",
+          "script": "landscape_build.py",
+          "args": [
+            "donnees/si.json"
+          ]
+        }
+      ],
+      "instructions": "Compléter le brouillon : objectifs, fonctions attendues y compris non couvertes (functions_source), données partagées avec l'application qui fait foi, flux, horizon. Une source de vérité, une note métier ou technique absente des documents ne s'invente pas. Présenter d'abord ce que l'inventaire ne permet pas de conclure et demander en une fois l'information qui manque le plus ; à la revue, l'utilisateur confirme les applications qui font foi et les constats de gravité haute. Une correction de l'inventaire après le brouillon se reporte dans donnees/si.json."
+    },
+    {
+      "id": "cible",
+      "phase": "solutioning",
+      "label": "SI cible, règles d'urbanisme et paliers",
+      "level": "complexe",
+      "skills": [
+        "landscape-diagnosis",
+        "urbanization-map",
+        "diagram-export"
+      ],
+      "inputs": [
+        "donnees/si.json",
+        "si.md"
+      ],
+      "deliverables": [
+        "donnees/cible.json",
+        "cible.md",
+        "donnees/cible.waves.json",
+        "schemas/pos-cible.json",
+        "schemas/pos-cible.drawio",
+        "schemas/pos-cible*.png"
+      ],
+      "optional": [
+        "donnees/cible.csv"
+      ],
+      "checks": [
+        "landscape-diagnosis : landscape_target.py donnees/cible.json --pos schemas/pos-cible.json --strict (zéro erreur : aucun constat haut ni règle enfreinte sans acceptation)",
+        "urbanization-map : pos_build.py schemas/pos-cible.json --zoom",
+        "diagram-export : export.py schemas/pos-cible.drawio --format png, puis relire la vue d'ensemble une fois"
+      ],
+      "run": [
+        {
+          "skill": "landscape-diagnosis",
+          "script": "landscape_target.py",
+          "args": [
+            "donnees/cible.json",
+            "--pos",
+            "schemas/pos-cible.json",
+            "--strict"
+          ]
+        },
+        {
+          "skill": "urbanization-map",
+          "script": "pos_build.py",
+          "args": [
+            "schemas/pos-cible.json",
+            "--zoom"
+          ]
+        }
+      ],
+      "instructions": "Décrire les seuls changements, base si.json : règles d'urbanisme (principles, avec les constats qui les contrôlent), applications retirées et leur remplaçante, créées, changées, sources de vérité, flux passés par la plateforme d'échange, chacun à un palier nommé. Chaque règle d'urbanisme et chaque retrait se note au journal (log --kind choix) avec sa raison ; un choix contraire à l'orientation du diagnostic se justifie dans why. Un constat gardé (accepted) demande les mots de l'utilisateur. Présenter à la revue le sort de chaque application et ce qui reste ouvert à chaque palier."
+    },
+    {
+      "id": "trajectoire",
+      "phase": "solutioning",
+      "label": "Trajectoire et feuille de route",
+      "level": "moyen",
+      "skills": [
+        "transition-roadmap",
+        "diagram-export"
+      ],
+      "inputs": [
+        "donnees/cible.waves.json",
+        "cible.md"
+      ],
+      "deliverables": [
+        "donnees/feuille-de-route.json",
+        "feuille-de-route.md"
+      ],
+      "optional": [
+        "donnees/feuille-de-route.csv",
+        "feuille-de-route-*.png"
+      ],
+      "checks": [
+        "transition-roadmap : roadmap_build.py donnees/feuille-de-route.json (zéro erreur ; chemin critique et échéance)",
+        "si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md"
+      ],
+      "run": [
+        {
+          "skill": "transition-roadmap",
+          "script": "roadmap_build.py",
+          "args": [
+            "donnees/feuille-de-route.json"
+          ]
+        }
+      ],
+      "instructions": "Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et ajouter les chantiers transverses : gouvernance de l'urbanisme, reprise des données, conduite du changement, décommissionnement après le palier qui remplace, jalons de comité. Échéance : l'horizon du schéma directeur. Chaque durée prise sans source se note au journal comme hypothèse."
+    },
+    {
+      "id": "chiffrage",
+      "phase": "chiffrage",
+      "label": "Chiffrage de la trajectoire",
+      "level": "complexe",
+      "facultative": true,
+      "after": [
+        "cible",
+        "trajectoire"
+      ],
+      "skills": [
+        "solution-estimate"
+      ],
+      "agent": "solution-estimator",
+      "inputs": [
+        "donnees/cible.json",
+        "donnees/cible.waves.json",
+        "donnees/feuille-de-route.json"
+      ],
+      "deliverables": [
+        "donnees/chiffrage.json",
+        "chiffrage*.md"
+      ],
+      "optional": [
+        "donnees/chiffrage*.csv"
+      ],
+      "checks": [
+        "solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault"
+      ],
+      "run": [
+        {
+          "skill": "solution-estimate",
+          "script": "estimate_build.py",
+          "args": [
+            "donnees/chiffrage.json"
+          ],
+          "vault": true
+        }
+      ],
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json ni catalogue d'exigences, le périmètre se décrit dans scope : un composant par application créée, changée ou retirée. Un lot par application créée, changée ou retirée, groupé par palier ; les efforts S à XL de donnees/cible.json servent de base aux estimations à trois points. À ce stade c'est un ordre de grandeur : le dire."
+    },
+    {
+      "id": "dossier",
+      "phase": "restitution",
+      "label": "Dossier du schéma directeur",
+      "level": "simple",
+      "after": [
+        "trajectoire",
+        "chiffrage"
+      ],
+      "skills": [
+        "architecture-dossier"
+      ],
+      "inputs": [
+        "si.md",
+        "cible.md",
+        "feuille-de-route.md",
+        "schemas/*.png",
+        "chiffrage*.md",
+        "journal.md"
+      ],
+      "deliverables": [
+        "synthese.md",
+        "schema-directeur.md"
+      ],
+      "checks": [
+        "architecture-dossier : dossier_build.py . --template urbanisation --out schema-directeur.md --strict",
+        "si l'utilisateur veut un Word ou un PDF : passer schema-directeur.md à document-publisher ; une présentation PowerPoint pour la direction : lui passer synthese.md et les POS"
+      ],
+      "run": [
+        {
+          "skill": "architecture-dossier",
+          "script": "dossier_build.py",
+          "args": [
+            ".",
+            "--template",
+            "urbanisation",
+            "--out",
+            "schema-directeur.md",
+            "--strict"
+          ]
+        }
+      ],
+      "instructions": "Écrire synthese.md (une page pour la direction : objectifs, constats majeurs, cible en trois idées, paliers et échéances, coût s'il est chiffré, risques, décisions attendues, et ce que l'inventaire n'a pas permis de conclure) à partir des rapports des étapes ; le reste est assemblé par le script."
+    }
+  ]
+}

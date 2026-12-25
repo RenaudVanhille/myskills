@@ -34,7 +34,7 @@ uv run scripts/mission.py init DOSSIER --nature NATURE --name NOM [--client C] [
 | Option | Effet |
 | --- | --- |
 | `init DOSSIER` | ouvre la mission : mission.json, documents/, vault/, code/ (revue, retro-documentation) ou infra/ (cloud-existant), workflow de la nature démarré ; en dernier, dépôt git local de la mission (.gitignore, premier commit), jamais poussé |
-| `--nature` | nature de la mission, qui choisit le workflow démarré : avant-vente, revue (workflow revue-dossier) ou le nom d'un workflow autonome (cadrage, architecture, migration-cloud, conformite, maquettes, documentation, retro-documentation, cloud-existant) |
+| `--nature` | nature de la mission, qui choisit le workflow démarré : avant-vente, revue (workflow revue-dossier) ou le nom d'un workflow autonome (cadrage, architecture, urbanisation, migration-cloud, conformite, maquettes, documentation, retro-documentation, cloud-existant) |
 | `--name` | init : nom court de la mission ; repo : nom du dépôt ; photo : nom parlant de la photo d'étape |
 | `--client` | client |
 | `--echeance` | date de remise ou de comité |

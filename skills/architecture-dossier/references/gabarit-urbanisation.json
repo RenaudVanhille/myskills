@@ -1,0 +1,13 @@
+{
+  "title": "Schéma directeur du système d'information",
+  "sections": [
+    {"id": "synthese", "title": "Synthèse", "sources": ["synthese.md"], "required": true, "help": "objectifs, constats majeurs, cible, paliers, coût, risques, décisions attendues"},
+    {"id": "schemas", "title": "Plans d'occupation des sols", "kind": "images", "sources": ["schemas/pos-existant*.png", "schemas/pos-cible*.png"], "required": true, "help": "urbanization-map : pos_build.py, puis diagram-export : export.py"},
+    {"id": "diagnostic", "title": "Diagnostic de l'existant", "sources": ["si.md"], "required": true, "help": "landscape-diagnosis : landscape_build.py donnees/si.json"},
+    {"id": "cible", "title": "Cible et sort des applications", "sources": ["cible.md"], "required": true, "help": "landscape-diagnosis : landscape_target.py donnees/cible.json"},
+    {"id": "trajectoire", "title": "Trajectoire", "sources": ["feuille-de-route.md"], "required": true, "help": "transition-roadmap : roadmap_build.py donnees/feuille-de-route.json"},
+    {"id": "chiffrage", "title": "Chiffrage", "sources": ["chiffrage*.md"]},
+    {"id": "donnees", "title": "Annexe : données", "kind": "files", "sources": ["donnees/inventaire.csv", "donnees/flux.csv", "donnees/cible.csv", "donnees/feuille-de-route.csv"]},
+    {"id": "journal", "title": "Annexe : journal des décisions", "sources": ["journal.md"]}
+  ]
+}

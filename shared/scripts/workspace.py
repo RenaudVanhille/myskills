@@ -54,7 +54,7 @@ GIT_AUTHOR = ["-c", "user.name=myskills", "-c", "user.email=myskills@localhost"]
 # Nature d'une mission -> workflow démarré à l'ouverture (une nature par workflow autonome ; evolution et
 # restitution reprennent une mission existante, elles ne sont pas des natures).
 WORKFLOWS = {"avant-vente": "avant-vente", "revue": "revue-dossier", **{n: n for n in (
-    "cadrage", "architecture", "migration-cloud", "conformite", "maquettes", "documentation",
+    "cadrage", "architecture", "urbanisation", "migration-cloud", "conformite", "maquettes", "documentation",
     "retro-documentation", "cloud-existant")}}
 # Natures qui lisent du code : dossier créé à l'ouverture pour l'y déposer (code applicatif ou d'infrastructure).
 CODE_FOLDERS = {"revue": "code", "retro-documentation": "code", "cloud-existant": "infra"}

@@ -43,7 +43,8 @@ quoi comment partir leur leurs deux trois comme mettre dont lance lancer demarre
 # Expressions ramenées à un mot avant découpage : « à jour » n'est pas « jours » de charge, « cahier des charges »
 # n'est pas un plan de charge.
 PHRASES = {"a jour": "actualise", "cahier des charges": "exigences", "non technique": "decideurs",
-           "code source": "code", "demande de changement": "evolution"}
+           "code source": "code", "demande de changement": "evolution",
+           "schema directeur": "urbanisation"}
 # Extension d'un fichier fourni -> mots qui la rapprochent des bons candidats.
 EXTENSIONS = {".pdf": "pdf document convertit", ".docx": "word document convertit",
               ".pptx": "powerpoint presentation document", ".xlsx": "excel document",

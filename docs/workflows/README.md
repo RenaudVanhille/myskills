@@ -28,6 +28,7 @@ flowchart LR
   w_restitution["restitution"]
   w_retro_documentation["retro-documentation"]
   w_revue_dossier["revue-dossier"]
+  w_urbanisation["urbanisation"]
   d0 --> w_architecture
   d0 --> w_avant_vente
   d0 --> w_cadrage
@@ -35,6 +36,7 @@ flowchart LR
   d0 --> w_documentation
   d0 --> w_migration_cloud
   d0 --> w_revue_dossier
+  d0 --> w_urbanisation
   d1 --> w_cloud_existant
   d2 --> w_evolution
   d2 --> w_restitution
@@ -42,7 +44,7 @@ flowchart LR
   d4 --> w_retro_documentation
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef depart fill:#f3f4f6,stroke:#6b7280,color:#1f2937
-  class w_architecture,w_avant_vente,w_cadrage,w_cloud_existant,w_conformite,w_documentation,w_evolution,w_maquettes,w_migration_cloud,w_restitution,w_retro_documentation,w_revue_dossier moteur
+  class w_architecture,w_avant_vente,w_cadrage,w_cloud_existant,w_conformite,w_documentation,w_evolution,w_maquettes,w_migration_cloud,w_restitution,w_retro_documentation,w_revue_dossier,w_urbanisation moteur
   class d0,d1,d2,d3,d4 depart
 ```
 
@@ -64,3 +66,4 @@ En pointillés : les workflows dont le dossier validé (exigences et options) es
 | [Restitution d'une architecture retenue au comité ou aux décideurs](restitution.md) (`restitution`) | 5 | Dossier validé |
 | [Rétro-documentation et modernisation d'une application existante](retro-documentation.md) (`retro-documentation`) | 10 | Code de l'application |
 | [Instruction d'un dossier d'architecture reçu](revue-dossier.md) (`revue-dossier`) | 4 | Documents du projet |
+| [Urbanisation d'un SI et schéma directeur](urbanisation.md) (`urbanisation`) | 6 | Documents du projet |
