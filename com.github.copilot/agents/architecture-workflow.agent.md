@@ -70,7 +70,8 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    `--vault` ni `--folder` aux scripts. Sans
    `workflow.json` : `journal.py init DOSSIER --definition <workflow>
    --title "<projet>" [--vault VAULT --folder <dossier>]` ; nouvelle
-   avant-vente ou revue hors mission, et livraison d'une mission : voir
+   avant-vente ou revue hors mission, second workflow d'une mission
+   (`mission.py workflow`), et livraison d'une mission : voir
    `references/moteur.md`.
    `ask` liste ce qu'il faut demander avant de commencer (vault, POS...) :
    cherche-le d'abord dans les documents et le vault, puis pose en une

@@ -86,22 +86,22 @@ Convertir d'abord les documents qui ne sont pas en Markdown (vision ou plus de 5
 
 ### 2. Description cloud
 
-- **Entrées** : `schemas/architecture.json`, `infra/**/*`, `donnees/exigences.json`
+- **Entrées** : `schemas/architecture.json`, `infra/**/*`, `donnees/exigences.json`, `../schemas/infrastructure.json`, `../schemas/architecture.json`, `../schemas/cible.json`, `../schemas/option-*.cloud.json`
 - **Livrables** : `schemas/architecture.json`, `schemas/architecture.drawio`, `schemas/*.png`
 - **Contrôle** : cloud-architecture : iac_import.py <sources> --out schemas/architecture.json (seulement sans description fournie)
 - **Contrôle** : cloud-architecture : cloud_build.py schemas/architecture.json --matrix --export png (construit, vérifie et exporte en un appel), puis relire l'image une fois
 
-Reprendre la description fournie, ou celle tirée du code, et la compléter : hébergeur (provider, y compris souverain), données personnelles portées par chaque flux dans son libellé, flux vers des tiers et leur pays. Chaque flux ajouté sans source se note au journal comme hypothèse.
+Reprendre la description fournie, ou celle tirée du code, et la compléter : hébergeur (provider, y compris souverain), données personnelles portées par chaque flux dans son libellé, flux vers des tiers et leur pays. Chaque flux ajouté sans source se note au journal comme hypothèse. Dans une mission, partir de la description déjà validée au-dessus du dossier s'il y en a une (../schemas/ : infrastructure.json d'une rétro-documentation, architecture.json, cible.json d'une migration, ou option-<id>.cloud.json de l'option retenue), copiée dans schemas/architecture.json.
 
 ### 3. Obsolescence et vulnérabilités
 
-- **Entrées** : `infra/**/*`, `code/**/*`, `donnees/exigences.json`
+- **Entrées** : `infra/**/*`, `code/**/*`, `donnees/exigences.json`, `../donnees/composants.json`
 - **Livrables** : `donnees/composants.json`, `composants.md`, `donnees/composants.cdx.json`
 - **Livrables possibles** : `donnees/composants.csv`
 - **Contrôle** : component-lifecycle : lifecycle_data.py --status, puis lifecycle_build.py donnees/composants.json --draft --from <dépôt, manifeste ou SBOM>, puis lifecycle_build.py donnees/composants.json : zéro erreur ; non vérifiés dits à la revue
 - **En mode hypothèses** : faite ou sautée par l'agent (à faire si le code, un manifeste ou les versions des composants sont connus)
 
-Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin.
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin. Un inventaire déjà validé dans la mission (../donnees/composants.json) se copie et se complète.
 
 ### 4. Menaces STRIDE et qualification de l'hébergement
 

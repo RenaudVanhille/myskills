@@ -12,6 +12,7 @@ remontant depuis leurs fichiers et prennent alors le vault de la mission sans
 qu'on le leur donne.
 
     uv run scripts/mission.py init DOSSIER --nature NATURE --name NOM [--client C] [--echeance AAAA-MM-JJ] [--referentiel DOSSIER] [--file MISSION.json] [--no-git]
+    uv run scripts/mission.py workflow [DOSSIER] --add WORKFLOW [--folder SOUS-DOSSIER] [--from DOSSIER]
     uv run scripts/mission.py repo [DOSSIER] --name NOM [--path P] [--url U] [--component C] [--alias A...]
     uv run scripts/mission.py freeze [DOSSIER]
     uv run scripts/mission.py status [DOSSIER]
@@ -33,6 +34,13 @@ qu'on le leur donne.
   commit ; journal.py y fait ensuite un commit par étape validée. Jamais
   poussé. Sans git, ou dans un dépôt existant, un avertissement et rien
   d'autre ; `--no-git` s'en passe.
+- workflow ajoute un second workflow à la mission (un cadrage après une
+  avant-vente gagnée, une conformité, une évolution...) : inscrit dans
+  mission.json, démarré dans son sous-dossier (par défaut son nom), vault
+  compris. Les étapes du même nom déjà validées dans le workflow de la racine
+  (ou celui de --from) sont reprises, sans être refaites (journal.py init
+  --from). Un workflow déjà ouvert dans ce sous-dossier est seulement inscrit ;
+  status signale ceux qui ne le sont pas.
 - repo ajoute ou met à jour un dépôt ; freeze note le commit courant de
   chaque dépôt (git) : la revue porte sur un commit connu.
 - status fait le point (workflows, étape courante, dépôts, référentiels,
@@ -208,6 +216,45 @@ def init(args, errors: list[str], warnings: list[str]) -> dict:
         errors += [f"workflow {flow['definition']} : {e}" for e in report.get("errors", [])]
         started.append({"definition": flow["definition"], "folder": flow["folder"], "current": report.get("current")})
     return {"created": created, "started": started}
+
+
+def unlisted(root: Path, mission: dict) -> list[Path]:
+    """Sous-dossiers où un workflow est ouvert sans être inscrit dans mission.json."""
+    known = {(root / f["folder"]).resolve() for f in workspace.workflows(mission)}
+    return [p for p in sorted(root.iterdir()) if p.is_dir() and not p.name.startswith(".")
+            and (p / workspace.STATE).is_file() and p.resolve() not in known]
+
+
+def add_workflow(args, root: Path, mission: dict, errors: list[str], warnings: list[str]) -> dict:
+    """Second workflow de la mission, dans son sous-dossier, avec les étapes déjà validées ailleurs."""
+    name = Path(args.flow_folder or args.add).as_posix()
+    folder = root / name
+    flows = workspace.workflows(mission)
+    if not workspace.inside(root, folder) or folder.resolve() == root.resolve():
+        errors.append(f"--folder : « {name} » doit être un sous-dossier de la mission")
+        return {}
+    if any((root / f["folder"]).resolve() == folder.resolve() for f in flows):
+        errors.append(f"{name} : un workflow de la mission y est déjà ; --folder pour en ouvrir un autre")
+        return {}
+    source = root / (args.source or flows[0]["folder"])
+    if args.source and not (source / workspace.STATE).is_file():
+        errors.append(f"--from : pas de workflow dans {args.source}")
+        return {}
+    if (folder / workspace.STATE).is_file():
+        warnings.append(f"{name} : workflow déjà ouvert, inscrit dans mission.json sans y toucher")
+        report = run_script("decision-log", "journal.py", ["status", folder])
+    else:
+        report = run_script("decision-log", "journal.py", [
+            "init", folder, "--definition", args.add, "--title", f"{mission['name']}, {name}",
+            "--vault", workspace.path_of(root, mission, "vault")]
+            + (["--from", source] if (source / workspace.STATE).is_file() else []))
+    errors += [f"workflow {args.add} : {e}" for e in report.get("errors", [])]
+    if errors:
+        return {}
+    mission["workflows"] = flows + [{"definition": args.add, "folder": name}]
+    save(root, mission)
+    return {"started": [{"definition": args.add, "folder": name, "current": report.get("current"),
+                         "reused": report.get("reused", [])}]}
 
 
 def repo(args, root: Path, mission: dict, errors: list[str]) -> dict:
@@ -711,6 +758,12 @@ def main() -> int:
     start.add_argument("--file", type=Path, help="description complète (mission.json), validée contre son schéma")
     start.add_argument("--no-git", action="store_true",
                        help="sans dépôt git local de la mission (défaut : git init, un commit par étape validée)")
+    add_flow = sub.add_parser("workflow", help="ajoute un workflow à la mission, étapes déjà validées reprises")
+    add_flow.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
+    add_flow.add_argument("--add", required=True, help="workflow livré (cadrage, conformite, evolution...)")
+    add_flow.add_argument("--folder", dest="flow_folder", help="sous-dossier du workflow (défaut : son nom)")
+    add_flow.add_argument("--from", dest="source", help="dossier du workflow dont reprendre les étapes validées "
+                                                         "(défaut : celui de la racine)")
     add_repo = sub.add_parser("repo", help="ajoute ou met à jour un dépôt de code")
     add_repo.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
     add_repo.add_argument("--name", required=True)
@@ -759,6 +812,8 @@ def main() -> int:
     if root is not None and not errors:
         mission, invalid = workspace.load(root)
         errors += invalid
+    if mission and args.command == "workflow":
+        report.update(add_workflow(args, root, mission, errors, warnings))
     if mission and args.command == "repo":
         report.update(repo(args, root, mission, errors))
     if mission and args.command == "freeze":
@@ -800,11 +855,15 @@ def main() -> int:
                        "workflows": [{k: f[k] for k in ("definition", "folder", "current", "stages", "questions", "files")}
                                      for f in flows],
                        "repos": repos, "findings": findings, "counts": counts(findings)})
-        if args.command in ("init", "status", "check", "upgrade"):
+        if args.command in ("init", "workflow", "status", "check", "upgrade"):
             report["note"] = write_note(root, mission, flows, repos, findings, errors)
-        current = next((f for f in flows if f["current"]), None)
+        if args.command in ("status", "check", "upgrade"):
+            warnings += [f"{p.name} : workflow ouvert mais absent de mission.json, donc hors du point de la mission : "
+                         f"mission.py workflow --add <workflow> --folder {p.name}" for p in unlisted(root, mission)]
+        current = next((f for f in flows if f["current"]
+                        and (args.command != "workflow" or f["folder"] == report["started"][0]["folder"])), None)
         open_ = [f for f in findings if not f["accepted"]]
-        if open_:
+        if open_ and args.command != "workflow":
             report["next"] = f"traiter les contrôles ouverts ({open_[0]['rule']} {open_[0]['element']} d'abord)"
         elif current:
             report["next"] = f"workflow {current['definition']} : étape {current['current']} (journal.py status {current['folder']})"

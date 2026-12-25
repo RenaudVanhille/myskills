@@ -25,6 +25,7 @@
     "restitution fonctionnelle",
     "proposition de valeur"
   ],
+  "parent": true,
   "stages": [
     {
       "id": "messages",

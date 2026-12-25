@@ -87,6 +87,20 @@ devient moins cher. Sans demande de votre part, l'étape est sautée sans
 question. Après le chiffrage détaillé de l'option retenue, `variantes.md`
 reprend la même comparaison avec ses chiffres définitifs.
 
+## Enchaîner un second workflow
+
+Une avant-vente gagnée, un cadrage à lancer ? Dites-le : l'agent ajoute le
+workflow à la mission (`mission.py workflow DOSSIER --add cadrage`), dans son
+sous-dossier. Les étapes du même nom que vous avez déjà validées (documents,
+exigences, dimensionnement, options...) y sont copiées et reprises sans être
+refaites ; si l'original change ensuite, l'agent vous le signale. Le point de
+la mission suit tous ses workflows.
+
+Une évolution terminée et adoptée se reporte dans le dossier validé, à votre
+demande : exigences, contrat d'interface et modèle de données y sont mis à
+jour, la version d'avant est gardée, et l'évolution suivante part de là.
+Options, décision et chiffrage du changement restent dans `evolution/`.
+
 ## Choisir les étapes facultatives en une fois
 
 Dans une avant-vente, l'agent ne vous demande pas chaque étape facultative à

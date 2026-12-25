@@ -60,6 +60,10 @@ workflow, la commande les trace aussi au journal.
    n'est pas null dans une mission (un répertoire, un vault) : ses
    workflows passent d'abord, et le dossier de la mission va dans
    `constraints` (`"mission : <root>"`).
+   **Second workflow** : dans une mission, si le workflow choisi à
+   l'étape 2 n'est pas dans ses workflows, ouvre-le par `mission.py
+   workflow <root> --add <nom>` (les étapes déjà validées sont reprises) et
+   ajoute `"dossier : <root>/<nom>"` à `constraints`.
    **Ancien format** : si `mission.upgrade` vaut `true`, la mission a été
    ouverte avec une version antérieure de myskills. Mets-la à niveau
    sans rien demander : `mission.py upgrade <root> --apply` garde d'abord

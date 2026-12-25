@@ -27,10 +27,10 @@ Tient l'état d'un workflow à étapes avec portes de revue humaine et trace cha
 
 ### `journal.py`
 
-Fait respecter l'ordre des étapes et les portes de revue : démarrage après validation des étapes dont l'étape dépend (précédente ou champ after), validation d'une étape en revue dont les fichiers n'ont pas changé, retour qui fait reprendre l'étape puis les seules étapes dépendantes dont une entrée a changé ; donne les étapes prêtes en parallèle (ready) sous verrou ; note décisions (D-xxx) et événements (E-xxx) ; garde chaque version validée (commit local dans une mission avec dépôt git, sinon .historique/) et archive les entrées remplacées ; submit vide .myskills-tmp/ ; réécrit le vault après chaque commande ; upgrade met un workflow ancien au niveau des scripts (à blanc sauf --apply) ; mode hypothèses : portes validées provisoirement puis revue des hypothèses (confirm). Détail : references/moteur.md.
+Fait respecter l'ordre des étapes et les portes de revue : démarrage après validation des étapes dont l'étape dépend (précédente ou champ after), validation d'une étape en revue dont les fichiers n'ont pas changé, retour qui fait reprendre l'étape puis les seules étapes dépendantes dont une entrée a changé ; donne les étapes prêtes en parallèle (ready) sous verrou ; note décisions (D-xxx) et événements (E-xxx) ; garde chaque version validée (commit local dans une mission avec dépôt git, sinon .historique/) et archive les entrées remplacées ; submit vide .myskills-tmp/ ; réécrit le vault après chaque commande ; upgrade met un workflow ancien au niveau des scripts (à blanc sauf --apply) ; mode hypothèses : portes validées provisoirement puis revue des hypothèses (confirm) ; init --from reprend les étapes déjà validées d'un autre workflow de la mission, integrate reporte une évolution terminée dans le dossier validé. Détail : references/moteur.md.
 
 ```text
-uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm|plan DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--start a,b] [--skip c,d] [--apply] [--keep-definition] | --schema
+uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm|plan|integrate DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--from DOSSIER] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--start a,b] [--skip c,d] [--apply] [--keep-definition] | --schema
 ```
 
 | Option | Effet |
@@ -54,6 +54,8 @@ uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade
 | `plan DOSSIER` | choix groupé des étapes facultatives : sans option, liste celles qui restent à décider avec leur règle (plan.choices), sans rien écrire ; avec --start, --skip et --text, note les choix de l'utilisateur ; une étape non citée se décidera à son tour (plan.later) |
 | `--start` | avec plan : étapes facultatives retenues, séparées par des virgules ; elles démarreront sans nouvelle question |
 | `--skip` | avec plan : étapes facultatives refusées, sautées tout de suite (start pour y revenir) |
+| `--from` | avec init : autre workflow de la mission dont chaque étape du même identifiant, validée par l'utilisateur et inchangée, est copiée et reprise comme validée (reused) ; un original modifié ensuite est signalé par status. Avec integrate : dossier de l'évolution |
+| `integrate DOSSIER` | reporte dans le dossier validé DOSSIER les livrables complets (champ integrates des étapes) d'une évolution dont toutes les étapes sont franchies, à la demande de l'utilisateur (--text : ses mots) : l'ancienne version est gardée, les étapes restent validées ; refusé si le dossier a changé depuis le début de l'évolution |
 
 Codes de sortie : 0 commande appliquée ; 1 commande ou message refusé (étape inconnue, ordre ou porte de revue non respectés, livrable validé modifié, fichier introuvable, définition ou workflow.json non conforme à son schéma) ; workflow.json inchangé.
 

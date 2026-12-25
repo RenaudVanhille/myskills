@@ -152,7 +152,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue des op
 - **Contrôle** : architecture-dossier : dossier_build.py . --template evolution --out dossier-evolution.md --strict
 - **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer dossier-evolution.md à document-publisher
 
-Écrire synthese.md (une page : la demande, les exigences touchées, les impacts sur les contrats, les données et le SI, l'option retenue, le coût du changement, les ruptures et leurs conditions) à partir des rapports des étapes, sans relire les livrables ; le reste est assemblé par le script.
+Écrire synthese.md (une page : la demande, les exigences touchées, les impacts sur les contrats, les données et le SI, l'option retenue, le coût du changement, les ruptures et leurs conditions) à partir des rapports des étapes, sans relire les livrables ; le reste est assemblé par le script. À la revue, demander si le changement est adopté : si oui, une fois l'étape validée, journal.py integrate .. --from . --text "<ses mots>" reporte exigences, contrat et modèle dans le dossier validé, qui sert alors de base à l'évolution suivante ; options, décision et chiffrage du changement restent ici.
 
 ## Mémoire partagée
 

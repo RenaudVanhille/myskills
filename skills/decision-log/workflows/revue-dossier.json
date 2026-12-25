@@ -102,7 +102,8 @@
           "vault": true
         }
       ],
-      "instructions": "Le dossier reçu décrit déjà l'architecture : donnees/revue.json reprend ses composants, couches et flux tels que les documents les donnent (chaque déduction se note au journal comme hypothèse), les exigences d'donnees/exigences.json et les décisions du dossier. Les scénarios de qualité, risques, sensibilités et compromis passent à architecture-reviewer. Aucune option nouvelle n'est conçue : un manque devient un risque ou une réserve de l'avis."
+      "instructions": "Le dossier reçu décrit déjà l'architecture : donnees/revue.json reprend ses composants, couches et flux tels que les documents les donnent (chaque déduction se note au journal comme hypothèse), les exigences d'donnees/exigences.json et les décisions du dossier. Les scénarios de qualité, risques, sensibilités et compromis passent à architecture-reviewer. Aucune option nouvelle n'est conçue : un manque devient un risque ou une réserve de l'avis.",
+      "reuse": "aucune"
     },
     {
       "id": "avis",

@@ -47,7 +47,8 @@
           ]
         }
       ],
-      "instructions": "Convertir d'abord les documents qui ne sont pas en Markdown (vision ou plus de 5 documents : document-extractor). Écrire donnees/exigences.json (req_build.py donnees/exigences.json --draft en donne le brouillon, une exigence par phrase normative, à trier) en gardant les exigences de sécurité, de protection des données, d'hébergement et de réversibilité avec leur numérotation ; chaque exigence déduite se note au journal."
+      "instructions": "Convertir d'abord les documents qui ne sont pas en Markdown (vision ou plus de 5 documents : document-extractor). Écrire donnees/exigences.json (req_build.py donnees/exigences.json --draft en donne le brouillon, une exigence par phrase normative, à trier) en gardant les exigences de sécurité, de protection des données, d'hébergement et de réversibilité avec leur numérotation ; chaque exigence déduite se note au journal.",
+      "reuse": "entrante"
     },
     {
       "id": "description",
@@ -62,7 +63,11 @@
       "inputs": [
         "schemas/architecture.json",
         "infra/**/*",
-        "donnees/exigences.json"
+        "donnees/exigences.json",
+        "../schemas/infrastructure.json",
+        "../schemas/architecture.json",
+        "../schemas/cible.json",
+        "../schemas/option-*.cloud.json"
       ],
       "deliverables": [
         "schemas/architecture.json",
@@ -85,7 +90,7 @@
           ]
         }
       ],
-      "instructions": "Reprendre la description fournie, ou celle tirée du code, et la compléter : hébergeur (provider, y compris souverain), données personnelles portées par chaque flux dans son libellé, flux vers des tiers et leur pays. Chaque flux ajouté sans source se note au journal comme hypothèse."
+      "instructions": "Reprendre la description fournie, ou celle tirée du code, et la compléter : hébergeur (provider, y compris souverain), données personnelles portées par chaque flux dans son libellé, flux vers des tiers et leur pays. Chaque flux ajouté sans source se note au journal comme hypothèse. Dans une mission, partir de la description déjà validée au-dessus du dossier s'il y en a une (../schemas/ : infrastructure.json d'une rétro-documentation, architecture.json, cible.json d'une migration, ou option-<id>.cloud.json de l'option retenue), copiée dans schemas/architecture.json."
     },
     {
       "id": "composants",
@@ -106,7 +111,8 @@
       "inputs": [
         "infra/**/*",
         "code/**/*",
-        "donnees/exigences.json"
+        "donnees/exigences.json",
+        "../donnees/composants.json"
       ],
       "deliverables": [
         "donnees/composants.json",
@@ -128,7 +134,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin."
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Les bases publiques se téléchargent avant (lifecycle_data.py --ecosystems ...) : si l'accès est refusé, donner la commande à l'utilisateur. La liste des composants ne sort jamais. Présenter les P1 avec une décision proposée ; accepter un risque revient à l'utilisateur, avec une date de fin. Un inventaire déjà validé dans la mission (../donnees/composants.json) se copie et se complète."
     },
     {
       "id": "menaces",
