@@ -29,7 +29,7 @@
       "folder": "", "color": "#64748b",
       "required": ["nature"],
       "properties": {
-        "nature": {"enum": ["avant-vente", "revue", "cadrage", "architecture", "migration-cloud", "conformite", "maquettes", "documentation", "retro-documentation", "cloud-existant"]},
+        "nature": {"enum": ["avant-vente", "revue", "cadrage", "architecture", "urbanisation", "migration-cloud", "conformite", "maquettes", "documentation", "retro-documentation", "cloud-existant"]},
         "client": {"type": "string"},
         "statut": {"enum": ["en-cours", "remise", "gagnee", "perdue", "livree", "abandonnee"]},
         "echeance": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},

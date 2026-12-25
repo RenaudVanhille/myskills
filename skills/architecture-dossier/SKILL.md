@@ -92,7 +92,9 @@ menaces, Well-Architected et documents reçus. `--template conformite`
 plan d'actions, exigences, menaces, Well-Architected, registre des
 traitements et AIPD. `--template migration` (workflow `migration-cloud`,
 avec `--out dossier-migration.md`) : synthèse, évaluation 6R, feuille de
-route, cible et chiffrage. `--template documentation` (workflow
+route, cible et chiffrage. `--template urbanisation` (workflow
+`urbanisation`, `--out schema-directeur.md`) : synthèse, POS, diagnostic,
+cible, trajectoire et chiffrage. `--template documentation` (workflow
 `documentation`, `--out documentation.md`) : synthèse, schémas, index et
 documents d'origine. `--template restitution` (workflow `restitution`,
 `--out restitution.md`) : en deux niveaux de lecture, la synthèse, le coût

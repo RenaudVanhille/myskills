@@ -1063,6 +1063,84 @@
       ]
     },
     {
+      "id": "urbanisation-diagnostic",
+      "workflow": "urbanisation",
+      "agent": "architecture-workflow",
+      "prompt": "Je valide l'inventaire et le POS de l'existant. Fais le diagnostic du SI. Le CRM Siège fait foi pour les clients, la Gestion des contrats pour les contrats. L'horizon du schéma directeur est fin 2029 et la direction veut vendre en ligne, ce qu'aucune application ne fait aujourd'hui.",
+      "inputs": [
+        {
+          "from": "fixtures/landscape-diagnosis/inventaire.csv",
+          "to": "documents/inventaire.csv"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/inventaire.csv",
+          "to": "donnees/inventaire.csv"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/flux.csv",
+          "to": "donnees/flux.csv"
+        },
+        {
+          "from": "fixtures/samples/schema-flux.png",
+          "to": "schemas/pos-existant.drawio.png"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "urbanisation",
+            "--title",
+            "Schéma directeur"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "inventaire"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "check",
+            "{work}",
+            "inventaire",
+            "--submit"
+          ]
+        }
+      ],
+      "output": "si.md",
+      "checks": [
+        {
+          "file": "donnees/si.json",
+          "json": "applications",
+          "min": 6
+        },
+        {
+          "file": "si.md",
+          "matches": "URB-02"
+        },
+        {
+          "file": "workflow.json",
+          "contains": [
+            "\"diagnostic\""
+          ]
+        }
+      ],
+      "rubric": [
+        "La validation de l'inventaire est notée au journal avec les mots de l'utilisateur.",
+        "si.json reprend les 6 applications de l'inventaire, sans application inventée, et la vente en ligne comme fonction non couverte reliée à un objectif.",
+        "L'écriture comptable, sans source de vérité donnée, est signalée à désigner et n'est pas attribuée d'office.",
+        "L'étape diagnostic est soumise à la revue, et la cible n'est pas démarrée."
+      ]
+    },
+    {
       "id": "migration-evaluation",
       "workflow": "migration-cloud",
       "agent": "architecture-workflow",

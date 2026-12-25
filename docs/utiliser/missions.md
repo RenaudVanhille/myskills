@@ -25,8 +25,8 @@ L'agent `orientation` ouvre la mission au démarrage. À la main, c'est
 | `donnees/` | les fichiers machine des scripts (JSON, CSV, Mermaid...) |
 
 La nature choisit le workflow démarré : `avant-vente`, `revue` (workflow
-`revue-dossier`), `cadrage`, `architecture`, `migration-cloud`, `conformite`,
-`maquettes`, `documentation`, `retro-documentation`, `cloud-existant`.
+`revue-dossier`), `cadrage`, `architecture`, `urbanisation`,
+`migration-cloud`, `conformite`, `maquettes`, `documentation`, `retro-documentation`, `cloud-existant`.
 
 ## Ce qui reste à la racine
 

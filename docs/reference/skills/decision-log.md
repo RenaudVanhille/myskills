@@ -35,7 +35,7 @@ uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade
 
 | Option | Effet |
 | --- | --- |
-| `init DOSSIER` | crée workflow.json ; --definition (nom d'un workflow livré dans workflows/ : architecture, cloud-existant, revue-dossier, conformite, migration-cloud ; ou fichier JSON de définition : étapes, skills, livrables, contrôles) ou --stages (défaut : documents,exigences,architectures,schemas), --title, --vault (vault Obsidian de la mémoire partagée) et --folder (dossier des notes, défaut Workflows/&lt;titre&gt;) |
+| `init DOSSIER` | crée workflow.json ; --definition (nom d'un workflow livré dans workflows/ : architecture, cloud-existant, revue-dossier, conformite, migration-cloud, urbanisation ; ou fichier JSON de définition : étapes, skills, livrables, contrôles) ou --stages (défaut : documents,exigences,architectures,schemas), --title, --vault (vault Obsidian de la mémoire partagée) et --folder (dossier des notes, défaut Workflows/&lt;titre&gt;) |
 | `start DOSSIER ETAPE` | démarre l'étape si toutes les précédentes sont validées et que leurs livrables n'ont pas changé depuis |
 | `log DOSSIER ETAPE` | note un choix, une hypothèse, une question ou la réponse de l'utilisateur à une question (--kind reponse --refs D-xxx : la question est close) : --kind, --text, --why (justification), --refs, --by |
 | `submit DOSSIER ETAPE` | soumet les livrables à la revue : --files, chemins relatifs au dossier ; avec une définition, --files est facultatif (livrables pris dans la définition) et chaque livrable attendu doit être présent ; à une nouvelle soumission, liste dans changes les éléments ajoutés, retirés, modifiés et les fichiers changés |

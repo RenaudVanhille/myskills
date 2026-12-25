@@ -46,7 +46,8 @@ L'option chiffrée est la décision de `options.json`, sinon sa
 recommandation ; `option` en force une autre (le script avertit si elle
 diffère de la décision). Lisez le rapport d'`options_build.py` ou
 `options.md` une fois : composants, flux, écarts, hypothèses de coût du
-critère `cout`.
+critère `cout`. Sans options (parc, SI entier), `scope` (`name`, `components`)
+décrit le périmètre à la place de `option`, sans brouillon.
 
 ## 2. Décrire le chiffrage
 

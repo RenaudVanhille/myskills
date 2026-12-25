@@ -1,0 +1,102 @@
+{
+ "title": "Trajectoire du SI (ordre de grandeur)",
+ "context": "Deux paliers de la cible SI 2029.",
+ "scope": {
+  "name": "SI 2029",
+  "components": [
+   {
+    "id": "APP-07",
+    "label": "Plateforme d'échange"
+   },
+   {
+    "id": "APP-08",
+    "label": "Portail de souscription"
+   },
+   {
+    "id": "APP-01",
+    "label": "CRM Agences"
+   },
+   {
+    "id": "APP-04",
+    "label": "Fichier prospects"
+   },
+   {
+    "id": "APP-03",
+    "label": "Gestion des contrats"
+   }
+  ]
+ },
+ "work": [
+  {
+   "id": "L1",
+   "name": "Palier 1 : plateforme d'échange",
+   "phase": "integration",
+   "component": "APP-07",
+   "effort": {
+    "developpeur": [
+     60,
+     90,
+     140
+    ],
+    "architecte": [
+     10,
+     15,
+     25
+    ]
+   }
+  },
+  {
+   "id": "L2",
+   "name": "Palier 1 : portail de souscription",
+   "phase": "realisation",
+   "component": "APP-08",
+   "effort": {
+    "developpeur": [
+     80,
+     120,
+     180
+    ]
+   }
+  },
+  {
+   "id": "L3",
+   "name": "Palier 2 : reprise du CRM Agences",
+   "phase": "migration",
+   "component": "APP-01",
+   "effort": {
+    "developpeur": [
+     100,
+     160,
+     260
+    ]
+   }
+  },
+  {
+   "id": "L4",
+   "name": "Palier 2 : reprise du fichier prospects",
+   "phase": "migration",
+   "component": "APP-04",
+   "effort": {
+    "developpeur": [
+     3,
+     5,
+     8
+    ]
+   }
+  },
+  {
+   "id": "L5",
+   "name": "Palier 2 : refonte du socle des contrats",
+   "phase": "realisation",
+   "component": "APP-03",
+   "effort": {
+    "developpeur": [
+     150,
+     220,
+     380
+    ]
+   }
+  }
+ ],
+ "option": "A"
+}

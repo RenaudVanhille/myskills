@@ -170,6 +170,16 @@ def load_providers(base: Path, spec: dict, errors: list[str], warnings: list[str
     return providers, checked
 
 
+def scope_option(spec: dict, base: Path, errors: list[str]) -> dict:
+    """Option tirée du champ scope : composants décrits dans la description, sans options.json (parc, SI entier)."""
+    errors += [f"scope : pas avec « {key} », l'un ou l'autre" for key in ("architecture", "option") if key in spec]
+    ids = [c["id"] for c in spec["scope"]["components"]]
+    errors += [f"scope/components : identifiant en double « {i} »" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    if "requirements" not in spec and not from_data(base, "exigences.json").is_file():
+        spec["requirements"] = None
+    return {"id": "périmètre", "name": spec["scope"]["name"], "components": spec["scope"]["components"]}
+
+
 def pick_option(spec: dict, arch: dict, errors: list[str], warnings: list[str]) -> tuple[dict | None, str]:
     options = {o["id"]: o for o in arch.get("options", [])}
     decision, rec = arch.get("decision"), arch.get("recommendation") or {}
@@ -805,12 +815,17 @@ def compute(spec: dict, base: Path, rules: list[dict], abaques: dict, sources: l
     """Chiffrage d'une description validée, sans rien écrire (aussi appelé par solutions_compare.py) : catalogue,
     option et son statut, hébergeurs, résultat de l'analyse (found, None en cas d'erreur), réemploi."""
     reuse = apply_reuse(spec, errors)
-    arch = load_json(base, spec.get("architecture", "options.json"), "architecture",
-                     "architecture-options", "options_build.py", errors, warnings)
-    cat = load_json(base, spec.get("requirements", "exigences.json"), "requirements",
-                    "requirements-catalog", "req_build.py", errors, warnings)
+    scope = scope_option(spec, base, errors) if spec.get("scope") else None
+    arch = {"options": [scope]} if scope else \
+        load_json(base, spec.get("architecture", "options.json"), "architecture",
+                  "architecture-options", "options_build.py", errors, warnings)
+    # Un périmètre décrit sans catalogue d'exigences (scope_option) : rien à couvrir.
+    cat = None if spec.get("requirements", "") is None else \
+        load_json(base, spec.get("requirements", "exigences.json"), "requirements",
+                  "requirements-catalog", "req_build.py", errors, warnings)
     catalog = {r["id"]: r for r in (cat or {}).get("requirements", []) if isinstance(r, dict) and "id" in r}
-    option, status = pick_option(spec, arch, errors, warnings) if arch else (None, "")
+    option, status = (scope, "périmètre décrit sans dossier d'options") if scope else \
+        pick_option(spec, arch, errors, warnings) if arch else (None, "")
     providers, checked = load_providers(base, spec, errors, warnings)
     found = analyse(spec, catalog, option, providers, checked, errors, warnings, rules) if option else None
     if found and not errors:
@@ -832,7 +847,8 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
     lots_dir, cleanup = vault_ontology.folders_of(base, notes.onto["types"]["tache"]["folder"], title)
     cleanup += vault_ontology.folders_of(base, notes.onto["types"]["tache"]["former"]["folder"], title)[1]
     totals, currency = found["totals"], spec.get("currency", "€")
-    option_rel = f"{base}/Options/Option {option['id']}"
+    # Un périmètre décrit (scope) n'a pas de note d'option à relier.
+    evaluated = [] if spec.get("scope") else [(f"{base}/Options/Option {option['id']}", f"Option {option['id']}")]
     lots: dict[str, dict] = {}
     for line in found["lines"]:
         if line["type"] == "lot":
@@ -865,7 +881,7 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
         notes.add(f"{lots_dir}/{v.safe_name(lot['id'])}", "tache",
                   {"id": lot["id"], "charge": round(lot["days"], 1), "activite": lot["phase"],
                    "composant": lot["component"] or None, "complexite": lot["complexity"]},
-                  {"porte-sur": exigences or [(option_rel, f"Option {option['id']}")], "issu-de": (rel, title),
+                  {"porte-sur": exigences or evaluated, "issu-de": (rel, title),
                    "livre-dans": livre}, body)
     priced = spec.get("rates") is not None
     budget = "non-fixe" if not totals["budget"] else ("depasse" if totals["budget"]["over"] else "respecte")
@@ -906,7 +922,7 @@ def write_vault(vault: Path, folder: str, spec: dict, option: dict, found: dict,
     if priced:
         props.update({"total": totals["tco"]["total"], "devise": currency, "horizon": totals["tco"]["years"],
                       "budget": budget})
-    notes.add(rel, "chiffrage", props, {"evalue": [(option_rel, f"Option {option['id']}")]}, body)
+    notes.add(rel, "chiffrage", props, {"evalue": evaluated}, body)
     result = notes.write(errors, cleanup=cleanup, warnings=warnings)
     return {**result, "folder": base} if result else None
 

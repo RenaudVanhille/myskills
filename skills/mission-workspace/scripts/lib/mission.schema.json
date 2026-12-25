@@ -9,7 +9,7 @@
   "patternProperties": {"^_": {}},
   "properties": {
     "name": {"type": "string", "minLength": 1, "description": "Nom court de la mission (titre des workflows et de la note du vault)."},
-    "nature": {"enum": ["avant-vente", "revue", "cadrage", "architecture", "migration-cloud", "conformite", "maquettes", "documentation", "retro-documentation", "cloud-existant"], "description": "Parcours de la mission, qui choisit le workflow démarré : avant-vente (documents en entrée, solution, chiffrage, schémas, POS), revue (documentation et code en entrée, avis d'architecture, workflow revue-dossier) ; les autres natures portent le nom de leur workflow. revue, retro-documentation (code/) et cloud-existant (infra/) lisent du code."},
+    "nature": {"enum": ["avant-vente", "revue", "cadrage", "architecture", "urbanisation", "migration-cloud", "conformite", "maquettes", "documentation", "retro-documentation", "cloud-existant"], "description": "Parcours de la mission, qui choisit le workflow démarré : avant-vente (documents en entrée, solution, chiffrage, schémas, POS), revue (documentation et code en entrée, avis d'architecture, workflow revue-dossier) ; les autres natures portent le nom de leur workflow. revue, retro-documentation (code/) et cloud-existant (infra/) lisent du code."},
     "client": {"type": "string", "minLength": 1},
     "statut": {"enum": ["en-cours", "remise", "gagnee", "perdue", "livree", "abandonnee"], "description": "Défaut : en-cours."},
     "echeance": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date de remise ou de comité (AAAA-MM-JJ)."},

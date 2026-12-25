@@ -377,6 +377,26 @@
     "documents/*"
    ],
    "match": "Documents en Markdown Catalogue des exigences requirements-catalog Revue d'architecture Avis d'architecture architecture-dossier"
+  },
+  {
+   "name": "urbanisation",
+   "agent": "architecture-workflow",
+   "level": "moyen",
+   "title": "Urbanisation d'un SI et schéma directeur",
+   "description": "De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers, au choix le chiffrage, puis le dossier du schéma directeur ; une porte de revue par étape.",
+   "stages": [
+    "inventaire",
+    "diagnostic",
+    "cible",
+    "trajectoire",
+    "chiffrage (facultative)",
+    "dossier"
+   ],
+   "inputs": [
+    "documents/*",
+    "sources/*.md"
+   ],
+   "match": "Inventaire et POS de l'existant doc-to-markdown urbanization-map diagram-export Flux, données de référence et diagnostic landscape-diagnosis SI cible, règles d'urbanisme et paliers landscape-diagnosis urbanization-map diagram-export Trajectoire et feuille de route transition-roadmap diagram-export Chiffrage de la trajectoire Dossier du schéma directeur architecture-dossier schéma directeur urbaniser le SI rationaliser le SI rationalisation des applications SI cible règles d'urbanisme système d'information entier applications en doublon"
   }
  ],
  "skills": [
