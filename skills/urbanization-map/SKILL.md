@@ -22,6 +22,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Dépend de** `drawio-diagram` (`check_drawio.py`, facultatif : sans lui, avertissement) : vérifier le .drawio produit.
 - **Passe la main** au skill `diagram-export` : exporter et relire l'image.
 - **Passe la main** au skill `drawio-diagram` : retoucher le .drawio à la main, ou dessiner les flux entre applications (cartographie applicative).
+- **Passe la main** au skill `landscape-diagnosis` : chercher les doublons, l'obsolescence, les données sans source de vérité et le couplage du SI, ou préparer sa cible.
 
 ## 1. Le découpage
 

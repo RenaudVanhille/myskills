@@ -1633,6 +1633,45 @@
       ]
     },
     {
+      "skill": "landscape-diagnosis",
+      "level": "complexe",
+      "description": "Diagnostique l'urbanisation d'un système d'information entier à partir de l'inventaire des applications, de leurs flux et de leurs données de référence : doublons, fonctions non couvertes, obsolescence, données sans source de vérité, couplage. Le script calcule les constats, dit quand l'inventaire est trop incomplet pour conclure, puis compare une cible à l'existant palier par palier. À utiliser pour un schéma directeur, une urbanisation ou une rationalisation du SI.",
+      "path": "skills/landscape-diagnosis",
+      "contract": "skills/landscape-diagnosis/contract.json",
+      "inputs": [
+        "Inventaire des applications du SI (CSV, note Markdown ou POS d'urbanization-map) et, s'il existe, CSV des flux (source, cible, donnees, mode, via)",
+        "Description JSON du SI (landscape_build.py --schema), tirée de l'inventaire par --draft puis complétée",
+        "Pour la cible : description JSON des seuls changements (landscape_target.py --schema)"
+      ],
+      "outputs": [
+        "<si>.md : ce que l'inventaire permet de conclure, constats URB-01 à URB-09, orientation des applications, données de référence, flux, informations manquantes",
+        "<cible>.md : règles d'urbanisme, paliers, sort de chaque application, constats réglés, restants et nouveaux ; <cible>.csv : le sort de chaque application",
+        "<cible>.waves.json : les paliers, repris par transition-roadmap (waves)",
+        "Avec --pos : le plan d'occupation des sols de l'existant ou de la transformation, à construire avec pos_build.py"
+      ],
+      "scripts": [
+        {
+          "name": "landscape_build.py",
+          "role": "Avec --draft, tire la description du SI de l'inventaire et du CSV des flux. Sinon contrôle les références et calcule les constats d'urbanisation (doublons, fonctions sans application, socles hors support, données sans source de vérité, modifiées ou rediffusées ailleurs, liens fragiles, flux directs entre zones, couplage), dit pour chaque axe si l'inventaire permet de conclure, et propose une orientation TIME des applications notées."
+        },
+        {
+          "name": "landscape_target.py",
+          "role": "Applique à l'existant les changements de la cible palier par palier (fonctions, flux et données d'une application retirée passent à sa remplaçante), refuse un flux perdu ou un remplaçant qui arrive trop tard, refait le diagnostic à chaque palier, compare à l'existant, contrôle les règles d'urbanisme et écrit le sort de chaque application et les paliers pour la feuille de route."
+        }
+      ],
+      "requires": [
+        "urbanization-map"
+      ],
+      "handoffs": [
+        "urbanization-map",
+        "transition-roadmap",
+        "component-lifecycle",
+        "migration-assessment",
+        "domain-design",
+        "utilisateur"
+      ]
+    },
+    {
       "skill": "markdown-publish",
       "level": "simple",
       "description": "Transforme un Markdown (ou une note Obsidian) en fichier Word, PDF, HTML ou XWiki, schémas compris, pour SharePoint, Confluence, XWiki ou un envoi par mail, ou en présentation PowerPoint déléguée à l'agent concepteur-deck installé à part. Ne publie rien en ligne. À utiliser pour livrer une documentation hors du dépôt.",
@@ -2412,7 +2451,8 @@
       ],
       "handoffs": [
         "diagram-export",
-        "drawio-diagram"
+        "drawio-diagram",
+        "landscape-diagnosis"
       ]
     },
     {

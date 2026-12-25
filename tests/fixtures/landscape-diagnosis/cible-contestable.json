@@ -1,0 +1,53 @@
+{
+ "title": "Cible contestable",
+ "base": "si.json",
+ "principles": [
+  {
+   "id": "RU-01",
+   "rule": "Pas de base partagée",
+   "checks": [
+    "URB-07"
+   ]
+  },
+  {
+   "id": "RU-02",
+   "rule": "Une fonction, une application",
+   "checks": [
+    "URB-01"
+   ]
+  }
+ ],
+ "retire": [
+  {
+   "app": "APP-04",
+   "step": 1,
+   "why": "Choix du comité",
+   "effort": "M",
+   "risk": "moyen",
+   "replaced_by": "APP-01"
+  },
+  {
+   "app": "APP-01",
+   "step": 2,
+   "why": "Choix du comité",
+   "effort": "M",
+   "risk": "moyen",
+   "replaced_by": "APP-02",
+   "drop_functions": [
+    "FN-02"
+   ]
+  }
+ ],
+ "accepted": [
+  {
+   "rule": "URB-02",
+   "on": "FN-06",
+   "why": "Vente en ligne reportée par la direction"
+  },
+  {
+   "rule": "URB-01",
+   "on": "FN-1",
+   "why": "x"
+  }
+ ]
+}

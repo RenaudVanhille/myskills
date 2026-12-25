@@ -1,0 +1,148 @@
+{
+ "title": "SI 2029",
+ "base": "si.json",
+ "steps": [
+  {
+   "step": 1,
+   "name": "Échanges et vente en ligne"
+  },
+  {
+   "step": 2,
+   "name": "CRM unique"
+  }
+ ],
+ "principles": [
+  {
+   "id": "RU-01",
+   "rule": "Une donnée n'est modifiée que dans l'application qui fait foi",
+   "why": "Fin des écarts entre agences et siège",
+   "checks": [
+    "URB-04",
+    "URB-05"
+   ]
+  },
+  {
+   "id": "RU-02",
+   "rule": "Un flux entre zones passe par la plateforme d'échange",
+   "checks": [
+    "URB-08"
+   ]
+  },
+  {
+   "id": "RU-03",
+   "rule": "Pas de base de données partagée entre applications",
+   "checks": [
+    "URB-07"
+   ]
+  },
+  {
+   "id": "RU-04",
+   "rule": "Un progiciel avant un développement spécifique"
+  }
+ ],
+ "add": [
+  {
+   "app": {
+    "id": "APP-07",
+    "name": "Plateforme d'échange",
+    "zone": "Échanges",
+    "quartier": "Intégration",
+    "exchange": true,
+    "end_of_support": "2032-12-31",
+    "annual_cost": 60000
+   },
+   "step": 1,
+   "why": "Remplacer les liens directs",
+   "effort": "L",
+   "risk": "moyen"
+  },
+  {
+   "app": {
+    "id": "APP-08",
+    "name": "Portail de souscription",
+    "zone": "Opérations",
+    "quartier": "Distribution",
+    "ilot": "Vente en ligne",
+    "functions": [
+     "FN-06"
+    ],
+    "end_of_support": "2032-12-31"
+   },
+   "step": 2,
+   "why": "Objectif de vente en ligne",
+   "effort": "L",
+   "risk": "moyen"
+  }
+ ],
+ "retire": [
+  {
+   "app": "APP-01",
+   "replaced_by": "APP-08",
+   "step": 1,
+   "why": "Doublon du CRM du siège, socle hors support",
+   "effort": "XL",
+   "risk": "eleve"
+  },
+  {
+   "app": "APP-04",
+   "step": 2,
+   "why": "Fichier local sans maintenance",
+   "effort": "S",
+   "risk": "faible"
+  }
+ ],
+ "change": [
+  {
+   "app": "APP-03",
+   "set": {
+    "technology": "Java 21",
+    "end_of_support": "2033-12-31",
+    "technical_fit": 4
+   },
+   "step": 2,
+   "why": "Socle en fin de support avant l'horizon",
+   "effort": "XL",
+   "risk": "eleve"
+  }
+ ],
+ "masters": [
+  {
+   "data": "DON-03",
+   "app": "APP-05",
+   "step": 1
+  },
+  {
+   "data": "DON-01",
+   "app": "APP-02",
+   "step": 2
+  }
+ ],
+ "flows_add": [
+  {
+   "id": "F-06",
+   "from": "APP-08",
+   "to": "APP-03",
+   "data": [
+    "DON-02"
+   ],
+   "via": "APP-07",
+   "mode": "api",
+   "step": 1
+  }
+ ],
+ "flows_change": [
+  {
+   "flows": "inter-zones",
+   "via": "APP-07",
+   "mode": "messages",
+   "step": 1
+  },
+  {
+   "flows": [
+    "F-01"
+   ],
+   "mode": "api",
+   "step": 2
+  }
+ ]
+}

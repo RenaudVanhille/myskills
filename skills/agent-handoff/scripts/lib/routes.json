@@ -680,6 +680,17 @@
    "match": "Crée un schéma Excalidraw au style dessiné à la main à partir d'une description simple, le rend en PNG ou SVG et le relit. À utiliser pour les publics non techniques, les ateliers (façon tableau blanc) et les vues d'ensemble."
   },
   {
+   "name": "landscape-diagnosis",
+   "level": "complexe",
+   "description": "Diagnostique l'urbanisation d'un système d'information entier à partir de l'inventaire des applications, de leurs flux et de leurs données de référence : doublons, fonctions non couvertes, obsolescence, données sans source de vérité, couplage.",
+   "inputs": [
+    "Inventaire des applications du SI (CSV, note Markdown ou POS d'urbanization-map) et, s'il existe, CSV des flux (source, cible, donnees, mode, via)",
+    "Description JSON du SI (landscape_build.py --schema), tirée de l'inventaire par --draft puis complétée",
+    "Pour la cible : description JSON des seuls changements (landscape_target.py --schema)"
+   ],
+   "match": "Diagnostique l'urbanisation d'un système d'information entier à partir de l'inventaire des applications, de leurs flux et de leurs données de référence : doublons, fonctions non couvertes, obsolescence, données sans source de vérité, couplage. Le script calcule les constats, dit quand l'inventaire est trop incomplet pour conclure, puis compare une cible à l'existant palier par palier. À utiliser pour un schéma directeur, une urbanisation ou une rationalisation du SI."
+  },
+  {
    "name": "markdown-publish",
    "level": "simple",
    "description": "Transforme un Markdown (ou une note Obsidian) en fichier Word, PDF, HTML ou XWiki, schémas compris, pour SharePoint, Confluence, XWiki ou un envoi par mail, ou en présentation PowerPoint déléguée à l'agent concepteur-deck installé à part.",

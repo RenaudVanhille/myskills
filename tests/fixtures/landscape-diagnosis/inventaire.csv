@@ -1,0 +1,7 @@
+Id;Application;Zone;Quartier;Îlot;Statut;Propriétaire;Criticité;Technologie;Fin de support;Coût annuel;Fonctions;Adéquation métier;État technique;Référence pour
+APP-01;CRM Agences;Opérations;Distribution;Relation client;en place;Direction commerciale;Haute;Java 8;30/11/2026;120 000 €;Gestion des clients, Suivi des opportunités;3;1;
+APP-02;CRM Siège;Opérations;Distribution;Relation client;en place;Direction commerciale;Haute;SaaS éditeur;2031-12-31;180000;Gestion des clients;4;4;Client
+APP-03;Gestion des contrats;Opérations;Contrats;Souscription;en place;Direction technique;Haute;COBOL;2028;450000;Gestion des contrats;3;2;Contrat
+APP-04;Fichier prospects;Opérations;Distribution;Relation client;en place;Agences;Basse;Access;2025-10-14;5000;Gestion des clients;1;1;
+APP-05;Comptabilité;Support;Finance;Comptabilité générale;en place;Direction financière;Moyenne;Progiciel;2030-06-30;90000;Comptabilité;3;3;
+APP-06;Paie externalisée;Support;RH;Paie;externe;DRH;Moyenne;;;60000;Paie;3;;

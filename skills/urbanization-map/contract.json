@@ -540,6 +540,11 @@
       "to": "drawio-diagram",
       "kind": "skill",
       "when": "retoucher le .drawio à la main, ou dessiner les flux entre applications (cartographie applicative)"
+    },
+    {
+      "to": "landscape-diagnosis",
+      "kind": "skill",
+      "when": "chercher les doublons, l'obsolescence, les données sans source de vérité et le couplage du SI, ou préparer sa cible"
     }
   ]
 }

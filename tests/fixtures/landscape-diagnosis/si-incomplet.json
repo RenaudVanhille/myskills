@@ -1,0 +1,26 @@
+{
+ "title": "SI mal connu",
+ "applications": [
+  {
+   "id": "A1",
+   "name": "Devis Nord",
+   "zone": "Opérations",
+   "quartier": "Ventes",
+   "ilot": "Devis"
+  },
+  {
+   "id": "A2",
+   "name": "Devis Sud",
+   "zone": "Opérations",
+   "quartier": "Ventes",
+   "ilot": "Devis"
+  },
+  {
+   "id": "A3",
+   "name": "Tarifs",
+   "zone": "Opérations",
+   "quartier": "Ventes",
+   "ilot": "Devis"
+  }
+ ]
+}

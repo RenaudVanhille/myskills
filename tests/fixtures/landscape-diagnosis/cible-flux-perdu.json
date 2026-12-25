@@ -1,0 +1,13 @@
+{
+ "title": "Flux perdu",
+ "base": "si.json",
+ "retire": [
+  {
+   "app": "APP-04",
+   "step": 1,
+   "why": "Usage faible",
+   "effort": "S",
+   "risk": "faible"
+  }
+ ]
+}

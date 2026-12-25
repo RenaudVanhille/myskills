@@ -75,6 +75,7 @@
     {"prompt": "Prépare la conduite du changement du nouvel outil : publics, formations, communications et jours de formateur.", "skill": "transition-roadmap"},
     {"prompt": "Conçois l'assistant documentaire du client : RAG ou pas, comment l'évaluer, quels garde-fous et combien il coûte par mois.", "skill": "ai-solution"},
     {"prompt": "Quels composants de l'application sont en fin de support ou vulnérables, et dans quel ordre les mettre à niveau ?", "skill": "component-lifecycle"},
-    {"prompt": "Le client est un opérateur de transport : quelles exigences du métier avons-nous oubliées et quels textes s'appliquent ?", "skill": "sector-reference"}
+    {"prompt": "Le client est un opérateur de transport : quelles exigences du métier avons-nous oubliées et quels textes s'appliquent ?", "skill": "sector-reference"},
+    {"prompt": "Quelles applications de notre SI font doublon, et quelle application fait foi pour chaque donnée de référence ?", "skill": "landscape-diagnosis"}
   ]
 }

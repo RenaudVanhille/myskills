@@ -1,0 +1,217 @@
+{
+ "title": "SI d'un assureur fictif",
+ "applications": [
+  {
+   "id": "APP-01",
+   "name": "CRM Agences",
+   "zone": "Opérations",
+   "quartier": "Distribution",
+   "ilot": "Relation client",
+   "status": "en place",
+   "owner": "Direction commerciale",
+   "technology": "Java 8",
+   "criticality": "haute",
+   "end_of_support": "2026-11-30",
+   "annual_cost": 120000,
+   "business_fit": 3,
+   "technical_fit": 1,
+   "functions": [
+    "FN-01",
+    "FN-02"
+   ]
+  },
+  {
+   "id": "APP-02",
+   "name": "CRM Siège",
+   "zone": "Opérations",
+   "quartier": "Distribution",
+   "ilot": "Relation client",
+   "status": "en place",
+   "owner": "Direction commerciale",
+   "technology": "SaaS éditeur",
+   "criticality": "haute",
+   "end_of_support": "2031-12-31",
+   "annual_cost": 180000,
+   "business_fit": 4,
+   "technical_fit": 4,
+   "functions": [
+    "FN-01"
+   ]
+  },
+  {
+   "id": "APP-03",
+   "name": "Gestion des contrats",
+   "zone": "Opérations",
+   "quartier": "Contrats",
+   "ilot": "Souscription",
+   "status": "en place",
+   "owner": "Direction technique",
+   "technology": "COBOL",
+   "criticality": "haute",
+   "end_of_support": "2028-12-31",
+   "annual_cost": 450000,
+   "business_fit": 3,
+   "technical_fit": 2,
+   "functions": [
+    "FN-03"
+   ]
+  },
+  {
+   "id": "APP-04",
+   "name": "Fichier prospects",
+   "zone": "Opérations",
+   "quartier": "Distribution",
+   "ilot": "Relation client",
+   "status": "en place",
+   "owner": "Agences",
+   "technology": "Access",
+   "criticality": "basse",
+   "end_of_support": "2025-10-14",
+   "annual_cost": 5000,
+   "business_fit": 1,
+   "technical_fit": 1,
+   "functions": [
+    "FN-01"
+   ]
+  },
+  {
+   "id": "APP-05",
+   "name": "Comptabilité",
+   "zone": "Support",
+   "quartier": "Finance",
+   "ilot": "Comptabilité générale",
+   "status": "en place",
+   "owner": "Direction financière",
+   "technology": "Progiciel",
+   "criticality": "moyenne",
+   "end_of_support": "2030-06-30",
+   "annual_cost": 90000,
+   "business_fit": 3,
+   "technical_fit": 3,
+   "functions": [
+    "FN-04"
+   ]
+  },
+  {
+   "id": "APP-06",
+   "name": "Paie externalisée",
+   "zone": "Support",
+   "quartier": "RH",
+   "ilot": "Paie",
+   "status": "externe",
+   "owner": "DRH",
+   "criticality": "moyenne",
+   "annual_cost": 60000,
+   "business_fit": 3,
+   "functions": [
+    "FN-05"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "id": "FN-01",
+   "name": "Gestion des clients"
+  },
+  {
+   "id": "FN-02",
+   "name": "Suivi des opportunités"
+  },
+  {
+   "id": "FN-03",
+   "name": "Gestion des contrats"
+  },
+  {
+   "id": "FN-04",
+   "name": "Comptabilité"
+  },
+  {
+   "id": "FN-05",
+   "name": "Paie"
+  },
+  {
+   "id": "FN-06",
+   "name": "Souscription en ligne",
+   "objectives": [
+    "OBJ-1"
+   ]
+  }
+ ],
+ "data": [
+  {
+   "id": "DON-01",
+   "name": "Client",
+   "master": "APP-02",
+   "writers": [
+    "APP-01",
+    "APP-02"
+   ]
+  },
+  {
+   "id": "DON-02",
+   "name": "Contrat",
+   "master": "APP-03"
+  },
+  {
+   "id": "DON-03",
+   "name": "Écriture comptable"
+  }
+ ],
+ "flows": [
+  {
+   "id": "F-01",
+   "from": "APP-01",
+   "to": "APP-03",
+   "data": [
+    "DON-01"
+   ],
+   "mode": "base-partagee"
+  },
+  {
+   "id": "F-02",
+   "from": "APP-02",
+   "to": "APP-01",
+   "data": [
+    "DON-01"
+   ],
+   "mode": "fichier"
+  },
+  {
+   "id": "F-03",
+   "from": "APP-04",
+   "to": "APP-01",
+   "data": [
+    "DON-01"
+   ],
+   "mode": "manuel"
+  },
+  {
+   "id": "F-04",
+   "from": "APP-03",
+   "to": "APP-05",
+   "data": [
+    "DON-02",
+    "DON-03"
+   ],
+   "mode": "fichier"
+  },
+  {
+   "id": "F-05",
+   "from": "APP-02",
+   "to": "APP-05",
+   "data": [
+    "DON-01"
+   ],
+   "mode": "api"
+  }
+ ],
+ "date": "2026-12-01",
+ "horizon": "2029-12-31",
+ "objectives": [
+  {
+   "id": "OBJ-1",
+   "name": "Vendre en ligne"
+  }
+ ],
+ "functions_source": "atelier avec les directions métier"
+}
