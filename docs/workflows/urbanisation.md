@@ -124,7 +124,7 @@ Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et aj
 
 - **Entrées** : `donnees/cible.json`, `donnees/cible.waves.json`, `donnees/feuille-de-route.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage*.md`
-- **Livrables possibles** : `donnees/chiffrage*.csv`
+- **Livrables possibles** : `donnees/chiffrage*.csv`, `donnees/chiffrage.totaux.json`
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault
 
 Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json ni catalogue d'exigences, le périmètre se décrit dans scope : un composant par application créée, changée ou retirée. Un lot par application créée, changée ou retirée, groupé par palier ; les efforts S à XL de donnees/cible.json servent de base aux estimations à trois points. À ce stade c'est un ordre de grandeur : le dire.

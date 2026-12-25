@@ -135,7 +135,8 @@
             "warnings",
             "criteria",
             "pages",
-            "page_budget"
+            "page_budget",
+            "unused"
           ],
           "properties": {
             "input": {
@@ -227,6 +228,13 @@
                 "integer",
                 "null"
               ]
+            },
+            "unused": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "livrables Markdown du dossier qu'aucune section du gabarit ne reprend"
             }
           }
         }

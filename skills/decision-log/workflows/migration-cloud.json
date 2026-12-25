@@ -315,7 +315,8 @@
         "donnees/chiffrage.csv",
         "donnees/couts.json",
         "couts.md",
-        "donnees/couts.csv"
+        "donnees/couts.csv",
+        "donnees/chiffrage.totaux.json"
       ],
       "checks": [
         "cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)",
