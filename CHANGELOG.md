@@ -1,5 +1,20 @@
 # Journal des versions
 
+## [3.12.0](https://github.com/RenaudVanhille/myskills/compare/v3.11.0...v3.12.0) (2026-12-26)
+
+
+### Ajouts
+
+* **decision-log:** enchaînement des workflows d'une mission et décision dans le cadrage ([#339](https://github.com/RenaudVanhille/myskills/issues/339)) ([2eadad9](https://github.com/RenaudVanhille/myskills/commit/2eadad9c8177f4a2c7914f4d58027b19f9010d4d))
+* **decision-log:** étapes IA, risques, changement, réversibilité et recette dans les workflows ([#340](https://github.com/RenaudVanhille/myskills/issues/340)) ([692f23e](https://github.com/RenaudVanhille/myskills/commit/692f23e9937b1c7f5a1445709762f0c285d6c126))
+* **decision-log:** schémas, chiffrage et dossier final dans le cadrage ([#343](https://github.com/RenaudVanhille/myskills/issues/343)) ([44246b2](https://github.com/RenaudVanhille/myskills/commit/44246b2f4a460fc30466f23637fcf1ac74253a5b))
+
+
+### Corrections
+
+* **architecture-dossier:** dimensionnement, domaines et progiciel dans le DAT, totaux suivis ([#342](https://github.com/RenaudVanhille/myskills/issues/342)) ([c213e14](https://github.com/RenaudVanhille/myskills/commit/c213e141a7fb6ae9de93fb394967ee7add9013c4))
+* **decision-log:** restitution sans options, exploitation chiffrée en migration, carte des workflows ([#338](https://github.com/RenaudVanhille/myskills/issues/338)) ([2324ef5](https://github.com/RenaudVanhille/myskills/commit/2324ef59b7dd003799a23c8ffecaa25210290892))
+
 ## [3.11.0](https://github.com/RenaudVanhille/myskills/compare/v3.10.0...v3.11.0) (2026-12-25)
 
 
