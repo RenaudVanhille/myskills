@@ -1193,6 +1193,15 @@
                           "aucune"
                         ],
                         "description": "Reprise d'une étape validée d'un autre workflow (init --from), permise par défaut dans les deux sens. entrante : elle peut en reprendre une, mais son livrable, partiel ou propre à ce workflow, n'est jamais donné ; aucune : toujours refaite."
+                      },
+                      "reuse_from": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "Étapes d'un autre workflow, d'un autre identifiant, dont les livrables valent pour celle-ci (décision prise à l'étape schemas)."
                       }
                     }
                   }

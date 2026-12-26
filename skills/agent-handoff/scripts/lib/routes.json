@@ -177,7 +177,7 @@
    "agent": "architecture-workflow",
    "level": "moyen",
    "title": "Cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette",
-   "description": "Workflow de cadrage de l'agent architecture-workflow : comptes rendus des ateliers et documents, au choix processus métier en couloirs, catalogue d'exigences, découpage en domaines facultatif, puis modèle de données par contexte et options d'architecture en parallèle, dimensionnement, contrats d'interface avec leurs séquences et plan de recette, puis au choix export vers BMAD Method pour le développement ; une porte de revue par étape.",
+   "description": "Workflow de cadrage de l'agent architecture-workflow : comptes rendus des ateliers et documents, au choix processus métier en couloirs, catalogue d'exigences, découpage en domaines facultatif, puis modèle de données par contexte et options d'architecture en parallèle, dimensionnement, décision, au choix les schémas de l'option retenue, contrats d'interface avec leurs séquences et plan de recette, puis au choix le chiffrage, le dossier de cadrage et les spécifications pour le développement ; une porte de revue par étape.",
    "stages": [
     "documents",
     "comptes-rendus (facultative)",
@@ -191,15 +191,18 @@
     "solution-ia (facultative)",
     "architectures",
     "decision",
+    "schemas (facultative)",
     "interfaces",
     "droits (facultative)",
     "recette",
+    "chiffrage (facultative)",
+    "dossier (facultative)",
     "developpement (facultative)"
    ],
    "inputs": [
     "documents/*"
    ],
-   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Référentiel du secteur sector-reference Modèle de données data-model Choix de progiciel software-selection Partie IA de la solution ai-solution Options d'architecture architecture-options urbanization-map well-architected-review Décision d'architecture architecture-options Interfaces et séquences api-contract mermaid-diagram Matrice des droits access-matrix Plan de recette test-plan Passage au développement (spécifications) spec-pack"
+   "match": "Documents en Markdown Comptes rendus des ateliers meeting-notes Processus métier Catalogue des exigences requirements-catalog Dimensionnement capacity-sizing cloud-cost Domaines et style d'architecture domain-design Référentiel du secteur sector-reference Modèle de données data-model Choix de progiciel software-selection Partie IA de la solution ai-solution Options d'architecture architecture-options urbanization-map well-architected-review Décision d'architecture architecture-options Schémas de l'option retenue Interfaces et séquences api-contract mermaid-diagram Matrice des droits access-matrix Plan de recette test-plan Chiffrage de l'option retenue Dossier de cadrage architecture-dossier Passage au développement (spécifications) spec-pack"
   },
   {
    "name": "cloud-existant",

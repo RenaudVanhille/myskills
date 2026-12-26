@@ -15,7 +15,7 @@ de même forme (`--schema` : `$defs.definition`) :
 | `urbanisation` | inventaire, diagnostic, cible, trajectoire (avec conduite du changement), chiffrage et risques (facultatives), dossier : du SI entier à son schéma directeur, POS de l'existant et de la cible, doublons, données de référence, couplage, sort de chaque application et paliers |
 | `maquettes` | design-system, pages, ux, decoupage : des maquettes d'écrans aux pages HTML comparées, à la revue UX et aux lots du chiffrage frontend (constats UX retenus compris) |
 | `avant-vente` | documents, depouillement, qualification, exigences, questions, domaines, secteur, progiciel, solution-ia (facultatives), architectures, scenarios (sur demande), schemas, reprise, maquettes, revue, exploitation, backend, chiffrage, risques, conformite, planning, ecoconception (facultatives), registre, note-offre, memoire, jury (facultatives), controle-offre, soutenance (facultative) : réponse à un appel d'offres, des documents reçus à l'offre |
-| `cadrage` | documents, comptes-rendus, processus (facultative), exigences, domaines, secteur (facultatives), modele-donnees, progiciel et solution-ia (sur demande), architectures, decision, dimensionnement, interfaces, droits (facultative), recette : cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette |
+| `cadrage` | documents, comptes-rendus, processus (facultative), exigences, domaines, secteur (facultatives), modele-donnees, progiciel et solution-ia (sur demande), architectures, decision, dimensionnement, interfaces, droits (facultative), recette, puis schemas, chiffrage, dossier et developpement (facultatives) : cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette |
 | `documentation` | documents, puis notes (facultative) et synthese en parallèle, schemas, document : de documents en vrac à une documentation pour un public donné |
 | `restitution` | messages, puis schemas et presentation en parallèle, document : restitution de l'option retenue au comité ou aux décideurs, dans le sous-dossier restitution/ d'un dossier validé |
 | `retro-documentation` | code, puis constat, infrastructure, composants et donnees (facultatives) en parallèle, processus (facultative), domaines, revue, trajectoire et dossier (facultatives) : d'une application existante (graphe graphify) à son architecture constatée et à sa trajectoire de modernisation |
@@ -48,7 +48,8 @@ l'utilisateur ; sans elle, l'agent décide (`agent`).
 `parent` (au niveau du workflow) marque celui qui se mène dans le
 sous-dossier d'un dossier validé ; `integrates` (étape) liste les livrables
 que `journal.py integrate` y reporte ; `reuse` (étape) écarte la reprise
-d'une étape d'un autre workflow de la mission.
+d'une étape d'un autre workflow de la mission, `reuse_from` nomme celles
+d'un autre identifiant qui la valent.
 La définition est
 copiée dans `workflow.json` : la modifier ensuite ne change pas un workflow
 commencé.
