@@ -91,11 +91,20 @@ liens et la mémoire du vault est refaite. À blanc par défaut : le rapport
 (`upgrade`) dit ce qui changerait, `--apply` l'écrit. Rejouable : une
 deuxième passe ne change plus rien.
 
+`init --from AUTRE` ouvre un second workflow de la mission sans refaire ce qui
+l'est déjà : chaque étape du même identifiant que l'utilisateur a validée dans
+l'autre dossier, livrables inchangés, est copiée et reprise comme validée
+(rapport `reused`) ; si l'original change ensuite, `status` le signale comme
+toute entrée extérieure. `integrate DOSSIER --from EVOLUTION` reporte dans le
+dossier validé les livrables complets d'une évolution terminée (champ
+`integrates` de ses étapes : exigences, contrat, modèle), à la demande de
+l'utilisateur ; refusé si le dossier a changé depuis le début de l'évolution.
+
 Les messages de passage et rapports finaux d'agent sont validés par le
 skill `agent-handoff` (check_message.py), qui les note au journal par
 `trace()` quand le dossier est celui d'un workflow.
 
-    uv run scripts/journal.py init DOSSIER [--title TITRE] [--stages a,b,c | --definition NOM|DEF.json] [--vault VAULT [--folder F]]
+    uv run scripts/journal.py init DOSSIER [--title TITRE] [--stages a,b,c | --definition NOM|DEF.json] [--vault VAULT [--folder F]] [--from AUTRE]
     uv run scripts/journal.py start DOSSIER ETAPE [--submit]
     uv run scripts/journal.py skip DOSSIER ETAPE --text "mots de l'utilisateur"
     uv run scripts/journal.py plan DOSSIER [--start a,b] [--skip c,d] [--text "mots de l'utilisateur"]
@@ -109,6 +118,7 @@ skill `agent-handoff` (check_message.py), qui les note au journal par
     uv run scripts/journal.py check DOSSIER ETAPE [--submit]
     uv run scripts/journal.py status DOSSIER
     uv run scripts/journal.py upgrade DOSSIER [--apply] [--definition NOM|DEF.json | --keep-definition]
+    uv run scripts/journal.py integrate DOSSIER --from EVOLUTION --text "mots de l'utilisateur"
     uv run scripts/journal.py --schema        (schéma de workflow.json)
 """
 
@@ -134,6 +144,7 @@ from lib.spec_schema import check, input_schema, print_schema, validate  # noqa:
 from lib import id_renames, source_docs  # noqa: E402
 from lib.text_tools import DATA_DIR, data_file, unlink_notes  # noqa: E402
 from lib.workflow_chart import causes, held, label_of, next_steps, optional, phase_errors, plan_due, progress_chart, shown_status, steps_lines, wanted  # noqa: E402,E501
+from lib.workflow_link import copy_files, counterpart, matching, reusable  # noqa: E402
 from lib.workflow_upgrade import changed, merge_definition  # noqa: E402
 from vault_sync import DEFAULT_MEMORY, EVENTS, KIND_LABELS, STATUS_LABELS, answers, decisions_of, open_hypotheses, open_questions, review_note, safe_folder, safe_name, stage_note, sync, vault_ontology  # noqa: E402,E501
 
@@ -1080,6 +1091,16 @@ def init_workflow(args, folder: Path, errors: list[str]) -> dict:
     if len(set(stages)) != len(stages):
         errors.append("étapes en double dans --stages")
         raise Refused
+    source = None
+    if args.source:
+        if not definition:
+            errors.append("init --from : --definition attendu (les étapes reprises sont celles de la définition)")
+            raise Refused
+        source = load_state(args.source, errors)
+        if source is None:
+            raise Refused
+        if definition.get("parent"):
+            source = None  # evolution, restitution : le dossier validé se lit par ../, rien à reprendre
     folder.mkdir(parents=True, exist_ok=True)
     state = {"title": args.title or (definition or {}).get("title") or folder.resolve().name, "created": now(),
              "stages": [{"id": s, "status": "a-faire"} for s in stages], "entries": []}
@@ -1098,7 +1119,110 @@ def init_workflow(args, folder: Path, errors: list[str]) -> dict:
             raise Refused
         state["memory"] = {"vault": str(args.vault.resolve()),
                            "folder": safe_folder(args.folder_in_vault or f"Workflows/{safe_name(state['title'])}")}
+    if source:
+        args.reused = reuse(folder, state, args.source, source)
     return state
+
+
+def reuse(folder: Path, state: dict, origin: Path, source: dict) -> list[str]:
+    """Étapes déjà validées dans un autre workflow de la mission, reprises dans celui-ci : fichiers copiés, étape
+    validée, empreinte des originaux gardée (`external`) pour signaler leur changement."""
+    names = reusable(state["definition"], source, lambda record: not changed_files(origin, record))
+    records = {s["id"]: s for s in source["stages"]}
+    kept = {n: [f for f in records[n]["files"] if not (folder / f).exists()] for n in names}
+    copy_files([(origin / f, folder / f) for n in names for f in kept[n]])
+    for name in names:
+        stage = next(s for s in state["stages"] if s["id"] == name)
+        files = sorted(records[name]["files"])
+        stage["status"], stage["files"] = "validee", {f: digest(folder / f) for f in files}
+        if items := {f: found for f in files if (found := items_of(folder / f))}:
+            stage["items"] = items
+        stage["inputs"] = consumed(state, name)
+        stage["external"] = {Path(os.path.relpath(origin / f, folder)).as_posix(): digest(origin / f) for f in files}
+        if (documents := received(folder, state, name)) is not None:
+            stage["received"] = documents
+        add_entry(state, name, "validation", "agent", f"reprise de l'étape validée dans « {source['title']} » "
+                  f"({Path(os.path.relpath(origin, folder)).as_posix()})", files=files)
+    return names
+
+
+def integrate(args, folder: Path, state: dict, errors: list[str], warnings: list[str]) -> str | None:
+    """Report d'une évolution terminée dans le dossier validé dont elle est partie : ses livrables complets
+    (`integrates` de ses étapes) remplacent ceux du dossier, qui restent validés ; l'ancienne version est gardée."""
+    if not args.text:
+        errors.append("integrate : --text (les mots de l'utilisateur qui demande le report)")
+        return None
+    change = load_state(args.source, errors)
+    if change is None:
+        return None
+    where = Path(os.path.relpath(args.source, folder)).as_posix()
+    pending = [s["id"] for s in change["stages"] if s["status"] not in DONE or s.get("provisional")]
+    if pending:
+        errors.append(f"{where} : étape(s) pas encore validée(s) : {', '.join(pending)}")
+    pairs, added, targets = [], [], {}
+    for stage in change["stages"]:
+        patterns = (stage_definition(change, stage["id"]) or {}).get("integrates") or []
+        if not patterns or stage["status"] != "validee":
+            continue
+        if moved := changed_files(args.source, stage):
+            errors.append(f"{where} : livrable(s) validé(s) modifié(s) depuis : {', '.join(moved)}")
+        for rel in matching(stage["files"], patterns):
+            owner, target = counterpart(state, rel)
+            if owner is None:
+                if not (folder / rel).exists():
+                    pairs.append((args.source / rel, folder / rel))
+                    added.append(rel)
+                    near = [s["id"] for s in state["stages"] if s["status"] == "validee"
+                            and any(Path(f).parent == Path(rel).parent for f in s.get("files", {}))]
+                    if len(near) == 1:  # une source de plus appartient à l'étape qui tient les autres
+                        targets.setdefault(near[0], []).append(rel)
+                elif digest(folder / rel) != stage["files"][rel]:
+                    warnings.append(f"{rel} : déjà dans le dossier sans étape qui l'ait validé, laissé tel quel")
+                continue
+            if digest(folder / target) == stage["files"][rel]:
+                continue
+            if rel.startswith("sources/"):
+                warnings.append(f"{target} : document du même nom déjà dans le dossier, celui de l'évolution reste dans {where}")
+                continue
+            if owner["status"] != "validee" or changed_files(folder, owner):
+                errors.append(f"{owner['id']} : étape {STATUS_LABELS[owner['status']]} ou modifiée depuis sa validation : "
+                              "à faire revoir avant le report")
+            key = Path(os.path.relpath(folder / target, args.source)).as_posix()
+            read = {h for s in change["stages"] for f, h in s.get("external", {}).items() if f == key}
+            if read and digest(folder / target) not in read:
+                errors.append(f"{target} a changé depuis le début de l'évolution : refaites l'écart dans {where} "
+                              "(review --decision retour) avant le report")
+            pairs.append((args.source / rel, folder / target))
+            targets.setdefault(owner["id"], []).append(target)
+    if not errors and not targets and not added:
+        errors.append(f"{where} : rien à reporter (déjà fait, ou aucun livrable complet changé)")
+    if errors:
+        return None
+    owners = [s for s in state["stages"] if s["id"] in targets]
+    if not mission_git(folder):
+        for owner in owners:
+            archive(folder, owner)
+    copy_files(pairs)
+    fresh = {f: digest(folder / f) for files in targets.values() for f in files}
+    entry = None
+    for owner in owners:
+        owner["files"].update({f: fresh[f] for f in targets[owner["id"]]})
+        owner["items"] = {f: found for f in owner["files"] if (found := items_of(folder / f))}
+        if not owner["items"]:
+            del owner["items"]
+        entry = add_entry(state, owner["id"], "validation", "utilisateur",
+                          f"évolution « {change['title']} » ({where}) reportée : {args.text}", files=targets[owner["id"]])
+    # L'évolution a déjà traité l'effet du changement en aval : les étapes suivantes restent validées.
+    for later in state["stages"]:
+        if later.get("inputs"):
+            later["inputs"] = {f: fresh.get(f, h) for f, h in later["inputs"].items()}
+    for stage in change["stages"]:
+        if stage.get("external"):
+            stage["external"] = {f: digest(args.source / f) if (args.source / f).is_file() else h
+                                 for f, h in stage["external"].items()}
+    save(args.source, change)
+    args.integrated = {"updated": sorted(set(fresh) - set(added)), "added": sorted(added)}
+    return entry
 
 
 def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> str | None:
@@ -1472,6 +1596,8 @@ def _run(args, errors: list[str], warnings: list[str]) -> tuple[dict | None, str
         return state, set_mode(args, state, errors)
     if args.command == "confirm":
         return state, confirm(args, folder, state, errors)
+    if args.command == "integrate":
+        return state, integrate(args, folder, state, errors, warnings)
     if args.command == "plan":
         return state, plan_stages(args, state, errors)
 
@@ -1527,6 +1653,12 @@ def main() -> int:
     init.add_argument("--vault", type=Path, help="vault Obsidian où écrire la mémoire partagée")
     init.add_argument("--folder", dest="folder_in_vault", help="dossier des notes dans le vault "
                                                                 "(défaut : Workflows/<titre>)")
+    init.add_argument("--from", dest="source", type=Path, help="autre workflow de la mission dont les étapes "
+                                                               "validées du même nom sont reprises sans être refaites")
+    report_back = sub.add_parser("integrate", help="reporte une évolution terminée dans le dossier validé")
+    report_back.add_argument("folder", type=Path, help="dossier validé dont l'évolution est partie")
+    report_back.add_argument("--from", dest="source", type=Path, required=True, help="dossier de l'évolution")
+    report_back.add_argument("--text", help="les mots de l'utilisateur qui demande le report")
     status = sub.add_parser("status", help="état, prochaine action, fichiers validés modifiés")
     status.add_argument("folder", type=Path)
     up = sub.add_parser("upgrade", help="remet un workflow existant au niveau des scripts actuels (à blanc sans --apply)")
@@ -1614,11 +1746,12 @@ def main() -> int:
                 if state and not errors and (not listing or getattr(args, "annotations", None)):
                     save(args.folder, state)
                 memory = synchronize(args.folder, state, warnings) if state and not errors else None
-                final = args.command == "confirm" or (args.command == "review" and args.decision in ("valide", "hypothese"))
+                final = args.command in ("confirm", "integrate") or (args.command == "review" and args.decision in ("valide", "hypothese"))
                 if final and entry and not errors:
                     # Après journal et vault : le commit prend la version validée et sa trace, jamais poussé. Dans une
                     # session à distance, la porte le fait (photo d'étape de la validation).
                     message = (f"valide(hypotheses): {args.text}" if args.command == "confirm" else
+                               f"evolution({args.source.resolve().name}): {args.text}" if args.command == "integrate" else
                                f"{'provisoire' if args.decision == 'hypothese' else 'valide'}({args.stage}): {args.text}")
                     if found := mission_git(args.folder):
                         args.commit = workspace.git_commit(*found, message, "validation")
@@ -1666,6 +1799,8 @@ def main() -> int:
                 "stage": stage_definition(state, current_stage) if todo else None,
                 "ask": ((state.get("definition") or {}).get("ask") or None) if state and args.command == "init" else None,
                 "plan": getattr(args, "plan", None),
+                "reused": getattr(args, "reused", None) or None,
+                "integrated": getattr(args, "integrated", None),
                 "memory": memory, "checks": checks, "upgrade": upgraded, "archived": getattr(args, "archived", None),
                 "commit": getattr(args, "commit", None),
                 "session": fresh_session(state, args.stage, args.decision, (getattr(args, "impacts", None) or {})

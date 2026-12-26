@@ -95,12 +95,12 @@ Convertir d'abord les documents qui ne sont pas en Markdown (vision ou plus de 5
 
 ### 2. Évaluation 6R et vagues
 
-- **Entrées** : `documents/inventaire*`, `documents/pos*`, `donnees/exigences.json`
+- **Entrées** : `documents/inventaire*`, `documents/pos*`, `donnees/exigences.json`, `../donnees/inventaire.csv`, `../donnees/si.json`, `../donnees/cible.json`
 - **Livrables** : `donnees/migration.json`, `migration.md`, `donnees/migration.waves.json`
 - **Livrables possibles** : `donnees/migration.csv`
 - **Contrôle** : migration-assessment : assess_build.py donnees/migration.json (zéro erreur ; dépendances, retraits et hébergeur cible contrôlés, vagues calculées)
 
-Une entrée par application de l'inventaire, sans en inventer ; stratégie 6R, raison en une phrase, effort et risque. Chaque retrait et la stratégie de chaque application critique se présentent à la revue. Un avertissement gardé (refactor d'effort S, socle hors support réhébergé) se note au journal avec sa raison.
+Une entrée par application de l'inventaire, sans en inventer ; stratégie 6R, raison en une phrase, effort et risque. Chaque retrait et la stratégie de chaque application critique se présentent à la revue. Un avertissement gardé (refactor d'effort S, socle hors support réhébergé) se note au journal avec sa raison. Après une urbanisation dans la même mission, partir de ../donnees/inventaire.csv et du sort des applications de ../donnees/cible.json, sans les redemander : une application retirée ou remplacée par le schéma directeur n'est pas migrée, un écart avec ses paliers se justifie au journal.
 
 ### 3. Architecture cible
 

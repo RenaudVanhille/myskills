@@ -112,6 +112,18 @@ souvent) : convertir le seul document changé, puis suivre `impacts.redo`.
   démarre le workflow de sa nature, vault compris ; si l'utilisateur cite
   le référentiel de son client, ajoute `--referentiel DOSSIER` (ses notes
   sont copiées dans le vault).
+- Second workflow dans une mission ouverte (cadrage après une avant-vente
+  gagnée, conformité, évolution, restitution...) : `mission.py workflow
+  DOSSIER --add <workflow> [--folder <sous-dossier>]`, jamais `journal.py
+  init` seul, qui le laisserait hors du point de la mission. Les étapes du
+  même nom déjà validées sont copiées et reprises (`started.0.reused`) :
+  dites lesquelles, et continuez dans le sous-dossier. L'original reste la
+  référence : s'il change, `status` le signale.
+- Évolution adoptée : `journal.py integrate DOSSIER --from evolution --text
+  "<ses mots>"` reporte exigences, contrat et modèle dans le dossier validé,
+  seulement à la demande de l'utilisateur. Une exigence nouvelle hors de
+  l'option d'origine (`MIS-01` de `mission.py check`) s'accepte en citant
+  l'ADR de l'évolution.
 - Hors mission, avec un vault : le dossier du vault est choisi par
   `vault_profile.py` (skill `markdown-to-obsidian`) avant `journal.py init
   --vault VAULT --folder <dossier>`.

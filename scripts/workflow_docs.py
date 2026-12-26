@@ -57,8 +57,8 @@ def waves(stages: list[dict]) -> list[list[str]]:
 
 
 def start_of(definition: dict) -> str:
-    """Point de départ : dossier validé si une étape lit le dossier parent, sinon la première entrée."""
-    if any(i.startswith("../") for s in definition["stages"] for i in s.get("inputs", [])):
+    """Point de départ : dossier validé pour un workflow mené dans son sous-dossier (parent), sinon la première entrée."""
+    if definition.get("parent"):
         return STARTS[".."]
     inputs = definition["stages"][0].get("inputs", [])
     first = (inputs[0] if inputs else "").split("/", 1)[0]

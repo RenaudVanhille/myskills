@@ -15,11 +15,11 @@ de même forme (`--schema` : `$defs.definition`) :
 | `urbanisation` | inventaire, diagnostic, cible, trajectoire, chiffrage (facultative), dossier : du SI entier à son schéma directeur, POS de l'existant et de la cible, doublons, données de référence, couplage, sort de chaque application et paliers |
 | `maquettes` | design-system, pages, ux, decoupage : des maquettes d'écrans aux pages HTML comparées, à la revue UX et aux lots du chiffrage frontend (constats UX retenus compris) |
 | `avant-vente` | documents, depouillement, qualification, exigences, questions, domaines, secteur, progiciel, solution-ia (facultatives), architectures, scenarios (sur demande), schemas, reprise, maquettes, revue, exploitation, backend, chiffrage, risques, conformite, planning, ecoconception (facultatives), registre, note-offre, memoire, jury (facultatives), controle-offre, soutenance (facultative) : réponse à un appel d'offres, des documents reçus à l'offre |
-| `cadrage` | documents, comptes-rendus, processus (facultative), exigences, domaines, secteur (facultatives), modele-donnees, progiciel (sur demande), architectures, dimensionnement, interfaces, droits (facultative), recette : cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette |
+| `cadrage` | documents, comptes-rendus, processus (facultative), exigences, domaines, secteur (facultatives), modele-donnees, progiciel (sur demande), architectures, decision, dimensionnement, interfaces, droits (facultative), recette : cadrage d'un projet : ateliers, processus, exigences, données, dimensionnement, interfaces et recette |
 | `documentation` | documents, puis notes (facultative) et synthese en parallèle, schemas, document : de documents en vrac à une documentation pour un public donné |
 | `restitution` | messages, puis schemas et presentation en parallèle, document : restitution de l'option retenue au comité ou aux décideurs, dans le sous-dossier restitution/ d'un dossier validé |
 | `retro-documentation` | code, puis constat, infrastructure, composants et donnees (facultatives) en parallèle, processus (facultative), domaines, revue, trajectoire et dossier (facultatives) : d'une application existante (graphe graphify) à son architecture constatée et à sa trajectoire de modernisation |
-| `evolution` | documents, exigences, puis contrats, donnees et options en parallèle, decision, chiffrage (toutes facultatives), dossier : demande de changement sur une solution validée, dans le sous-dossier evolution/ |
+| `evolution` | documents, exigences, puis contrats, donnees et options en parallèle, decision, chiffrage (toutes facultatives), dossier : demande de changement sur une solution validée, dans le sous-dossier evolution/, puis report dans le dossier validé (`integrate`) |
 
 ```json
 {"name": "revue-code", "title": "Revue d'un dépôt", "stages": [
@@ -45,6 +45,10 @@ numéros se suivent) et `after` ne vise pas une zone placée après.
 `auto` (étape facultative seulement : `choice` start, skip ou agent, et
 `why`) est la règle suivie en mode hypothèses à la place de la question à
 l'utilisateur ; sans elle, l'agent décide (`agent`).
+`parent` (au niveau du workflow) marque celui qui se mène dans le
+sous-dossier d'un dossier validé ; `integrates` (étape) liste les livrables
+que `journal.py integrate` y reporte ; `reuse` (étape) écarte la reprise
+d'une étape d'un autre workflow de la mission.
 La définition est
 copiée dans `workflow.json` : la modifier ensuite ne change pas un workflow
 commencé.
