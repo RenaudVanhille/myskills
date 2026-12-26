@@ -410,7 +410,7 @@ SOFT_INPUTS = {("avant-vente", "risques", "donnees/revue.json"): "la revue, si e
 
 def _input_failures(where: str, definition: dict) -> list[str]:
     """Une étape qui lit le livrable d'une autre en dépend (after, directement ou non) : sinon elle peut démarrer
-    avant que le fichier existe."""
+    avant que le fichier existe. Un fichier de donnees/ lu sans qu'aucune étape le déclare n'est ni suivi ni repris."""
     failures, needs, previous = [], {}, []
     makers = [(path, stage["id"]) for stage in definition["stages"]
               for path in stage.get("deliverables", []) + stage.get("optional", [])]
@@ -423,6 +423,9 @@ def _input_failures(where: str, definition: dict) -> list[str]:
             if (definition["name"], stage["id"], path) in SOFT_INPUTS:
                 continue
             producers = {maker for made, maker in makers if fnmatch.fnmatch(made, path) or fnmatch.fnmatch(path, made)}
+            if path.startswith("donnees/") and not producers:
+                failures.append(f"{where} : étape {stage['id']} lit {path}, qu'aucune étape ne déclare "
+                                "(deliverables ou optional)")
             # Un fichier complété par plusieurs étapes : une seule de ses étapes suffit.
             if producers - {stage["id"]} and not producers & (needs[stage["id"]] | {stage["id"]}):
                 failures.append(f"{where} : étape {stage['id']} lit {path}, produit par {', '.join(sorted(producers))}, "
