@@ -1,5 +1,17 @@
 # Journal des versions
 
+## [3.12.0](https://github.com/RenaudVanhille/myskills/compare/v3.11.0...v3.12.0) (2026-12-26)
+
+
+### Ajouts
+
+* **decision-log:** enchaînement des workflows d'une mission et décision dans le cadrage ([#339](https://github.com/RenaudVanhille/myskills/issues/339)) ([2eadad9](https://github.com/RenaudVanhille/myskills/commit/2eadad9c8177f4a2c7914f4d58027b19f9010d4d))
+
+
+### Corrections
+
+* **decision-log:** restitution sans options, exploitation chiffrée en migration, carte des workflows ([#338](https://github.com/RenaudVanhille/myskills/issues/338)) ([2324ef5](https://github.com/RenaudVanhille/myskills/commit/2324ef59b7dd003799a23c8ffecaa25210290892))
+
 ## [3.11.0](https://github.com/RenaudVanhille/myskills/compare/v3.10.0...v3.11.0) (2026-12-25)
 
 
