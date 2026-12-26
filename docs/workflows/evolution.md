@@ -2,11 +2,11 @@
 
 # Évolution d'une solution validée : écarts, impacts, décision et chiffrage du changement
 
-Workflow `evolution` : 8 étapes, dont 5 facultatives. Point de départ : dossier validé. [Tous les workflows](README.md).
+Workflow `evolution` : 11 étapes, dont 8 facultatives. Point de départ : dossier validé. [Tous les workflows](README.md).
 
 ## À quoi il sert
 
-Workflow d'évolution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier aux étapes validées : demande de changement en Markdown, copie de travail du catalogue d'exigences et écart calculé (ajoutées, modifiées, retirées, contextes bornés touchés), au choix l'écart de contrat d'interface (ruptures et version à monter) et le modèle de données modifié, au choix 2 options de mise en œuvre situées dans le SI et la décision (ADR), au choix le chiffrage du seul changement, puis le dossier d'évolution ; une porte de revue par étape.
+Workflow d'évolution de l'agent architecture-workflow, mené dans un sous-dossier d'un dossier aux étapes validées : demande de changement en Markdown, copie de travail du catalogue d'exigences et écart calculé (ajoutées, modifiées, retirées, contextes bornés touchés), au choix l'écart de contrat d'interface (ruptures et version à monter) et le modèle de données modifié, au choix 2 options de mise en œuvre situées dans le SI et la décision (ADR), au choix les schémas, la revue et la recette du changement, au choix le chiffrage du seul changement, puis le dossier d'évolution ; une porte de revue par étape.
 
 ## Ce que le moteur demande au départ
 
@@ -19,7 +19,7 @@ Workflow d'évolution de l'agent architecture-workflow, mené dans un sous-dossi
 ---
 title: "Évolution d'une solution validée : écarts, impacts, décision et chiffrage du changement"
 ---
-flowchart LR
+flowchart TD
   subgraph z_lecture["Lecture du dossier"]
     s_documents["1. Demande en Markdown<br/><small>document-extractor</small>"]
   end
@@ -33,14 +33,17 @@ flowchart LR
     s_donnees["4. Modèle de données modifié<br/><small>architecture-workflow</small>"]
     s_options["5. Options de mise en œuvre<br/><small>architecture-workflow</small>"]
     s_decision["6. Décision<br/><small>architecture-workflow</small>"]
+    s_schemas["7. Schémas du changement<br/><small>schema-designer</small>"]
+    s_revue["8. Revue du changement<br/><small>architecture-reviewer</small>"]
+    s_recette["9. Recette du changement<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
   subgraph z_chiffrage["Chiffrage"]
-    s_chiffrage["7. Chiffrage du changement<br/><small>solution-estimator</small>"]
+    s_chiffrage["10. Chiffrage du changement<br/><small>solution-estimator</small>"]
   end
   style z_chiffrage fill:#fefce8,stroke:#94a3b8,color:#0f172a
   subgraph z_restitution["Restitution"]
-    s_dossier["8. Dossier d'évolution<br/><small>architecture-workflow</small>"]
+    s_dossier["11. Dossier d'évolution<br/><small>architecture-workflow</small>"]
   end
   style z_restitution fill:#f0fdf4,stroke:#94a3b8,color:#0f172a
   s_documents --> s_exigences
@@ -48,26 +51,34 @@ flowchart LR
   s_exigences --> s_donnees
   s_exigences --> s_options
   s_options --> s_decision
+  s_decision --> s_schemas
+  s_decision --> s_revue
+  s_schemas --> s_revue
+  s_contrats --> s_revue
+  s_exigences --> s_recette
   s_decision --> s_chiffrage
   s_contrats --> s_chiffrage
   s_donnees --> s_chiffrage
+  s_schemas --> s_chiffrage
+  s_revue --> s_chiffrage
+  s_recette --> s_chiffrage
   s_chiffrage --> s_dossier
   s_documents ~~~ s_exigences
   s_exigences ~~~ s_contrats
-  s_decision ~~~ s_chiffrage
+  s_recette ~~~ s_chiffrage
   s_chiffrage ~~~ s_dossier
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_exigences,s_contrats,s_donnees,s_options,s_decision,s_dossier moteur
-  class s_documents,s_chiffrage agent
-  class s_contrats,s_donnees,s_options,s_decision,s_chiffrage facultative
+  class s_exigences,s_contrats,s_donnees,s_options,s_decision,s_recette,s_dossier moteur
+  class s_documents,s_schemas,s_revue,s_chiffrage agent
+  class s_contrats,s_donnees,s_options,s_decision,s_schemas,s_revue,s_recette,s_chiffrage facultative
 ```
 
 En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, celles qu'il confie à un agent spécialisé ; en tirets, les étapes facultatives (l'utilisateur peut les passer). Les étapes sont rangées par zone : lecture du dossier, cadrage, solutioning, chiffrage, restitution. Chaque étape s'arrête pour la revue de l'utilisateur avant la suite.
 
 Étapes prêtes en même temps, menées en parallèle :
-- 3. Écart de contrat d'interface, 4. Modèle de données modifié, 5. Options de mise en œuvre
+- 3. Écart de contrat d'interface, 4. Modèle de données modifié, 5. Options de mise en œuvre, 9. Recette du changement
 
 ## Étapes
 
@@ -79,8 +90,11 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 4. Modèle de données modifié (facultative) | Solutioning | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `modele.md` | 2 |
 | 5. Options de mise en œuvre (facultative) | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2 |
 | 6. Décision (facultative) | Solutioning | simple | `architecture-workflow` | `architecture-options` | `donnees/decision.json`, `adr-architecture.md` | 5 |
-| 7. Chiffrage du changement (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 6, 3, 4 |
-| 8. Dossier d'évolution | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-evolution.md` | 7 |
+| 7. Schémas du changement (facultative) | Solutioning | moyen | `schema-designer` | `drawio-diagram`, `cloud-architecture`, `urbanization-map`, `diagram-export` | `schemas/*.png` | 6 |
+| 8. Revue du changement (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model` | `donnees/revue.json`, `revue.md` | 6, 7, 3 |
+| 9. Recette du changement (facultative) | Solutioning | moyen | `architecture-workflow` | `test-plan` | `donnees/recette.json`, `recette.md`, `donnees/recette.csv` | 2 |
+| 10. Chiffrage du changement (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 6, 3, 4, 7, 8, 9 |
+| 11. Dossier d'évolution | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-evolution.md` | 10 |
 
 ### 1. Demande en Markdown
 
@@ -135,24 +149,57 @@ Ne jamais modifier ../donnees/exigences.json, validé. Dans la copie de travail 
 
 donnees/decision.json reprend le choix fait par l'utilisateur à la revue des options : option, by, ses mots dans why, date, refs. Sautée si l'étape options l'a été.
 
-### 7. Chiffrage du changement
+### 7. Schémas du changement
 
-- **Entrées** : `donnees/exigences.json`, `ecarts-exigences.md`, `ecarts-api.md`, `donnees/options.json`, `donnees/decision.json`
+- **Entrées** : `ecarts-exigences.md`, `donnees/options.json`, `donnees/decision.json`, `../schemas/architectures.json`, `../schemas/option-*.cloud.json`
+- **Livrables** : `schemas/*.png`
+- **Livrables possibles** : `schemas/*.drawio`, `schemas/architectures.json`, `schemas/option-*.cloud.json`
+- **Contrôle** : drawio-diagram : drawio_build.py schemas/architectures.json --export png
+- **Contrôle** : cloud-architecture : cloud_build.py schemas/option-<id>.cloud.json --export png (solution cloud)
+- **Contrôle** : urbanization-map : pos_build.py schemas/pos-option-<id>.json (si le dossier a un POS), puis diagram-export : export.py en PNG, puis relire chaque image une fois
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si le changement ajoute, retire ou déplace un composant ou un flux)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots) ; sans objet si aucun composant ni flux ne change. Partir d'une copie des descriptions validées (../schemas/), n'y changer que ce que le changement touche, et le dire dans le titre du schéma. Les constructions sont mécaniques et restent à l'agent du workflow ; un schéma C4 ou cloud détaillé demandé par l'utilisateur passe à schema-designer.
+
+### 8. Revue du changement
+
+- **Entrées** : `donnees/options.json`, `donnees/exigences.json`, `donnees/decision.json`, `adr-architecture.md`, `ecarts-exigences.md`, `ecarts-api.md`, `../donnees/revue.json`
+- **Livrables** : `donnees/revue.json`, `revue.md`
+- **Livrables possibles** : `schemas/option-*.threats.md`
+- **Contrôle** : architecture-review : arch_review.py donnees/revue.json --vault <vault> --folder <dossier> si le workflow a un vault (constat de gravité haute traité ou accepté avec la raison de l'utilisateur)
+- **Contrôle** : si le changement ajoute un flux ou un composant exposé et que l'utilisateur veut les menaces : threat-model : stride.py schemas/option-<id>.cloud.json
+- **En mode hypothèses** : faite ou sautée par l'agent (à faire si une option a été retenue et que le changement touche la sécurité, les données ou un contrat public)
+
+Étape facultative, proposée quand l'étape options est faite (sinon skip) : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/revue.json porte sur l'option retenue du changement : architecture-reviewer, au niveau de l'étape, part du brouillon arch_review.py donnees/revue.json --draft et garde les scénarios que le changement touche ; un risque déjà accepté dans ../donnees/revue.json n'est pas rouvert sans raison nouvelle. Un écart n'est accepté qu'avec la raison donnée par l'utilisateur, notée au journal.
+
+### 9. Recette du changement
+
+- **Entrées** : `donnees/exigences.json`, `ecarts-exigences.md`, `../donnees/recette.json`
+- **Livrables** : `donnees/recette.json`, `recette.md`, `donnees/recette.csv`
+- **Livrables possibles** : `donnees/recette.lots.json`
+- **Contrôle** : test-plan : test_build.py donnees/recette.json (sans ../donnees/recette.json : --draft --requirements donnees/exigences.json d'abord) : zéro erreur, toute exigence indispensable couverte
+- **En mode hypothèses** : faite (un changement livré sans cas de non-régression n'est pas vérifiable)
+
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Partir d'une copie de ../donnees/recette.json s'il existe : ajouter un cas par exigence ajoutée, reprendre ceux des exigences modifiées, retirer ceux des exigences retirées ; les autres restent, ce sont les cas de non-régression. À la revue, dire combien de cas changent et lesquels rejouer. Le plan complet revient au dossier validé avec les exigences (integrate).
+
+### 10. Chiffrage du changement
+
+- **Entrées** : `donnees/exigences.json`, `ecarts-exigences.md`, `ecarts-api.md`, `donnees/options.json`, `donnees/decision.json`, `donnees/revue.json`, `donnees/recette.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
 - **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`
 - **Contrôle** : cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
 
-Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Seul le changement se chiffre : un lot par exigence ajoutée ou modifiée et par rupture de contrat à gérer (ancienne version gardée, clients à migrer), plus la recette de non-régression ; les exigences inchangées n'entrent pas. Demander une seule fois les taux journaliers ; sans réponse, chaque valeur prise est une hypothèse notée au journal. Le découpage et les estimations à trois points passent à solution-estimator ; totaux et fourchette sont calculés par le script.
+Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans réponse sur les taux, l'horizon ou le budget, chaque valeur prise est une hypothèse notée au journal. Seul le changement se chiffre : un lot par exigence ajoutée ou modifiée et par rupture de contrat à gérer (ancienne version gardée, clients à migrer), plus la recette de non-régression (cas ajoutés, modifiés et à rejouer de donnees/recette.json si l'étape est faite, pas donnees/recette.lots.json qui porte sur tout le plan) ; les exigences inchangées n'entrent pas. Demander une seule fois les taux journaliers ; sans réponse, chaque valeur prise est une hypothèse notée au journal. Le découpage et les estimations à trois points passent à solution-estimator ; totaux et fourchette sont calculés par le script.
 
-### 8. Dossier d'évolution
+### 11. Dossier d'évolution
 
-- **Entrées** : `ecarts-exigences.md`, `ecarts-api.md`, `modele.md`, `options.md`, `adr-architecture.md`, `chiffrage.md`, `journal.md`
+- **Entrées** : `ecarts-exigences.md`, `ecarts-api.md`, `modele.md`, `options.md`, `adr-architecture.md`, `chiffrage.md`, `journal.md`, `schemas/*.png`, `revue.md`, `recette.md`
 - **Livrables** : `synthese.md`, `dossier-evolution.md`
 - **Contrôle** : architecture-dossier : dossier_build.py . --template evolution --out dossier-evolution.md --strict
 - **Contrôle** : si l'utilisateur veut un Word ou un PDF : passer dossier-evolution.md à document-publisher
 
-Écrire synthese.md (une page : la demande, les exigences touchées, les impacts sur les contrats, les données et le SI, l'option retenue, le coût du changement, les ruptures et leurs conditions) à partir des rapports des étapes, sans relire les livrables ; le reste est assemblé par le script. À la revue, demander si le changement est adopté : si oui, une fois l'étape validée, journal.py integrate .. --from . --text "<ses mots>" reporte exigences, contrat et modèle dans le dossier validé, qui sert alors de base à l'évolution suivante ; options, décision et chiffrage du changement restent ici.
+Écrire synthese.md (une page : la demande, les exigences touchées, les impacts sur les contrats, les données et le SI, l'option retenue, le coût du changement, les ruptures et leurs conditions) à partir des rapports des étapes, sans relire les livrables ; le reste est assemblé par le script. À la revue, demander si le changement est adopté : si oui, une fois l'étape validée, journal.py integrate .. --from . --text "<ses mots>" reporte exigences, contrat, modèle et recette dans le dossier validé, qui sert alors de base à l'évolution suivante ; options, décision et chiffrage du changement restent ici.
 
 ## Mémoire partagée
 

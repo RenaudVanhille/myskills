@@ -1,7 +1,7 @@
 {
   "name": "migration-cloud",
   "title": "Migration d'un portefeuille d'applications vers le cloud",
-  "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix la reprise des données, le chiffrage et le dossier d'exploitation, puis la feuille de route avec chemin critique et, au choix, le dossier de migration.",
+  "description": "D'un inventaire d'applications à la trajectoire de migration : exigences, évaluation 6R de chaque application et vagues calculées, architecture cible relue (Well-Architected, hébergeur), au choix la reprise des données, le chiffrage, le registre des risques et le dossier d'exploitation avec sa réversibilité, puis la feuille de route avec chemin critique et conduite du changement et, au choix, le dossier de migration.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "l'inventaire des applications (CSV, POS d'urbanization-map ou documents), s'il n'est pas dans documents/",
@@ -183,7 +183,7 @@
     {
       "id": "exploitation",
       "phase": "solutioning",
-      "label": "Dossier d'exploitation",
+      "label": "Exploitation et réversibilité",
       "level": "moyen",
       "after": [
         "cible"
@@ -202,7 +202,8 @@
         "exploitation.md"
       ],
       "checks": [
-        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)"
+        "operations-dossier : ops_build.py donnees/exploitation.json (zéro erreur ; indisponibilité permise calculée, sauvegardes confrontées au RPO, trous de couverture OPS-01 à OPS-10)",
+        "si une exigence demande la réversibilité ou la sortie de l'hébergeur : operations-dossier : exit_build.py donnees/reversibilite.json (zéro erreur ; trous REV-01 à REV-10)"
       ],
       "run": [
         {
@@ -211,9 +212,26 @@
           "args": [
             "donnees/exploitation.json"
           ]
+        },
+        {
+          "skill": "operations-dossier",
+          "script": "exit_build.py",
+          "args": [
+            "donnees/reversibilite.json"
+          ],
+          "if": "donnees/reversibilite.json"
         }
       ],
-      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Un service par composant de la cible qui porte un engagement ; disponibilité, RPO et RTO repris des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse. Un constat de gravité haute se corrige ou s'accepte avec la raison de l'utilisateur."
+      "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Un service par composant de la cible qui porte un engagement ; disponibilité, RPO et RTO repris des exigences (requirements : donnees/exigences.json), jamais inventés : un engagement sans source se note au journal comme hypothèse. Un constat de gravité haute se corrige ou s'accepte avec la raison de l'utilisateur. Si une exigence demande la réversibilité ou la sortie de l'hébergeur cible, écrire aussi donnees/reversibilite.json ; préavis et période de transition viennent du contrat, sinon ce sont des hypothèses notées au journal.",
+      "optional": [
+        "donnees/reversibilite.json",
+        "reversibilite.md",
+        "donnees/reversibilite.csv"
+      ],
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si les exigences fixent une disponibilité, un RPO, un RTO, une astreinte ou une réversibilité"
+      }
     },
     {
       "id": "feuille-de-route",
@@ -237,11 +255,15 @@
       ],
       "optional": [
         "donnees/feuille-de-route.csv",
-        "feuille-de-route-*.png"
+        "feuille-de-route-*.png",
+        "donnees/changement.json",
+        "changement.md",
+        "donnees/changement.csv"
       ],
       "checks": [
         "transition-roadmap : roadmap_build.py donnees/feuille-de-route.json (zéro erreur ; chemin critique et échéance)",
-        "si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md"
+        "si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md",
+        "si le programme change le travail d'utilisateurs : transition-roadmap : change_build.py donnees/changement.json (zéro erreur ; trous CHG-01 à CHG-08)"
       ],
       "run": [
         {
@@ -250,9 +272,17 @@
           "args": [
             "donnees/feuille-de-route.json"
           ]
+        },
+        {
+          "skill": "transition-roadmap",
+          "script": "change_build.py",
+          "args": [
+            "donnees/changement.json"
+          ],
+          "if": "donnees/changement.json"
         }
       ],
-      "instructions": "Reprendre les vagues (waves.file : donnees/migration.waves.json) et ajouter les chantiers transverses : cadrage, socle, sécurité et AIPD, formation, décommissionnement, jalons. Échéance d'une exigence dans deadline. Une échéance dépassée se présente à la revue avec le chemin critique ; chaque durée prise sans source se note au journal comme hypothèse."
+      "instructions": "Reprendre les vagues (waves.file : donnees/migration.waves.json) et ajouter les chantiers transverses : cadrage, socle, sécurité et AIPD, formation, décommissionnement, jalons. Échéance d'une exigence dans deadline. Une échéance dépassée se présente à la revue avec le chemin critique ; chaque durée prise sans source se note au journal comme hypothèse. Si la migration change le travail d'utilisateurs, proposer dans la même revue le plan de conduite du changement (donnees/changement.json : publics et effectifs donnés par l'utilisateur, jamais inventés ; dates de mise en service de la feuille de route)."
     },
     {
       "id": "chiffrage",
@@ -312,6 +342,59 @@
       "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json, le périmètre se décrit dans scope : un composant par application migrée. Un lot par vague ; les efforts S à XL de donnees/migration.json servent de base aux estimations à trois points. Exploitation, si l'étape est faite : astreinte, support et supervision de donnees/exploitation.json ont leurs postes de run, sans les compter deux fois ; estimate_build.py avertit d'une astreinte promise sans ligne."
     },
     {
+      "id": "risques",
+      "phase": "chiffrage",
+      "label": "Registre des risques et provision",
+      "level": "moyen",
+      "after": [
+        "chiffrage",
+        "feuille-de-route"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le programme est chiffré ou si une application critique change"
+      },
+      "skills": [
+        "risk-register"
+      ],
+      "agent": "solution-estimator",
+      "inputs": [
+        "donnees/exigences.json",
+        "donnees/migration.json",
+        "donnees/feuille-de-route.json",
+        "donnees/chiffrage.json",
+        "donnees/chiffrage.totaux.json",
+        "schemas/cible.wa.md",
+        "donnees/reprise.json"
+      ],
+      "deliverables": [
+        "donnees/risques.json",
+        "risques.md",
+        "donnees/risques.provision.json"
+      ],
+      "optional": [
+        "donnees/risques.csv"
+      ],
+      "checks": [
+        "risk-register : risk_build.py donnees/risques.json --requirements donnees/exigences.json --totals donnees/chiffrage.totaux.json (si le chiffrage est fait) : zéro erreur ; provision (P80) et percent lus dans le rapport"
+      ],
+      "run": [
+        {
+          "skill": "risk-register",
+          "script": "risk_build.py",
+          "args": [
+            "donnees/risques.json",
+            "--requirements",
+            "donnees/exigences.json",
+            "--totals",
+            "donnees/chiffrage.totau*.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, proposée après le chiffrage : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/risques.json tient un risque par cause, tiré des applications critiques et des efforts L ou XL de donnees/migration.json, du chemin critique, des constats Well-Architected acceptés, de la reprise des données et des hypothèses du chiffrage ; rate est le taux moyen du chiffrage ou celui que l'utilisateur donne. À la revue, présenter les cinq risques les plus exposés et la provision calculée ; si elle diffère de contingency du chiffrage, proposer de la reporter : retour sur chiffrage (review --decision retour), puis risques est repassé au contrôle, un seul aller-retour."
+    },
+    {
       "id": "dossier",
       "phase": "restitution",
       "label": "Dossier de migration",
@@ -320,7 +403,8 @@
         "chiffrage",
         "feuille-de-route",
         "exploitation",
-        "reprise"
+        "reprise",
+        "risques"
       ],
       "facultative": true,
       "skills": [
@@ -334,7 +418,10 @@
         "chiffrage.md",
         "exploitation.md",
         "journal.md",
-        "reprise.md"
+        "reprise.md",
+        "risques.md",
+        "changement.md",
+        "reversibilite.md"
       ],
       "deliverables": [
         "synthese.md",

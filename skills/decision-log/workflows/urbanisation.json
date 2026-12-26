@@ -1,7 +1,7 @@
 {
   "name": "urbanisation",
   "title": "Urbanisation d'un SI et schéma directeur",
-  "description": "De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers, au choix le chiffrage, puis le dossier du schéma directeur ; une porte de revue par étape.",
+  "description": "De l'inventaire des applications d'un SI entier à son schéma directeur : plan d'occupation des sols de l'existant, diagnostic calculé (doublons, fonctions non couvertes, obsolescence, données de référence, flux et couplage) qui dit quand l'inventaire ne permet pas de conclure, cible avec ses règles d'urbanisme et le sort de chaque application, trajectoire par paliers et conduite du changement, au choix le chiffrage et le registre des risques, puis le dossier du schéma directeur ; une porte de revue par étape.",
   "ask": [
     "le vault Obsidian qui sert de mémoire partagée (sans réponse : workflow sans vault)",
     "l'inventaire des applications (tableur, CSV, POS ou documents) et la liste des flux, s'ils ne sont pas dans documents/",
@@ -165,11 +165,15 @@
       ],
       "optional": [
         "donnees/feuille-de-route.csv",
-        "feuille-de-route-*.png"
+        "feuille-de-route-*.png",
+        "donnees/changement.json",
+        "changement.md",
+        "donnees/changement.csv"
       ],
       "checks": [
         "transition-roadmap : roadmap_build.py donnees/feuille-de-route.json (zéro erreur ; chemin critique et échéance)",
-        "si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md"
+        "si l'utilisateur veut une image : diagram-export : export.py feuille-de-route.md",
+        "si le programme change le travail d'utilisateurs : transition-roadmap : change_build.py donnees/changement.json (zéro erreur ; trous CHG-01 à CHG-08)"
       ],
       "run": [
         {
@@ -178,9 +182,17 @@
           "args": [
             "donnees/feuille-de-route.json"
           ]
+        },
+        {
+          "skill": "transition-roadmap",
+          "script": "change_build.py",
+          "args": [
+            "donnees/changement.json"
+          ],
+          "if": "donnees/changement.json"
         }
       ],
-      "instructions": "Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et ajouter les chantiers transverses : gouvernance de l'urbanisme, reprise des données, conduite du changement, décommissionnement après le palier qui remplace, jalons de comité. Échéance : l'horizon du schéma directeur. Chaque durée prise sans source se note au journal comme hypothèse."
+      "instructions": "Reprendre les paliers (waves.file : cible.waves.json, chantiers P1, P2...) et ajouter les chantiers transverses : gouvernance de l'urbanisme, reprise des données, conduite du changement, décommissionnement après le palier qui remplace, jalons de comité. Échéance : l'horizon du schéma directeur. Chaque durée prise sans source se note au journal comme hypothèse. Si un palier change le travail d'utilisateurs, proposer dans la même revue le plan de conduite du changement (donnees/changement.json : publics et effectifs donnés par l'utilisateur, jamais inventés ; dates de mise en service de la feuille de route)."
     },
     {
       "id": "chiffrage",
@@ -224,13 +236,63 @@
       "instructions": "Étape facultative : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). Grille de chiffrage : avant toute estimation, estimate_build.py donnees/chiffrage.json --grid (sans chiffrer) ; rappeler sa phrase summary à l'utilisateur (abaques lus ou valeurs par défaut non étalonnées, postes attendus, taux, horizon, budget) et lui demander, dans la même et unique question que les taux journaliers, l'horizon et le budget, s'il garde cette grille ou en donne une autre (abaques : references.abaques de mission.json, ~/.myskills/abaques.json ou --abaques) ; sa réponse se note au journal, sans réponse la grille rappelée est une hypothèse notée au journal. Sans options.json ni catalogue d'exigences, le périmètre se décrit dans scope : un composant par application créée, changée ou retirée. Un lot par application créée, changée ou retirée, groupé par palier ; les efforts S à XL de donnees/cible.json servent de base aux estimations à trois points. À ce stade c'est un ordre de grandeur : le dire."
     },
     {
+      "id": "risques",
+      "phase": "chiffrage",
+      "label": "Registre des risques et provision",
+      "level": "moyen",
+      "after": [
+        "chiffrage",
+        "trajectoire"
+      ],
+      "facultative": true,
+      "auto": {
+        "choice": "agent",
+        "why": "à faire si le programme est chiffré ou si une application critique change"
+      },
+      "skills": [
+        "risk-register"
+      ],
+      "agent": "solution-estimator",
+      "inputs": [
+        "donnees/si.json",
+        "donnees/cible.json",
+        "donnees/feuille-de-route.json",
+        "donnees/chiffrage.json",
+        "donnees/chiffrage.totaux.json"
+      ],
+      "deliverables": [
+        "donnees/risques.json",
+        "risques.md",
+        "donnees/risques.provision.json"
+      ],
+      "optional": [
+        "donnees/risques.csv"
+      ],
+      "checks": [
+        "risk-register : risk_build.py donnees/risques.json --totals donnees/chiffrage.totaux.json (si le chiffrage est fait) : zéro erreur ; provision (P80) et percent lus dans le rapport"
+      ],
+      "run": [
+        {
+          "skill": "risk-register",
+          "script": "risk_build.py",
+          "args": [
+            "donnees/risques.json",
+            "--totals",
+            "donnees/chiffrage.totau*.json"
+          ]
+        }
+      ],
+      "instructions": "Étape facultative, proposée après le chiffrage : l'utilisateur dit s'il la veut (start) ou non (skip, avec ses mots). donnees/risques.json tient un risque par cause, tiré des constats du diagnostic (obsolescence, couplage, axes non concluants), des applications critiques remplacées ou retirées, du chemin critique et des hypothèses du chiffrage ; rate est le taux moyen du chiffrage ou celui que l'utilisateur donne. À la revue, présenter les cinq risques les plus exposés et la provision calculée ; si elle diffère de contingency du chiffrage, proposer de la reporter : retour sur chiffrage (review --decision retour), puis risques est repassé au contrôle, un seul aller-retour."
+    },
+    {
       "id": "dossier",
       "phase": "restitution",
       "label": "Dossier du schéma directeur",
       "level": "simple",
       "after": [
         "trajectoire",
-        "chiffrage"
+        "chiffrage",
+        "risques"
       ],
       "skills": [
         "architecture-dossier"
@@ -241,7 +303,9 @@
         "feuille-de-route.md",
         "schemas/*.png",
         "chiffrage*.md",
-        "journal.md"
+        "journal.md",
+        "risques.md",
+        "changement.md"
       ],
       "deliverables": [
         "synthese.md",

@@ -97,8 +97,8 @@ refaites ; si l'original change ensuite, l'agent vous le signale. Le point de
 la mission suit tous ses workflows.
 
 Une évolution terminée et adoptée se reporte dans le dossier validé, à votre
-demande : exigences, contrat d'interface et modèle de données y sont mis à
-jour, la version d'avant est gardée, et l'évolution suivante part de là.
+demande : exigences, contrat d'interface, modèle de données et plan de
+recette y sont mis à jour, la version d'avant est gardée, et l'évolution suivante part de là.
 Options, décision et chiffrage du changement restent dans `evolution/`.
 
 ## Choisir les étapes facultatives en une fois

@@ -11,6 +11,8 @@
      "help": "architecture-options : options_build.py options.json"},
     {"id": "decision", "title": "Décision d'architecture", "sources": ["adr-*.md"], "required": true,
      "help": "architecture-options : options_build.py options.json --decision decision.json"},
+    {"id": "ia", "title": "Partie IA de la solution", "sources": ["ia.md"],
+     "help": "ai-solution : ai_build.py ia.json"},
     {"id": "schemas", "title": "Schémas", "kind": "images", "sources": ["schemas/*.png"], "required": true,
      "help": "diagram-export : export.py des schémas en PNG"},
     {"id": "tracabilite", "title": "Traçabilité des exigences", "sources": ["tracabilite.md"]},

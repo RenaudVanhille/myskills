@@ -1703,6 +1703,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "solution-ia",
+            "--text",
+            "pas d'IA générative dans la solution"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "architectures"
@@ -3409,6 +3419,16 @@
         {
           "script": "decision-log/scripts/journal.py",
           "args": [
+            "skip",
+            "{work}",
+            "solution-ia",
+            "--text",
+            "pas d'IA générative dans la solution"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
             "start",
             "{work}",
             "architectures"
@@ -3678,6 +3698,16 @@
             "progiciel",
             "--text",
             "non demandée"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "skip",
+            "{work}",
+            "solution-ia",
+            "--text",
+            "pas d'IA générative dans la solution"
           ]
         },
         {
