@@ -12,6 +12,9 @@
     {"id": "decision", "title": "Décision", "sources": ["adr-*.md"]},
     {"id": "chiffrage", "title": "Chiffrage du changement", "sources": ["chiffrage.md"]},
     {"id": "schemas", "title": "Schémas", "kind": "images", "sources": ["schemas/*.png"]},
+    {"id": "revue", "title": "Revue du changement", "sources": ["revue.md"]},
+    {"id": "recette", "title": "Recette du changement", "sources": ["recette.md"],
+     "help": "test-plan : test_build.py recette.json"},
     {"id": "journal", "title": "Annexe : journal des décisions", "sources": ["journal.md"]}
   ]
 }
