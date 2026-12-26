@@ -80,8 +80,9 @@ def matching(files: dict, patterns: list[str]) -> list[str]:
     return [f for f in files if any(fnmatch.fnmatch(f, p) for p in patterns)]
 
 
-def reusable(definition: dict, source: dict, unchanged) -> list[str]:
-    """Étapes de la nouvelle définition déjà faites dans l'autre workflow : même identifiant, validée par
+def reusable(definition: dict, source: dict, unchanged) -> dict[str, str]:
+    """Étapes de la nouvelle définition déjà faites dans l'autre workflow -> étape d'où elles viennent : celle du même
+    identifiant, sinon celles de `reuse_from` (la décision d'un cadrage, prise ailleurs à l'étape schemas), validée par
     l'utilisateur, fichiers inchangés, tous ses livrables présents, et aucune étape obligatoire en amont à faire, même
     derrière une étape facultative absente (les risques d'une migration ne sont pas ceux d'une offre dont rien n'est chiffré). Le champ `reuse` d'une
     étape l'écarte : « entrante » (livrable propre à ce workflow, jamais donné à un autre), « aucune » (ni l'un ni l'autre)."""
@@ -91,18 +92,22 @@ def reusable(definition: dict, source: dict, unchanged) -> list[str]:
     before = {s["id"]: s["after"] if "after" in s else [p["id"] for p in stages[max(i - 1, 0):i]]
               for i, s in enumerate(stages)}
     optional = {s["id"] for s in stages if s.get("facultative")}
-    done: list[str] = []
+    done: dict[str, str] = {}
 
     def todo(name: str) -> bool:
         return any(i not in done and (i not in optional or todo(i)) for i in before[name])
 
+    def fits(stage: dict, record: dict) -> bool:
+        return record["status"] == "validee" and not record.get("provisional") and not given.get(record["id"]) \
+            and all(matching(record["files"], [p]) for p in stage["deliverables"]) and unchanged(record)
+
     for stage in stages:
-        record = records.get(stage["id"])
-        if record and record["status"] == "validee" and not record.get("provisional") \
-                and not todo(stage["id"]) and stage.get("reuse") != "aucune" and not given.get(stage["id"]) \
-                and stage.get("deliverables") and unchanged(record) \
-                and all(matching(record["files"], [p]) for p in stage["deliverables"]):
-            done.append(stage["id"])
+        if stage.get("reuse") == "aucune" or not stage.get("deliverables") or todo(stage["id"]):
+            continue
+        origin = next((records[i] for i in [stage["id"], *stage.get("reuse_from", [])]
+                       if i in records and fits(stage, records[i])), None)
+        if origin:
+            done[stage["id"]] = origin["id"]
     return done
 
 
