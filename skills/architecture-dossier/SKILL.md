@@ -78,9 +78,12 @@ uv run scripts/dossier_build.py DOSSIER
 ```
 
 Le gabarit par défaut (`references/gabarit-dat.json`) donne l'ordre des
-sections : synthèse, contexte, exigences, options, décision, schémas,
-traçabilité, revue, menaces, Well-Architected, chiffrage, pièces sources et
-journal en annexe. Une section facultative sans pièce disparaît ; une
+sections : synthèse, contexte, exigences, dimensionnement, domaines,
+progiciel, options, décision, partie IA, schémas, traçabilité, revue,
+menaces, Well-Architected, exploitation, chiffrage, pièces sources et
+journal en annexe. `unused` nomme les livrables qu'aucune section ne
+reprend : le dire à l'utilisateur, sauf un document interne (variantes,
+risques, qualification). Une section facultative sans pièce disparaît ; une
 section obligatoire sans pièce reste avec « À compléter » et un
 avertissement qui donne la commande qui la produit. `--strict` en fait une
 erreur, sans fichier produit : à utiliser avant un comité.

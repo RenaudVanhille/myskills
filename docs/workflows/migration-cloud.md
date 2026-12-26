@@ -152,7 +152,7 @@ Reprendre les vagues (waves.file : donnees/migration.waves.json) et ajouter les 
 
 - **Entrées** : `donnees/migration.json`, `schemas/cible.json`, `donnees/exigences.json`, `donnees/reprise.json`, `donnees/exploitation.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
-- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`
+- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/chiffrage.totaux.json`
 - **Contrôle** : cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault
 

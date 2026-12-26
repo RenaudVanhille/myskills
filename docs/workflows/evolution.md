@@ -186,7 +186,7 @@ donnees/decision.json reprend le choix fait par l'utilisateur à la revue des op
 
 - **Entrées** : `donnees/exigences.json`, `ecarts-exigences.md`, `ecarts-api.md`, `donnees/options.json`, `donnees/decision.json`, `donnees/revue.json`, `donnees/recette.json`
 - **Livrables** : `donnees/chiffrage.json`, `chiffrage.md`
-- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`
+- **Livrables possibles** : `donnees/chiffrage.csv`, `donnees/couts.json`, `couts.md`, `donnees/couts.csv`, `donnees/chiffrage.totaux.json`
 - **Contrôle** : cloud-cost : cost_build.py donnees/couts.json --infra <option> pour une option cloud (coût de run calculé sur la grille locale ; ses lignes vont dans infra de donnees/chiffrage.json)
 - **Contrôle** : solution-estimate : estimate_build.py donnees/chiffrage.json, avec --vault <vault> --folder <dossier> si le workflow a un vault (zéro erreur ; hébergeur et qualifications exigées vérifiés)
 
