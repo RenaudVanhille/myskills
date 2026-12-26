@@ -68,7 +68,7 @@ def start_of(definition: dict) -> str:
 def makes_dossier(definition: dict) -> bool:
     """Workflow dont le dossier validé (exigences et options) peut être repris par un workflow mené dans
     son sous-dossier."""
-    made = {d for s in definition["stages"] for d in s.get("deliverables", [])}
+    made = {d.rsplit("/", 1)[-1] for s in definition["stages"] for d in s.get("deliverables", [])}
     return {"exigences.json", "options.json"} <= made
 
 
@@ -160,9 +160,11 @@ def index(defs: list[dict]) -> str:
         for d in group:
             lines.append(f"  d{i} --> w_{d['name'].replace('-', '_')}")
     if validated is not None:
-        for d in defs:
-            if makes_dossier(d) and start_of(d) != "Dossier validé":
-                lines.append(f"  w_{d['name'].replace('-', '_')} -.-> d{validated}")
+        reused = [d for d in defs if makes_dossier(d) and start_of(d) != "Dossier validé"]
+        if not reused:  # un livrable renommé viderait la carte sans que rien ne le dise
+            raise ValueError("aucun workflow ne produit exigences.json et options.json : revoir makes_dossier")
+        for d in reused:
+            lines.append(f"  w_{d['name'].replace('-', '_')} -.-> d{validated}")
     lines += [f"  {CLASSES[0]}", f"  {CLASSES[3]}",
               "  class " + ",".join(f"w_{d['name'].replace('-', '_')}" for d in defs) + " moteur",
               "  class " + ",".join(f"d{i}" for i in range(len(starts))) + " depart", "```", "",
