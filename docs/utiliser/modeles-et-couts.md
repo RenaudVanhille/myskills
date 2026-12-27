@@ -17,17 +17,30 @@ chaque niveau par outil :
 | --- | --- | --- | --- | --- | --- |
 | simple | léger | `haiku` | Claude Haiku 5.5, GPT-6 Luna | `install.py --models` | session |
 | moyen | standard | `sonnet` | Claude Sonnet 5.5, GPT-6.1 Sol | `install.py --models` | session |
-| complexe | puissant | `opus` | Claude Opus 5.5, GPT-6.1 Sol | `install.py --models` | session |
+| complexe | puissant | `claude-opus-5-5` | Claude Opus 5.5, GPT-6.1 Sol | `install.py --models` | session |
 
 `scripts/build.py` en tire le `model` des agents Claude Code et Copilot et
 leur consigne : chaque agent travaille à son niveau, monte d'un niveau si une
 action échoue, et ne confie à un sous-agent qu'un lot ou une étape d'un
-autre niveau, avec le modèle de ce niveau. Changer de modèle : modifier
+autre niveau, avec le modèle de ce niveau : dans Claude Code, un agent myskills
+se lance sans paramètre `model`, qui remplacerait celui de son fichier. Changer de modèle : modifier
 `shared/models.json`, puis `uv run scripts/build.py`. Les identifiants
 d'OpenCode (`fournisseur/modèle`) et de Kiro dépendent de l'abonnement : ils
 se donnent à l'installation, `uv run scripts/install.py --models
 mes-modeles.json` (`{"opencode": {"simple": "anthropic/claude-haiku-4-5",
 ...}}`) ; sans eux, l'outil garde le modèle de la session.
+
+**Opus 5.5 est fixé exprès.** Dans Claude Code, `opus` désigne Opus 5.6, qui
+[exige par défaut la conservation des données](https://code.claude.com/docs/en/zero-data-retention).
+Nos agents complexes demandent donc `claude-opus-5-5`. La session elle-même et
+les sous-agents sans fichier suivent votre réglage : sans rétention, ajoutez
+dans `~/.claude/settings.json` (ou les réglages gérés de l'organisation)
+
+```json
+{"model": "claude-opus-5-5", "env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5"}}
+```
+
+Dans Copilot, Opus 5.6 n'est pas demandé non plus.
 
 Les étapes indépendantes d'un workflow (`after` dans sa définition : revue
 et chiffrage après les schémas, par exemple) et les analyses d'une même

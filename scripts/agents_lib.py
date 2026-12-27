@@ -12,6 +12,7 @@ REPO = Path(__file__).resolve().parent.parent
 AGENTS_SRC = REPO / "src" / "agents"
 MODELS = REPO / "shared" / "models.json"
 LEVELS = ("simple", "moyen", "complexe")
+CLAUDE_ALIASES = ("haiku", "sonnet", "opus", "fable", "inherit")
 MARKER = "{{niveaux}}"
 # Ligne d'un agent source remplacée par la façon de lancer un sous-agent dans chaque outil (agent orientation).
 DELEGATION = "{{delegation}}"
@@ -64,10 +65,22 @@ def model_yaml(model: str | list[str]) -> str:
     return "[" + ", ".join(f"'{m}'" for m in model) + "]" if isinstance(model, list) else model
 
 
+def call_models() -> str:
+    """Modèle d'un sous-agent dans Claude Code. Le paramètre `model` de l'outil Agent n'accepte qu'un alias et
+    remplace le modèle écrit dans le fichier de l'agent : un agent myskills se lance donc sans lui (sinon une étape
+    complexe tourne avec le modèle d'un niveau plus bas, vu le 2026-12-27)."""
+    names = {lvl: model_name(model_for(lvl, "claude")) for lvl in LEVELS}
+    table = ", ".join(f"{lvl} `{names[lvl]}`" for lvl in LEVELS if names[lvl] in CLAUDE_ALIASES)
+    return ("un agent myskills se lance toujours sans paramètre `model`, qui remplacerait le modèle fixé par son fichier ; "
+            f"un autre sous-agent, avec le modèle du niveau du lot ({table})")
+
+
 def levels_text(level: str, flavor: str) -> str:
     """Consigne commune des niveaux, avec les modèles de l'outil (shared/models.json)."""
     names = {lvl: model_name(model_for(lvl, flavor)) for lvl in LEVELS}
-    if all(names.values()):
+    if flavor == "claude" and all(names.values()):
+        choice = f"{call_models()}."
+    elif all(names.values()):
         choice = ("avec le modèle du niveau du lot : "
                   + ", ".join(f"{lvl} `{names[lvl]}`" for lvl in LEVELS) + ".")
     else:
@@ -126,9 +139,8 @@ def delegation_text(flavor: str) -> str:
            "Il prend le modèle écrit dans son fichier (`install.py --models`), sinon celui de la session.")
     if flavor == "claude":
         return ("Lance-le avec l'outil `Agent` : `subagent_type` `myskills:<agent>` (`<agent>` seul s'il est "
-                "installé hors plugin), `model` celui du niveau recommandé"
-                + (f" ({table})" if table else "") + ", et pour consigne le dossier de travail et le "
-                "message de `passage.json`.")
+                "installé hors plugin), sans paramètre `model` (il remplacerait le modèle fixé par son fichier), "
+                "et pour consigne le dossier de travail et le message de `passage.json`.")
     if flavor == "copilot":
         return ("Lance-le avec l'outil `agent` (sous-agent nommé `<agent>` ; `task` dans Copilot CLI), avec "
                 "pour consigne le dossier de travail et le message de `passage.json`. " + own)
