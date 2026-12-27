@@ -63,8 +63,7 @@ def title(rel: str, text: str, meta: dict) -> str:
 def read(files, rel: str) -> str | None:
     """Texte d'une note ; None si elle a disparu ou n'est pas un fichier ordinaire (lien, tube nommé, caché)."""
     try:
-        path = files.resolve(rel)
-        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+        return files.text(rel)
     except (OSError, ValueError, FilesError):
         return None
 
@@ -226,7 +225,7 @@ def _rank(formula: str) -> tuple[str, list[str]]:
 
 def table(files, rel: str) -> dict:
     """Vues tableau d'un .base sur les notes de son dossier : {views: [{name, columns, rows}]}."""
-    text = files.resolve(rel).read_text(encoding="utf-8", errors="replace")
+    text = files.text(rel)
     base = parse_base(text)
     folder = str(PurePosixPath(rel).parent)
     prefix = "" if folder == "." else folder + "/"

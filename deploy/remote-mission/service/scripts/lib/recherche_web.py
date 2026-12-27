@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import egress
+from fichiers import Files
 
 VARIABLE = "WEB_SEARCH"
 HEADER = "X-Myskills-Web"  # posé par le hub : recherche ouverte pour la mission en ce moment
@@ -273,11 +274,7 @@ class Search:
             return {**self.state, "restantes": self.left()}
 
     def mission(self) -> dict:
-        try:
-            data = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
+        return Files(self.repo.work).mission()
 
     def preview(self) -> dict:
         """Fiche tirée de la présélection de la mission : texte exact, empreinte, mots communs avec le nom de la mission."""

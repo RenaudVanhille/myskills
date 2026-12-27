@@ -13,7 +13,8 @@ Après l'audit de sécurité de décembre 2026 (PR #181, #186 à #190) :
 - **Jeton GitLab chiffré** entre le hub et la porte avec la clé de la session ; jamais écrit, jamais chez
   l'agent.
 - **Gardes de la configuration d'OpenCode** (`opencode.json`, `.opencode/` du projet) remises à chaque
-  tour de sauvegarde automatique ; **liens symboliques** de l'agent jamais suivis par la porte.
+  tour de sauvegarde automatique ; **liens symboliques** de l'agent jamais suivis par la porte,
+  même posés entre le contrôle du chemin et la lecture (chaque dossier est ouvert depuis le précédent).
 - **CSP** des pages d'OpenCode limitée à l'origine de la session : une image Markdown d'une réponse ne
   fait plus sortir de contenu vers un hôte tiers.
 - **Machine virtuelle par session, facultative** (`sessions.runtimeClassName`, [Kata Containers](https://katacontainers.io)) :

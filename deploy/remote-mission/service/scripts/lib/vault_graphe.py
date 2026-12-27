@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 
 import vault_nav
 import vault_notes
+from fichiers import FilesError
 
 SIDE = 12
 MAX_CANVAS = 4 * 1024 * 1024
@@ -86,11 +87,14 @@ def _located(folder: PurePosixPath, file: str, tree: set[str]) -> str:
 
 def canvas(files, rel: str, onto: dict) -> dict:
     """Carte prête à dessiner : {width, height, nodes: [{kind, x, y, w, h, ...}], edges: [{from, to, label, sides}]}."""
-    path = files.resolve(rel)
-    if not path.is_file() or path.stat().st_size > MAX_CANVAS:
-        raise Unreadable("fichier trop gros ou illisible")
     try:
-        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+        content = files.data(rel, MAX_CANVAS)
+    except FilesError as error:
+        if error.code == 413:
+            raise Unreadable("fichier trop gros ou illisible") from None
+        raise
+    try:
+        data = json.loads(content or "{}")
         raw, links = data.get("nodes") or [], data.get("edges") or []
         if not all(isinstance(item, dict) for item in [*raw, *links]):
             raise Unreadable("nœud ou lien")

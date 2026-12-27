@@ -4,12 +4,18 @@ La porte de la session sert ces pages et ces API après la signature du hub, com
 session. Lecture seule partout, sauf le dépôt : un fichier nouveau dans le dossier des documents de la
 mission (jamais d'écrasement, extensions de documents seulement, taille bornée). Les dossiers et
 fichiers cachés (.git, .myskills-tmp...) et les liens symboliques ne sont ni listés ni servis.
+
+L'agent écrit dans ces dossiers pendant que la porte les lit : un chemin contrôlé puis rouvert pourrait être
+devenu un lien entre-temps. Lecture et dépôt ouvrent donc chaque dossier depuis le précédent, sans suivre de
+lien (dir_fd, O_NOFOLLOW), et contrôlent ce qui est ouvert.
 """
 
 import json
 import os
 import re
+import stat
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 
 UPLOADS = {".pdf", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".odt", ".odp", ".ods", ".rtf", ".txt", ".md",
@@ -39,14 +45,81 @@ class Files:
     def root(self) -> Path:
         return self.work.resolve()
 
-    def resolve(self, rel: str, must_exist: bool = True) -> Path:
-        """Chemin relatif sûr dans la mission : ni absolu, ni .., ni caché, ni lien symbolique."""
+    @staticmethod
+    def parts(rel: str) -> list[str]:
+        """Morceaux d'un chemin relatif sûr : ni absolu, ni .., ni caché."""
         parts = [p for p in str(rel or "").split("/") if p not in ("", ".")]
         text = str(rel or "")
         if (not parts or text.startswith("/") or "\\" in text or "\x00" in text
                 or any(p == ".." or p.startswith(".") for p in parts)):
             raise FilesError(400, "chemin refusé")
-        root = self.root()
+        return parts
+
+    @contextmanager
+    def folder(self, parts: list[str], created: list[int] | None = None):
+        """Descripteur d'un dossier de la mission, ouvert un cran à la fois sans suivre de lien. Avec created, les
+        dossiers absents sont créés et leurs descripteurs y sont rangés."""
+        current, made = os.open(self.root(), os.O_RDONLY | os.O_DIRECTORY), []
+        try:
+            for part in parts:
+                new = False
+                if created is not None:
+                    try:
+                        os.mkdir(part, 0o755, dir_fd=current)
+                        new = True
+                    except FileExistsError:
+                        pass
+                try:
+                    inner = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=current)
+                except FileNotFoundError:
+                    raise FilesError(404, "fichier introuvable") from None
+                except OSError:  # lien, ou fichier à la place d'un dossier
+                    raise FilesError(403, "lien symbolique refusé") from None
+                if new:
+                    made.append(os.dup(inner))
+                    created.append(made[-1])
+                os.close(current)
+                current = inner
+            yield current
+        finally:
+            for handle in [current, *made]:
+                os.close(handle)
+
+    def data(self, rel: str, limit: int = MAX_READ) -> bytes:
+        """Octets d'un fichier ordinaire de la mission : ce qui est contrôlé est ce qui est lu."""
+        *folders, name = self.parts(rel)
+        with self.folder(folders) as folder:
+            try:  # NONBLOCK : un tube nommé posé par l'agent ne bloque pas la porte
+                handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+            except FileNotFoundError:
+                raise FilesError(404, "fichier introuvable") from None
+            except OSError:
+                raise FilesError(403, "lien symbolique ou fichier refusé") from None
+        try:
+            info = os.fstat(handle)
+            if not stat.S_ISREG(info.st_mode):
+                raise FilesError(404, "fichier introuvable")
+            if info.st_size > limit:
+                raise FilesError(413, "fichier trop gros pour l'aperçu")
+            with os.fdopen(handle, "rb", closefd=False) as source:
+                return source.read(limit)
+        finally:
+            os.close(handle)
+
+    def text(self, rel: str) -> str:
+        return self.data(rel).decode("utf-8", errors="replace")
+
+    def mission(self) -> dict:
+        """mission.json de la mission ; {} s'il est absent, refusé ou illisible."""
+        try:
+            found = json.loads(self.data("mission.json"))
+        except (OSError, ValueError, FilesError):
+            return {}
+        return found if isinstance(found, dict) else {}
+
+    def resolve(self, rel: str, must_exist: bool = True) -> Path:
+        """Chemin contrôlé d'un fichier de la mission, pour dire s'il existe ; le lire passe par data ou text."""
+        parts, root = self.parts(rel), self.root()
         path = root.joinpath(*parts)
         current = root
         for part in parts:
@@ -79,12 +152,8 @@ class Files:
 
     def read(self, rel: str) -> tuple[bytes, str, list[tuple[str, str]]]:
         """Contenu à servir, type et en-têtes : texte en clair (jamais interprété), images, PDF ; le reste en téléchargement."""
-        path = self.resolve(rel)
-        if not path.is_file():
-            raise FilesError(404, "fichier introuvable")
-        if path.stat().st_size > MAX_READ:
-            raise FilesError(413, "fichier trop gros pour l'aperçu")
-        data, suffix = path.read_bytes(), (path.suffix or path.name).lower()
+        data, path = self.data(rel), Path(self.parts(rel)[-1])
+        suffix = (path.suffix or path.name).lower()
         sandbox = [("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")]
         if suffix in TEXT:
             return data, "text/plain; charset=utf-8", sandbox
@@ -102,11 +171,7 @@ class Files:
 
     def documents(self) -> str:
         """Dossier des documents de la mission (mission.json, sinon documents)."""
-        try:
-            mission = json.loads((self.work / "mission.json").read_text(encoding="utf-8"))
-            folder = str(mission.get("documents") or "documents") if isinstance(mission, dict) else "documents"
-        except (OSError, ValueError):
-            folder = "documents"
+        folder = str(self.mission().get("documents") or "documents")
         try:
             self.resolve(folder, must_exist=False)
         except FilesError:
@@ -131,36 +196,47 @@ class Files:
             raise FilesError(400, "fichier vide")
         if length > limit:
             raise FilesError(413, f"fichier trop gros : {limit // (1024 * 1024)} Mo au plus")
-        base = self.documents()
         sub = "/".join(p for p in str(folder or "").split("/") if p)
-        target = self.resolve(f"{base}/{sub}" if sub else base, must_exist=False)
-        if target.exists() and not target.is_dir():
-            raise FilesError(400, "dossier de destination invalide")
-        created = [p for p in [target, *target.parents] if not p.exists() and self.root() in p.parents]
-        target.mkdir(parents=True, exist_ok=True)
-        stem, final = Path(clean).stem, target / clean
-        count = 2
-        while final.exists():
-            final = target / f"{stem} ({count}){suffix}"
-            count += 1
-        temp = target / f".depot-{os.getpid()}-{final.name}"
-        left = length
-        try:
-            with temp.open("xb") as out:
-                while left > 0:
-                    chunk = stream.read(min(65536, left))
-                    if not chunk:
-                        raise FilesError(400, "envoi interrompu")
-                    out.write(chunk)
-                    left -= len(chunk)
-            if final.exists():
-                raise FilesError(409, "fichier déposé en même temps sous ce nom : réessayez")
-            temp.rename(final)
-        finally:
-            temp.unlink(missing_ok=True)
-        if self.agent:  # le lien qu'un agent poserait à la place du fichier est changé, jamais sa cible
+        parts = self.parts(f"{self.documents()}/{sub}")
+        account = None
+        if self.agent:
             import pwd  # Linux seulement (porte de la session)
             account = pwd.getpwnam(self.agent)
-            for path in [final, *created]:
-                os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
-        return final.relative_to(self.root()).as_posix()
+        created: list[int] = []
+        with self.folder(parts, created) as target:
+            stem, final, count = Path(clean).stem, clean, 2
+            while self.taken(final, target):
+                final = f"{stem} ({count}){suffix}"
+                count += 1
+            temp, left = f".depot-{os.getpid()}-{final}", length
+            handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=target)
+            try:
+                with os.fdopen(handle, "wb") as out:
+                    while left > 0:
+                        chunk = stream.read(min(65536, left))
+                        if not chunk:
+                            raise FilesError(400, "envoi interrompu")
+                        out.write(chunk)
+                        left -= len(chunk)
+                    out.flush()
+                    if account:  # par descripteur : jamais un autre fichier que l'agent aurait mis à cette place
+                        for item in [out.fileno(), *created]:
+                            os.fchown(item, account.pw_uid, account.pw_gid)
+                if self.taken(final, target):
+                    raise FilesError(409, "fichier déposé en même temps sous ce nom : réessayez")
+                os.rename(temp, final, src_dir_fd=target, dst_dir_fd=target)
+            except BaseException:
+                try:
+                    os.unlink(temp, dir_fd=target)
+                except FileNotFoundError:
+                    pass
+                raise
+        return "/".join([*parts, final])
+
+    @staticmethod
+    def taken(name: str, folder: int) -> bool:
+        try:
+            os.stat(name, dir_fd=folder, follow_symlinks=False)
+            return True
+        except FileNotFoundError:
+            return False
