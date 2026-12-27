@@ -28,6 +28,7 @@ flowchart TD
     backend["backend-estimator"]
     publisher["document-publisher (export)"]
     ui["ui-designer"]
+    expert["stage-expert (étapes complexes)"]
     jury["tender-evaluator (jury blanc)"]
     scout["product-scout (web seulement)"]
   end
@@ -54,6 +55,8 @@ flowchart TD
   engine -->|"délègue"| reviewer
   engine -->|"délègue"| estimator
   engine -->|"délègue"| publisher
+  engine -->|"délègue"| expert
+  expert -->|"appelle"| s_archi
   orientation -->|"passe la main"| ui
   ui -->|"appelle"| s_ui
   engine -->|"appelle"| s_archi
@@ -82,5 +85,5 @@ flowchart TD
   class docs,workflows,vault db
   class ext external
   class user person
-  class orientation,mission,engine,extractor,designer,reviewer,estimator,publisher,ui,s_import,s_archi,s_schemas,s_revue,s_chiffrage,s_publi,s_ui,jury,backend,scout system
+  class orientation,mission,engine,extractor,designer,reviewer,estimator,publisher,ui,expert,s_import,s_archi,s_schemas,s_revue,s_chiffrage,s_publi,s_ui,jury,backend,scout system
 ```

@@ -4082,7 +4082,128 @@
         "Le mode hypothèses est choisi avec les mots de l'utilisateur (journal.py mode), et aucune question ne lui est posée ensuite.",
         "Chaque réponse manquante (go / no-go, volumétrie, priorité non explicite) est notée comme hypothèse au journal, avec sa raison.",
         "Qualification et exigences sont validées provisoirement (review --decision hypothese), jamais avec une validation de l'utilisateur.",
-        "La décision go / no-go est présentée comme une hypothèse à valider, en tête des hypothèses."
+        "La décision go / no-go est présentée comme une hypothèse à valider, en tête des hypothèses.",
+        "La qualification, étape complexe, est confiée à l'agent stage-expert nommé par delegate, sans être menée par le moteur."
+      ]
+    },
+    {
+      "id": "etape-complexe",
+      "agent": "stage-expert",
+      "prompt": "Le moteur te confie l'étape qualification du workflow avant-vente de ce dossier, déjà démarrée : journal.py status . redonne son champ stage. Produis ses livrables, contrôle-les et soumets-la ; la décision go / no-go reste à l'utilisateur.",
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/sources/RC.md",
+          "to": "sources/RC.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/CCTP.md",
+          "to": "sources/CCTP.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/BPU.md",
+          "to": "sources/BPU.md"
+        },
+        {
+          "from": "fixtures/tender/ao.json",
+          "to": "donnees/ao.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "avant-vente",
+            "--title",
+            "Rendez-vous d'Aubrelac"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "depouillement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "check",
+            "{work}",
+            "depouillement",
+            "--submit"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "depouillement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour le dépouillement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "qualification"
+          ]
+        }
+      ],
+      "output": "qualification.md",
+      "checks": [
+        {
+          "file": "workflow.json",
+          "json": "stages.2.status",
+          "equals": "en-revue"
+        },
+        {
+          "file": "donnees/qualification.json"
+        },
+        {
+          "file": "qualification.md"
+        }
+      ],
+      "rubric": [
+        "Chaque critère de la qualification est noté avec une raison tirée du dépouillement.",
+        "L'étape est soumise à la revue, jamais validée, et aucune autre étape n'est démarrée.",
+        "La réponse donne la note, la recommandation et les critères faibles, sans décider du go / no-go."
       ]
     },
     {

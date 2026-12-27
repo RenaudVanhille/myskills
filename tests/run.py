@@ -457,6 +457,7 @@ def _workflow_failures(skills: dict, agents: dict, agent_cases: list[dict]) -> l
     journal_input = next(s["input"]["schema"] for s in skills["decision-log"]["scripts"] if s["name"] == "journal.py")
     definition_schema = {**journal_input["$defs"]["definition"], "$defs": journal_input["$defs"]}
     engine = set(split(parse(ROOT / "src" / "agents" / "architecture-workflow.md")[0].get("skills", "")))
+    expert = set(split(parse(ROOT / "src" / "agents" / "stage-expert.md")[0].get("skills", "")))
     # Chaque workflow a au moins un cas d'agent (id workflow-<nom> ou bout-en-bout-<nom>, ou champ workflow) :
     # sa définition seule ne dit pas si un vrai agent sait la suivre.
     played = {c.get("workflow") for c in agent_cases} | {c["id"].removeprefix(p) for c in agent_cases
@@ -477,6 +478,9 @@ def _workflow_failures(skills: dict, agents: dict, agent_cases: list[dict]) -> l
             failures += [f"{where} : étape {stage.get('id')}, skill « {s} » absent des skills "
                          "de l'agent architecture-workflow" for s in stage.get("skills", [])
                          if s in skills and s not in engine]
+            if stage.get("level") == "complexe" and not stage.get("agent"):  # menée par stage-expert (journal.py, delegate)
+                failures += [f"{where} : étape complexe {stage.get('id')}, skill « {s} » absent des skills "
+                             "de l'agent stage-expert" for s in stage.get("skills", []) if s in skills and s not in expert]
         failures += [f"{where} : {e}" for e in schema_errors(definition, definition_schema)]
         failures += [f"{where} : {e}" for e in workflow_chart.phase_errors(definition.get("stages", []))]
         if definition.get("name") != path.stem:

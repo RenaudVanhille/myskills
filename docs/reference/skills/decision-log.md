@@ -113,9 +113,9 @@ Codes de sortie : 0 leçons écrites, ou règles retenues ajoutées ; 1 dossier 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
 - **journal** : Portes de revue : ordre des étapes imposé, soumission, validation par l'utilisateur, retour qui ne remet à reprendre que l'étape revue.
+- **workflow-delegation** : start nomme l'agent à qui confier l'étape : stage-expert pour une étape complexe sans agent, l'agent de la définition sinon, mode hypothèses compris ; rien pour une étape moyenne ni une fois l'étape soumise.
 - **workflow-hypotheses** : Mode hypothèses : règle auto refusée sur une étape obligatoire, validation provisoire refusée hors du mode ; dans le mode, question refusée au profit d'une hypothèse à valider, porte validée provisoirement, règle auto de l'étape facultative dans next, export refusé (publish.py), revue des hypothèses par impact, confirmation ponctuelle puis globale.
 - **workflow-facultative** : Étape facultative d'une définition : proposée à l'utilisateur, sautée avec ses mots (skip) ; une étape obligatoire ne se saute pas ; la suivante démarre après le saut ; un retour antérieur ne touche ni l'étape sautée ni l'étape en cours, et sa nouvelle validation ne remet pas à reprendre une étape dont l'entrée n'a pas changé.
-- **choix-groupe** : Choix groupé des étapes facultatives (plan) : ni prêtes ni proposées avant, une étape obligatoire avance en parallèle ; liste avec les règles ; choix refusé d'un coup (nom inconnu, double, sans mots) ; étape refusée sautée tout de suite, retenue prête sans question, non citée à décider à son tour, choix complété ensuite ; étape commencée et sans objet sautée.
 
 ## Fichiers
 

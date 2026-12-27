@@ -23,12 +23,12 @@ title: "Migration d'un portefeuille d'applications vers le cloud"
 flowchart LR
   subgraph z_cadrage["Cadrage"]
     s_exigences["1. Catalogue des exigences<br/><small>architecture-workflow</small>"]
-    s_evaluation["2. Évaluation 6R et vagues<br/><small>architecture-workflow</small>"]
+    s_evaluation["2. Évaluation 6R et vagues<br/><small>stage-expert</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
     s_cible["3. Architecture cible<br/><small>schema-designer</small>"]
-    s_reprise["4. Reprise des données<br/><small>architecture-workflow</small>"]
+    s_reprise["4. Reprise des données<br/><small>stage-expert</small>"]
     s_exploitation["5. Exploitation et réversibilité<br/><small>architecture-workflow</small>"]
     s_feuille_de_route["6. Feuille de route de transition<br/><small>architecture-workflow</small>"]
   end
@@ -63,8 +63,8 @@ flowchart LR
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_exigences,s_evaluation,s_reprise,s_exploitation,s_feuille_de_route,s_dossier moteur
-  class s_cible,s_chiffrage,s_risques agent
+  class s_exigences,s_exploitation,s_feuille_de_route,s_dossier moteur
+  class s_evaluation,s_cible,s_reprise,s_chiffrage,s_risques agent
   class s_reprise,s_exploitation,s_chiffrage,s_risques,s_dossier facultative
 ```
 
@@ -79,9 +79,9 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | Étape | Zone | Niveau | Menée par | Skills | Livrables | Après |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `doc-to-markdown`, `requirements-catalog` | `donnees/exigences.json`, `exigences.md` | début |
-| 2. Évaluation 6R et vagues | Cadrage | complexe | `architecture-workflow` | `migration-assessment`, `urbanization-map` | `donnees/migration.json`, `migration.md`, `donnees/migration.waves.json` | 1 |
+| 2. Évaluation 6R et vagues | Cadrage | complexe | `stage-expert` | `migration-assessment`, `urbanization-map` | `donnees/migration.json`, `migration.md`, `donnees/migration.waves.json` | 1 |
 | 3. Architecture cible | Solutioning | complexe | `schema-designer` | `cloud-architecture`, `well-architected-review`, `diagram-export` | `schemas/cible.json`, `schemas/cible.drawio`, `schemas/*.png`, `schemas/cible.wa.md` | 2 |
-| 4. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 3 |
+| 4. Reprise des données (facultative) | Solutioning | complexe | `stage-expert` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 3 |
 | 5. Exploitation et réversibilité (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 3 |
 | 6. Feuille de route de transition | Solutioning | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 2 |
 | 7. Chiffrage de la migration (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate`, `cloud-cost` | `donnees/chiffrage.json`, `chiffrage.md` | 3, 4, 5 |

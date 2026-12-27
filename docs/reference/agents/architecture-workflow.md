@@ -38,6 +38,7 @@ Déroule un workflow prédictible décrit en JSON, par défaut des documents d'u
 - à `document-publisher` : le dossier d'architecture doit être livré en Word, HTML, XWiki ou présenté en PowerPoint.
 - à `architecture-reviewer` : une revue d'architecture, un modèle de menaces, une revue Well-Architected, RGESN ou réglementaire est demandé, à une étape ou pour l'option retenue.
 - à `solution-estimator` : l'utilisateur veut le chiffrage de l'option retenue, le registre des risques et sa provision, ou plusieurs scénarios chiffrés.
+- à `stage-expert` : le rapport de start nomme cet agent dans delegate (étape complexe sans agent spécialisé).
 - à `tender-evaluator` : le mémoire technique doit être noté comme par l'acheteur (étape jury).
 
 ## Fichiers

@@ -65,6 +65,14 @@
       ]
     },
     {
+      "to": "stage-expert",
+      "when": "le rapport de start nomme cet agent dans delegate (étape complexe sans agent spécialisé)",
+      "send": [
+        "le champ stage, le dossier et les chemins des scripts de ses skills",
+        "les réponses de l'utilisateur et le retour à traiter"
+      ]
+    },
+    {
       "to": "tender-evaluator",
       "when": "le mémoire technique doit être noté comme par l'acheteur (étape jury)",
       "send": [

@@ -7,7 +7,7 @@
   "required": ["agent", "level", "receives", "produces", "handoffs"],
   "additionalProperties": false,
   "properties": {
-    "agent": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "tender-evaluator", "product-scout"]},
+    "agent": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "tender-evaluator", "product-scout", "stage-expert"]},
     "level": {"enum": ["simple", "moyen", "complexe"],
               "description": "Niveau par défaut de l'agent : shared/models.json en tire son modèle dans chaque outil."},
     "access": {"enum": ["web"],
@@ -22,7 +22,7 @@
         "required": ["to", "when", "send"],
         "additionalProperties": false,
         "properties": {
-          "to": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "concepteur-deck", "tender-evaluator"]},
+          "to": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "concepteur-deck", "tender-evaluator", "stage-expert"]},
           "when": {"type": "string"},
           "send": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                    "description": "Ce qui va dans files, objective et constraints du message de passage."}

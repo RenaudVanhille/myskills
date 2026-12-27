@@ -14,6 +14,7 @@ Comment ils se passent le travail, en schéma :
 | --- | --- |
 | `orientation` | Point d'entrée : lit la demande, ouvre la mission, choisit et lance l'agent ou le workflow |
 | `architecture-workflow` | Moteur de workflow : suit une définition JSON étape par étape, avec une revue humaine à chaque porte |
+| `stage-expert` | Mène une étape complexe d'un workflow sans agent spécialisé (options d'architecture, domaines, progiciel, solution IA...) |
 | `document-extractor` | Import : PDF, Office, images, vidéos et audio vers Markdown ou Obsidian |
 | `document-publisher` | Export : Markdown vers Word, PowerPoint, HTML ou XWiki, rendu relu |
 | `schema-designer` | Choisit le bon format de schéma selon le public et la destination, puis valide le rendu |

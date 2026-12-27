@@ -23,25 +23,25 @@ flowchart TD
   subgraph z_lecture["Lecture du dossier"]
     s_documents["1. Documents en Markdown<br/><small>document-extractor</small>"]
     s_depouillement["2. Dépouillement de l'appel d'offres<br/><small>architecture-workflow</small>"]
-    s_qualification["3. Qualification go / no-go<br/><small>architecture-workflow</small>"]
+    s_qualification["3. Qualification go / no-go<br/><small>stage-expert</small>"]
   end
   style z_lecture fill:#f8fafc,stroke:#94a3b8,color:#0f172a
   subgraph z_cadrage["Cadrage"]
     s_exigences["4. Catalogue des exigences<br/><small>architecture-workflow</small>"]
     s_questions["5. Questions au client<br/><small>architecture-workflow</small>"]
     s_dimensionnement["6. Dimensionnement<br/><small>architecture-workflow</small>"]
-    s_domaines["7. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_domaines["7. Domaines et style d'architecture<br/><small>stage-expert</small>"]
     s_secteur["8. Référentiel du secteur<br/><small>architecture-workflow</small>"]
     s_phases["9. Phases de livraison<br/><small>architecture-workflow</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_progiciel["10. Choix de progiciel<br/><small>architecture-workflow</small>"]
-    s_solution_ia["11. Partie IA de la solution<br/><small>architecture-workflow</small>"]
-    s_architectures["12. Options d'architecture<br/><small>architecture-workflow</small>"]
+    s_progiciel["10. Choix de progiciel<br/><small>stage-expert</small>"]
+    s_solution_ia["11. Partie IA de la solution<br/><small>stage-expert</small>"]
+    s_architectures["12. Options d'architecture<br/><small>stage-expert</small>"]
     s_scenarios["13. Scénarios chiffrés<br/><small>solution-estimator</small>"]
     s_schemas["14. Décision et schémas<br/><small>schema-designer</small>"]
-    s_reprise["15. Reprise des données<br/><small>architecture-workflow</small>"]
+    s_reprise["15. Reprise des données<br/><small>stage-expert</small>"]
     s_maquettes["16. Maquettes d'écrans, revue UX et lots frontend<br/><small>ui-designer</small>"]
     s_revue["17. Revue d'architecture<br/><small>architecture-reviewer</small>"]
     s_exploitation["18. Exploitation et réversibilité<br/><small>architecture-workflow</small>"]
@@ -136,8 +136,8 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_depouillement,s_qualification,s_exigences,s_questions,s_dimensionnement,s_domaines,s_secteur,s_phases,s_progiciel,s_solution_ia,s_architectures,s_reprise,s_exploitation,s_conformite,s_planning,s_registre,s_note_offre,s_memoire,s_controle_offre,s_soutenance moteur
-  class s_documents,s_scenarios,s_schemas,s_maquettes,s_revue,s_backend,s_chiffrage,s_risques,s_ecoconception,s_jury agent
+  class s_depouillement,s_exigences,s_questions,s_dimensionnement,s_secteur,s_phases,s_exploitation,s_conformite,s_planning,s_registre,s_note_offre,s_memoire,s_controle_offre,s_soutenance moteur
+  class s_documents,s_qualification,s_domaines,s_progiciel,s_solution_ia,s_architectures,s_scenarios,s_schemas,s_reprise,s_maquettes,s_revue,s_backend,s_chiffrage,s_risques,s_ecoconception,s_jury agent
   class s_depouillement,s_qualification,s_questions,s_domaines,s_secteur,s_phases,s_progiciel,s_solution_ia,s_scenarios,s_reprise,s_maquettes,s_revue,s_exploitation,s_backend,s_chiffrage,s_risques,s_conformite,s_planning,s_ecoconception,s_note_offre,s_memoire,s_jury,s_soutenance facultative
 ```
 
@@ -156,19 +156,19 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Documents en Markdown | Lecture du dossier | simple | `document-extractor` | `doc-to-markdown` | `sources/*.md` | début |
 | 2. Dépouillement de l'appel d'offres (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `tender-response` | `donnees/ao.json`, `ao.md` | 1 |
-| 3. Qualification go / no-go (facultative) | Lecture du dossier | complexe | `architecture-workflow` | `tender-response`, `decision-log` | `donnees/qualification.json`, `qualification.md` | 2 |
+| 3. Qualification go / no-go (facultative) | Lecture du dossier | complexe | `stage-expert` | `tender-response`, `decision-log` | `donnees/qualification.json`, `qualification.md` | 2 |
 | 4. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1 |
 | 5. Questions au client (facultative) | Cadrage | moyen | `architecture-workflow` | `tender-response` | `donnees/questions.json`, `questions-a-envoyer.md` | 4, 2 |
 | 6. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 4 |
-| 7. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
+| 7. Domaines et style d'architecture (facultative) | Cadrage | complexe | `stage-expert` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
 | 8. Référentiel du secteur (facultative) | Cadrage | moyen | `architecture-workflow` | `sector-reference` | `secteur.md`, `donnees/secteur.termes.json` | 4 |
 | 9. Phases de livraison (sur demande) | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/phases.json`, `phases.md` | 4 |
-| 10. Choix de progiciel (facultative) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4, 2 |
-| 11. Partie IA de la solution (facultative) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 4, 2, 6 |
-| 12. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 3, 7, 6, 10, 11, 8 |
+| 10. Choix de progiciel (facultative) | Solutioning | complexe | `stage-expert` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4, 2 |
+| 11. Partie IA de la solution (facultative) | Solutioning | complexe | `stage-expert` | `ai-solution` | `donnees/ia.json`, `ia.md` | 4, 2, 6 |
+| 12. Options d'architecture | Solutioning | complexe | `stage-expert` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 3, 7, 6, 10, 11, 8 |
 | 13. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 12, 9 |
 | 14. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 12, 13 |
-| 15. Reprise des données (facultative) | Solutioning | complexe | `architecture-workflow` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 14 |
+| 15. Reprise des données (facultative) | Solutioning | complexe | `stage-expert` | `data-migration` | `donnees/reprise.json`, `reprise.md` | 14 |
 | 16. Maquettes d'écrans, revue UX et lots frontend (facultative) | Solutioning | moyen | `ui-designer` | `mockup-to-html`, `design-system` | `design-system.json`, `pages/*.json`, `donnees/revue-ux.json`, `decoupage.md`, `donnees/decoupage.lots.json` | 1 |
 | 17. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 14 |
 | 18. Exploitation et réversibilité (facultative) | Solutioning | moyen | `architecture-workflow` | `operations-dossier` | `donnees/exploitation.json`, `exploitation.md` | 14 |

@@ -168,6 +168,7 @@ CLOSING = ("retour", "validation", "invalidation", "saut")
 # Mode hypothèses : choisi par l'utilisateur, l'agent avance sans attendre ; chaque question devient une hypothèse à
 # valider, chaque porte une validation provisoire, jusqu'à la revue des hypothèses (confirm).
 HYPOTHESES = "hypotheses"
+EXPERT = "stage-expert"  # agent des étapes complexes sans agent dans la définition
 # Attente maximale du verrou, et âge au-delà duquel un verrou est abandonné (commande interrompue).
 LOCK_WAIT, LOCK_STALE = 30, 120
 
@@ -431,6 +432,14 @@ def stage_definition(state: dict, name: str | None) -> dict | None:
         if stage["id"] == name:
             return {k: v for k, v in stage.items() if not k.startswith("_")}
     return None
+
+
+def delegate(state: dict, name: str) -> dict | None:
+    """À qui confier une étape : son agent, sinon stage-expert si elle est complexe. Le modèle suit l'agent dans tous
+    les outils ; un sous-agent sans fichier garderait celui de la session, souvent d'un autre niveau."""
+    definition = stage_definition(state, name) or {}
+    agent = definition.get("agent") or (EXPERT if definition.get("level") == "complexe" else None)
+    return {"agent": agent, "level": definition.get("level", "complexe")} if agent else None
 
 
 def requires(state: dict, name: str) -> list[str]:
@@ -1801,9 +1810,16 @@ def main() -> int:
             current not in held(state) and \
             next(s for s in state["stages"] if s["id"] == current)["status"] != "en-revue" else None
     todo = bool(current_stage)
+    given = delegate(state, current_stage) if todo else None
+    if given and args.command == "start":
+        action = (f"confier l'étape {current_stage} entière à l'agent {given['agent']} (delegate ; son fichier fixe son modèle, "
+                  "n'en demandez pas d'autre), avec le champ stage, "
+                  "le dossier et les chemins des scripts, sauf si vous êtes cet agent ou sans sous-agents ; ensuite : "
+                  + action)
     # Rapport court, lu à chaque commande : statut par étape (dans l'ordre), champs vides omis.
     optional = {"entry": entry, "changes": getattr(args, "changes", None),
                 "stage": stage_definition(state, current_stage) if todo else None,
+                "delegate": given,
                 "ask": ((state.get("definition") or {}).get("ask") or None) if state and args.command == "init" else None,
                 "plan": getattr(args, "plan", None),
                 "reused": getattr(args, "reused", None) or None,

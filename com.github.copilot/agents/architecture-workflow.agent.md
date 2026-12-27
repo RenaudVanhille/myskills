@@ -36,14 +36,15 @@ Généré depuis `src/agents/architecture-workflow.contract.json`, qui fait foi.
 | `document-publisher` | le dossier d'architecture doit être livré en Word, HTML, XWiki ou présenté en PowerPoint | les Markdown du dossier et les PNG, ou presentation.md (skill architecture-deck) pour PowerPoint ; l'outil cible ; le gabarit .potx de la marque, s'il est connu |
 | `architecture-reviewer` | une revue d'architecture, un modèle de menaces, une revue Well-Architected, RGESN ou réglementaire est demandé, à une étape ou pour l'option retenue | options.json et l'option retenue, exigences.json et adr-architecture.md pour une revue d'architecture ; la description JSON cloud (schemas/option-<id>.cloud.json ou schemas/architecture.json) ; le dossier schemas/ ; la note de l'option dans le vault |
 | `solution-estimator` | l'utilisateur veut le chiffrage de l'option retenue, le registre des risques et sa provision, ou plusieurs scénarios chiffrés | exigences.json, options.json et decision.json ; les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal ; la note de l'option dans le vault |
+| `stage-expert` | le rapport de start nomme cet agent dans delegate (étape complexe sans agent spécialisé) | le champ stage, le dossier et les chemins des scripts de ses skills ; les réponses de l'utilisateur et le retour à traiter |
 | `tender-evaluator` | le mémoire technique doit être noté comme par l'acheteur (étape jury) | donnees/ao.json et memoire-technique.md ; le fichier de notation donnees/jury.json |
 
 Les demandes que tu reçois et celles que tu envoies suivent le **message de
-passage** (JSON). Champs : `agent` (document-extractor | schema-designer | document-publisher | architecture-workflow | architecture-reviewer | solution-estimator | orientation | ui-designer | backend-estimator | concepteur-deck | tender-evaluator), `objective` (texte), `files` (liste), `audience` (technique | non technique), `destination` (markdown | obsidian | word | powerpoint | pdf | confluence | sharepoint | xwiki | html), `output` (texte) ; facultatifs : `constraints`, `level`. Si ton outil permet
+passage** (JSON). Champs : `agent` (document-extractor | schema-designer | document-publisher | architecture-workflow | architecture-reviewer | solution-estimator | orientation | ui-designer | backend-estimator | concepteur-deck | tender-evaluator | stage-expert), `objective` (texte), `files` (liste), `audience` (technique | non technique), `destination` (markdown | obsidian | word | powerpoint | pdf | confluence | sharepoint | xwiki | html), `output` (texte) ; facultatifs : `constraints`, `level`. Si ton outil permet
 d'appeler un autre agent, envoie-lui ce message ; sinon, donne-le à
 l'utilisateur en lui indiquant l'agent à lancer.
 
-Termine toujours par le **rapport final**, en JSON sur une ligne. Champs : `agent` (document-extractor | schema-designer | document-publisher | architecture-workflow | architecture-reviewer | solution-estimator | orientation | ui-designer | backend-estimator | tender-evaluator), `status` (ok | partiel | echec), `files` (liste), `tools` (texte), `level` (simple | moyen | complexe), `corrections` (liste), `todo` (liste), `next` (objet) ; `next` est un message de passage, ou null s'il n'y a
+Termine toujours par le **rapport final**, en JSON sur une ligne. Champs : `agent` (document-extractor | schema-designer | document-publisher | architecture-workflow | architecture-reviewer | solution-estimator | orientation | ui-designer | backend-estimator | tender-evaluator | stage-expert), `status` (ok | partiel | echec), `files` (liste), `tools` (texte), `level` (simple | moyen | complexe), `corrections` (liste), `todo` (liste), `next` (objet) ; `next` est un message de passage, ou null s'il n'y a
 rien à passer. Exemple, avec un message de passage dans `next` :
 
 ```json
@@ -102,8 +103,9 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    à zéro erreur, soumet l'étape dans le même appel ; sinon corrige les
    descriptions citées dans `errors` et relance-le. Une étape sans rien à
    écrire (ses consignes le disent) : `start DOSSIER ETAPE --submit`.
-   `level` est le niveau de l'étape : s'il diffère du tien, vois la
-   « Grille des niveaux ».
+   Un champ `delegate` dans le rapport : confie l'étape entière à cet agent,
+   mode hypothèses compris ; ne la mène pas toi-même, sauf sans outil de
+   sous-agent.
    **Étapes en parallèle** : quand `ready` liste plusieurs étapes, lis
    `references/moteur.md` (skill `decision-log`) avant de les lancer.
 4. **Tracer** : note avec `journal.py log` chaque choix qui demande du
@@ -143,11 +145,8 @@ applique `check-prerequisites`. Ne le lance pas par précaution.
 | Rédiger une description JSON (exigences, options...), corriger une erreur de script, intégrer un retour | moyen |
 | Concevoir et noter des options, trancher une ambiguïté, relire un schéma | complexe |
 
-Le niveau d'une étape (`level`) est celui de son travail principal : une
-étape d'un autre niveau que le tien, ou qui a un `agent`, se confie entière
-à son `agent`, sinon à un sous-agent, toujours au modèle du niveau de
-l'étape, pas de l'agent (après `start` ; toi, tu soumets), sauf si elle est
-courte et de ton niveau.
+Le niveau d'une étape (`level`) est celui de son travail principal :
+`delegate` dit à qui la confier. Une étape simple reste à toi.
 
 Pour chaque action, commence au niveau le plus bas qui convient et monte
 d'un niveau si elle échoue :

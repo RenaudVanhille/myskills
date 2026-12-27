@@ -27,13 +27,13 @@ flowchart TD
   subgraph z_cadrage["Cadrage"]
     s_exigences["2. Catalogue des exigences<br/><small>architecture-workflow</small>"]
     s_dimensionnement["3. Dimensionnement<br/><small>architecture-workflow</small>"]
-    s_domaines["4. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_domaines["4. Domaines et style d'architecture<br/><small>stage-expert</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_progiciel["5. Choix de progiciel<br/><small>architecture-workflow</small>"]
-    s_solution_ia["6. Partie IA de la solution<br/><small>architecture-workflow</small>"]
-    s_architectures["7. Options d'architecture<br/><small>architecture-workflow</small>"]
+    s_progiciel["5. Choix de progiciel<br/><small>stage-expert</small>"]
+    s_solution_ia["6. Partie IA de la solution<br/><small>stage-expert</small>"]
+    s_architectures["7. Options d'architecture<br/><small>stage-expert</small>"]
     s_scenarios["8. Scénarios chiffrés<br/><small>solution-estimator</small>"]
     s_schemas["9. Décision et schémas<br/><small>schema-designer</small>"]
     s_revue["10. Revue d'architecture<br/><small>architecture-reviewer</small>"]
@@ -74,8 +74,8 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_exigences,s_dimensionnement,s_domaines,s_progiciel,s_solution_ia,s_architectures,s_dossier moteur
-  class s_documents,s_scenarios,s_schemas,s_revue,s_chiffrage agent
+  class s_exigences,s_dimensionnement,s_dossier moteur
+  class s_documents,s_domaines,s_progiciel,s_solution_ia,s_architectures,s_scenarios,s_schemas,s_revue,s_chiffrage agent
   class s_domaines,s_progiciel,s_solution_ia,s_scenarios,s_revue,s_chiffrage,s_dossier facultative
 ```
 
@@ -92,10 +92,10 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 1. Documents en Markdown | Lecture du dossier | simple | `document-extractor` | `doc-to-markdown` | `sources/*.md` | début |
 | 2. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1 |
 | 3. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 2 |
-| 4. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2 |
-| 5. Choix de progiciel (sur demande) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 2 |
-| 6. Partie IA de la solution (sur demande) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 2, 3 |
-| 7. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2, 4, 3, 5, 6 |
+| 4. Domaines et style d'architecture (facultative) | Cadrage | complexe | `stage-expert` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2 |
+| 5. Choix de progiciel (sur demande) | Solutioning | complexe | `stage-expert` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 2 |
+| 6. Partie IA de la solution (sur demande) | Solutioning | complexe | `stage-expert` | `ai-solution` | `donnees/ia.json`, `ia.md` | 2, 3 |
+| 7. Options d'architecture | Solutioning | complexe | `stage-expert` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2, 4, 3, 5, 6 |
 | 8. Scénarios chiffrés (sur demande) | Solutioning | moyen | `solution-estimator` | `solution-estimate`, `cloud-cost`, `architecture-options` | `donnees/scenario-*.json`, `scenarios.md` | 7, 6 |
 | 9. Décision et schémas | Solutioning | moyen | `schema-designer` | `architecture-options`, `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export`, `architecture-deck`, `api-contract` | `donnees/decision.json`, `adr-architecture.md`, `tracabilite.md`, `schemas/architectures.drawio`, `schemas/*.png` | 7, 8 |
 | 10. Revue d'architecture (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 9 |

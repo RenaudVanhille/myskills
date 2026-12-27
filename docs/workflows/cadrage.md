@@ -28,15 +28,15 @@ flowchart TD
     s_processus["3. Processus métier<br/><small>schema-designer</small>"]
     s_exigences["4. Catalogue des exigences<br/><small>architecture-workflow</small>"]
     s_dimensionnement["5. Dimensionnement<br/><small>architecture-workflow</small>"]
-    s_domaines["6. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_domaines["6. Domaines et style d'architecture<br/><small>stage-expert</small>"]
     s_secteur["7. Référentiel du secteur<br/><small>architecture-workflow</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
     s_modele_donnees["8. Modèle de données<br/><small>architecture-workflow</small>"]
-    s_progiciel["9. Choix de progiciel<br/><small>architecture-workflow</small>"]
-    s_solution_ia["10. Partie IA de la solution<br/><small>architecture-workflow</small>"]
-    s_architectures["11. Options d'architecture<br/><small>architecture-workflow</small>"]
+    s_progiciel["9. Choix de progiciel<br/><small>stage-expert</small>"]
+    s_solution_ia["10. Partie IA de la solution<br/><small>stage-expert</small>"]
+    s_architectures["11. Options d'architecture<br/><small>stage-expert</small>"]
     s_decision["12. Décision d'architecture<br/><small>architecture-workflow</small>"]
     s_schemas["13. Schémas de l'option retenue<br/><small>schema-designer</small>"]
     s_interfaces["14. Interfaces et séquences<br/><small>architecture-workflow</small>"]
@@ -101,8 +101,8 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_comptes_rendus,s_exigences,s_dimensionnement,s_domaines,s_secteur,s_modele_donnees,s_progiciel,s_solution_ia,s_architectures,s_decision,s_interfaces,s_droits,s_recette,s_dossier,s_developpement moteur
-  class s_documents,s_processus,s_schemas,s_chiffrage agent
+  class s_comptes_rendus,s_exigences,s_dimensionnement,s_secteur,s_modele_donnees,s_decision,s_interfaces,s_droits,s_recette,s_dossier,s_developpement moteur
+  class s_documents,s_processus,s_domaines,s_progiciel,s_solution_ia,s_architectures,s_schemas,s_chiffrage agent
   class s_comptes_rendus,s_processus,s_domaines,s_secteur,s_progiciel,s_solution_ia,s_schemas,s_droits,s_chiffrage,s_dossier,s_developpement facultative
 ```
 
@@ -126,12 +126,12 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 3. Processus métier (facultative) | Cadrage | moyen | `schema-designer` | `process-diagram`, `diagram-export` | `processus/*.json`, `processus/*.drawio`, `processus/*.processus.md` | 1, 2 |
 | 4. Catalogue des exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `donnees/exigences.csv` | 1, 2 |
 | 5. Dimensionnement | Cadrage | moyen | `architecture-workflow` | `capacity-sizing`, `cloud-cost` | `donnees/dimensionnement.json`, `dimensionnement.md`, `donnees/dimensionnement.result.json` | 4 |
-| 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `architecture-workflow` | `domain-design` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
+| 6. Domaines et style d'architecture (facultative) | Cadrage | complexe | `stage-expert` | `domain-design` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 4 |
 | 7. Référentiel du secteur (facultative) | Cadrage | moyen | `architecture-workflow` | `sector-reference` | `secteur.md`, `donnees/secteur.termes.json` | 4 |
 | 8. Modèle de données | Solutioning | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `donnees/modele.mmd`, `modele.md`, `donnees/modele.sql` | 4, 6 |
-| 9. Choix de progiciel (sur demande) | Solutioning | complexe | `architecture-workflow` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4 |
-| 10. Partie IA de la solution (sur demande) | Solutioning | complexe | `architecture-workflow` | `ai-solution` | `donnees/ia.json`, `ia.md` | 4, 5 |
-| 11. Options d'architecture | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 6, 5, 7, 9, 10 |
+| 9. Choix de progiciel (sur demande) | Solutioning | complexe | `stage-expert` | `software-selection` | `donnees/progiciels.json`, `progiciels.md` | 4 |
+| 10. Partie IA de la solution (sur demande) | Solutioning | complexe | `stage-expert` | `ai-solution` | `donnees/ia.json`, `ia.md` | 4, 5 |
+| 11. Options d'architecture | Solutioning | complexe | `stage-expert` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 4, 6, 5, 7, 9, 10 |
 | 12. Décision d'architecture | Solutioning | simple | `architecture-workflow` | `architecture-options` | `donnees/decision.json`, `adr-architecture.md` | 11 |
 | 13. Schémas de l'option retenue (facultative) | Solutioning | moyen | `schema-designer` | `drawio-diagram`, `cloud-architecture`, `well-architected-review`, `urbanization-map`, `diagram-export` | `schemas/architectures.drawio`, `schemas/*.png` | 12 |
 | 14. Interfaces et séquences | Solutioning | moyen | `architecture-workflow` | `api-contract`, `mermaid-diagram` | `donnees/api.json`, `donnees/api.openapi.yaml`, `api.api.md`, `api.sequences.md` | 12, 8 |
