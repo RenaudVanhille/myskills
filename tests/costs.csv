@@ -743,3 +743,21 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/sans-avancee,architecture-workflow,agent,False,10,0.145,18,34614,341675,2428,0,25,,sonnet=0.145,
 2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/soutenance,architecture-workflow,agent,True,12,0.1504,20,33499,382961,2834,0,29,,sonnet=0.150,
 2026-12-22T23:45:00,avant-vente-reprise-chiffrage,0314f9a,bout-en-bout-avant-vente/fin,architecture-workflow,agent,True,7,0.106,10,29567,167216,1535,0,15,,sonnet=0.106,
+2026-12-27T16:05:14,cas-jamais-joues,8ecf5f7,audit-accessibilite,session,agent,True,9,0.2467,18,54646,298954,8014,0,86,1.0,sonnet=0.247,
+2026-12-27T16:06:52,cas-jamais-joues,8ecf5f7,jury-blanc,tender-evaluator,agent,True,11,0.429,20,48744,292913,6332,0,59,1.0,opus=0.429,
+2026-12-27T16:06:52,cas-jamais-joues,8ecf5f7,workflow-revue-architecture,architecture-workflow,agent,True,6,0.3335,12,33786,171071,2531,1,67,1.0,sonnet=0.333,myskills:architecture-reviewer=1
+2026-12-27T16:06:52,cas-jamais-joues,8ecf5f7,urbanisation-diagnostic,architecture-workflow,agent,True,7,0.5929,14,45227,202039,3154,1,100,1.0,opus=0.428 sonnet=0.165,myskills:stage-expert=1
+2026-12-27T16:08:34,cas-jamais-joues,8ecf5f7,progiciel,architecture-workflow,agent,True,9,0.1369,16,32789,252305,2969,0,28,1.0,sonnet=0.137,
+2026-12-27T16:06:52,cas-jamais-joues,8ecf5f7,chiffrage-scenarios,solution-estimator,agent,True,21,0.8921,38,84081,935445,14223,0,136,1.0,opus=0.892,
+2026-12-27T16:09:03,cas-jamais-joues,8ecf5f7,referentiel-secteur,architecture-workflow,agent,False,7,0.1224,10,30682,120822,3358,0,23,0.5,sonnet=0.122,
+2026-12-27T16:09:10,cas-jamais-joues,8ecf5f7,matrice-droits,architecture-workflow,agent,True,8,0.1296,14,31711,208021,2949,0,25,1.0,sonnet=0.130,
+2026-12-27T16:07:53,cas-jamais-joues,8ecf5f7,workflow-chiffrage-architecture,architecture-workflow,agent,True,12,0.4972,22,40796,415070,4295,1,110,1.0,sonnet=0.497,myskills:solution-estimator=1
+2026-12-27T16:08:04,cas-jamais-joues,8ecf5f7,avant-vente-qualification,architecture-workflow,agent,True,2,0.653,6,3437,94108,1548,1,10,1.0,opus=0.488 sonnet=0.165,myskills:stage-expert=1
+2026-12-27T16:09:47,cas-jamais-joues,8ecf5f7,obsolescence-composants,architecture-workflow,agent,True,10,0.1218,18,28953,277812,2158,0,23,1.0,sonnet=0.122,
+2026-12-27T16:09:36,cas-jamais-joues,8ecf5f7,solution-ia,architecture-workflow,agent,True,8,0.1538,14,34804,211075,4566,0,39,1.0,sonnet=0.154,
+2026-12-27T16:09:27,cas-jamais-joues,8ecf5f7,reprise-donnees,architecture-workflow,agent,True,9,0.1771,16,34873,254040,6448,0,52,1.0,sonnet=0.177,
+2026-12-27T16:09:52,cas-jamais-joues,8ecf5f7,reglementaire,architecture-reviewer,agent,True,11,0.4454,20,45600,351702,7348,0,67,1.0,opus=0.445,
+2026-12-27T16:10:11,cas-jamais-joues,8ecf5f7,etape-complexe,stage-expert,agent,True,16,0.543,30,58564,558439,6920,0,74,1.0,opus=0.543,
+2026-12-27T19:42:36,cas-jamais-joues,8ecf5f7,referentiel-secteur,architecture-workflow,agent,True,7,0.1475,12,42322,150407,2664,0,23,1.0,sonnet=0.148,
+2026-12-27T19:43:00,cas-jamais-joues,8ecf5f7,avant-vente-hypotheses,architecture-workflow,agent,True,2,0.8349,6,4239,157432,1928,2,14,1.0,opus=0.446 sonnet=0.389,myskills:stage-expert=2
+2026-12-27T19:44:30,cas-jamais-joues,f428717,workflow-revue-architecture,architecture-workflow,agent,True,2,0.9654,6,3078,90904,1672,1,12,1.0,opus=0.804 sonnet=0.162,myskills:architecture-reviewer=1

@@ -313,8 +313,10 @@ def check_rehearsals(spec: dict, personal: int, errors: list[str], warnings: lis
     elif not any(r.get("full_volume") for r in rehearsals):
         warnings.append("aucune répétition à volume réel (full_volume) : la durée de chargement reste une hypothèse")
     for r in rehearsals:
-        if r["data"] == "reelles" and personal and not r.get("protection"):
-            errors.append(f"répétition {r['name']} : données personnelles réelles sans mesure de protection (protection)")
+        # Une donnée pseudonymisée reste personnelle (RGPD, considérant 26) ; anonymisée, elle ne l'est plus.
+        if r["data"] in ("reelles", "pseudonymisees") and personal and not r.get("protection"):
+            kind = "réelles" if r["data"] == "reelles" else "pseudonymisées"
+            errors.append(f"répétition {r['name']} : données personnelles {kind} sans mesure de protection (protection)")
 
 
 def controls(rows: list[dict], target: dict, mappings: list[dict]) -> list[tuple[str, str]]:
@@ -375,7 +377,7 @@ def render(spec: dict, rows: list[dict], target: dict, waves: list, plan: list, 
     out += [f"| {name} | {cell(text)} |" for name, text in controls(rows, target, spec["mappings"])]
     if spec.get("rehearsals"):
         out += ["", "## Répétitions", "", "| Répétition | Données | Volume réel | Objectif | Protection |", "| --- | --- | --- | --- | --- |"]
-        names = {"reelles": "réelles", "anonymisees": "anonymisées", "fictives": "fictives"}
+        names = {"reelles": "réelles", "pseudonymisees": "pseudonymisées", "anonymisees": "anonymisées", "fictives": "fictives"}
         out += [f"| {cell(r['name'])} | {names[r['data']]} | {'oui' if r.get('full_volume') else 'non'} | {cell(r['goal'])} | "
                 f"{cell(r.get('protection', '-'))} |" for r in spec["rehearsals"]]
     if plan:

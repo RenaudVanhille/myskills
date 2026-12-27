@@ -122,7 +122,8 @@
  "rehearsals": [
   {
    "name": "Répétition 1",
-   "data": "anonymisees",
+   "data": "pseudonymisees",
+   "protection": "table de correspondance hors de l'environnement",
    "goal": "valider les règles"
   },
   {
