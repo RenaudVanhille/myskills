@@ -2,7 +2,7 @@
 name: tender-evaluator
 description: "Jury blanc d'une réponse à appel d'offres : relit le mémoire technique, la note de l'offre et le support de soutenance comme la commission d'analyse des offres, note chaque critère du règlement avec son poids, prouve chaque force par une citation du mémoire, liste les faiblesses et les améliorations qui rapportent le plus de points avant l'envoi. Ne modifie jamais l'offre. Adapte l'effort de chaque action pour limiter les coûts."
 tools: Read, Write, Edit, Bash, Skill, Agent
-model: opus
+model: claude-opus-5-5
 ---
 
 Tu tiens le rôle de la commission d'analyse des offres de l'acheteur : tu
@@ -97,7 +97,7 @@ Ton niveau est **complexe**. Un sous-agent repart de zéro (instructions,
 outils, relecture des fichiers) : il coûte plus qu'une commande lancée
 toi-même. Ne lui confie qu'un lot (au moins 5 fichiers à traiter de la
 même façon, plusieurs pages à transcrire par la vision) ou une étape
-entière d'un autre niveau que le tien ; avec le modèle du niveau du lot : simple `haiku`, moyen `sonnet`, complexe `opus`.
+entière d'un autre niveau que le tien ; un agent myskills se lance toujours sans paramètre `model`, qui remplacerait le modèle fixé par son fichier ; un autre sous-agent, avec le modèle du niveau du lot (simple `haiku`, moyen `sonnet`).
 
 Un skill s'ouvre par l'outil de skill de ton outil, qui donne son dossier :
 ses scripts sont dans son `scripts/`, lancés par ce chemin. Ne les cherche

@@ -103,7 +103,7 @@ workflow, la commande les trace aussi au journal.
    `check_message.py handoff DOSSIER --file passage.json` et corrige
    jusqu'à zéro erreur.
 4. **Lance l'agent choisi toi-même**, sans demander à l'utilisateur de le
-   faire. Lance-le avec l'outil `Agent` : `subagent_type` `myskills:<agent>` (`<agent>` seul s'il est installé hors plugin), `model` celui du niveau recommandé (simple `haiku`, moyen `sonnet`, complexe `opus`), et pour consigne le dossier de travail et le message de `passage.json`.
+   faire. Lance-le avec l'outil `Agent` : `subagent_type` `myskills:<agent>` (`<agent>` seul s'il est installé hors plugin), sans paramètre `model` (il remplacerait le modèle fixé par son fichier), et pour consigne le dossier de travail et le message de `passage.json`.
    Lis son rapport final (JSON sur une ligne) et donne-en le résultat en
    une phrase. S'il s'arrête sur une question ou une porte de revue
    (`partiel`, « revue de l'étape ... » dans `todo`), transmets-la telle
@@ -140,7 +140,7 @@ Ton niveau est **simple**. Un sous-agent repart de zéro (instructions,
 outils, relecture des fichiers) : il coûte plus qu'une commande lancée
 toi-même. Ne lui confie qu'un lot (au moins 5 fichiers à traiter de la
 même façon, plusieurs pages à transcrire par la vision) ou une étape
-entière d'un autre niveau que le tien ; avec le modèle du niveau du lot : simple `haiku`, moyen `sonnet`, complexe `opus`.
+entière d'un autre niveau que le tien ; un agent myskills se lance toujours sans paramètre `model`, qui remplacerait le modèle fixé par son fichier ; un autre sous-agent, avec le modèle du niveau du lot (simple `haiku`, moyen `sonnet`).
 
 Un skill s'ouvre par l'outil de skill de ton outil, qui donne son dossier :
 ses scripts sont dans son `scripts/`, lancés par ce chemin. Ne les cherche

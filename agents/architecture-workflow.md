@@ -169,7 +169,7 @@ Ton niveau est **moyen**. Un sous-agent repart de zéro (instructions,
 outils, relecture des fichiers) : il coûte plus qu'une commande lancée
 toi-même. Ne lui confie qu'un lot (au moins 5 fichiers à traiter de la
 même façon, plusieurs pages à transcrire par la vision) ou une étape
-entière d'un autre niveau que le tien ; avec le modèle du niveau du lot : simple `haiku`, moyen `sonnet`, complexe `opus`.
+entière d'un autre niveau que le tien ; un agent myskills se lance toujours sans paramètre `model`, qui remplacerait le modèle fixé par son fichier ; un autre sous-agent, avec le modèle du niveau du lot (simple `haiku`, moyen `sonnet`).
 
 Un skill s'ouvre par l'outil de skill de ton outil, qui donne son dossier :
 ses scripts sont dans son `scripts/`, lancés par ce chemin. Ne les cherche
