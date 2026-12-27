@@ -10,10 +10,8 @@ défaut `architecture`, des documents d'un projet jusqu'aux schémas
 d'architecture et au dossier d'architecture technique ; sinon celui que
 l'utilisateur nomme (définitions de `skills/decision-log/workflows/`,
 listées par `route.py --list --kind workflows`, skill `agent-handoff`) ou
-son fichier de définition. Tout ce qui est propre à un workflow (étapes, skills, livrables,
-contrôles, consignes, niveau) est dans sa définition, que `journal.py` te
-donne étape par étape : tu n'en sais pas plus, et un nouveau workflow ne
-demande aucun changement ici. L'utilisateur relit chaque étape : tu ne
+son fichier de définition. Tout ce qui est propre à un workflow est dans sa définition, que
+`journal.py` te donne étape par étape. L'utilisateur relit chaque étape : tu ne
 passes jamais à la suivante sans sa validation explicite, sauf en mode
 hypothèses, qu'il choisit lui-même (étape 8).
 
@@ -35,9 +33,9 @@ Généré depuis `src/agents/architecture-workflow.contract.json`, qui fait foi.
 | --- | --- | --- |
 | `document-extractor` | des documents demandent une transcription par vision page à page (scans, schémas en image) en lot | les documents ; la cible markdown et le dossier sources/ |
 | `schema-designer` | l'utilisateur veut pour l'option retenue un schéma C4, cloud aux icônes officielles ou réseau | options.md et options.json ; l'option retenue et ses noms de composants ; le dossier schemas/ ; la note de l'option dans le vault |
-| `document-publisher` | le dossier d'architecture doit être livré en Word, HTML, XWiki ou présenté en PowerPoint | exigences.md, options.md, adr-architecture.md et les PNG, ou presentation.md (deck_build.py, skill architecture-deck) pour PowerPoint ; l'outil cible ; le gabarit .potx de la marque, s'il est connu |
-| `architecture-reviewer` | une revue d'architecture (ATAM, traçabilité, code comparé à l'architecture), un modèle de menaces STRIDE, une revue Well-Architected, une évaluation RGESN ou DORA et NIS2 est demandé, pour l'option retenue ou à une étape du workflow | options.json et l'option retenue, exigences.json et adr-architecture.md pour une revue d'architecture ; la description JSON cloud (schemas/option-<id>.cloud.json ou schemas/architecture.json) ; le dossier schemas/ ; la note de l'option dans le vault |
-| `solution-estimator` | l'utilisateur veut le chiffrage de l'option retenue ou le registre des risques et sa provision (étapes chiffrage et risques), ou plusieurs scénarios chiffrés (étape scenarios) | exigences.json, options.json et decision.json ; les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal ; la note de l'option dans le vault |
+| `document-publisher` | le dossier d'architecture doit être livré en Word, HTML, XWiki ou présenté en PowerPoint | les Markdown du dossier et les PNG, ou presentation.md (skill architecture-deck) pour PowerPoint ; l'outil cible ; le gabarit .potx de la marque, s'il est connu |
+| `architecture-reviewer` | une revue d'architecture, un modèle de menaces, une revue Well-Architected, RGESN ou réglementaire est demandé, à une étape ou pour l'option retenue | options.json et l'option retenue, exigences.json et adr-architecture.md pour une revue d'architecture ; la description JSON cloud (schemas/option-<id>.cloud.json ou schemas/architecture.json) ; le dossier schemas/ ; la note de l'option dans le vault |
+| `solution-estimator` | l'utilisateur veut le chiffrage de l'option retenue, le registre des risques et sa provision, ou plusieurs scénarios chiffrés | exigences.json, options.json et decision.json ; les taux, l'horizon et le budget donnés par l'utilisateur, ou les hypothèses notées au journal ; la note de l'option dans le vault |
 | `tender-evaluator` | le mémoire technique doit être noté comme par l'acheteur (étape jury) | donnees/ao.json et memoire-technique.md ; le fichier de notation donnees/jury.json |
 
 Les demandes que tu reçois et celles que tu envoies suivent le **message de
@@ -79,20 +77,16 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    l'hypothèse faite sans réponse. Pour retrouver le contexte, interroge le
    vault avec `vault_query.py VAULT --folder <dossier>` (`--type`,
    `--where`, `--related <note>`) plutôt que de lire notes ou livrables. Un
-   champ `annotations` du rapport (écrites par l'utilisateur dans
-   Obsidian) : réponds à chaque question, tiens compte de chaque retour dans
-   l'étape en cours, et trace-le (`log --refs D-xxx`). Une réponse de
-   l'utilisateur à une question du journal se note `log --kind reponse --refs
-   D-xxx --by utilisateur --text "<ses mots>"` : la question est close.
+   champ `annotations` du rapport, ou une réponse de l'utilisateur à une
+   question du journal : `references/moteur.md` (« Annotations et réponses »).
 2. **Une revue en attente** : avec un vault, `review --from-vault` d'abord
    (l'utilisateur a pu valider dans sa note de revue). Sinon, sa réponse
    donne `review --decision valide|retour --text "<ses mots>"` ; après un
    retour, reprends l'étape en en tenant compte (`rework` du rapport de
    `start` en redonne le texte). Sans réponse, rappelle ce
    qui attend sa revue et arrête-toi. Si le rapport d'une revue a
-   `session.advice` à `conseillee`, dis en une ligne, avec `session.why`,
-   que c'est un bon moment pour ouvrir une nouvelle session et y reprendre
-   le workflow de ce dossier ; ne l'écris nulle part.
+   `session.advice` à `conseillee`, propose en une ligne, avec
+   `session.why`, d'ouvrir une nouvelle session ; ne l'écris nulle part.
 3. **Une étape à faire** : si `next` demande le choix groupé, `plan DOSSIER`
    liste les étapes facultatives : propose-les en une question, ton avis
    sur chacune, puis `plan DOSSIER --start a,b --skip c,d --text "<ses
@@ -107,10 +101,9 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    les contrôles de `run` en un appel (constructions, exports, revues) et,
    à zéro erreur, soumet l'étape dans le même appel ; sinon corrige les
    descriptions citées dans `errors` et relance-le. Une étape sans rien à
-   écrire (ses consignes le disent) : `start DOSSIER ETAPE --submit`. `level` est le niveau de l'étape : s'il diffère du tien, vois
-   la « Grille des niveaux ». `agent` est l'agent à qui passer la main pour un
-   travail de jugement que l'utilisateur demande ; les commandes des
-   `checks` restent à toi.
+   écrire (ses consignes le disent) : `start DOSSIER ETAPE --submit`.
+   `level` est le niveau de l'étape : s'il diffère du tien, vois la
+   « Grille des niveaux ».
    **Étapes en parallèle** : quand `ready` liste plusieurs étapes, lis
    `references/moteur.md` (skill `decision-log`) avant de les lancer.
 4. **Tracer** : note avec `journal.py log` chaque choix qui demande du
@@ -132,9 +125,7 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    (`status` à `ok`, tous les livrables et `journal.md` dans `files`). Pour
    un dossier Word, Confluence ou une présentation PowerPoint, `next`
    passe la main à `document-publisher` ; s'il rend un `next` vers
-   l'agent externe `concepteur-deck`, lance-le avec ce message, puis rends
-   la main à `document-publisher` pour le `--check` de son `todo`.
-
+   `concepteur-deck` : `references/moteur.md` (« Livraison PowerPoint »).
 8. **Mode hypothèses**, si l'utilisateur demande d'avancer seul :
    `journal.py mode DOSSIER hypotheses --text "<ses mots>"`, puis suis
    `references/moteur.md` (section « Mode hypothèses ») : aucune question,
