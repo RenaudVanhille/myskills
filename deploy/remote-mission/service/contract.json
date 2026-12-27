@@ -914,7 +914,7 @@
     {
       "name": "recette.py",
       "role": "Recette de sécurité d'un déploiement réel. sonde, lancée dans un conteneur de session (kubectl exec, az containerapp exec) : compte non root sans capacité ni élévation, sans jeton Kubernetes ; pas de DNS externe ; Internet, métadonnées du cloud, API Kubernetes et cibles --interdit injoignables en direct ; relais de sortie : 407 sans jeton, 403 hors liste, IP en clair et métadonnées, 200 pour --permis, jeton de sa propre portée ; agent : aucun secret de la porte ou du hub ni vraie clé de modèle dans son environnement, celui d'OpenCode (launch.json) et ses processus (noms seulement), pas d'identité managée. web : hub aux seuls scripts servis par lui (CSP default-src 'none', script-src 'self' sans unsafe-inline ni unsafe-eval, frame-ancestors 'none', nosniff, cookies Secure et HttpOnly), session jamais ouverte sans connexion.",
-      "usage": "uv run deploy/remote-mission/service/scripts/recette.py sonde [--role agent|porte] [--interdit HOTE:PORT]... [--permis DOMAINE]... [--refuse DOMAINE]... [--nom NOM] [--launch DOSSIER] [--sans-processus] | web --hub URL [--session URL]...",
+      "usage": "uv run deploy/remote-mission/service/scripts/recette.py sonde [--role agent|porte] [--interdit HOTE:PORT]... [--permis DOMAINE]... [--refuse DOMAINE]... [--nom NOM] [--launch DOSSIER] [--sans-processus] | web --hub URL [--hote NOM] [--session URL]...",
       "options": {
         "sonde": "contrôles depuis l'intérieur d'un conteneur de session",
         "web": "contrôles des pages du hub et d'une session, de n'importe où",
@@ -926,6 +926,7 @@
         "--launch": "dossier de launch.json de l'agent (défaut : AGENT_LAUNCH ou /run/myskills)",
         "--sans-processus": "ne lit pas l'environnement des autres processus",
         "--hub": "adresse du hub (web)",
+        "--hote": "nom d'hôte du hub quand --hub vise son port en direct, dans son conteneur (web, utilisé par ci/deployer.sh)",
         "--session": "adresse d'une session, sans connexion (web), répétable"
       },
       "exit_codes": {

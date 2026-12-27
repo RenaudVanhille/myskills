@@ -6,6 +6,7 @@
 GitLab ni Azure : kaniko.sh avec un exécuteur simulé (cible et Dockerfile par image, une destination par registre,
 cache, empreinte exportée en dotenv, couche inconnue et échec refusés) ; analyse.sh avec un Grype simulé (seuil, rapports) ; aks.sh contre un Entra ID et un ARM simulés
 (federated token échangé, arrêt puis attente de l'état, cluster déjà arrêté, échange refusé, variable manquante) ;
+deployer.sh avec helm et kubectl simulés (hub contrôlé après le déploiement, retour à la version qui marchait) ;
 socle.sh avec helm, kubectl et wget simulés (chart vérifié par empreinte, adresse fixe et liste blanche du contrôleur
 d'Ingress, émetteur DNS-01 par workload identity, plage invalide et chart altéré refusés), images du socle épinglées ;
 pipeline : syntaxe shell de chaque job (ancres et !reference résolues) ; chaîne d'approvisionnement (images d'outils
@@ -39,6 +40,7 @@ KANIKO = REMOTE / "ci" / "kaniko.sh"
 ANALYSE = REMOTE / "ci" / "analyse.sh"
 AKS = REMOTE / "ci" / "aks.sh"
 AKS_DEPLOY = REMOTE / "ci" / "aks-deploy.sh"
+DEPLOYER = REMOTE / "ci" / "deployer.sh"
 SOCLE = REMOTE / "ci" / "socle.sh"
 
 errors: list[str] = []
@@ -335,12 +337,12 @@ def check_aks_deploy(temp: Path) -> None:
             [("jeton-gitlab", f"{base}/.default"), ("jeton-gitlab-aks", "6dae42f8-4368-4678-94ff-3960e28e3630/.default")]))
         command = run.get("command", "")
         expect(f"aks-deploy.sh : commande ({command[:200]})", "secret" not in command.replace("--set-string", "")
-               and "helm upgrade --install myskills chart -n myskills -f valeurs.yaml" in command
+               and "sh deployer.sh myskills chart valeurs.yaml --set-string" in command
                and "image.tag=main@sha256:" + "2" * 64 in command and "hubImage.tag=main@sha256:" + "1" * 64 in command
                and "create secret" not in command and run.get("clusterToken") == "arm")
         names = zipfile.ZipFile(io.BytesIO(base64.b64decode(run.get("context", "") or b""))).namelist() if run.get("context") else []
-        expect(f"aks-deploy.sh : pièce jointe ({names[:5]})", "valeurs.yaml" in names and "chart/Chart.yaml" in names
-               and all(n == "valeurs.yaml" or n.startswith("chart/") for n in names))
+        expect(f"aks-deploy.sh : pièce jointe ({names[:5]})", {"valeurs.yaml", "deployer.sh", "chart/Chart.yaml"} <= set(names)
+               and all(n in ("valeurs.yaml", "deployer.sh") or n.startswith("chart/") for n in names))
         Azure.state.update(polls=0, exit=1)
         code, out = aks_deploy(base, temp)
         expect("aks-deploy.sh : échec de la commande non signalé", code == 1 and "ÉCHEC" in out and "secrets absents" in out)
@@ -350,6 +352,63 @@ def check_aks_deploy(temp: Path) -> None:
         expect("aks-deploy.sh : valeur d'image douteuse acceptée", code == 1 and "refusée" in out)
     finally:
         server.shutdown()
+
+
+DEPLOYER_STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$JOURNAL"
+case "$(basename "$0") $*" in
+  "helm history"*)
+    [ -n "$AVANT" ] || { echo "Error: release: not found" >&2; exit 1; }
+    printf 'REVISION\\tUPDATED                 \\tSTATUS    \\tCHART\\n3       \\tMon Dec 1 10:00:00 2026\\tsuperseded\\tm-3\\n'
+    printf '4       \\tMon Dec 2 10:00:00 2026\\t%-10s\\tm-4\\n' "$AVANT"
+    ! grep -q "^helm upgrade" "$JOURNAL" || [ "$HELM" = rendu ] || printf '5       \\tMon Dec 3 10:00:00 2026\\tfailed    \\tm-5\\n' ;;
+  "helm upgrade"*) case "$HELM" in ok) ;; coupe) [ "$(grep -c '^helm upgrade' "$JOURNAL")" -gt 1 ] || { echo "http2: client lost" >&2; exit 1; } ;;
+    *) echo "Error: $HELM" >&2; exit 1 ;; esac ;;
+  "helm rollback"*) [ "$RETOUR" = ok ] || exit 1 ;;
+  *" get deploy "*) printf hub.missions.exemple.fr ;;
+  *" exec "*) case "$SIMU_RECETTE" in ok) printf '{"command": "web", "errors": []}' ;;
+    faute) printf '{"command": "web", "errors": ["CSP du hub"]}'; exit 1 ;; *) echo "error: exec refusé" >&2; exit 1 ;; esac ;;
+esac
+exit 0
+"""
+
+
+def deployer(temp: Path, avant: str = "deployed", helm: str = "ok", recette: str = "ok", retour: str = "ok") -> tuple[int, str, str]:
+    stubs, journal = temp / "deployer-bin", temp / "deployer.txt"
+    stubs.mkdir(exist_ok=True)
+    for tool in ("helm", "kubectl"):
+        (stubs / tool).write_text(DEPLOYER_STUB, encoding="utf-8", newline="\n")
+        (stubs / tool).chmod(0o755)
+    journal.write_text("", encoding="utf-8")
+    env = dict(os.environ, PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", JOURNAL=str(journal), DEPLOYER_PAUSE="0",
+               AVANT=avant, HELM=helm, SIMU_RECETTE=recette, RETOUR=retour)
+    done = subprocess.run(["sh", str(DEPLOYER), "myskills", "chart", "valeurs.yaml", "--set-string", "image.tag=v1"],
+                          capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    return done.returncode, done.stdout + done.stderr, journal.read_text(encoding="utf-8")
+
+
+def check_deployer(temp: Path) -> None:
+    """Déploiement contrôlé : recette dans le conteneur du hub, retour à la version qui marchait si elle échoue."""
+    code, out, journal = deployer(temp)
+    expect(f"deployer.sh : échec ({out[-300:]})", code == 0 and "déployé et contrôlé" in out and "helm rollback" not in journal
+           and "helm upgrade --install myskills chart -n myskills -f valeurs.yaml --set-string image.tag=v1 --wait" in journal
+           and "exec deploy/myskills -c hub -- python" in journal and "--hote hub.missions.exemple.fr" in journal)
+    back = "helm rollback myskills 4 -n myskills --wait"
+    for label, options in (("hub qui ne démarre pas", {"helm": "timed out"}), ("recette refusée", {"recette": "faute"})):
+        code, out, journal = deployer(temp, **options)
+        expect(f"deployer.sh : {label}, sans retour arrière ({out[-300:]})", code == 1 and back in journal and "retour arrière fait" in out)
+    code, out, journal = deployer(temp, avant="failed", recette="faute")
+    expect("deployer.sh : retour à une version en échec", code == 1 and "helm rollback" not in journal)
+    code, out, journal = deployer(temp, avant="", recette="faute")
+    expect(f"deployer.sh : première installation annulée ({out[-300:]})", code == 1 and "helm rollback" not in journal)
+    code, out, journal = deployer(temp, helm="rendu")
+    expect(f"deployer.sh : retour arrière sans changement ({out[-300:]})", code == 1 and "helm rollback" not in journal and "rien n'a été changé" in out)
+    code, out, journal = deployer(temp, recette="injoignable")
+    expect("deployer.sh : recette non lancée prise pour une faute du hub", code == 1 and "helm rollback" not in journal and "recette non lancée" in out)
+    code, out, journal = deployer(temp, recette="faute", retour="non")
+    expect("deployer.sh : retour arrière en échec non signalé", code == 1 and "RETOUR ARRIÈRE EN ÉCHEC" in out)
+    code, out, journal = deployer(temp, helm="coupe")
+    expect(f"deployer.sh : accès coupé non réessayé ({out[-300:]})", code == 0 and journal.count("helm upgrade") == 2)
 
 
 def check_socle(temp: Path) -> None:
@@ -449,7 +508,8 @@ def check_pipeline(temp: Path) -> None:
     state = pipeline[".azure-tofu"]["variables"]
     expect("azure : état non géré par GitLab", state["TF_HTTP_ADDRESS"].startswith("${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/")
            and state["TF_STATE_NAME"] == "missions-aks" and 'TF_HTTP_PASSWORD="$CI_JOB_TOKEN"' in tofu and "TOFU_BACKEND" not in text)
-    expect("kubernetes : images hors de ci/images.sh", "ci/images.sh" in kube and "$images" in kube)
+    expect("kubernetes : images hors de ci/images.sh, ou déploiement non contrôlé", "ci/images.sh" in kube
+           and 'ci/deployer.sh "$KUBE_NAMESPACE" deploy/remote-mission/chart "$HELM_VALUES" $images' in kube)
     deploy = "\n".join(resolve(pipeline, jobs["aks:deploy"], "script"))
     expect("aks:deploy : images hors de l'ACR ou sans runCommand",
            'REGISTRY_IMAGE="$AZURE_ACR.azurecr.io/myskills" sh deploy/remote-mission/ci/aks-deploy.sh' in deploy
@@ -483,6 +543,7 @@ def main() -> int:
         check_images(Path(name))
         check_aks()
         check_aks_deploy(Path(name))
+        check_deployer(Path(name))
         check_socle(Path(name))
         check_pipeline(Path(name))
     print(json.dumps({"errors": errors, "warnings": warnings}, ensure_ascii=False))
