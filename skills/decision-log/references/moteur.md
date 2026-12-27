@@ -1,7 +1,8 @@
 # Moteur de workflow : cas particuliers
 
 À lire seulement quand l'agent `architecture-workflow` le dit : plusieurs
-étapes prêtes en même temps, retour sur une étape validée, mission.
+étapes prêtes en même temps, retour sur une étape validée, annotations,
+livraison PowerPoint, mission.
 
 ## Choix groupé des étapes facultatives
 
@@ -88,6 +89,20 @@ repliée, le vault n'en garde pas de note, `lessons.py` en lit toujours les
 retours. Une question ouverte, ou dont la réponse est active, reste active.
 Les identifiants ne sont jamais réattribués. Un journal
 rejoué avant cette règle s'allège par `upgrade DOSSIER --apply`.
+
+## Annotations et réponses
+
+- `annotations` du rapport (écrites par l'utilisateur dans Obsidian) :
+  répondre à chaque question, tenir compte de chaque retour dans l'étape en
+  cours, et le tracer (`log --refs D-xxx`).
+- Réponse de l'utilisateur à une question du journal : `log --kind reponse
+  --refs D-xxx --by utilisateur --text "<ses mots>"` ; la question est close.
+
+## Livraison PowerPoint
+
+`document-publisher` rend un `next` vers l'agent externe `concepteur-deck` :
+le lancer avec ce message, puis rendre la main à `document-publisher` pour
+le `--check` de son `todo`.
 
 ## Entrées d'un autre workflow
 
