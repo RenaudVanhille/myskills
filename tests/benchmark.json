@@ -1,0 +1,22 @@
+{
+  "_doc": "Banc d'essai des modèles par niveau (tests/benchmark.py). levels : les cas de tests/agent-cases.json joués à ce niveau de travail et les modèles comparés, du moins cher au plus cher. models : identifiant complet et prix en dollars par million de jetons (entrée, sortie), relevés le 2026-12-27 sur la grille d'Anthropic ; ils ne servent qu'à estimer le coût avant de lancer. Sans Opus 5.6 ni Fable, qui demandent la conservation des données. Les cas n'ont que des documents fictifs.",
+  "models": {
+    "haiku": {"id": "claude-haiku-5-5", "price": [0.10, 0.50]},
+    "sonnet": {"id": "claude-sonnet-5-5", "price": [2, 10]},
+    "opus": {"id": "claude-opus-5-5", "price": [4, 20]}
+  },
+  "levels": {
+    "simple": {
+      "models": ["haiku", "sonnet"],
+      "cases": ["extraire-docx", "extraire-pdf-texte", "importer-obsidian", "publier-html", "publier-word", "orienter"]
+    },
+    "moyen": {
+      "models": ["haiku", "sonnet"],
+      "cases": ["matrice-droits", "reprise-donnees", "solution-ia", "progiciel", "obsolescence-composants", "referentiel-secteur"]
+    },
+    "complexe": {
+      "models": ["haiku", "sonnet", "opus"],
+      "cases": ["jury-blanc", "reglementaire", "chiffrage-scenarios", "etape-complexe", "reference-revue-dossier", "reference-ao-chiffrage"]
+    }
+  }
+}

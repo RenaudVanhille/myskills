@@ -29,7 +29,7 @@ les règles qui font foi dans [AGENTS.md](../../AGENTS.md).
 | `release-please-config.json`, `.release-please-manifest.json` | Release automatisée : sections du journal, fichiers dont la version monte, version publiée |
 | `scripts/install.py` | Installation et synchronisation depuis GitHub (`sync`, `status`) pour les cinq outils, en global ou par projet |
 | `deploy/remote-mission/` | Missions menées à distance, hors des skills : hub connecté par GitLab (`service/hub_server.py`), une session par utilisateur et par mission (OpenCode web, porte signée, espace persistant, publication au nom de l'utilisateur, sorties par nom de domaine réglées par mission via un relais de sortie) sur AKS privé (OpenTofu) ou un autre Kubernetes (chart Helm), image avec les outils de tous les skills, dev local docker-compose ; contrat et tests dans `run.py` ([guide](../../deploy/remote-mission/README.md)) |
-| `tests/` | Documents de test, résultats attendus, `run.py` (scripts), `judge.py` (agents et déclenchement des skills) et `cost.py` (coût des agents, historique dans `costs.csv`) |
+| `tests/` | Documents de test, résultats attendus, `run.py` (scripts), `judge.py` (agents et déclenchement des skills), `cost.py` (coût des agents, historique dans `costs.csv`) et `benchmark.py` (modèles comparés par niveau, essais dans `benchmark.csv`) |
 
 | `docs/` | Documentation pour les humains ; `docs/workflows/` est générée |
 
@@ -51,6 +51,7 @@ source, puis on relance `build.py`. Le cas `contrats` de `tests/run.py`
 | `uv run tests/run.py` | chaque script sur ses cas (`tests/cases.json`), les règles mécaniques d'`AGENTS.md` (cas `regles`, doc comprise), les contrats et la préparation des cas d'agent |
 | `uv run tests/judge.py` | les agents et le déclenchement des skills, avec un modèle |
 | `uv run tests/cost.py` | le coût réel des agents : [Mesurer les coûts](mesurer-les-couts.md) |
+| `uv run tests/benchmark.py` | le plan du banc d'essai des modèles par niveau : [Comparer les modèles](mesurer-les-couts.md#comparer-les-modèles-par-niveau) |
 | `uv run scripts/check_commit.py "TITRE"` | le titre d'une PR (Conventional Commits) |
 | `uv run scripts/check_pr.py --base origin/main --title "TITRE"` | ce que la PR change face à main : [Ce que vérifie la CI](ce-que-verifie-la-ci.md) |
 | `claude plugin validate .` | le plugin Claude Code |
