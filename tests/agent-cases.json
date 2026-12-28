@@ -250,7 +250,7 @@
     {
       "id": "publier-html",
       "agent": "document-publisher",
-      "prompt": "Publie expected/architecture.md en page HTML autonome dans publication/.",
+      "prompt": "Publie architecture.md en page HTML autonome dans publication/.",
       "inputs": [
         "expected/architecture.md"
       ],
@@ -775,7 +775,7 @@
     {
       "id": "publier-word",
       "agent": "document-publisher",
-      "prompt": "Publie expected/architecture.md en document Word dans publication/.",
+      "prompt": "Publie architecture.md en document Word dans publication/.",
       "inputs": [
         "expected/architecture.md"
       ],
@@ -904,7 +904,7 @@
     {
       "id": "chiffrage-scenarios",
       "agent": "solution-estimator",
-      "prompt": "Chiffre les deux options du portail de sinistres comme deux scénarios et compare leur coût sur 3 ans, avant que je choisisse. Taux : chef de projet 850, architecte 950, développeur 650, testeur 550 euros par jour. Garde la grille par défaut.",
+      "prompt": "Chiffre les deux options du portail de sinistres comme deux scénarios (scenario-a.json et scenario-b.json) et compare leur coût sur 3 ans, avant que je choisisse. Taux : chef de projet 850, architecte 950, développeur 650, testeur 550 euros par jour. Garde la grille par défaut.",
       "inputs": [
         {
           "from": "fixtures/workflow/exigences.json",
