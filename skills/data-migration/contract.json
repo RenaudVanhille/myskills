@@ -348,6 +348,7 @@
                   "data": {
                     "enum": [
                       "reelles",
+                      "pseudonymisees",
                       "anonymisees",
                       "fictives"
                     ]
@@ -362,7 +363,7 @@
                   "protection": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "mesures pour des données personnelles réelles"
+                    "description": "mesures pour des données personnelles réelles ou pseudonymisées"
                   }
                 }
               }

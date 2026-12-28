@@ -52,7 +52,7 @@ Codes de sortie : 0 brouillon ou plan écrit ; volumes, débit ou fenêtre à re
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **data-migration** : Plan de reprise : brouillon rapproché par les noms, champs oubliés listés ; plan contrôlé (relation 1-n de la cible comprise), ordre et durée de chargement, bascule et retour arrière calculés ; champ oublié, inconnu, obligatoire non alimenté, copie de types incompatibles, données réelles sans protection et bascule sans décision refusés sans fichier.
+- **data-migration** : Plan de reprise : brouillon rapproché par les noms, champs oubliés listés ; plan contrôlé (relation 1-n de la cible comprise), ordre et durée de chargement, bascule et retour arrière calculés ; champ oublié, inconnu, obligatoire non alimenté, copie de types incompatibles, données réelles ou pseudonymisées sans protection et bascule sans décision refusés sans fichier.
 
 ## Fichiers
 

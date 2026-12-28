@@ -52,7 +52,7 @@ seulement ; ce qui reste est dans les listes `_a_traiter`.
 - `volume` par entité et `throughput` (lignes par heure). Une valeur non
   mesurée se dit à l'utilisateur comme une hypothèse ;
 - `rehearsals` : au moins une à volume réel (`full_volume`) ; des données
-  personnelles réelles demandent une `protection` ;
+  personnelles réelles ou pseudonymisées demandent une `protection` ;
 - `cutover` : étapes avec `hours`, `after`, `owner`, au moins un `controle`
   et un `go-no-go` ; `rollback.until` est la dernière étape après laquelle
   on peut encore revenir. Facultatif seulement au fil de l'eau.

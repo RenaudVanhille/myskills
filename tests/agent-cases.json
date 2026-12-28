@@ -4260,7 +4260,7 @@
     {
       "id": "referentiel-secteur",
       "agent": "architecture-workflow",
-      "prompt": "Hors workflow : le client est un exploitant de transport de voyageurs. Compare nos exigences (exigences.json) au référentiel de son secteur, dans secteur/, et dis-moi quelles questions lui poser.",
+      "prompt": "Hors workflow : le client est un exploitant de transport de voyageurs. Compare nos exigences (exigences.json) au référentiel de son secteur, écris la fiche dans secteur/ et dis-moi quelles questions lui poser.",
       "inputs": [
         {
           "from": "fixtures/sector-reference/exigences.json",
