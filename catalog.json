@@ -146,6 +146,14 @@
           ]
         },
         {
+          "to": "stage-expert",
+          "when": "le rapport de start nomme cet agent dans delegate (étape complexe sans agent spécialisé)",
+          "send": [
+            "le champ stage, le dossier et les chemins des scripts de ses skills",
+            "les réponses de l'utilisateur et le retour à traiter"
+          ]
+        },
+        {
           "to": "tender-evaluator",
           "when": "le mémoire technique doit être noté comme par l'acheteur (étape jury)",
           "send": [
@@ -572,6 +580,51 @@
         "architecture-options",
         "decision-log",
         "agent-handoff"
+      ]
+    },
+    {
+      "agent": "stage-expert",
+      "level": "complexe",
+      "receives": [
+        "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+        "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
+      ],
+      "produces": [
+        "Les livrables de l'étape (options d'architecture, domaines, progiciels, solution IA, qualification, reprise de données, diagnostic du SI...), contrôlés à zéro erreur par ses checks",
+        "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)"
+      ],
+      "never": [
+        "Démarrer, valider ou sauter une étape, ou en mener une autre que celle reçue",
+        "Relire tout le dossier : seulement les entrées de l'étape (inputs)",
+        "Poser une question à l'utilisateur : elle se note au journal, ou devient une hypothèse en mode hypothèses"
+      ],
+      "handoffs": [
+        {
+          "to": "architecture-workflow",
+          "when": "l'étape est produite et contrôlée : rendre la main pour la revue",
+          "send": [
+            "les livrables de l'étape",
+            "les questions ouvertes et les choix à trancher par l'utilisateur"
+          ]
+        }
+      ],
+      "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts.",
+      "skills": [
+        "check-prerequisites",
+        "decision-log",
+        "agent-handoff",
+        "ai-solution",
+        "architecture-options",
+        "data-migration",
+        "data-model",
+        "diagram-export",
+        "domain-design",
+        "landscape-diagnosis",
+        "migration-assessment",
+        "software-selection",
+        "tender-response",
+        "urbanization-map",
+        "well-architected-review"
       ]
     },
     {

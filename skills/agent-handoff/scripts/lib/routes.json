@@ -82,6 +82,16 @@
    "match": "Chiffre une solution à partir du catalogue d'exigences et de l'option d'architecture retenue : confie le découpage du frontend et du backend à des agents experts en parallèle, fusionne leurs lots, estime le reste à trois points, pose les hypothèses d'infrastructure et de run, fait calculer par script la charge, la fourchette, le réemploi, le coût total et le respect du budget, puis fait challenger le chiffrage (marges cumulées, lots gonflés ou semblables) avant de le rendre. Adapte l'effort de chaque action pour limiter les coûts."
   },
   {
+   "name": "stage-expert",
+   "level": "complexe",
+   "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue.",
+   "receives": [
+    "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+    "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
+   ],
+   "match": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts."
+  },
+  {
    "name": "tender-evaluator",
    "level": "complexe",
    "description": "Jury blanc d'une réponse à appel d'offres : relit le mémoire technique, la note de l'offre et le support de soutenance comme la commission d'analyse des offres, note chaque critère du règlement avec son poids, prouve chaque force par une citation du mémoire, liste les faiblesses et les améliorations qui rapportent le plus de points avant l'envoi.",

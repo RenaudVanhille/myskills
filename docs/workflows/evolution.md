@@ -31,7 +31,7 @@ flowchart TD
   subgraph z_solutioning["Solutioning"]
     s_contrats["3. Écart de contrat d'interface<br/><small>architecture-workflow</small>"]
     s_donnees["4. Modèle de données modifié<br/><small>architecture-workflow</small>"]
-    s_options["5. Options de mise en œuvre<br/><small>architecture-workflow</small>"]
+    s_options["5. Options de mise en œuvre<br/><small>stage-expert</small>"]
     s_decision["6. Décision<br/><small>architecture-workflow</small>"]
     s_schemas["7. Schémas du changement<br/><small>schema-designer</small>"]
     s_revue["8. Revue du changement<br/><small>architecture-reviewer</small>"]
@@ -70,8 +70,8 @@ flowchart TD
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_exigences,s_contrats,s_donnees,s_options,s_decision,s_recette,s_dossier moteur
-  class s_documents,s_schemas,s_revue,s_chiffrage agent
+  class s_exigences,s_contrats,s_donnees,s_decision,s_recette,s_dossier moteur
+  class s_documents,s_options,s_schemas,s_revue,s_chiffrage agent
   class s_contrats,s_donnees,s_options,s_decision,s_schemas,s_revue,s_recette,s_chiffrage facultative
 ```
 
@@ -88,7 +88,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 2. Écart d'exigences | Cadrage | moyen | `architecture-workflow` | `requirements-catalog` | `donnees/exigences.json`, `exigences.md`, `ecarts-exigences.md` | 1 |
 | 3. Écart de contrat d'interface (facultative) | Solutioning | moyen | `architecture-workflow` | `api-contract` | `donnees/api.json`, `ecarts-api.md` | 2 |
 | 4. Modèle de données modifié (facultative) | Solutioning | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `modele.md` | 2 |
-| 5. Options de mise en œuvre (facultative) | Solutioning | complexe | `architecture-workflow` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2 |
+| 5. Options de mise en œuvre (facultative) | Solutioning | complexe | `stage-expert` | `architecture-options`, `urbanization-map`, `well-architected-review` | `donnees/options.json`, `options.md` | 2 |
 | 6. Décision (facultative) | Solutioning | simple | `architecture-workflow` | `architecture-options` | `donnees/decision.json`, `adr-architecture.md` | 5 |
 | 7. Schémas du changement (facultative) | Solutioning | moyen | `schema-designer` | `drawio-diagram`, `cloud-architecture`, `urbanization-map`, `diagram-export` | `schemas/*.png` | 6 |
 | 8. Revue du changement (facultative) | Solutioning | moyen | `architecture-reviewer` | `architecture-review`, `threat-model` | `donnees/revue.json`, `revue.md` | 6, 7, 3 |

@@ -18,6 +18,8 @@ from workflow_chart import node, requires, text  # noqa: E402,F401
 WORKFLOWS = REPO / "skills" / "decision-log" / "workflows"
 DOCS = REPO / "docs" / "workflows"
 ENGINE = "architecture-workflow"
+EXPERT = "stage-expert"  # étapes complexes sans agent (journal.py, delegate)
+
 LEVELS = {"simple": "simple", "moyen": "moyen", "complexe": "complexe"}
 # Point de départ d'un workflow : dossier parent lu par une étape, sinon dossier de sa première entrée.
 STARTS = {"documents": "Documents du projet", "infra": "Code d'infrastructure", "code": "Code de l'application",
@@ -72,12 +74,16 @@ def makes_dossier(definition: dict) -> bool:
     return {"exigences.json", "options.json"} <= made
 
 
+def agent_of(stage: dict) -> str:
+    return stage.get("agent") or (EXPERT if stage.get("level") == "complexe" else ENGINE)
+
+
 def flowchart(definition: dict) -> str:
     stages = definition["stages"]
     classes = [(c.split(" ", 2)[1], c.split(" ", 2)[2], [s["id"] for s in stages if test(s)])
-               for c, test in zip(CLASSES, (lambda s: "agent" not in s, lambda s: "agent" in s,
+               for c, test in zip(CLASSES, (lambda s: agent_of(s) == ENGINE, lambda s: agent_of(s) != ENGINE,
                                             lambda s: s.get("facultative")))]
-    return workflow_chart.flowchart(stages, definition["title"], lambda s: s.get("agent", ENGINE), classes)
+    return workflow_chart.flowchart(stages, definition["title"], agent_of, classes)
 
 
 def stage_label(stages: list[dict], stage_id: str) -> str:
@@ -115,7 +121,7 @@ def page(definition: dict) -> str:
         label = f"{i + 1}. {stage['label']}" + (" (sur demande)" if stage.get("on_request") else
                                                  " (facultative)" if stage.get("facultative") else "")
         lines.append(f"| {cell(label)} | {zone.get(stage.get('phase'), '')} | {LEVELS.get(stage['level'], stage['level'])} | "
-                     f"`{stage.get('agent', ENGINE)}` | {cell(stage.get('skills', []))} | "
+                     f"`{agent_of(stage)}` | {cell(stage.get('skills', []))} | "
                      f"{cell(stage.get('deliverables', []))} | {after} |")
     lines.append("")
     for i, stage in enumerate(stages):

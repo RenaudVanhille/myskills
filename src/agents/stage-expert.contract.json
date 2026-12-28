@@ -1,0 +1,24 @@
+{
+  "agent": "stage-expert",
+  "level": "complexe",
+  "receives": [
+    "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+    "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
+  ],
+  "produces": [
+    "Les livrables de l'étape (options d'architecture, domaines, progiciels, solution IA, qualification, reprise de données, diagnostic du SI...), contrôlés à zéro erreur par ses checks",
+    "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)"
+  ],
+  "never": [
+    "Démarrer, valider ou sauter une étape, ou en mener une autre que celle reçue",
+    "Relire tout le dossier : seulement les entrées de l'étape (inputs)",
+    "Poser une question à l'utilisateur : elle se note au journal, ou devient une hypothèse en mode hypothèses"
+  ],
+  "handoffs": [
+    {
+      "to": "architecture-workflow",
+      "when": "l'étape est produite et contrôlée : rendre la main pour la revue",
+      "send": ["les livrables de l'étape", "les questions ouvertes et les choix à trancher par l'utilisateur"]
+    }
+  ]
+}

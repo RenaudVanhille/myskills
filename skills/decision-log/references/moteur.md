@@ -36,11 +36,10 @@ les schémas) :
 1. Demander en une seule question celles qui sont facultatives et pas
    encore choisies.
 2. `start` chacune de celles retenues.
-3. Lancer en même temps un sous-agent par étape : l'agent de son champ
-   `agent` s'il en a un (ses consignes), sinon un sous-agent, toujours au
-   modèle du niveau de l'étape (`level`, paramètre de modèle de l'outil de
-   sous-agent) : une étape moyenne confiée à un agent complexe tourne au
-   modèle standard. Il reçoit le seul `stage` de son `start`, le
+3. Lancer en même temps un sous-agent par étape : l'agent de `delegate`
+   (rapport de `start`), sinon un sous-agent au modèle du niveau de l'étape
+   (`level`). Une étape moyenne confiée à un agent complexe tourne au modèle
+   standard, si l'outil accepte un modèle par appel. Il reçoit le seul `stage` de son `start`, le
    dossier et les chemins des scripts de ses skills ; il produit les
    livrables, lance les `checks` (`check --submit` s'il y a un `run`) et
    note ses choix au journal (`journal.py` attend son tour, rien ne se
@@ -164,6 +163,9 @@ hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
 - Une porte se franchit par `review --decision hypothese` : validation
   provisoire (statut `validee`, `provisional` dans le rapport), qui libère
   les étapes suivantes.
+- `delegate` vaut aussi dans ce mode : chaque étape complexe part à son
+  agent, avec « mode hypothèses » dans la consigne. Avancer seul ne veut pas
+  dire tout faire au modèle du moteur.
 - Où une consigne attend la réponse de l'utilisateur, prenez la
   recommandation ou le repli « sans réponse », noté en hypothèse.
 - Une fois toutes les étapes menées, `next` demande la revue des

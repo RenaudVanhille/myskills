@@ -1,0 +1,9 @@
+{
+  "name": "delegation",
+  "title": "Étapes confiées à un agent",
+  "stages": [
+    {"id": "options", "level": "complexe", "deliverables": ["options.md"]},
+    {"id": "chiffrage", "level": "complexe", "agent": "solution-estimator", "after": [], "deliverables": ["chiffrage.md"]},
+    {"id": "note", "level": "moyen", "after": [], "deliverables": ["note.md"]}
+  ]
+}

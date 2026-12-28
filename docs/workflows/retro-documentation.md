@@ -30,7 +30,7 @@ flowchart LR
   end
   style z_lecture fill:#f8fafc,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_domaines["7. Domaines et style d'architecture<br/><small>architecture-workflow</small>"]
+    s_domaines["7. Domaines et style d'architecture<br/><small>stage-expert</small>"]
     s_revue["8. Revue de l'existant<br/><small>architecture-reviewer</small>"]
     s_trajectoire["9. Trajectoire de modernisation<br/><small>architecture-workflow</small>"]
   end
@@ -60,8 +60,8 @@ flowchart LR
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_code,s_infrastructure,s_composants,s_donnees,s_domaines,s_trajectoire,s_dossier moteur
-  class s_constat,s_processus,s_revue agent
+  class s_code,s_infrastructure,s_composants,s_donnees,s_trajectoire,s_dossier moteur
+  class s_constat,s_processus,s_domaines,s_revue agent
   class s_infrastructure,s_composants,s_donnees,s_processus,s_domaines,s_trajectoire,s_dossier facultative
 ```
 
@@ -81,7 +81,7 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | 4. Obsolescence et vulnérabilités (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `component-lifecycle` | `donnees/composants.json`, `composants.md`, `donnees/composants.cdx.json` | 1 |
 | 5. Modèle de données actuel (facultative) | Lecture du dossier | moyen | `architecture-workflow` | `data-model` | `donnees/modele.json`, `modele.md` | 1 |
 | 6. Processus métier (facultative) | Lecture du dossier | moyen | `schema-designer` | `process-diagram`, `diagram-export` | `processus/*.json`, `processus/*.drawio`, `processus/*.processus.md` | 2 |
-| 7. Domaines et style d'architecture (facultative) | Solutioning | complexe | `architecture-workflow` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2, 5 |
+| 7. Domaines et style d'architecture (facultative) | Solutioning | complexe | `stage-expert` | `domain-design`, `data-model` | `donnees/domaines.json`, `domaines.md`, `donnees/domaines.styles.json`, `domaines.carte.drawio` | 2, 5 |
 | 8. Revue de l'existant | Solutioning | complexe | `architecture-reviewer` | `architecture-review`, `threat-model`, `well-architected-review` | `donnees/revue.json`, `revue.md` | 2, 3, 7, 4 |
 | 9. Trajectoire de modernisation (facultative) | Solutioning | moyen | `architecture-workflow` | `transition-roadmap` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 8 |
 | 10. Dossier de l'existant (facultative) | Restitution | simple | `architecture-workflow` | `architecture-dossier` | `synthese.md`, `dossier-existant.md` | 8, 9, 5, 6 |

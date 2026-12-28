@@ -26,11 +26,11 @@ flowchart LR
   end
   style z_lecture fill:#f8fafc,stroke:#94a3b8,color:#0f172a
   subgraph z_cadrage["Cadrage"]
-    s_diagnostic["2. Flux, données de référence et diagnostic<br/><small>architecture-workflow</small>"]
+    s_diagnostic["2. Flux, données de référence et diagnostic<br/><small>stage-expert</small>"]
   end
   style z_cadrage fill:#f0f9ff,stroke:#94a3b8,color:#0f172a
   subgraph z_solutioning["Solutioning"]
-    s_cible["3. SI cible, règles d'urbanisme et paliers<br/><small>architecture-workflow</small>"]
+    s_cible["3. SI cible, règles d'urbanisme et paliers<br/><small>stage-expert</small>"]
     s_trajectoire["4. Trajectoire et feuille de route<br/><small>architecture-workflow</small>"]
   end
   style z_solutioning fill:#f5f3ff,stroke:#94a3b8,color:#0f172a
@@ -60,8 +60,8 @@ flowchart LR
   classDef moteur fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
   classDef agent fill:#ffedd5,stroke:#c2410c,color:#1f2937
   classDef facultative stroke-dasharray:5 5
-  class s_inventaire,s_diagnostic,s_cible,s_trajectoire,s_dossier moteur
-  class s_chiffrage,s_risques agent
+  class s_inventaire,s_trajectoire,s_dossier moteur
+  class s_diagnostic,s_cible,s_chiffrage,s_risques agent
   class s_chiffrage,s_risques facultative
 ```
 
@@ -72,8 +72,8 @@ En bleu, les étapes menées par le moteur `architecture-workflow` ; en orange, 
 | Étape | Zone | Niveau | Menée par | Skills | Livrables | Après |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1. Inventaire et POS de l'existant | Lecture du dossier | moyen | `architecture-workflow` | `doc-to-markdown`, `urbanization-map`, `diagram-export` | `donnees/inventaire.csv`, `schemas/pos-existant.drawio`, `schemas/pos-existant*.png` | début |
-| 2. Flux, données de référence et diagnostic | Cadrage | complexe | `architecture-workflow` | `landscape-diagnosis` | `donnees/si.json`, `si.md` | 1 |
-| 3. SI cible, règles d'urbanisme et paliers | Solutioning | complexe | `architecture-workflow` | `landscape-diagnosis`, `urbanization-map`, `diagram-export` | `donnees/cible.json`, `cible.md`, `donnees/cible.waves.json`, `schemas/pos-cible.json`, `schemas/pos-cible.drawio`, `schemas/pos-cible*.png` | 2 |
+| 2. Flux, données de référence et diagnostic | Cadrage | complexe | `stage-expert` | `landscape-diagnosis` | `donnees/si.json`, `si.md` | 1 |
+| 3. SI cible, règles d'urbanisme et paliers | Solutioning | complexe | `stage-expert` | `landscape-diagnosis`, `urbanization-map`, `diagram-export` | `donnees/cible.json`, `cible.md`, `donnees/cible.waves.json`, `schemas/pos-cible.json`, `schemas/pos-cible.drawio`, `schemas/pos-cible*.png` | 2 |
 | 4. Trajectoire et feuille de route | Solutioning | moyen | `architecture-workflow` | `transition-roadmap`, `diagram-export` | `donnees/feuille-de-route.json`, `feuille-de-route.md` | 3 |
 | 5. Chiffrage de la trajectoire (facultative) | Chiffrage | complexe | `solution-estimator` | `solution-estimate` | `donnees/chiffrage.json`, `chiffrage*.md` | 3, 4 |
 | 6. Registre des risques et provision (facultative) | Chiffrage | moyen | `solution-estimator` | `risk-register` | `donnees/risques.json`, `risques.md`, `donnees/risques.provision.json` | 5, 4 |

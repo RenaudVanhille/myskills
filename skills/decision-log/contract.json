@@ -207,6 +207,13 @@
                 }
               ]
             },
+            "delegate": {
+              "type": "object",
+              "required": ["agent", "level"],
+              "additionalProperties": false,
+              "description": "Avec stage : agent à qui confier l'étape entière (celui de la définition, sinon stage-expert pour une étape complexe) et niveau de l'étape ; omis si l'agent du workflow la mène lui-même.",
+              "properties": {"agent": {"type": "string"}, "level": {"enum": ["simple", "moyen", "complexe"]}}
+            },
             "ask": {
               "description": "À init avec une définition : ce qu'il faut demander à l'utilisateur avant la première étape (champ ask de la définition), sinon null.",
               "anyOf": [
