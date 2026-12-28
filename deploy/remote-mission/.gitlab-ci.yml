@@ -391,10 +391,8 @@ kubernetes:deploy:
       reessaie kubectl -n "$KUBE_NAMESPACE" get secret myskills-hub myskills-session -o name
       fin secrets
       images=$(IMAGE_TAG="$IMAGE_TAG" sh deploy/remote-mission/ci/images.sh)
-      debut helm "helm upgrade --install (images $REGISTRY_IMAGE/*:$IMAGE_TAG, par empreinte)"
-      reessaie helm upgrade --install myskills deploy/remote-mission/chart -n "$KUBE_NAMESPACE" -f "$HELM_VALUES" $images \
-        --wait --timeout 15m
-      reessaie kubectl -n "$KUBE_NAMESPACE" rollout status deploy/myskills --timeout=5m
+      debut helm "Chart (images $REGISTRY_IMAGE/*:$IMAGE_TAG, par empreinte), contrôle du hub, retour arrière en cas d'échec"
+      sh deploy/remote-mission/ci/deployer.sh "$KUBE_NAMESPACE" deploy/remote-mission/chart "$HELM_VALUES" $images
       fin helm
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -414,7 +412,7 @@ aks:deploy:
       aud: api://AzureADTokenExchange
     AZURE_ID_TOKEN_AKS:   # un id_token par échange auprès d'Entra ID (jeton ARM, jeton du cluster)
       aud: api://AzureADTokenExchange
-  timeout: 45m   # helm --wait (15 min) et rollout (5 min) compris ; les id_token vivent jusque-là
+  timeout: 55m   # helm --wait (15 min), rollout (5 min) et retour arrière (10 min) compris ; les id_token vivent jusque-là
   environment:
     name: missions-azure
   script:

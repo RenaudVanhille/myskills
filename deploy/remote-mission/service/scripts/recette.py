@@ -12,7 +12,7 @@
            jeton de sortie de portée agent, jamais celui de la porte ; pas d'identité managée Azure.
     web    lancée de n'importe où : pages du hub aux seuls scripts servis par lui (CSP default-src 'none', script-src 'self'
            sans unsafe-inline ni unsafe-eval, frame-ancestors 'none',
-           nosniff, cookies Secure et HttpOnly en https) ; session injoignable sans connexion (jamais 200).
+           nosniff, cookies Secure et HttpOnly en https ; --hote : hub joint par son port, ce que fait ci/deployer.sh) ; session injoignable sans connexion (jamais 200).
 
 Rapport JSON (checks, errors, warnings), code 1 si un contrôle échoue. Bibliothèque standard seule : la sonde
 tourne dans les images telles quelles. Aucune donnée n'est envoyée : connexions ouvertes puis refermées.
@@ -201,13 +201,13 @@ def probe(args, report: Report) -> None:
 
 
 # -- web ------------------------------------------------------------------------------------------------
-def fetch(url: str) -> tuple[int, dict, list[str]]:
+def fetch(url: str, host: str | None = None) -> tuple[int, dict, list[str]]:
     parts = urlparse(url)
     kind = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     extra = {"context": ssl.create_default_context()} if parts.scheme == "https" else {}
     conn = kind(parts.hostname, parts.port, timeout=10, **extra)
     try:
-        conn.request("GET", parts.path or "/", headers={"User-Agent": "myskills-recette"})
+        conn.request("GET", parts.path or "/", headers={"User-Agent": "myskills-recette", **({"Host": host} if host else {})})
         response = conn.getresponse()
         response.read(65536)
         headers = {k.lower(): v for k, v in response.getheaders()}
@@ -218,7 +218,7 @@ def fetch(url: str) -> tuple[int, dict, list[str]]:
 
 def web(args, report: Report) -> None:
     try:
-        code, headers, cookies = fetch(args.hub)
+        code, headers, cookies = fetch(args.hub, args.host)
     except (OSError, http.client.HTTPException) as error:
         report.check("hub joignable", False, f"{args.hub} : {type(error).__name__}")
         return
@@ -261,6 +261,7 @@ def main() -> int:
     parser.add_argument("--sans-processus", dest="no_processes", action="store_true",
                         help="ne lit pas l'environnement des autres processus (/proc/*/environ)")
     parser.add_argument("--hub", help="adresse du hub (web)")
+    parser.add_argument("--hote", dest="host", help="nom d'hôte du hub quand --hub vise son port en direct, dans son conteneur (web)")
     parser.add_argument("--session", action="append", default=[], help="adresse d'une session, sans connexion (web), répétable")
     args = parser.parse_args()
     report = Report(args.command, args.role if args.command == "sonde" else None)

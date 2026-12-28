@@ -349,6 +349,11 @@ try:
             time.sleep(0.1)
 
     status, _, _, page = request("GET", HUB_HOST, "/")
+    # Recette lancée dans le conteneur du hub après un déploiement (ci/deployer.sh) : son port en direct, son nom en Host.
+    for name, passed in ((HUB_HOST, True), ("ailleurs.exemple.fr", False)):
+        done = subprocess.run([sys.executable, str(HUB_SCRIPT.parent / "recette.py"), "web", "--hub", f"http://127.0.0.1:{PORT}", "--hote", name],
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+        expect(f"recette du hub par son port ({name}) : {done.stdout[-400:]}", (done.returncode == 0) is passed)
     expect("accueil sans connexion : lien de connexion absent", "/connexion" in page)
     status, _, _, _ = request("GET", HUB_HOST, "/oauth/callback?code=code-alice&state=faux")
     expect("state OAuth inconnu accepté", status == 400)

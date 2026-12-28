@@ -11,7 +11,8 @@
 # Deux id_token GitLab (federated token), chacun échangé une fois par l'identité fédérée de la CI : un jeton ARM
 # (appel de runCommand) et un jeton du cluster (Entra ID, application serveur AKS), avec lequel la commande s'exécute
 # dans le cluster. L'identité n'a besoin que de « Azure Kubernetes Service RBAC Cluster Admin » limité au namespace (README).
-# Le chart du dépôt et HELM_VALUES (sans secret) partent en pièce jointe ; images par empreinte. Les secrets ne
+# Le chart du dépôt, HELM_VALUES (sans secret) et ci/deployer.sh (contrôle du hub, retour arrière) partent en pièce jointe ;
+# images par empreinte. Les secrets ne
 # passent jamais ici : le hub les tire du Key Vault (secretsStore du chart). Shell POSIX (curl, jq, zip). Code 0 : déployé ; 1 : erreur.
 set -eu
 for v in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_SUBSCRIPTION_ID AZURE_ID_TOKEN AZURE_ID_TOKEN_AKS AKS_RESOURCE_GROUP \
@@ -24,7 +25,7 @@ ARM=${AZURE_ARM_URL:-https://management.azure.com}
 AKS_SERVEUR=6dae42f8-4368-4678-94ff-3960e28e3630   # application serveur Entra ID d'AKS (identique pour tous les clusters)
 API=2024-09-01
 NS=${KUBE_NAMESPACE:-myskills}
-ATTENTE=${AKS_ATTENTE:-1800}   # secondes au plus pour la commande (helm --wait compris)
+ATTENTE=${AKS_ATTENTE:-2400}   # secondes au plus pour la commande (helm --wait et retour arrière compris)
 PAS=${AKS_PAS:-15}
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 TMP=$(mktemp -d)
@@ -43,21 +44,20 @@ cluster_jeton=$(jeton "$AZURE_ID_TOKEN_AKS" "$AKS_SERVEUR/.default") || true
   echo "échange du federated token refusé par Entra ID (identifiant fédéré du projet et de ses étiquettes v* ?)" >&2; exit 1; }
 CLUSTER="$ARM/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/$AKS_RESOURCE_GROUP/providers/Microsoft.ContainerService/managedClusters/$AKS_NAME"
 
-# Pièce jointe : le chart du dépôt et les valeurs, rien d'autre.
+# Pièce jointe : le chart du dépôt, les valeurs et le script de déploiement, rien d'autre.
 mkdir "$TMP/ctx"
 cp -R "$ROOT/deploy/remote-mission/chart" "$TMP/ctx/chart"
 cp "$HELM_VALUES" "$TMP/ctx/valeurs.yaml"
+cp "$ROOT/deploy/remote-mission/ci/deployer.sh" "$TMP/ctx/deployer.sh"
 (cd "$TMP/ctx" && zip -qr "$TMP/ctx.zip" .)
 
 images=$(IMAGE_TAG="$IMAGE_TAG" sh "$ROOT/deploy/remote-mission/ci/images.sh") || exit 1   # hub, sessions et couches, contrôlées
-# Secrets du namespace : tirés du coffre par le hub (secretsStore) ou créés à part ; helm --wait échoue sans eux.
-commande="helm upgrade --install myskills chart -n $NS -f valeurs.yaml $images --wait --timeout 15m"
-commande="$commande && kubectl -n $NS rollout status deploy/myskills --timeout=5m"
+commande="sh deployer.sh $NS chart valeurs.yaml $images"
 
 base64 < "$TMP/ctx.zip" | tr -d '\n' > "$TMP/ctx.b64"
 jq -n --arg c "$commande" --arg t "$cluster_jeton" --rawfile z "$TMP/ctx.b64" '{command: $c, context: $z, clusterToken: $t}' > "$TMP/corps.json"
 
-echo "runCommand sur $AKS_NAME : helm upgrade --install myskills (namespace $NS, images $REGISTRY_IMAGE/*:$IMAGE_TAG par empreinte)"
+echo "runCommand sur $AKS_NAME : déploiement du chart myskills (namespace $NS, images $REGISTRY_IMAGE/*:$IMAGE_TAG par empreinte)"
 code=$(curl -sS -o "$TMP/reponse.json" -D "$TMP/entetes" -w '%{http_code}' -X POST -H "Authorization: Bearer $arm" \
   -H "Content-Type: application/json" --data-binary "@$TMP/corps.json" "$CLUSTER/runCommand?api-version=$API") || code=000
 case "$code" in
