@@ -1,5 +1,26 @@
 # Journal des versions
 
+## [3.13.0](https://github.com/RenaudVanhille/myskills/compare/v3.12.0...v3.13.0) (2026-12-28)
+
+
+### Ajouts
+
+* **mission-workspace:** application retirée par l'urbanisation mais migrée signalée par check ([#350](https://github.com/RenaudVanhille/myskills/issues/350)) ([955bd3c](https://github.com/RenaudVanhille/myskills/commit/955bd3c27486f699a1e11abe4e47427f7376806f))
+* **remote-mission:** hub contrôlé après déploiement, retour à la version précédente en cas d'échec ([#349](https://github.com/RenaudVanhille/myskills/issues/349)) ([953818c](https://github.com/RenaudVanhille/myskills/commit/953818c2f80c7c1f3700a46ec981896333c25e13))
+* **stage-expert:** étapes complexes des workflows confiées à un agent de leur niveau ([#347](https://github.com/RenaudVanhille/myskills/issues/347)) ([5b449fd](https://github.com/RenaudVanhille/myskills/commit/5b449fd9d25dfc0fb915fcfeee614e3ae284574e))
+
+
+### Corrections
+
+* **agents:** Opus 5.5 fixé au niveau complexe, l'alias opus impose la conservation des données ([#345](https://github.com/RenaudVanhille/myskills/issues/345)) ([7b1aab8](https://github.com/RenaudVanhille/myskills/commit/7b1aab8caf7a870d24c5ad2a868e532e737681e2))
+* **data-migration:** données pseudonymisées admises en répétition, avec protection exigée ([#351](https://github.com/RenaudVanhille/myskills/issues/351)) ([040fc4c](https://github.com/RenaudVanhille/myskills/commit/040fc4cd321c3217678f9866f4260d8d34215465))
+* **remote-mission:** un lien posé entre le contrôle et la lecture d'un fichier n'est plus suivi ([#348](https://github.com/RenaudVanhille/myskills/issues/348)) ([875e764](https://github.com/RenaudVanhille/myskills/commit/875e764f3902a1f024a182504c35fe707f6d6e7f))
+
+
+### Coût et performances
+
+* **agents:** solution-estimate et architecture-workflow allégés ([#346](https://github.com/RenaudVanhille/myskills/issues/346)) ([7830a28](https://github.com/RenaudVanhille/myskills/commit/7830a2811712120d52c697ebeb811b57d4f007cd))
+
 ## [3.12.0](https://github.com/RenaudVanhille/myskills/compare/v3.11.0...v3.12.0) (2026-12-26)
 
 
