@@ -637,11 +637,7 @@ class Gate(BaseHTTPRequestHandler):
             return self.json(500, {"error": "recherche non lancée : réessayez dans un instant"})
 
     def mission_name(self) -> str:
-        try:
-            mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
-            return str(mission.get("name") or "")[:120] if isinstance(mission, dict) else ""
-        except (OSError, ValueError):
-            return ""
+        return str(Files(self.repo.work).mission().get("name") or "")[:120]
 
     def opencode_page(self) -> None:
         """Page d'OpenCode chargée par le navigateur : relayée, boutons de myskills ajoutés avant </head>."""
@@ -786,13 +782,9 @@ class Gate(BaseHTTPRequestHandler):
         if mine:
             return max(mine, key=lambda c: (c.get("time") or {}).get("updated", 0))["id"]
         if self.kickoff and not self.repo.setting("kickoff-chat"):  # mission existante, nouvelle session : reprise
-            try:
-                mission = json.loads((self.repo.work / "mission.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                mission = {}
-            if isinstance(mission, dict):
-                self.kickoff({"resume": True, "title": mission.get("name") or project_name() or self.repo.work.name,
-                              "nature": mission.get("nature") or "", "passed_by": self.repo.setting("passed-by")})
+            mission = Files(self.repo.work).mission()
+            self.kickoff({"resume": True, "title": mission.get("name") or project_name() or self.repo.work.name,
+                          "nature": mission.get("nature") or "", "passed_by": self.repo.setting("passed-by")})
         return chat_id(self.repo.setting("kickoff-chat") or "")
 
     def raw(self, code: int, body: bytes, kind: str, headers=()) -> None:
