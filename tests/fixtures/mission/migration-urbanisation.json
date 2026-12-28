@@ -1,0 +1,50 @@
+{
+  "title": "Migration du SI commercial",
+  "applications": [
+    {
+      "id": "APP-01",
+      "name": "Gestion des contrats",
+      "criticality": "moyenne",
+      "strategy": "retire",
+      "why": "Contrat d'hébergement terminé",
+      "effort": "M",
+      "risk": "moyen"
+    },
+    {
+      "id": "APP-02",
+      "name": "CRM  agences",
+      "criticality": "moyenne",
+      "strategy": "rehost",
+      "why": "Reprise à l'identique",
+      "effort": "M",
+      "risk": "moyen"
+    },
+    {
+      "id": "APP-03",
+      "name": "CRM Siège",
+      "criticality": "moyenne",
+      "strategy": "replatform",
+      "why": "Base managée",
+      "effort": "M",
+      "risk": "moyen"
+    },
+    {
+      "id": "APP-04",
+      "name": "Fichier prospects",
+      "criticality": "moyenne",
+      "strategy": "retain",
+      "why": "Gardé sur place jusqu'à son retrait",
+      "effort": "M",
+      "risk": "moyen"
+    },
+    {
+      "id": "APP-05",
+      "name": "Portail assurés",
+      "criticality": "moyenne",
+      "strategy": "retire",
+      "why": "Sans usage",
+      "effort": "M",
+      "risk": "moyen"
+    }
+  ]
+}

@@ -90,6 +90,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
@@ -123,6 +124,9 @@ RULES = {
     "MIS-10": ("haute", "Document reçu ajouté, modifié ou retiré après sa lecture",
                "Rectificatif ou réponse du client : reprendre l'étape (journal.py review ETAPE --decision retour), "
                "ou l'accepter avec la raison de l'utilisateur."),
+    "MIS-11": ("haute", "Sort d'une application contradictoire entre l'urbanisation et la migration",
+               "Aligner la stratégie de migration.json et le sort de cible.json avec l'utilisateur, "
+               "ou l'accepter avec sa raison (hébergement provisoire avant le retrait)."),
 }
 DELIVERABLES = ("exigences.json", "options.json", "decision.json", "revue.json", "chiffrage.json",
                 "dossier-architecture.md")
@@ -333,6 +337,37 @@ def index_name(vault: Path, folder: str) -> str | None:
     return None
 
 
+def app_key(name: str) -> str:
+    """Nom d'application comparable d'un workflow à l'autre : chacun numérote les siennes (APP-01...) à sa façon."""
+    plain = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode()
+    return " ".join(re.findall(r"[a-z0-9]+", plain.lower()))
+
+
+def application_conflicts(root: Path, flows: list[dict], errors: list[str]) -> list[tuple[str, str]]:
+    """(élément, message) des applications retirées par l'urbanisation mais migrées, ou gardées mais arrêtées."""
+    fates, moves = {}, []
+    for flow in flows:
+        folder = root / flow["folder"]
+        place = data_file(folder, "cible.json")
+        target = read_json(place, errors) or {}
+        if target.get("base"):
+            retired = {row.get("app"): row for row in target.get("retire", [])}
+            for app in (read_json(place.parent / target["base"], errors) or {}).get("applications", []):
+                fates[app_key(app["name"])] = retired.get(app["id"])
+        moves += [(flow["folder"], app) for app in (read_json(data_file(folder, "migration.json"), errors) or {}).get("applications", [])]
+    found = []
+    for folder, app in moves:
+        key, strategy = app_key(app["name"]), app.get("strategy")
+        if key not in fates:
+            continue
+        gone = fates[key]
+        if gone and strategy not in ("retire", "retain"):  # gardée sur place jusqu'à son retrait : pas de contradiction
+            found.append((f"{folder}:{app['id']}", f"{app['name']} retirée au palier {gone.get('step')} de la cible, migrée ({strategy})"))
+        elif not gone and strategy == "retire":
+            found.append((f"{folder}:{app['id']}", f"{app['name']} gardée dans la cible, arrêtée par la migration (retire)"))
+    return found
+
+
 def coherence(root: Path, mission: dict, flows: list[dict], repos: list[dict], errors: list[str]) -> list[dict]:
     findings: list[dict] = []
     accept = mission.get("accept", {})
@@ -392,6 +427,8 @@ def coherence(root: Path, mission: dict, flows: list[dict], repos: list[dict], e
             files = files if incoming else files.split(" (")[0]
             add("MIS-10" if incoming else "MIS-04", where + stage, f"« {flow.get('labels', {}).get(stage, stage)} » : "
                 + ("entrées d'un autre workflow " if outside else "") + files)
+    for element, message in application_conflicts(root, flows, errors) if several else ():
+        add("MIS-11", element, message)
     for row in repos:
         if not row["present"]:
             add("MIS-06", row["name"], f"{row['path']} absent")
