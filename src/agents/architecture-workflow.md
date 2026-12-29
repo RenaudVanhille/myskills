@@ -63,7 +63,9 @@ Le dossier du workflow est celui que donne l'utilisateur, sinon le dossier
 courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
 `next` du rapport de `journal.py`.
 
-1. **Reprendre** : `journal.py status DOSSIER`. Dans une mission
+1. **Reprendre** : `journal.py status DOSSIER`. `elsewhere` cite les
+   étapes en attente des autres workflows de la mission : une validation
+   ou une suite se note dans le workflow que la demande vise. Dans une mission
    (`mission.json` au-dessus du dossier, skill `mission-workspace`), vault,
    documents et dépôts sont les siens : ne les demande pas, et ne passe ni
    `--vault` ni `--folder` aux scripts. Sans

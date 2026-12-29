@@ -776,3 +776,11 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/soutenance,architecture-workflow,agent,True,12,0.1023,24,12281,460851,2549,0,32,,sonnet=0.102,
 2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/fin,architecture-workflow,agent,True,8,0.0611,14,8297,237326,1658,0,19,,sonnet=0.061,
 2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente,architecture-workflow,agent,True,148,7.6255,286,308198,5898323,45363,8,1061,0.86,opus=4.974 sonnet=2.653,
+2026-12-29T22:01:46,enchainement-avant,d0f9140,enchainement-urbanisation-migration/migration-cloud/exigences,architecture-workflow,agent,True,14,0.2273,24,56799,476316,3758,0,39,,sonnet=0.227,
+2026-12-29T22:01:46,enchainement-avant,d0f9140,enchainement-urbanisation-migration/trajectoire,architecture-workflow,agent,True,12,0.1697,20,40188,321718,3702,0,29,,sonnet=0.170,
+2026-12-29T22:01:46,enchainement-avant,d0f9140,enchainement-urbanisation-migration/sans-avancee,architecture-workflow,agent,False,5,0.0401,10,6462,149786,890,0,10,,sonnet=0.040,
+2026-12-29T22:01:46,enchainement-avant,d0f9140,enchainement-urbanisation-migration,architecture-workflow,agent,False,31,0.4371,54,103449,947820,8350,0,78,0.67,sonnet=0.437,
+2026-12-29T22:09:42,enchainement-apres,d0f9140,enchainement-urbanisation-migration/migration-cloud/exigences,architecture-workflow,agent,True,16,0.2462,28,56970,509658,5273,0,43,,sonnet=0.246,
+2026-12-29T22:09:42,enchainement-apres,d0f9140,enchainement-urbanisation-migration/migration-cloud/evaluation,architecture-workflow,agent,True,2,0.748,6,3568,91985,1786,1,12,,opus=0.589 sonnet=0.159,myskills:stage-expert=1
+2026-12-29T22:09:42,enchainement-apres,d0f9140,enchainement-urbanisation-migration/migration-cloud/cible,architecture-workflow,agent,True,10,0.366,20,13114,371347,3530,1,129,,sonnet=0.366,myskills:schema-designer=1
+2026-12-29T22:09:42,enchainement-apres,d0f9140,enchainement-urbanisation-migration,architecture-workflow,agent,True,28,1.3602,54,73652,972990,10589,2,184,1.0,opus=0.589 sonnet=0.771,

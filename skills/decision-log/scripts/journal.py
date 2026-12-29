@@ -643,6 +643,24 @@ def run_checks(folder: Path, state: dict, stage: dict, errors: list[str]) -> lis
     return results
 
 
+def elsewhere(folder: Path) -> list[dict]:
+    """Étapes en cours ou en revue des autres workflows de la mission : « je valide » peut les viser."""
+    root = workspace.find(folder)
+    mission = workspace.load(root)[0] if root else None
+    found = []
+    for flow in workspace.workflows(mission) if mission else []:
+        other = root / flow["folder"]
+        if other.resolve() == folder.resolve() or not (other / STATE).is_file():
+            continue
+        try:
+            stages = json.loads((other / STATE).read_text(encoding="utf-8"))["stages"]
+        except (ValueError, KeyError, TypeError):
+            continue  # signalé par journal.py status sur ce dossier
+        found += [{"folder": other.as_posix(), "definition": flow["definition"], "stage": s["id"], "status": s["status"]}
+                  for s in stages if s.get("status") in ("en-cours", "en-revue")]
+    return found
+
+
 def next_action(state: dict) -> tuple[str | None, str]:
     """Étape courante et prochaine action attendue, déduites de l'état seul."""
     auto = in_hypotheses(state)
@@ -1845,6 +1863,12 @@ def main() -> int:
                 # Pour l'utilisateur (Mission.md, réponse de l'agent) : qui fait quoi maintenant, avec les libellés.
                 "todo": [line[2:] for line in steps_lines(next_steps(state))]
                 if state and args.command == "status" else None}
+    others = elsewhere(args.folder) if state and args.command == "status" else []
+    if others:
+        optional["elsewhere"] = others
+        action = ("autre workflow de la mission en attente : "
+                  + ", ".join(f"{o['definition']}, étape {o['stage']} {o['status']} (status {o['folder']})" for o in others)
+                  + f" ; si la demande ou la validation de l'utilisateur le vise, reprendre là. Sinon, ici : {action}")
     report = {"workflow": str(args.folder / STATE), "command": args.command,
               "stages": {s["id"]: s["status"] for s in state["stages"]} if state else {},
               "current": current, "next": action, "ready": startable,
