@@ -59,8 +59,19 @@ Les moyennes sont proches, mais Sonnet a noté trop d'obligations DORA et NIS2
 Haiku oublie souvent des points que Sonnet relève. Les modèles de
 `shared/models.json` ne changent donc pas.
 
-Limites : un cas est une seule tâche, pas un workflow entier, et la qualité de
-la rédaction n'est pas notée. Des faits ont été corrigés après lecture des
+Le 2026-12-29, après correction des consignes et des scripts (21 essais, 2,75 $),
+les oublis répétés sur la conformité, le référentiel de secteur et la solution
+IA ont disparu : 0,97, 0,97 et 1,00 pour Sonnet. Il égale alors Opus sur ces
+6 cas complexes, ce qui montre l'intérêt d'un contrôle par script, pas que
+Sonnet suffit sur un cas que le banc ne connaît pas.
+
+La rédaction se note à part, sur les livrables gardés, sans rejouer un cas :
+`uv run tests/bench_writing.py --keep DOSSIER` donne le plan et son coût,
+`run --max-usd` lance, `report` conclut. Un juge compare à l'aveugle les textes
+des modèles, dans les deux ordres, sur les cinq critères de `benchmark.json`. Il
+est lui-même un modèle Claude : relisez quelques textes avant de conclure.
+
+Limites : un cas est une seule tâche, pas un workflow entier. Des faits ont été corrigés après lecture des
 livrables, quand la note était fausse, puis tous les essais renotés.
 
 Le banc ne lance que Claude Code. Un modèle d'un autre fournisseur (GPT dans

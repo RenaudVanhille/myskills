@@ -2,7 +2,7 @@
 
 Chaque cas du banc existe, a ses faits et n'est qu'à un niveau ; un dossier vide n'obtient aucune note parfaite ; un
 essai force le modèle des sous-agents et s'écrit aussitôt ; le plafond de dépense arrête les suivants ; une relance ne
-rejoue pas ce qui est fait ; conclusion : le moins cher qui suffit, le meilleur s'il le faut, rien sans essais comparables.
+rejoue pas ce qui est fait ; rédaction jugée à l'aveugle, dans les deux ordres, sans outil ; conclusion : le moins cher qui suffit, le meilleur s'il le faut, rien sans essais comparables.
 
 Usage : python check_bench.py SKILLS ; rapport JSON (errors, warnings), code 1 si un contrôle échoue.
 """
@@ -19,6 +19,7 @@ from pathlib import Path
 TESTS = Path(sys.argv[1]).resolve().parent / "tests"
 sys.path.insert(0, str(TESTS))
 import bench_facts  # noqa: E402
+import bench_writing  # noqa: E402
 import benchmark  # noqa: E402
 
 errors: list[str] = []
@@ -38,12 +39,45 @@ def table(often=(), **models) -> dict:
                 "often": set(often) if m == "haiku" else set()} for m, c in models.items()}
 
 
+def writing(temp: Path) -> None:
+    """tests/bench_writing.py : deux livrables gardés, un juge simulé qui préfère toujours le premier texte."""
+    keep, row = temp / "redaction", {"commit": "abc", "level": "moyen", "case": "solution-ia", "date": "2026-12-29T10:00:00.1"}
+    rows = [{**row, "model": m} for m in ("haiku", "sonnet")]
+    for r in rows:
+        folder = keep / benchmark.kept_name(r)
+        folder.mkdir(parents=True)
+        (folder / "claude-result.txt").write_text("Écrit par Claude Haiku 5.5 dans /tmp/essai-haiku/ia.md", encoding="utf-8")
+        (folder / "ia.md").write_text(f"# Dossier de {r['model'][:2]}", encoding="utf-8")
+    note = {**{k: 5 for k in bench_writing.criteria()}, "defect": ""}
+    answer = {"structured_output": {"texte1": note, "texte2": {**note, "clarte": 1, "defect": "« on verra » : vague"}}, "total_cost_usd": 0.1}
+    (temp / "reponse.json").write_text(json.dumps(answer), encoding="utf-8")
+    (temp / "bin" / "claude").write_text(f'#!/bin/sh\necho "$*" >> {temp}/juge.txt\ncat >> {temp}/juge.txt\ncat {temp}/reponse.json\n', encoding="utf-8")
+    bench_writing.CSV, benchmark.read, out = temp / "redaction.csv", lambda: rows, io.StringIO()
+    conf, args = benchmark.config(), argparse.Namespace(max_usd=1.0, jobs=1)
+    found = bench_writing.groups(conf, keep, None, None)
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = bench_writing.run(conf, bench_writing.left(found, [], 1), args)
+        judged = bench_writing.read()
+        bench_writing.report(conf, judged)
+        refused = bench_writing.run(conf, bench_writing.left(found, [], 1), argparse.Namespace(max_usd=0.0, jobs=1))
+    said = (temp / "juge.txt").read_text(encoding="utf-8")
+    expect(f"rédaction : ordres non inversés ({judged})", code == 0 and [r["model"] for r in judged] == ["haiku", "sonnet", "sonnet", "haiku"])
+    expect("rédaction : modèle ou chemin révélé au juge", "Haiku" not in said and "essai-haiku" not in said and "Écrit par le modèle" in said)
+    expect("rédaction : juge avec des outils", "--tools  --disable-slash-commands" in said)
+    expect("rédaction : comparaison rejouée", bench_writing.left(found, judged, 1) == [])
+    expect("rédaction : préférence pour le premier texte prise pour une différence",
+           "pas de différence nette" in out.getvalue() and "Écart moyen du juge sur un même texte : 0.80" in out.getvalue())
+    expect("rédaction : plafond non tenu", refused == 0 and "2 comparaisons non lancées" in out.getvalue() and len(bench_writing.read()) == 4)
+    expect("rédaction : écart net ignoré", bench_writing.verdict({"haiku": 3.0, "opus": 4.5}, 0.4) == "opus écrit mieux que haiku")
+
+
 def check(temp: Path) -> None:
     conf = benchmark.config()
     cases = {c["id"] for c in json.loads((TESTS / "agent-cases.json").read_text(encoding="utf-8"))["cases"]}
     listed = [c for level in conf["levels"].values() for c in level["cases"]]
     expect("cas du banc inconnus de agent-cases.json", set(listed) <= cases)
     expect("cas répétés, ou sans faits", len(listed) == len(set(listed)) and set(listed) == set(bench_facts.FACTS))
+    expect("cas de rédaction absents du banc", set(conf["writing"]["cases"]) <= set(listed) and conf["writing"]["judge"] in conf["models"])
     expect("modèle qui demande la conservation des données", not any("opus-5-6" in m["id"] or "fable" in m["id"] for m in conf["models"].values()))
     (temp / "vide").mkdir()
     for case in listed:
@@ -90,6 +124,7 @@ def check(temp: Path) -> None:
     expect("fait manqué une fois sur trois jugé fréquent", benchmark.frequent([{"missed": "a ; b"}, {"missed": "a"}, {"missed": ""}]) == {"a"})
     partial = table(haiku=[1, 1], sonnet=[1])
     expect("conclusion sur des cas différents", "incomplets" in benchmark.verdict(partial))
+    writing(temp)
 
 
 with tempfile.TemporaryDirectory(prefix="myskills-banc-") as name:
