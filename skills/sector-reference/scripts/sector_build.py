@@ -50,29 +50,45 @@ def check(spec: dict, errors: list[str]) -> None:
             errors.append(f"{item['id']} : mots-clés illisibles ({error})")
 
 
-def catalogue(path: Path, errors: list[str]) -> list[tuple[str, str]]:
-    """(identifiant, texte sans accents) de chaque exigence en vigueur."""
+def catalogue(path: Path, errors: list[str]) -> tuple[list, list]:
+    """(identifiant, texte sans accents) des exigences en vigueur, puis des exigences retirées."""
     try:
         items = json.loads(path.read_text(encoding="utf-8"))["requirements"]
-        return [(r["id"], plain(" ".join(str(r.get(k, "")) for k in FIELDS))) for r in items if r.get("status") != "retiree"]
+        live, retired = [], []
+        for r in items:
+            (retired if r.get("status") == "retiree" else live).append((r["id"], plain(" ".join(str(r.get(k, "")) for k in FIELDS))))
+        return live, retired
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         errors.append(f"--requirements : {path} illisible ({error})")
-        return []
+        return [], []
 
 
-def compare(spec: dict, known: list[tuple[str, str]]) -> list[dict]:
+def compare(spec: dict, known: list[tuple[str, str]], retired: list[tuple[str, str]]) -> list[dict]:
     rows = []
     for item in spec["requirements"]:
         pattern = re.compile(rf"(?<![a-z0-9])(?:{item['keywords']})")
-        rows.append({**item, "found": [i for i, text in known if pattern.search(text)]})
+        rows.append({**item, "found": [i for i, text in known if pattern.search(text)],
+                     "retired": [i for i, text in retired if pattern.search(text)]})
     return rows
 
 
-def render(spec: dict, rows: list[dict], compared: bool) -> str:
+def to_say(spec: dict, rows: list[dict], retired: list[tuple[str, str]]) -> list[str]:
+    """Ce que la réponse doit dire et que la comparaison seule cacherait."""
+    out = []
+    for ident, _ in retired:
+        themes = [r["id"] for r in rows if ident in r["retired"]]
+        out.append(f"{ident} : exigence retirée, non comptée" + (f" ; elle abordait {', '.join(themes)}, demander si le besoin a disparu" if themes else ""))
+    out += [f"{t['title']}{' (si ' + t['when'] + ')' if t.get('when') else ''} : {t['change']}, à revérifier avant de le citer" for t in spec["texts"] if t.get("change")]
+    return out
+
+
+def render(spec: dict, rows: list[dict], compared: bool, notes: list[str]) -> str:
     day = datetime.date.fromisoformat(spec["date"])
     out = [f"# Référentiel métier : {spec['title']}", "", f"Champ : {spec['scope']}.", "",
            f"À jour au {day:%d/%m/%Y}. Aide-mémoire pour préparer les questions, pas un avis juridique : relire les textes à la date de la mission.", ""]
     show = lambda r: cell(r["question"]) + (f" (si {r['when']})" if r.get("when") else "")  # noqa: E731
+    if notes:
+        out += ["> [!warning] À signaler", *[f"> - {n}" for n in notes], ""]
     if compared:
         absent, present = [r for r in rows if not r["found"]], [r for r in rows if r["found"]]
         out += ["## Questions à poser", "", "Aucune exigence du catalogue n'en parle.", "", "| Réf. | Thème | Question | Pourquoi |", "| --- | --- | --- | --- |"]
@@ -86,7 +102,7 @@ def render(spec: dict, rows: list[dict], compared: bool) -> str:
     out += ["", "## Pointes de charge", "", "| Quand | Quoi | Ce que ça change |", "| --- | --- | --- |"]
     out += [f"| {cell(p['when'])} | {cell(p['what'])} | {cell(p['design'])} |" for p in spec["peaks"]]
     out += ["", "## Textes applicables", "", "| Texte | Objet | Dates |", "| --- | --- | --- |"]
-    out += [f"| [{cell(t['title'])}]({t['url']}){' (si ' + t['when'] + ')' if t.get('when') else ''} | {cell(t['about'])} | {cell(t['dates'])} |" for t in spec["texts"]]
+    out += [f"| [{cell(t['title'])}]({t['url']}){' (si ' + t['when'] + ')' if t.get('when') else ''} | {cell(t['about'])} | {cell(t['dates'])}{' ; ' + cell(t['change']) if t.get('change') else ''} |" for t in spec["texts"]]
     out += ["", "## Domaines du système d'information", ""]
     for domain in spec["domains"]:
         out += [f"- **{domain['name']}**"] + [f"  - {b['name']} : {', '.join(b['functions'])}" for b in domain["blocks"]]
@@ -119,19 +135,21 @@ def build(args, report: dict) -> None:
         days = (today - datetime.date.fromisoformat(spec["date"])).days
     except ValueError as error:
         errors.append(f"date AAAA-MM-JJ attendue : {error}")
-    known = catalogue(args.requirements, errors) if args.requirements else []
+    known, retired = catalogue(args.requirements, errors) if args.requirements else ([], [])
     if errors:
         return
     if days > OLD_DAYS:
         warnings.append(f"référentiel vieux de {days} jours : textes et dates à revérifier avant de les citer")
-    rows = compare(spec, known)
+    rows = compare(spec, known, retired)
+    notes = to_say(spec, rows, retired)
+    warnings += notes
     args.out_dir.mkdir(parents=True, exist_ok=True)
     stem = args.name or spec["id"]
     md, terms, map_ = beside(args.out_dir / f"{stem}.md"), args.out_dir / f"{stem}.termes.json", args.out_dir / f"{stem}.pos.json"
-    md.write_text(render(spec, rows, bool(args.requirements)), encoding="utf-8", newline="\n")
+    md.write_text(render(spec, rows, bool(args.requirements), notes), encoding="utf-8", newline="\n")
     for path, data in ((terms, {"terms": spec["terms"]}), (map_, pos(spec))):
         path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    report.update({"sector": spec["id"], "to_ask": [f"{r['id']} {r['question']}" for r in rows if not r["found"]],
+    report.update({"sector": spec["id"], "to_ask": [f"{r['id']} {r['question']}{' (si ' + r['when'] + ')' if r.get('when') else ''}" for r in rows if not r["found"]],
                    "covered": {r["id"]: r["found"][:6] for r in rows if r["found"]}, "outputs": [str(md), str(terms), str(map_)]})
 
 

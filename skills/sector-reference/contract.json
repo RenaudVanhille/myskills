@@ -13,7 +13,7 @@
   "scripts": [
     {
       "name": "sector_build.py",
-      "role": "Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.",
+      "role": "Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale une exigence retirée, un texte en cours de modification et un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.",
       "usage": "uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] [--name NOM] | --file FICHIER.json [...] | --schema",
       "options": {
         "SECTEUR": "identifiant d'un secteur fourni",
@@ -247,6 +247,11 @@
                   "when": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "change": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "modification du texte en cours : signalée, à revérifier avant de le citer"
                   }
                 }
               }
