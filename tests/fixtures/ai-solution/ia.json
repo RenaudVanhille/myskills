@@ -151,7 +151,7 @@
   },
   {
    "id": "refus",
-   "measure": "réponse donnée sans source",
+   "measure": "réponse donnée sans source", "covers": ["sans-reponse", "detournement"],
    "uses": [
     "question"
    ],

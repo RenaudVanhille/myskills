@@ -24,7 +24,7 @@ Conçoit et contrôle une solution qui utilise un modèle d'IA générative (ass
 
 ### `ai_build.py`
 
-Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-16) et écrit le dossier.
+Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-17) et écrit le dossier.
 
 ```text
 uv run scripts/ai_build.py ia.json --draft [--profile assistant|recherche|agent|document] [--users N] [--cloud FOURNISSEUR] [--actions] [--sources] [--memory] [--title TITRE] | ia.json [--requirements exigences.json] [--out-dir DOSSIER] [--strict] | --schema

@@ -12,7 +12,7 @@ Le modèle décrit la solution dans `ia.json` ; le script, et non le modèle :
 - compare les déploiements du modèle (auto-hébergé, cloud de la solution,
   partenaire) : coût fixe et jetons, pour chaque volume ;
 - compare les résultats mesurés aux seuils de l'évaluation ;
-- relève les trous (règles IA-01 à IA-16) ;
+- relève les trous (règles IA-01 à IA-17) ;
 - écrit <nom>.md (dossier) et <nom>.couts.csv (relu).
 
     uv run scripts/ai_build.py ia.json --draft [--profile recherche --users 200 --cloud aws] [--actions] [--sources] [--memory] [--title T]
@@ -38,6 +38,7 @@ APPROACHES = {"sans-ia": "sans IA générative", "consigne": "consigne simple", 
 HOSTING = {"local": "chez le client", "ue": "dans l'Union européenne", "hors-ue": "hors de l'Union européenne"}
 DEPLOYMENTS = {"auto-heberge": "auto-hébergé", "cloud": "service du cloud de la solution", "partenaire": "partenaire (éditeur du modèle, hébergeur spécialisé)"}
 METHODS = {"regles": "règles", "humain": "relecture humaine", "modele-juge": "modèle juge"}
+HARD_CASES = {"sans-reponse": "question sans réponse", "detournement": "tentative de détournement"}
 SEVERITIES = ("haute", "moyenne")
 TODO = "à préciser"
 MIN_CASES = 30  # en dessous, un écart de quelques points ne veut rien dire
@@ -71,6 +72,7 @@ def draft(title: str, present: set[str], grid: dict | None = None) -> dict:
             "guardrails": [{"risk": r["id"], "measure": TODO, "_risque": f"{r['name']} : {r['meaning']}", "_pistes": r["ask"]} for r in risks],
             "_a_faire": "need : le problème de l'utilisateur, sans parler d'IA ; approaches : au moins deux, dont une plus simple ; "
                         "deployments : auto-hébergé, cloud de la solution et partenaire, un seul retenu (chosen), les écartés d'emblée avec leur raison ; "
+                        "evaluation : cas réels, questions sans réponse et tentatives de détournement (covers) ; "
                         "tarifs des models : page du fournisseur et date, jamais de mémoire."}
 
 
@@ -195,6 +197,9 @@ def findings(spec: dict) -> list[dict]:
             add("IA-04", 0, f"{name} : rien n'est prévu si le modèle ne répond pas ou se trompe", "Décrire le repli (fallback)")
         if use.get("actions") and use.get("turns", 1) > 1 and not spec.get("budget"):
             add("IA-05", 0, f"{name} : agent sans plafond de dépense", "Fixer un plafond mensuel et ce qui se passe quand il est atteint (budget)")
+        missed = [text for key, text in HARD_CASES.items() if not any(use["id"] in t["uses"] and key in t.get("covers", []) for t in spec["evaluation"])]
+        if use["id"] in tested and missed:
+            add("IA-17", 1, f"{name} : évaluation sans {' ni '.join(missed)}", "Ajouter ces cas, avec leur mesure et leur seuil, et l'écrire dans covers")
     for test in spec["evaluation"]:
         if test["cases"] < MIN_CASES:
             add("IA-06", 1, f"Évaluation « {test['measure']} » : {test['cases']} cas, trop peu pour conclure", f"Viser {MIN_CASES} cas au moins, difficiles compris")
@@ -261,7 +266,7 @@ def render(spec: dict, rows: list[dict], found: list[dict]) -> str:
                 *([f"- Exigences : {', '.join(use['refs'])}"] if use.get("refs") else []), ""]
     out += ["## Évaluation", "", "| Mesure | Usages | Cas | Méthode | Seuil | Résultat |", "| --- |" + " --- |" * 5]
     names = {u["id"]: u["name"] for u in spec["uses"]}
-    out += [f"| {cell(t['measure'])} | {cell(', '.join(names[u] for u in t['uses']))} | {t['cases']} | {METHODS[t['method']]} | "
+    out += [f"| {cell(t['measure'])}{' (dont ' + ' et '.join(HARD_CASES[c] for c in t['covers']) + ')' if t.get('covers') else ''} | {cell(', '.join(names[u] for u in t['uses']))} | {t['cases']} | {METHODS[t['method']]} | "
             f"{'au plus' if t.get('lower_is_better') else 'au moins'} {fr(t['target'])} {t.get('unit', '')}".rstrip()
             + f" | {fr(t['result']) + ' : ' if 'result' in t else ''}{verdict(t)} |" for t in spec["evaluation"]]
     out += ["", "## Garde-fous", "", "| Risque | Mesure |", "| --- | --- |"]

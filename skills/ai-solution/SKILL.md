@@ -16,7 +16,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Niveau** : complexe (modèle puissant).
 - **Entrées** : Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, déploiements du modèle, sources, usages et volumes, évaluation, garde-fous ; Risques à traiter (references/risques-ia.json) : identifiants OWASP 2026 pour les applications à LLM et les agents, résumés en français ; Hypothèses de run (references/run-ia.json) : profils d'usage, tarifs datés de modèles et de serveurs GPU en Europe, postes de run ; Facultatif : exigences.json (requirements-catalog) pour vérifier les références.
 - **Sorties** : <nom>.md : besoin, approche retenue, points à régler, modèles, déploiements comparés, sources, usages, évaluation, garde-fous, coût, postes de run, hypothèses à valider ; <nom>.couts.csv : coût par appel et par mois de chaque usage, relu par le script.
-- **`ai_build.py`** : Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-16) et écrit le dossier. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
+- **`ai_build.py`** : Avec --draft, écrit la description avec les risques à traiter selon ce que fait la solution et, avec --profile, les hypothèses de run de references/run-ia.json (volumes, jetons, tarifs, serveurs GPU, postes), chacune marquée à valider ; sinon contrôle modèles, sources, usages, risques et exigences cités, calcule le coût par appel, par mois et par an (bas, attendu, haut), compare les déploiements du modèle (auto-hébergé, cloud, partenaire) et les résultats aux seuils, relève les trous (règles IA-01 à IA-17) et écrit le dossier. Rapport JSON (0 succès, 1 erreur ; description validée, `--schema` affiche son JSON Schema).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Passe la main** au skill `cloud-cost` : chiffrer l'hébergement (index, base, calcul) autour du modèle.
 - **Passe la main** au skill `threat-model` : un garde-fou touche toute l'architecture : l'étudier dans le modèle de menaces.
@@ -84,8 +84,11 @@ client, une mesure ou un devis remplace la valeur, sa source, et retire
   `tokens` : tenue des sources, évaluation rejouée, supervision, changement de
   version du modèle ;
 - `evaluation` : ce qui prouve que l'usage marche, avant de réaliser. Cas
-  tirés du réel, cas difficiles, questions sans réponse et tentatives de
-  détournement compris. `result` après mesure ;
+  tirés du réel, plus deux familles que l'utilisateur oublie souvent :
+  question sans réponse dans les sources, tentative de détournement. S'il n'a
+  donné qu'un seuil sur des cas réels, ajoutez-leur une ligne à part, seuil
+  marqué à valider. `covers` dit ce que chaque jeu contient vraiment (IA-17 si
+  l'une manque). `result` après mesure ;
 - `guardrails` : pour chaque risque, la mesure propre à cette solution, pas la
   piste recopiée ;
 - `budget` : plafond mensuel et ce qui se passe quand il est atteint.
@@ -97,7 +100,7 @@ uv run scripts/ai_build.py ia.json --requirements exigences.json
 ```
 
 Le script écrit `ia.md` et `ia.couts.csv`, et rend les trous dans `findings`
-(IA-01 à IA-16), le coût mensuel
+(IA-01 à IA-17), le coût mensuel
 de chaque déploiement dans `deployments`, et ce qui reste à valider dans
 `assumptions` : présentez-le à la revue. Traitez ceux de gravité haute ; un seuil non tenu se corrige
 dans la solution, pas dans le seuil. Le coût ne compte que le modèle : les
