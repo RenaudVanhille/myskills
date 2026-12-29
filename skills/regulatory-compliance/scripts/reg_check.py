@@ -116,6 +116,12 @@ def check(spec: dict, ref: dict, base: Path, known_req: set | None, known_threat
     return rows
 
 
+def only_asked(rows: list[dict]) -> list[str]:
+    """Obligations couvertes ou partielles que seules des exigences appuient : une demande, pas une mesure en place."""
+    return [r["id"] for r in rows if r["status"] in ("couvert", "partiel") and all("requirement" in p and "file" not in p and "threat" not in p
+                                                                                   for p in r["evidence"])]
+
+
 def coverage(rows: list[dict]) -> tuple[float, int, float | None]:
     applicable = [r for r in rows if r["status"] != "non-applicable"]
     points = sum({"couvert": 1, "partiel": 0.5}.get(r["status"], 0) for r in applicable)
@@ -147,6 +153,10 @@ def render(spec: dict, ref: dict, rows: list[dict]) -> str:
         for r in (r for r in rows if r["framework"] == fw):
             proofs = ", ".join(proof_text(p) for p in r.get("evidence", []))
             out.append(f"| {r['id']} ({r['article']}) {r['obligation']} | {STATUS[r['status']]} | {proofs} | {r.get('why', '')} |")
+    asked = only_asked(rows)
+    if asked:
+        out += ["", "> [!warning] Statuts à revoir",
+                f"> {', '.join(asked)} : appuyés par des exigences seules. Elles disent ce qui est demandé, pas ce qui est en place."]
     if gaps:
         out += ["", "## Plan d'actions", "", "| Obligation | Statut | Action | Propriétaire | Échéance |",
                 "| --- | --- | --- | --- | --- |"]
@@ -200,6 +210,8 @@ def main() -> int:
     if args.requirements:
         data = load_json(args.requirements, errors, "exigences")
         requirements = (data or {}).get("requirements") if isinstance(data, dict) else None
+        if isinstance(data, dict) and data.get("title"):
+            report["requirements_title"] = str(data["title"])
         if data is not None and not isinstance(requirements, list):
             errors.append(f"{args.requirements} : exigences.json de requirements-catalog attendu (requirements)")
     threats = None
@@ -232,6 +244,10 @@ def main() -> int:
     rows = check(spec, ref, args.spec.parent, known_req, threats, errors)
     if errors:
         return done()
+    asked = only_asked(rows)
+    if asked:
+        report["warnings"].append(f"{', '.join(asked)} : couvert ou partiel sur la seule foi d'exigences, qui disent ce qui est demandé et non ce qui "
+                                  "est en place ; citer une preuve (dossier d'architecture, politique, contrat, mesure de menace) ou passer en non-couvert")
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     md, table = beside(out_dir / f"{args.spec.stem}.md"), out_dir / f"{args.spec.stem}.csv"

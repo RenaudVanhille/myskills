@@ -2066,7 +2066,7 @@
       "scripts": [
         {
           "name": "reg_check.py",
-          "role": "Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema)."
+          "role": "Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés ; exigences seules signalées), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema)."
         }
       ],
       "requires": [],
