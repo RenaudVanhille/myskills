@@ -109,14 +109,23 @@ def relative(target: Path, out_dir: Path) -> str:
         return Path(target).resolve().as_posix()
 
 
-def relink(text: str, source: Path, out_dir: Path) -> str:
-    """Recale les liens et images relatifs d'une pièce sur l'emplacement du dossier produit."""
+def without(text: str, titles: list[str]) -> str:
+    """Retire les sections de niveau 2 de ces titres : contrôles internes d'une pièce, qui ne vont pas au lecteur final."""
+    for title in titles:
+        text = re.sub(rf"^## {re.escape(title)}[ \t]*\n.*?(?=^#{{1,2}} |\Z)", "", text, flags=re.M | re.S)
+    return text
+
+
+def relink(text: str, source: Path, out_dir: Path, folder: Path | None = None) -> str:
+    """Recale les liens et images relatifs d'une pièce sur l'emplacement du dossier produit ; un lien écrit depuis le
+    dossier du workflow au lieu de la pièce (schemas/x.png dans memoire/solution.md) est compris."""
     def fix(match: re.Match) -> str:
         target = match.group(2)
         if re.match(r"^([a-z]+:|#|/)", target):
             return match.group(0)
         path, _, anchor = target.partition("#")
-        moved = relative(source.parent / path, out_dir)
+        base = source.parent if (source.parent / unquote(path)).exists() or not folder or not (folder / unquote(path)).exists() else folder.resolve()
+        moved = relative(base / path, out_dir)
         return f"{match.group(1)}({moved}{'#' + anchor if anchor else ''}{match.group(3) or ''})"
     return LINK.sub(fix, text)
 
@@ -269,10 +278,10 @@ def main() -> int:
             elif kind == "files":
                 body.append(f"- [{piece.relative_to(folder).as_posix()}]({rel})")
             else:
-                text, piece_title = demote(piece.read_text(encoding="utf-8"), 2 if len(pieces) > 1 else 1)
+                text, piece_title = demote(without(piece.read_text(encoding="utf-8"), section.get("omit", [])), 2 if len(pieces) > 1 else 1)
                 if len(pieces) > 1:
                     body += [f"### {piece_title or piece.stem}", ""]
-                body += [relink(text, piece.resolve(), out_dir), ""]
+                body += [relink(text, piece.resolve(), out_dir, folder), ""]
                 report["images"] += len(re.findall(r"!\[[^\]]*\]\(", text))
                 if counted:
                     words += len(re.findall(r"\w+", re.sub(r"\]\([^)]*\)", "]", text)))

@@ -211,6 +211,7 @@ MONEY = re.compile(r"(\d[\d  .]*)\s*(?:€|euros?|eur)\s*(?:par|/)\s*(mois|an)",
 
 
 # Valeurs communes à deux scénarios de solution : reprises par --draft --like, contrôlées par solutions_compare.py.
+BUDGET_KEYS = ("build", "infra", "monthly", "tco")
 SHARED = ("currency", "horizon", "rates", "hours_per_day", "budget", "overheads", "contingency", "run", "scenarios",
           "ai_cost")
 
@@ -374,7 +375,10 @@ def draft(path: Path, option_id: str | None, infra: Path | None, rules: list[dic
             continue
         for amount, period in MONEY.findall(f"{r.get('metric', '')} {r.get('text', '')}"):
             value = int(re.sub(r"[  .]", "", amount))
-            budget.setdefault("monthly" if period.lower() == "mois" else "build", value)
+            said = " ".join([str(r.get("title", "")), str(r.get("text", "")), *(str(s.get("quote", "")) for s in r.get("sources", []))])
+            # Plafond de l'hébergement seul : il ne se compare pas au run (maintenance, exploitation).
+            hosting = re.search(r"h[ée]berge|infrastructure", said, re.I) and not re.search(r"exploitation|maintenance|fonctionnement|\brun\b", said, re.I)
+            budget.setdefault("build" if period.lower() != "mois" else "infra" if hosting else "monthly", value)
             refs.append(r["id"])
     if budget and "budget" not in spec:
         spec["budget"] = {**budget, "refs": sorted(set(refs))}
@@ -624,13 +628,17 @@ def coverage(spec: dict, known: _Refs, infra: list[dict], uncertain: list[str], 
 
 
 def budget_check(spec: dict, known: _Refs, totals: dict, warnings: list[str]) -> dict | None:
-    """Plafonds du budget dépassés (réalisation, fonctionnement, coût total), signalés avec leur exigence."""
-    budget = spec.get("budget")
-    if not budget:
-        return None
+    """Plafonds du budget dépassés (réalisation, hébergement, fonctionnement, coût total), signalés avec leur exigence."""
+    budget = spec.get("budget") or {}
     over, horizon = [], totals["tco"]["years"]
     known.refs(budget.get("refs", []), "budget/refs")
+    if not any(key in budget for key in BUDGET_KEYS):
+        if budget.get("refs"):
+            warnings.append(f"budget sans montant ({', '.join(budget['refs'])}) : aucun plafond contrôlé ; écrire build, infra "
+                            "(hébergement par mois), monthly (hébergement et run par mois) ou tco")
+        return None
     for key, label, value in (("build", "réalisation", totals["build"]["cost"]),
+                              ("infra", "hébergement par mois", totals["infra"]["monthly"]),
                               ("monthly", "fonctionnement par mois", totals["operate"]["monthly"]),
                               ("tco", f"coût total sur {years(horizon)}", totals["tco"]["total"])):
         if key in budget and value > budget[key]:
@@ -795,11 +803,12 @@ def scenarios(spec: dict, found: dict, profile, errors: list[str], warnings: lis
                          "factor": "", "days": "", "rate": per_day, "cost": 0, "annual": run_tooling})
             run_annual += run_tooling
         horizon = t["tco"]["years"]
-        infra_annual, infra_once = t["infra"]["annual"], t["infra"]["one_time"]
+        # Montants non arrondis, comme le total : sans IA, la même somme au même euro près.
+        infra_annual, infra_once = sum(i["annual"] for i in found["infra"]), sum(i["one_time"] for i in found["infra"])
         tco = round(build["cost"] + infra_once + horizon * (infra_annual + run_annual))
         budget, over = spec.get("budget") or {}, []
-        values = {"build": build["cost"], "monthly": round((infra_annual + run_annual) / 12), "tco": tco}
-        over = [k for k in ("build", "monthly", "tco") if k in budget and values[k] > budget[k]]
+        values = {"build": build["cost"], "infra": t["infra"]["monthly"], "monthly": round((infra_annual + run_annual) / 12), "tco": tco}
+        over = [k for k in BUDGET_KEYS if k in budget and values[k] > budget[k]]
         results.append({"id": sid, "name": scen["name"], "build": build,
                         "run": {"annual": round(run_annual), "tooling": round(run_tooling)},
                         "operate": {"monthly": values["monthly"]}, "tco": {"total": tco}, "budget_over": over,
@@ -1114,6 +1123,7 @@ def main() -> int:
         totals = {"currency": spec.get("currency", "€"), "horizon": found["totals"]["tco"]["years"],
                   "scenarios": [{"id": s["id"], "name": s["name"], "build": s["build"]["cost"],
                                  "contingency": s["build"]["contingency"],
+                                 "run_annual": s["run"]["annual"], "infra_annual": found["totals"]["infra"]["annual"],
                                  "monthly": s["operate"]["monthly"], "tco": s["tco"]["total"]}
                                 for s in found["scenarios"]]}
         with open(sums, "w", encoding="utf-8", newline="\n") as handle:

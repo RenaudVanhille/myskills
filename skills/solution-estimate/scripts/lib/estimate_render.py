@@ -85,7 +85,7 @@ def render_scenarios(spec: dict, found: dict) -> list[str]:
            row(f"**Coût total sur {years(horizon)}**", lambda i: f"**{money(i['tco']['total'], cur)}**"),
            row("Écart avec sans IA", lambda i: "référence" if i["id"] == "sans-ia"
                else f"{i['delta']:+.1f} %".replace(".", ","))]
-    if spec.get("budget"):
+    if found["totals"]["budget"]:
         out.append(row("Budget", lambda i: ("dépassé : " + ", ".join(i["budget_over"])) if i["budget_over"] else "tenu"))
     phases = [p for p in PHASES if any(line["phase"] == p for line in found["lines"] if line["type"] == "lot")]
     out += ["", "### Facteurs appliqués à la charge sans IA", "",
@@ -129,11 +129,11 @@ def render_md(spec: dict, option: dict, status: str, found: dict, providers: dic
             f"| Fonctionnement (infrastructure et run) | {money(t['operate']['monthly'], cur)} par mois |",
             f"| **Coût total sur {years(horizon)}** | **{money(t['tco']['total'], cur)}** |", ""]
     budget = spec.get("budget")
-    if budget:
-        values = {"build": build["cost"], "monthly": t["operate"]["monthly"], "tco": t["tco"]["total"]}
-        labels = {"build": "Réalisation", "monthly": "Fonctionnement par mois", "tco": f"Coût total sur {years(horizon)}"}
+    if t["budget"]:
+        values = {"build": build["cost"], "infra": t["infra"]["monthly"], "monthly": t["operate"]["monthly"], "tco": t["tco"]["total"]}
+        labels = {"build": "Réalisation", "infra": "Hébergement par mois", "monthly": "Fonctionnement par mois", "tco": f"Coût total sur {years(horizon)}"}
         out += ["### Budget", "", "| Poste | Budget | Chiffré | Écart |", "| --- | --- | --- | --- |"]
-        for key in ("build", "monthly", "tco"):
+        for key in ("build", "infra", "monthly", "tco"):
             if key in budget:
                 gap = values[key] - budget[key]
                 verdict = f"dépassé de {money(gap, cur)}" if gap > 0 else "tenu"

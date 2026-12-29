@@ -25,6 +25,8 @@ sa dernière mesure avec le même modèle fait échouer la mesure ; un cas qui
 porte `max_cost_usd` échoue au-delà de ce plafond. La sobriété est vérifiée,
 pas seulement déclarée. --jobs N lance N exécutions en même temps.
 
+`written` (date AAAA-MM-JJ de rédaction des documents) avance leurs dates jusqu'à aujourd'hui.
+
 Un cas de workflow (`rounds`) joue un workflow de bout en bout : un premier
 prompt, puis, tant que des étapes restent et que la précédente a avancé,
 le prompt de validation de l'utilisateur simulé (`rounds.next`), au plus
@@ -56,6 +58,7 @@ import csv
 import datetime
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -77,6 +80,24 @@ def commit() -> str:
     return result.stdout.strip() or "?"
 
 
+MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
+DATE = re.compile(rf"\b(\d{{1,2}}|1er) ({'|'.join(MONTHS)}) (\d{{4}})\b")
+
+
+def shift_dates(folder: Path, written: str) -> None:
+    """Avance les dates des .md et des .json (« 14 novembre 2026 », 2026-11-14) du temps écoulé depuis `written`, en semaines entières (mêmes jours) :
+    un dossier de consultation dont la remise est passée ferait conclure à ne pas répondre."""
+    ahead = datetime.timedelta(weeks=(datetime.date.today() - datetime.date.fromisoformat(written)).days // 7)
+
+    def moved(found: re.Match) -> str:
+        day = datetime.date(int(found[3]), MONTHS.index(found[2]) + 1, int(found[1].removesuffix("er"))) + ahead
+        return f"{'1er' if day.day == 1 else day.day} {MONTHS[day.month - 1]} {day.year}"
+    for path in [*folder.rglob("*.md"), *folder.rglob("*.json")]:
+        text = DATE.sub(moved, path.read_text(encoding="utf-8"))
+        text = re.sub(r"\b20\d\d-\d\d-\d\d\b", lambda found: (datetime.date.fromisoformat(found[0]) + ahead).isoformat(), text)
+        path.write_text(text, encoding="utf-8")
+
+
 def prepare(case: dict, work: Path) -> None:
     """Copie les inputs et lance le setup du cas dans le dossier de travail."""
     for item in case["inputs"]:
@@ -86,6 +107,8 @@ def prepare(case: dict, work: Path) -> None:
             shutil.copytree(TESTS / source, work / target, dirs_exist_ok=True)
         else:
             shutil.copy2(TESTS / source, work / target)
+    if case.get("written"):
+        shift_dates(work, case["written"])
     runner = ["uv", "run", "--quiet"] if shutil.which("uv") else [sys.executable]
     for step in case.get("setup", []):
         script = ROOT / "skills" / step["script"]

@@ -16,6 +16,8 @@ chiffrage (<nom>.totaux.json de solution-estimate), sans modèle :
 - aucune date de démarrage, de livraison ou de mise en service avant la remise
   des offres, démarrage cité différent de celui du règlement signalé, date
   limite de remise passée ou proche ;
+- un délai de reprise ou une perte de données admise (RTO, RPO) promis dans l'offre vient d'une exigence, ou figure en
+  hypothèse au registre, et n'est pas plus court que celui évalué par la revue d'architecture ;
 - aucun lien ou image local cassé, aucun wikilien sans note ;
 - aucun reste de brouillon (TODO, à compléter, XXX, lorem ipsum) ;
 - aucune mention interne (provision pour risques, jury blanc, hypothèse de production) ;
@@ -62,9 +64,12 @@ DRAFT_LEFT = re.compile(r"\bTODO\b|\bTBD\b|\bXXX+\b|\bFIXME\b|à compléter|a co
                         re.IGNORECASE)
 # Ce qui reste chez nous : provision, jury blanc, hypothèse de production, façon dont un prix a été cherché.
 INTERNAL = re.compile(r"provision (?:pour|de|des|calculee)[ a-z]*(?:risques?|aleas?)\b|jury blanc|\b(?:sans-ia|avec-ia|ia-natif)\b"
-                      r"|hypothese de production|aucun tarif (?:cherche|consulte)")
+                      r"|hypothese de production|points a regler|aucun tarif (?:cherche|consulte)")
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 WIKI = re.compile(r"!?\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
+# Engagement de reprise, dans un texte passé par normalize().
+RECOVERY = re.compile(r"\brpo\b|\brto\b|pertes? de donnees|reprise (?:apres|d.activite|du service|sur (?:incident|sinistre))")
+REVIEWED = re.compile(r"\b(rpo|rto)\b[^0-9.;,]{0,20}(\d+(?:[.,]\d+)?) ?h", re.I)
 FENCE = re.compile(r"^\s*(```|~~~)")
 
 
@@ -132,6 +137,8 @@ def references(totals: list[dict], scenario: str | None) -> tuple[list[tuple], s
             known.add(item["id"])
             for key, label, value in (("build", "réalisation", item.get("build")),
                                       ("monthly", "fonctionnement mensuel", item.get("monthly")),
+                                      ("run", "maintenance et exploitation par an", item.get("run_annual")),
+                                      ("infra", "hébergement par an", item.get("infra_annual")),
                                       ("yearly", "fonctionnement annuel", (item.get("monthly") or 0) * 12),
                                       ("tco", "coût complet", item.get("tco"))):
                 if isinstance(value, (int, float)) and value > 0:
@@ -194,6 +201,31 @@ def check_document(path: Path, rel: str, folder: Path, ctx: dict, findings: list
                                             f"{day.isoformat()} : démarrage avant celui du règlement "
                                             f"({ctx['start'].isoformat()})"))
     return "\n".join(lines)
+
+
+def recovery(folder: Path, texts: dict[str, str], buyer: str, findings: list[dict]) -> None:
+    """Délai de reprise ou perte de données promis sans exigence ni hypothèse, ou plus court que celui de la revue."""
+    promised = [rel for rel, text in texts.items() if RECOVERY.search(text)]
+    if not promised:
+        return
+    register = first_existing(folder, ("donnees/registre.json", "registre.json"))
+    if register and not RECOVERY.search(buyer) and not RECOVERY.search(normalize(register.read_text(encoding="utf-8"))):
+        findings.append(finding("avertissement", "engagements", ", ".join(promised),
+                                "délai de reprise ou perte de données promis sans exigence de l'acheteur ni hypothèse au registre"))
+    run, review = (first_existing(folder, (f"donnees/{n}", n)) for n in ("exploitation.json", "revue.json"))
+    if not run or not review:
+        return
+    try:
+        services = json.loads(run.read_text(encoding="utf-8")).get("services", [])
+    except (ValueError, AttributeError):
+        return  # ops_build.py contrôle ce fichier
+    seen = REVIEWED.findall(review.read_text(encoding="utf-8"))
+    for key in ("rpo", "rto"):
+        ours = [s[f"{key}_hours"] for s in services if isinstance(s.get(f"{key}_hours"), (int, float))]
+        theirs = [float(v.replace(",", ".")) for k, v in seen if k.lower() == key]
+        if ours and theirs and min(ours) < max(theirs):
+            findings.append(finding("avertissement", "engagements", "exploitation.json",
+                                    f"{key.upper()} de {min(ours):g} h promis, {max(theirs):g} h évalué par la revue d'architecture : à accorder"))
 
 
 def render(title: str, findings: list[dict], counts: dict, support: bool = False) -> str:
@@ -360,6 +392,9 @@ def main() -> int:
         report["documents"].append(rel)
         texts[rel] = normalize(check_document(path, rel, folder, ctx, findings))
     report["amounts"] = ctx["matched"]
+
+    catalog = first_existing(folder, ("donnees/exigences.json", "exigences.json"))
+    recovery(folder, texts, normalize(json.dumps(tender, ensure_ascii=False) + (catalog.read_text(encoding="utf-8") if catalog else "")), findings)
 
     # Critères notés (les plus fins) : traités dans le mémoire, et dans la soutenance si elle existe.
     parents = {c.get("parent") for c in tender.get("criteria", [])}

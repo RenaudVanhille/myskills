@@ -761,3 +761,18 @@ date,label,commit,case,agent,model,ok,turns,cost_usd,input_tokens,cache_creation
 2026-12-27T19:42:36,cas-jamais-joues,8ecf5f7,referentiel-secteur,architecture-workflow,agent,True,7,0.1475,12,42322,150407,2664,0,23,1.0,sonnet=0.148,
 2026-12-27T19:43:00,cas-jamais-joues,8ecf5f7,avant-vente-hypotheses,architecture-workflow,agent,True,2,0.8349,6,4239,157432,1928,2,14,1.0,opus=0.446 sonnet=0.389,myskills:stage-expert=2
 2026-12-27T19:44:30,cas-jamais-joues,f428717,workflow-revue-architecture,architecture-workflow,agent,True,2,0.9654,6,3078,90904,1672,1,12,1.0,opus=0.804 sonnet=0.162,myskills:architecture-reviewer=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/documents,architecture-workflow,agent,True,15,0.1989,24,51585,469135,2294,0,37,,sonnet=0.199,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/depouillement+exigences,architecture-workflow,agent,True,24,0.3323,48,62727,1106574,6469,0,68,,sonnet=0.332,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/qualification+dimensionnement,architecture-workflow,agent,True,15,0.6601,26,26680,565920,4498,1,286,,opus=0.492 sonnet=0.168,myskills:stage-expert=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/architectures,architecture-workflow,agent,True,1,0.8499,4,2738,51132,1382,1,9,,opus=0.728 sonnet=0.122,myskills:stage-expert=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/schemas,architecture-workflow,agent,True,11,0.1245,22,19204,442460,3224,0,49,,sonnet=0.125,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/revue+exploitation+backend,architecture-workflow,agent,True,1,1.7111,4,3701,57472,1317,3,8,,opus=1.040 sonnet=0.672,myskills:architecture-reviewer=1 myskills:architecture-workflow=1 myskills:backend-estimator=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/chiffrage,architecture-workflow,agent,True,1,1.4402,4,4000,51832,1182,1,8,,opus=1.315 sonnet=0.125,myskills:solution-estimator=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/risques+planning,architecture-workflow,agent,True,14,0.9526,26,23784,546512,4758,1,287,,opus=0.791 sonnet=0.162,myskills:solution-estimator=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/registre,architecture-workflow,agent,True,15,0.1998,30,34841,668839,4571,0,48,,sonnet=0.200,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/note-offre+memoire,architecture-workflow,agent,True,14,0.225,28,35221,673924,6954,0,60,,sonnet=0.225,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/jury,architecture-workflow,agent,True,9,0.6947,16,12611,285994,2644,1,128,,opus=0.608 sonnet=0.087,myskills:tender-evaluator=1
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/controle-offre,architecture-workflow,agent,True,8,0.073,16,10528,280352,1863,0,22,,sonnet=0.073,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/soutenance,architecture-workflow,agent,True,12,0.1023,24,12281,460851,2549,0,32,,sonnet=0.102,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente/fin,architecture-workflow,agent,True,8,0.0611,14,8297,237326,1658,0,19,,sonnet=0.061,
+2026-12-29T21:53:21,avant-vente-dec29,c4cd772,bout-en-bout-avant-vente,architecture-workflow,agent,True,148,7.6255,286,308198,5898323,45363,8,1061,0.86,opus=4.974 sonnet=2.653,

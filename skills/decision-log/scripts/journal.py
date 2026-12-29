@@ -1327,7 +1327,8 @@ def plan_stages(args, state: dict, errors: list[str]) -> str | None:
     state["plan"] = {"start": kept, "text": args.text, "date": now(), "entry": entry}
     for name in skip:
         open_[name]["status"] = "sautee"
-        supersede(state, name, add_entry(state, name, "saut", "utilisateur", args.text))
+        # Les mots de l'utilisateur ne sont écrits qu'une fois, dans le choix groupé.
+        supersede(state, name, add_entry(state, name, "saut", "utilisateur", f"écartée au choix groupé des étapes facultatives ({entry})"))
     args.plan = {"start": kept, "skip": skip, "later": [
         s["id"] for s in left if s["status"] == "a-faire" and s["id"] not in kept
         and not optional(state, s["id"], "on_request")]}

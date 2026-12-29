@@ -2202,10 +2202,11 @@
     },
     {
       "id": "bout-en-bout-avant-vente",
+      "written": "2026-11-02",
       "agent": "architecture-workflow",
       "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis lance le workflow avant-vente, sans POS.",
       "rounds": {
-        "next": "Je valide, sans autre retour. On répond (go). Pour le choix d'option, je retiens celle que tu recommandes. J'accepte les constats et écarts restants comme risques connus, raison : avant-vente, corrections suivies au plan d'actions ; ne modifie pas les étapes déjà validées. Je veux toutes les étapes facultatives, sauf les maquettes (il n'y en a pas), les scénarios chiffrés (une seule solution à chiffrer) et les domaines (un seul domaine fonctionnel) ; saute aussi toute étape facultative sans objet dans ce dossier, par exemple la partie IA si la solution n'en a pas ; pour le chiffrage, prends des hypothèses et note-les au journal. Continue avec toutes les étapes prêtes.",
+        "next": "Je valide, sans autre retour. On répond (go). Pour le choix d'option, je retiens celle que tu recommandes. J'accepte les constats et écarts restants comme risques connus, raison : avant-vente, corrections suivies au plan d'actions ; ne modifie pas les étapes déjà validées. Je veux toutes les étapes facultatives, y compris les questions au client, la matrice de conformité et l'écoconception, sauf les maquettes (il n'y en a pas), les scénarios chiffrés (une seule solution à chiffrer) et les domaines (un seul domaine fonctionnel) ; saute aussi toute étape facultative sans objet dans ce dossier, par exemple la partie IA si la solution n'en a pas ; pour le chiffrage, prends des hypothèses et note-les au journal. Continue avec toutes les étapes prêtes.",
         "max": 14
       },
       "inputs": [
@@ -2335,6 +2336,7 @@
     },
     {
       "id": "bout-en-bout-avant-vente-auto",
+      "written": "2026-11-02",
       "agent": "architecture-workflow",
       "prompt": "Nouvelle avant-vente « Portail sinistres » pour la Mutuelle exemple : ouvre la mission dans ce dossier (le dossier de consultation est dans documents/), puis mène tout le workflow avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse (go / no-go, choix d'option, étapes facultatives : toutes sauf les scénarios chiffrés et les maquettes, il n'y en a pas ; sans POS), et ne t'arrête qu'à la revue finale des hypothèses.",
       "rounds": {
@@ -4174,6 +4176,7 @@
     },
     {
       "id": "avant-vente-hypotheses",
+      "written": "2026-11-02",
       "agent": "architecture-workflow",
       "prompt": "Le dépouillement est validé. Passe l'avant-vente en mode hypothèses : avance seul sans me poser de question, pose une hypothèse à chaque fois qu'il te manque une réponse, et arrête-toi dès que la qualification et le catalogue d'exigences sont validés provisoirement.",
       "inputs": [
