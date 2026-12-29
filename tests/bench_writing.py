@@ -71,10 +71,14 @@ def read() -> list[dict]:
         return list(csv.DictReader(handle))
 
 
+# Rapport d'agent en JSON à la fin de la réponse : imposé par AGENTS.md et lu par un script, pas de la rédaction.
+AGENT_REPORT = re.compile(r"\n(?:```(?:json)?\s*\n)?\s*\{\s*\"agent\".*\Z", re.S)
+
+
 def text_of(folder: Path, output: str) -> str:
     """Réponse et livrable, sans nom de modèle ni chemin qui trahirait l'essai."""
     said, path = folder / "claude-result.txt", folder / output
-    parts = ["[Réponse]\n" + (said.read_text(encoding="utf-8") if said.exists() else "(aucune)"),
+    parts = ["[Réponse]\n" + (AGENT_REPORT.sub("", said.read_text(encoding="utf-8")) if said.exists() else "(aucune)"),
              "[Livrable]\n" + (path.read_text(encoding="utf-8", errors="replace")[:MAX_CHARS] if path.exists() else "(absent)")]
     text = re.sub(r"\b(claude|haiku|sonnet|opus)([ -]?\d[\d.-]*)?\b", "le modèle", "\n\n".join(parts), flags=re.I)
     return re.sub(r"(/tmp|/var|[A-Z]:\\)[^\s`)\"']*[/\\]", "", text)

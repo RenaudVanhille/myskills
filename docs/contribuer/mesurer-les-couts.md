@@ -70,6 +70,10 @@ La rédaction se note à part, sur les livrables gardés, sans rejouer un cas :
 `run --max-usd` lance, `report` conclut. Un juge compare à l'aveugle les textes
 des modèles, dans les deux ordres, sur les cinq critères de `benchmark.json`. Il
 est lui-même un modèle Claude : relisez quelques textes avant de conclure.
+Mesure du 2026-12-29 (72 comparaisons, 7,16 $, détail dans `benchmark-writing.csv`) :
+au niveau moyen, Haiku 3,54 et Sonnet 3,62 sur 5, sans différence nette ; au
+niveau complexe, Opus 3,84, Haiku 3,78, Sonnet 3,45. Opus est le plus précis et le
+moins concis. Beaucoup de défauts cités venaient de nos scripts, pas des modèles.
 
 Limites : un cas est une seule tâche, pas un workflow entier. Des faits ont été corrigés après lecture des
 livrables, quand la note était fausse, puis tous les essais renotés.

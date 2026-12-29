@@ -344,20 +344,26 @@ def describe(row: dict) -> str:
     return text + (f" ; si vide : {row['if_empty']}" if row.get("if_empty") else "")
 
 
+def plural(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count < 2 else many}"
+
+
 def render(spec: dict, rows: list[dict], target: dict, waves: list, plan: list, facts: dict) -> str:
     mode = spec["strategy"]
     out = [f"# Reprise des données : {spec['title']}", "", "> [!summary] En bref",
-           f"> {MODES[mode['mode']].capitalize()} : {mode['why']}",
-           f"> {len(spec['mappings'])} reprise(s) d'entité, {len(rows)} champ(s) alimenté(s), {number(facts['volume'])} lignes"
+           # La raison reprend souvent le nom de la stratégie : il n'est alors pas écrit deux fois.
+           f"> {mode['why']}" if mode["why"].lower().startswith(MODES[mode["mode"]]) else f"> {MODES[mode['mode']].capitalize()} : {mode['why']}",
+           f"> {plural(len(spec['mappings']), 'entité reprise', 'entités reprises')}, {plural(len(rows), 'champ alimenté', 'champs alimentés')}, "
+           f"{number(facts['volume'])} lignes"
            + (f", chargement estimé à {number(facts['load_hours'])} h" if facts["load_hours"] is not None else "") + "."]
     if plan:
         out.append(f"> Bascule en {number(facts['cutover_hours'])} h pour une fenêtre de {number(spec['cutover']['window_hours'])} h.")
     if facts["personal"]:
-        out.append(f"> {facts['personal']} champ(s) de données personnelles repris.")
+        out.append(f"> {plural(facts['personal'], 'champ de données personnelles repris', 'champs de données personnelles repris')}.")
     out += ["", "## Correspondance", ""]
     for m in spec["mappings"]:
         out += [f"### {m['source']} → {m['target']}", ""]
-        notes = [f"{number(m['volume'])} lignes"] + [f"{label} : {m[k]}" for k, label in
+        notes = [f"{number(m['volume'])} lignes"] + [f"{label} : {m[k].rstrip(' .')}" for k, label in
                  (("filter", "filtre"), ("dedupe", "dédoublonnage"), ("rejects", "rejets")) if m.get(k)]
         out += ["Volume et règles : " + " ; ".join(notes) + ".", "", "| Champ cible | Champ source | Règle | Donnée personnelle |",
                 "| --- | --- | --- | --- |"]

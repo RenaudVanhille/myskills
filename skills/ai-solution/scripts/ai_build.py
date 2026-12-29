@@ -199,7 +199,7 @@ def findings(spec: dict) -> list[dict]:
             add("IA-05", 0, f"{name} : agent sans plafond de dépense", "Fixer un plafond mensuel et ce qui se passe quand il est atteint (budget)")
         missed = [text for key, text in HARD_CASES.items() if not any(use["id"] in t["uses"] and key in t.get("covers", []) for t in spec["evaluation"])]
         if use["id"] in tested and missed:
-            add("IA-17", 1, f"{name} : évaluation sans {' ni '.join(missed)}", "Ajouter ces cas, avec leur mesure et leur seuil, et l'écrire dans covers")
+            add("IA-17", 1, f"{name} : évaluation sans {' ni '.join(missed)}", "Ajouter ces cas à l'évaluation, avec leur mesure et leur seuil")
     for test in spec["evaluation"]:
         if test["cases"] < MIN_CASES:
             add("IA-06", 1, f"Évaluation « {test['measure']} » : {test['cases']} cas, trop peu pour conclure", f"Viser {MIN_CASES} cas au moins, difficiles compris")
@@ -225,7 +225,7 @@ def findings(spec: dict) -> list[dict]:
     deployments = spec.get("deployments", [])
     missing = [label for kind, label in DEPLOYMENTS.items() if kind not in {d["kind"] for d in deployments}]
     if missing:
-        add("IA-13", 1, f"Déploiement du modèle non étudié : {', '.join(missing)}", "L'ajouter à deployments, ou l'y écarter avec sa raison")
+        add("IA-13", 1, f"Déploiement du modèle non étudié : {', '.join(missing)}", "L'étudier, ou l'écarter avec sa raison")
     for item in deployments:
         if item["kind"] == "auto-heberge" and item.get("models") and "fixed" not in item:
             add("IA-14", 0, f"{item['name']} : auto-hébergé sans coût fixe, donc presque gratuit à tort", "Chiffrer les serveurs GPU et leur exploitation (fixed)")
@@ -241,7 +241,8 @@ def render(spec: dict, rows: list[dict], found: list[dict]) -> str:
     chosen = next(a for a in spec["approaches"] if a.get("chosen"))
     total = {v: sum(r[v] for r in rows) for v in VOLUMES}
     out = [f"# Solution à base d'IA : {spec['title']}", "", spec["need"], "",
-           f"**Approche retenue** : {APPROACHES[chosen['kind']]}. {chosen['why']}", "",
+           # La raison est dans le tableau des approches, juste dessous.
+           f"**Approche retenue** : {APPROACHES[chosen['kind']]}.", "",
            f"**Coût du modèle** : {fr(total['expected'], 0)} € par mois ({fr(total['low'], 0)} à {fr(total['high'], 0)} €), hors coût fixe du déploiement, hébergement et réalisation."]
     posts = run_costs(spec)
     if posts:

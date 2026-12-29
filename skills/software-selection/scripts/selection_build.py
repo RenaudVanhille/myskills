@@ -123,7 +123,7 @@ def check_answers(spec: dict, reqs: dict[str, dict], errors: list[str], warnings
         if pending:
             errors.append(f"{product['id']} : dépendance laissée au brouillon : {', '.join(pending)}")
         if not product["costs"]:
-            warnings.append(f"{product['id']} : aucun coût donné : coût complet limité au spécifique")
+            warnings.append(f"{product['id']} : aucun coût donné : coût complet inconnu, 0 au critère du coût ; demander un devis")
     weights = spec.get("weights", WEIGHTS)
     if sum(weights.values()) <= 0:
         errors.append("weights : au moins un poids positif")
@@ -152,6 +152,8 @@ def assess(spec: dict, reqs: dict[str, dict]) -> list[dict]:
                     "fit": round(earned / total * 100, 1), "days": days, "blocking": blocking,
                     "unknown": [r for r, a in answers.items() if a["fit"] == "inconnu"],
                     "declared": [r for r, a in answers.items() if a.get("proof") == "declaratif"],
+                    # Sans devis ni tarif, seul le spécifique est connu : ni coût à afficher, ni avantage au classement.
+                    "priced": any(k != "indexation" for k in product["costs"]),
                     "lockin": round(sum(v["score"] for v in product["lockin"].values()) / len(LOCKIN), 1),
                     **cost_of(product, days, spec)})
     return out
@@ -160,11 +162,11 @@ def assess(spec: dict, reqs: dict[str, dict]) -> list[dict]:
 def rank(rows: list[dict], weights: dict) -> list[tuple[str, float]]:
     """Produits non éliminés, notés sur 100 : coût relatif au moins cher, indépendance inverse du risque."""
     alive = [r for r in rows if not r["blocking"]]
-    priced = [r["tco"] for r in alive if r["tco"] > 0]
+    priced = [r["tco"] for r in alive if r["priced"] and r["tco"] > 0]
     cheapest, total = min(priced, default=0), sum(weights.values())
     scores = []
     for r in alive:
-        parts = {"fit": r["fit"], "cost": cheapest / r["tco"] * 100 if r["tco"] else 0, "independence": (5 - r["lockin"]) / 4 * 100}
+        parts = {"fit": r["fit"], "cost": cheapest / r["tco"] * 100 if r["priced"] and r["tco"] else 0, "independence": (5 - r["lockin"]) / 4 * 100}
         scores.append((r["id"], round(sum(parts[k] * weights.get(k, 0) for k in WEIGHTS) / total, 1)))
     return sorted(scores, key=lambda s: -s[1])
 
@@ -201,9 +203,9 @@ def render(spec: dict, reqs: dict, rows: list[dict], scores: list, fragile: list
             row("Spécifique à développer", lambda r: f"{r['days']:g} j".replace(".", ",")),
             row("Exigences au statut inconnu", lambda r: str(len(r["unknown"]))),
             row("Couverture seulement déclarée", lambda r: str(len(r["declared"]))),
-            row(f"Coût complet sur {years} ans", lambda r: fmt(r["tco"], cur)),
-            row("dont mise en place", lambda r: fmt(r["build"], cur)),
-            row("dont récurrent", lambda r: fmt(r["recurring"], cur)),
+            row(f"Coût complet sur {years} ans", lambda r: fmt(r["tco"], cur) if r["priced"] else "inconnu"),
+            row("dont mise en place", lambda r: fmt(r["build"], cur) if r["priced"] else f"{fmt(r['build'], cur)} (spécifique seul)" if r["build"] else "inconnu"),
+            row("dont récurrent", lambda r: fmt(r["recurring"], cur) if r["priced"] else "inconnu"),
             row("dont maintenance du spécifique", lambda r: fmt(r["upkeep"], cur)),
             row("Risque de dépendance (1 à 5)", lambda r: f"{r['lockin']:g}".replace(".", ",")), "",
             "Poids : " + ", ".join(f"{LABELS[k]} {weights.get(k, 0):g}" for k in WEIGHTS) + ". Une exigence indispensable absente écarte le produit.",

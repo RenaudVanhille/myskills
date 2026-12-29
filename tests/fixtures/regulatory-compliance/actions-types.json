@@ -1,0 +1,259 @@
+{
+ "title": "Portail de l'assureur",
+ "frameworks": [
+  "dora",
+  "nis2"
+ ],
+ "controls": [
+  {
+   "id": "DORA-05",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-06",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-07",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-08",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-09",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-10",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-11",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-12",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-13",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-14",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-17",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-18",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-19",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-24",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-25",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-26",
+   "status": "non-applicable",
+   "why": "Entité non désignée par l'autorité pour des tests TLPT"
+  },
+  {
+   "id": "DORA-28",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-29",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-30",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "DORA-45",
+   "status": "non-applicable",
+   "why": "Partage d'informations facultatif, non retenu"
+  },
+  {
+   "id": "NIS2-20",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21a",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21b",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21c",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21d",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21e",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21f",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21g",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21h",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21i",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-21j",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  },
+  {
+   "id": "NIS2-23",
+   "status": "non-couvert",
+   "why": "Aucune preuve exploitable dans le dossier : la politique de sécurité ne contient que son titre.",
+   "action": "Produire la preuve, puis réévaluer",
+   "owner": "RSSI",
+   "due": "2027-03-31"
+  }
+ ]
+}
