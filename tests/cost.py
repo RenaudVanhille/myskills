@@ -169,11 +169,15 @@ def sum_models(values) -> str:
 
 
 def stages(work: Path) -> dict[str, str]:
-    try:
-        state = json.loads((work / "workflow.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return {s["id"]: s["status"] for s in state["stages"]}
+    """Statut des étapes du dossier, et de celles des autres workflows de la mission (« migration-cloud/evaluation »)."""
+    found = {}
+    for path in [work / "workflow.json", *sorted(work.glob("*/workflow.json"))]:
+        prefix = "" if path.parent == work else f"{path.parent.name}/"
+        try:
+            found.update({prefix + s["id"]: s["status"] for s in json.loads(path.read_text(encoding="utf-8"))["stages"]})
+        except (OSError, ValueError):
+            continue
+    return found
 
 
 def score(case: dict, work: Path, backend: str) -> float | None:

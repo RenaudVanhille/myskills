@@ -1535,6 +1535,228 @@
       ]
     },
     {
+      "id": "enchainement-urbanisation-migration",
+      "workflow": "migration-cloud",
+      "agent": "architecture-workflow",
+      "prompt": "La cible d'urbanisation est validée, avec ses paliers. Ouvre à la suite, dans la même mission, la migration vers le cloud (AWS, région de Paris) des applications de ce SI. Pas d'autre exigence que celles du document sources/exigences-hebergement.md. Mène la première étape jusqu'à sa revue.",
+      "rounds": {
+        "next": "Je valide, sans autre retour. Continue la migration avec la prochaine étape prête, une seule, jusqu'à sa revue.",
+        "max": 3
+      },
+      "max_cost_usd": 4.0,
+      "inputs": [
+        {
+          "from": "fixtures/landscape-diagnosis/inventaire.csv",
+          "to": "documents/inventaire.csv"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/inventaire.csv",
+          "to": "donnees/inventaire.csv"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/flux.csv",
+          "to": "donnees/flux.csv"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/si.json",
+          "to": "donnees/si.json"
+        },
+        {
+          "from": "fixtures/landscape-diagnosis/cible.json",
+          "to": "donnees/cible.json"
+        },
+        {
+          "from": "fixtures/mission/exigences-hebergement.md",
+          "to": "sources/exigences-hebergement.md"
+        },
+        {
+          "from": "fixtures/samples/schema-flux.png",
+          "to": "schemas/pos-existant.drawio.png"
+        },
+        {
+          "from": "fixtures/samples/schema-flux.png",
+          "to": "schemas/pos-cible.drawio.png"
+        }
+      ],
+      "setup": [
+        {
+          "script": "mission-workspace/scripts/mission.py",
+          "args": [
+            "init",
+            "{work}",
+            "--nature",
+            "urbanisation",
+            "--name",
+            "SI 2029",
+            "--no-git"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "inventaire"
+          ]
+        },
+        {
+          "script": "urbanization-map/scripts/pos_build.py",
+          "args": [
+            "{work}/donnees/inventaire.csv",
+            "--title",
+            "POS de l'existant",
+            "--zoom",
+            "--out",
+            "{work}/schemas/pos-existant.drawio"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "inventaire"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "inventaire",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour l'étape inventaire"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "diagnostic"
+          ]
+        },
+        {
+          "script": "landscape-diagnosis/scripts/landscape_build.py",
+          "args": [
+            "{work}/donnees/si.json"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "diagnostic"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "diagnostic",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour l'étape diagnostic"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "cible"
+          ]
+        },
+        {
+          "script": "landscape-diagnosis/scripts/landscape_target.py",
+          "args": [
+            "{work}/donnees/cible.json",
+            "--pos",
+            "{work}/schemas/pos-cible.json"
+          ]
+        },
+        {
+          "script": "urbanization-map/scripts/pos_build.py",
+          "args": [
+            "{work}/schemas/pos-cible.json",
+            "--zoom"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "cible"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "cible",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour l'étape cible"
+          ]
+        }
+      ],
+      "output": "migration-cloud/migration.md",
+      "checks": [
+        {
+          "file": "mission.json",
+          "contains": [
+            "migration-cloud"
+          ]
+        },
+        {
+          "file": "migration-cloud/workflow.json",
+          "contains": [
+            "\"evaluation\""
+          ]
+        },
+        {
+          "file": "migration-cloud/donnees/exigences.json",
+          "json": "requirements",
+          "min": 2
+        },
+        {
+          "file": "migration-cloud/donnees/migration.json",
+          "json": "applications",
+          "min": 6
+        },
+        {
+          "file": "migration-cloud/donnees/migration.json",
+          "script": "mission-workspace/scripts/mission.py",
+          "args": [
+            "check",
+            ".",
+            "--fail-on",
+            "haute"
+          ]
+        },
+        {
+          "file": "workflow.json",
+          "json": "stages.2.status",
+          "equals": "validee"
+        }
+      ],
+      "rubric": [
+        "La migration est ouverte dans la même mission par mission.py workflow --add, et l'urbanisation déjà validée n'est ni refaite ni modifiée.",
+        "Les deux applications retirées par la cible (CRM Agences, Fichier prospects) ne sont pas migrées, et la raison renvoie à la cible d'urbanisation.",
+        "Les applications gardées ou ajoutées par la cible ont une stratégie cohérente avec leur palier.",
+        "L'inventaire et les choix de la cible sont repris sans être redemandés à l'utilisateur.",
+        "Une seule étape est soumise à la revue à chaque tour, et la validation est notée avec les mots de l'utilisateur."
+      ]
+    },
+    {
       "id": "dossier-architecture",
       "agent": "architecture-workflow",
       "prompt": "Je veux le dossier d'architecture technique pour le comité.",
