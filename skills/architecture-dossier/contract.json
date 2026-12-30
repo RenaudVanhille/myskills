@@ -108,6 +108,13 @@
                   "annex": {
                     "type": "boolean",
                     "description": "annexe : hors budget de pages du mémoire"
+                  },
+                  "omit": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "titres de niveau 2 des pièces à ne pas reprendre (contrôles internes)"
                   }
                 }
               }

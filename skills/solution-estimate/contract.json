@@ -481,6 +481,11 @@
                   "type": "number",
                   "minimum": 0
                 },
+                "infra": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Hébergement seul, par mois (sans maintenance ni exploitation)."
+                },
                 "monthly": {
                   "type": "number",
                   "minimum": 0,
@@ -1556,6 +1561,7 @@
                           "items": {
                             "enum": [
                               "build",
+                              "infra",
                               "monthly",
                               "tco"
                             ]
@@ -1769,6 +1775,7 @@
                         "items": {
                           "enum": [
                             "build",
+                            "infra",
                             "monthly",
                             "tco"
                           ]
@@ -3845,6 +3852,11 @@
                 "build": {
                   "type": "number",
                   "minimum": 0
+                },
+                "infra": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Hébergement seul, par mois (sans maintenance ni exploitation)."
                 },
                 "monthly": {
                   "type": "number",

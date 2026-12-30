@@ -122,10 +122,10 @@ def charges(spec: dict) -> dict[str, float]:
 
 def render(spec: dict, plan: dict, weeks: float, load: dict, found: list[dict]) -> str:
     c = spec["contract"]
-    facts = [("Préavis", f"{fr(c['notice_months'])} mois" if "notice_months" in c else "à préciser"),
-             ("Période de transition au contrat", f"{fr(c['transition_weeks'])} semaines" if "transition_weeks" in c else "à préciser"),
+    facts = [("Préavis", f"{fr(c['notice_months'])} mois" if "notice_months" in c else "non fixé par le contrat"),
+             ("Période de transition au contrat", f"{fr(c['transition_weeks'])} semaines" if "transition_weeks" in c else "non fixée par le contrat"),
              ("Durée calculée de la sortie", f"{fr(weeks)} semaines"),
-             ("Frais de sortie", c.get("exit_fees") or "aucun prévu"), ("Référence", c.get("clause") or "à préciser")]
+             ("Frais de sortie", c.get("exit_fees") or "aucun prévu"), ("Référence", c.get("clause") or "aucune clause citée")]
     out = [f"# Plan de réversibilité : {spec['title']}", ""] + ([spec["context"], ""] if spec.get("context") else [])
     out += ["| Cadre | Valeur |", "| --- | --- |"] + [f"| {k} | {cell(v)} |" for k, v in facts]
     if found:

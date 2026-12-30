@@ -9,7 +9,8 @@ Il écrit `chiffrage.json` (jamais par-dessus un fichier existant) :
 - un lot par composant à construire ou à intégrer, et les lots transverses
   (cadrage, recette, tests de sécurité, mise en production, formation) ;
 - pilotage, provision et run aux valeurs usuelles (listées dans `_draft`) ;
-- le budget tiré des exigences de coût ;
+- le budget tiré des exigences de coût (`infra` : hébergement seul par mois ;
+  `monthly` : hébergement et run par mois) ;
 - les lignes d'infrastructure de `cost_build.py --infra` (skill `cloud-cost`) ;
 - avec `--lots` (répétable, alias `--frontend`), les lots des experts à la
   place du lot global de chaque composant qu'ils couvrent : frontend

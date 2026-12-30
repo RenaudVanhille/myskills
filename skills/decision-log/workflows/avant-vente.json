@@ -1291,7 +1291,7 @@
           ]
         }
       ],
-      "instructions": "Le brouillon reprend les questions déjà préparées (donnees/questions.json, avec statuts et réponses), celles apparues depuis dans les exigences et le journal, les hypothèses et exclusions du chiffrage et du journal ; les notes internes en sont écartées (internal), en retirer ce qui resterait interne : le registre va à l'acheteur. Reformuler chaque question nouvelle pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision."
+      "instructions": "Le brouillon reprend les questions déjà préparées (donnees/questions.json, avec statuts et réponses), celles apparues depuis dans les exigences et le journal, les hypothèses et exclusions du chiffrage et du journal ; les notes internes en sont écartées (internal), en retirer ce qui resterait interne : le registre va à l'acheteur. Reformuler chaque question nouvelle pour le client, ajouter les prérequis et les questions sur les clauses à risque du dépouillement. Les questions partent avant la date limite des questions (rapport : deadline) ; après elle, une question sans réponse devient une hypothèse de l'offre. Un risque du registre des risques (donnees/risques.json) qui se traite par une question, une réserve ou une hypothèse y est repris, sans son montant ni la provision. Un engagement que l'acheteur n'a pas chiffré (délai de reprise, perte de données, délai d'intervention) est une hypothèse du registre ; deux hypothèses qui se contredisent se ramènent à une seule."
     },
     {
       "id": "note-offre",
@@ -1357,7 +1357,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative : la note d'une page qui ouvre l'offre et la soutenance. Écrire donnees/synthese-offre.json (--schema de readout.py) pour l'acheteur, audience commercial : summary (ce que vous proposez et pourquoi vous), value (la proposition de valeur dans ses mots, tirée du dépouillement et des exigences), differentiators (au plus quatre, chacun vérifiable dans un livrable validé), need, solution, benefits reliés aux exigences, delay (planning validé), les trois risques majeurs avec leur parade, decisions (ce que l'acheteur doit trancher, sinon la validation de l'offre) et next_steps. gains seulement si l'acheteur chiffre ses gains ou si une hypothèse est notée au journal, chacun avec sa source. Les montants viennent du chiffrage validé (donnees/*.totaux.json, repris par le script) : n'en écrivez aucun. readout.py met en page note-offre.md, ne l'écrivez pas."
+      "instructions": "Étape facultative : la note d'une page qui ouvre l'offre et la soutenance. Écrire donnees/synthese-offre.json (--schema de readout.py) pour l'acheteur, audience commercial : summary (ce que vous proposez et pourquoi vous), value (la proposition de valeur dans ses mots, tirée du dépouillement et des exigences), differentiators (au plus quatre, chacun vérifiable dans un livrable validé), need, solution, benefits reliés aux exigences, delay (planning validé), les trois risques majeurs avec leur parade, decisions (ce que l'acheteur doit trancher, sinon la validation de l'offre) et next_steps. gains seulement si l'acheteur chiffre ses gains ou si une hypothèse est notée au journal, chacun avec sa source. Les montants viennent du chiffrage validé (donnees/*.totaux.json, repris par le script) : n'en écrivez aucun. Ni provision pour risques, ni marge, ni jury blanc : la note va à l'acheteur. readout.py met en page note-offre.md, ne l'écrivez pas."
     },
     {
       "id": "memoire",
@@ -1428,7 +1428,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; progiciels.md, ia.md et leurs notes sont des analyses internes : en tirer les arguments, sans les joindre ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages."
+      "instructions": "Étape facultative, quand l'appel d'offres demande un mémoire technique. Écrire dans memoire/ une section par thème des critères (comprehension, solution, securite, methodologie, maintenance, equipe, environnement), pour l'acheteur, en reprenant les rapports des étapes validées sans relire les livrables ; progiciels.md, ia.md et leurs notes sont des analyses internes : en tirer les arguments, sans les joindre, et ne citer ni provision pour risques, ni marge ; le script range les sections dans l'ordre des critères, rappelle chaque critère et son poids, et contrôle la couverture et le budget de pages."
     },
     {
       "id": "jury",
