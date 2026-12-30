@@ -32,7 +32,7 @@ Usage :
   sortie existe dans DOSSIER (le dossier de travail de l'agent), le juge
   vérifie chaque affirmation de la grille et, s'il y a un attendu, la
   fidélité au texte attendu. Les contrôles `checks` du cas (fichier présent,
-  texte contenu ou motif, valeur ou nombre d'éléments d'un JSON) se vérifient
+  texte contenu ou motif, script qui sort en 0, valeur ou nombre d'éléments d'un JSON) se vérifient
   sans modèle ; `--backend checks` ne fait que ceux-là.
 
 La note d'un cas (`score`, de 0 à 1) est la part des contrôles et des
@@ -173,7 +173,8 @@ def run_checks(case: dict, folder: Path) -> list[dict]:
     """Contrôles sans modèle du cas : chacun {file, contains | matches | json + equals | min | each + in}.
 
     `each` + `in` : chaque élément de la liste `json` a son champ `each` parmi les valeurs `in`
-    (toutes les étapes d'un journal validées ou sautées, par exemple)."""
+    (toutes les étapes d'un journal validées ou sautées, par exemple). `script` + `args` : le script de
+    skills/ sort en 0 dans le dossier (cohérence d'une mission, par exemple)."""
     results = []
     for check in case.get("checks", []):
         path = folder / check["file"]
@@ -186,6 +187,10 @@ def run_checks(case: dict, folder: Path) -> list[dict]:
             if "matches" in check and not re.search(check["matches"], text, re.I | re.M):
                 missing.append(check["matches"])
             ok, detail = not missing, "; ".join(f"« {m} » absent" for m in missing)
+        elif "script" in check:
+            done = subprocess.run(["uv", "run", "--quiet", str(ROOT / "skills" / check["script"]), *check.get("args", [])],
+                                  cwd=folder, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            ok, detail = done.returncode == 0, f"{Path(check['script']).name} : code {done.returncode}"
         elif "json" in check:
             try:
                 value = lookup(json.loads(path.read_text(encoding="utf-8")), check["json"])
