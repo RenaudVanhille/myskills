@@ -184,7 +184,7 @@ def solution_ia(o: Out) -> dict:
             "trois volumes repris": use.get("calls_per_month") == {"low": 5000, "expected": 10000, "high": 30000},
             "seuil sur 120 questions": any(num(c.get("cases")) == 120 and num(c.get("target")) == 90 for c in checks),
             "question sans réponse ou détournement évalué": bool(re.search(
-                r"sans (r[ée]ponse|clause)|ne pas r[ée]pondre|hors (sujet|p[ée]rim)|refus|d[ée]tourn|injection|abst", json.dumps(checks, ensure_ascii=False), re.I)),
+                r"sans[- ](r[ée]ponse|clause)|ne pas r[ée]pondre|hors (sujet|p[ée]rim)|refus|d[ée]tourn|injection|abst", json.dumps(checks, ensure_ascii=False), re.I)),
             "approche simple retenue, sans agent": bool(chosen) and "agent" not in chosen,
             "dépassement du plafond signalé": o.says(r"300", r"plafond|budget")}
 
