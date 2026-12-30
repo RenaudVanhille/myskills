@@ -23,7 +23,7 @@ Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du S
 
 ### `sector_build.py`
 
-Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.
+Contrôle le fichier du secteur, compare les questions du métier au catalogue d'exigences par mots-clés (à poser, ou déjà abordé avec les exigences à relire), signale une exigence retirée, un texte en cours de modification et un référentiel ancien et écrit la fiche, le vocabulaire et la carte type des domaines.
 
 ```text
 uv run scripts/sector_build.py --list | SECTEUR [--requirements exigences.json] [--today AAAA-MM-JJ] [--out-dir DOSSIER] [--name NOM] | --file FICHIER.json [...] | --schema
@@ -54,7 +54,7 @@ Codes de sortie : 0 fiche écrite, ou liste donnée ; référentiel ancien en av
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **sector-reference** : Référentiel de secteur : transport de voyageurs comparé au catalogue (exigence retirée ignorée), fiche, vocabulaire et carte des domaines ; secteur ajouté par fichier, référentiel ancien signalé ; secteur inconnu, texte cité inconnu, motif illisible et fichier invalide refusés sans fichier.
+- **sector-reference** : Référentiel de secteur : transport de voyageurs comparé au catalogue (exigence retirée non comptée mais signalée, texte en cours de modification signalé), fiche, vocabulaire et carte des domaines ; secteur ajouté par fichier, référentiel ancien signalé ; secteur inconnu, texte cité inconnu, motif illisible et fichier invalide refusés sans fichier.
 
 ## Fichiers
 

@@ -350,7 +350,8 @@
    "id": "voyageurs-ferroviaires",
    "title": "Règlement (UE) 2021/782 : droits et obligations des voyageurs ferroviaires",
    "about": "information, billets directs, retards et indemnisation, assistance des personnes handicapées, vélos",
-   "dates": "applicable depuis le 7 juin 2023 ; modification en fin d'adoption à la date de cette fiche",
+   "dates": "applicable depuis le 7 juin 2023",
+   "change": "modification en fin d'adoption à la date de cette fiche",
    "url": "https://eur-lex.europa.eu/eli/reg/2021/782/oj",
    "when": "service ferroviaire"
   },
