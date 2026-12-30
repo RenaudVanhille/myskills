@@ -22,7 +22,7 @@ Conformité réglementaire européenne d'une solution : DORA (secteur financier)
 
 ### `reg_check.py`
 
-Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema).
+Contrôle la conformité d'une solution aux référentiels demandés (DORA, NIS2, Data Act, Cyber Resilience Act, accessibilité, PCI DSS) : avec --draft, écrit la grille des obligations des référentiels demandés avec en indice les exigences dont le texte touche chaque obligation ; contrôle chaque obligation évaluée une fois, raison de tout statut autre que couvert, preuve d'une obligation couverte ou partielle (exigence, menace ou fichier du dossier, vérifiés ; exigences seules signalées), action, propriétaire et échéance d'un écart ; calcule la couverture par référentiel ; écrit la matrice et le plan d'actions, et le CSV relu. Rapport JSON (0 succès, 1 erreur ; grille validée, `--schema` affiche son JSON Schema).
 
 ```text
 uv run scripts/reg_check.py reglementaire.json [--out-dir DOSSIER] [--requirements exigences.json] [--threats T.json] | reglementaire.json --draft [--frameworks dora,nis2] [--title TITRE] [--requirements exigences.json] | --schema
@@ -51,7 +51,7 @@ Codes de sortie : 0 matrice écrite, ou grille écrite avec --draft ; 1 grille i
 
 Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui suit marche.
 
-- **regulatory-compliance** : DORA et NIS2 : grille des 32 obligations écrite par --draft avec les exigences en indice, jamais réécrite, autres référentiels européens (Data Act, CRA, accessibilité, PCI DSS), référentiel inconnu refusé ; grille remplie : couverture par référentiel (partiel = 0,5), preuves vérifiées (exigence, menace, fichier), plan d'actions ; grille invalide refusée d'un coup ; grille incohérente (preuve manquante, doublon, référentiel non demandé, écart sans action, exigence inconnue, obligations non évaluées) refusée sans fichier.
+- **regulatory-compliance** : DORA et NIS2 : grille des 32 obligations écrite par --draft avec les exigences en indice, jamais réécrite, autres référentiels européens (Data Act, CRA, accessibilité, PCI DSS), référentiel inconnu refusé ; grille remplie : couverture par référentiel (partiel = 0,5), preuves vérifiées (exigence, menace, fichier), plan d'actions, statuts appuyés par des exigences seules signalés (une menace ou un fichier suffit) ; grille invalide refusée d'un coup ; grille incohérente (preuve manquante, doublon, référentiel non demandé, écart sans action, exigence inconnue, obligations non évaluées) refusée sans fichier.
 
 ## Fichiers
 
