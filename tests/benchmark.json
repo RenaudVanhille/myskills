@@ -1,5 +1,5 @@
 {
-  "_doc": "Banc d'essai des modèles par niveau (tests/benchmark.py). levels : les cas de tests/agent-cases.json joués à ce niveau de travail et les modèles comparés, du moins cher au plus cher. models : identifiant complet et prix en dollars par million de jetons (entrée, sortie), relevés le 2026-12-27 sur la grille d'Anthropic ; ils ne servent qu'à estimer le coût avant de lancer. Sans Opus 5.6 ni Fable, qui demandent la conservation des données. Les cas n'ont que des documents fictifs.",
+  "_doc": "Banc d'essai des modèles par niveau (tests/benchmark.py). levels : les cas de tests/agent-cases.json joués à ce niveau de travail et les modèles comparés, du moins cher au plus cher. writing : juge, cas et critères de la rédaction (tests/bench_writing.py). models : identifiant complet et prix en dollars par million de jetons (entrée, sortie), relevés le 2026-12-27 sur la grille d'Anthropic ; ils ne servent qu'à estimer le coût avant de lancer. Sans Opus 5.6 ni Fable, qui demandent la conservation des données. Les cas n'ont que des documents fictifs.",
   "models": {
     "haiku": {"id": "claude-haiku-5-5", "price": [0.10, 0.50]},
     "sonnet": {"id": "claude-sonnet-5-5", "price": [2, 10]},
@@ -17,6 +17,18 @@
     "complexe": {
       "models": ["haiku", "sonnet", "opus"],
       "cases": ["jury-blanc", "reglementaire", "chiffrage-scenarios", "etape-complexe", "reference-revue-dossier", "reference-ao-chiffrage"]
+    }
+  },
+  "writing": {
+    "judge": "opus",
+    "cases": ["matrice-droits", "reprise-donnees", "solution-ia", "progiciel", "obsolescence-composants", "referentiel-secteur",
+      "jury-blanc", "reglementaire", "chiffrage-scenarios", "etape-complexe", "reference-revue-dossier", "reference-ao-chiffrage"],
+    "criteria": {
+      "essentiel": "la conclusion et ce qu'on attend du lecteur viennent d'abord, et se trouvent sans tout lire",
+      "precision": "phrases concrètes : qui, quoi, combien, quand ; pas de généralité ni de formule creuse",
+      "clarte": "phrases simples, termes expliqués, sigles et numéros accompagnés de ce qu'ils désignent",
+      "langue": "français correct et naturel, sans anglicisme, télégramme ni tournure de machine",
+      "concision": "rien de répété ni d'inutile ; chaque ligne apporte quelque chose"
     }
   }
 }

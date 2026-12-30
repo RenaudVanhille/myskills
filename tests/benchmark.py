@@ -252,6 +252,8 @@ def verdict(table: dict[str, dict]) -> str:
 
 
 def report(conf: dict, wanted: list, rows: list[dict], commit: str | None) -> int:
+    last = {r["case"]: r["commit"] for r in rows}  # sans --commit : chaque cas à sa dernière version, pas de mélange avant et après une correction
+    rows = [r for r in rows if commit or r["commit"] == last[r["case"]]]
     rows = [r for r in rows if (r["level"], r["case"], r["model"]) in set(wanted) and (commit is None or r["commit"] == commit)]
     if not rows:
         print("aucun essai dans tests/benchmark.csv : uv run tests/benchmark.py, puis run --max-usd MONTANT")
@@ -302,7 +304,7 @@ def main() -> int:
     parser.add_argument("--max-usd", type=float, help="run : montant à ne pas dépasser")
     parser.add_argument("--keep", metavar="DOSSIER", help="run : garder les livrables dans ce dossier ; rescore : où ils sont")
     parser.add_argument("--again", action="store_true", help="rejouer aussi ce qui l'a déjà été sur ce commit")
-    parser.add_argument("--commit", help="commit des essais : à compléter (run), ou seuls lus par report (défaut : HEAD ; report : tous)")
+    parser.add_argument("--commit", help="commit des essais : à compléter (run), ou seuls lus par report (défaut : HEAD ; report : les derniers de chaque cas)")
     args = parser.parse_args()
     conf, rows = config(), read()
     wanted = select(conf, args)
