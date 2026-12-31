@@ -897,7 +897,8 @@ def main() -> int:
         if args.command in ("status", "check", "upgrade"):
             warnings += [f"{p.name} : workflow ouvert mais absent de mission.json, donc hors du point de la mission : "
                          f"mission.py workflow --add <workflow> --folder {p.name}" for p in unlisted(root, mission)]
-        current = next((f for f in flows if f["current"]
+        # Le workflow où une étape est en cours ou en revue passe avant celui qui attend seulement sa prochaine étape.
+        current = next((f for f in sorted(flows, key=lambda f: not {"en-cours", "en-revue"} & set(f["stages"])) if f["current"]
                         and (args.command != "workflow" or f["folder"] == report["started"][0]["folder"])), None)
         open_ = [f for f in findings if not f["accepted"]]
         if open_ and args.command != "workflow":
