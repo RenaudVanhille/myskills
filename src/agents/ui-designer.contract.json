@@ -1,8 +1,14 @@
 {
   "agent": "ui-designer",
   "level": "moyen",
+  "alone": [
+    "accessibility-audit",
+    "design-system",
+    "mockup-to-html"
+  ],
   "receives": [
     "Des maquettes d'écrans en image (PNG, JPEG, WebP), ou le document qui les contient (appel d'offres, cahier des charges)",
+    "Des pages HTML existantes à auditer (RGAA) : fichiers locaux, avec leurs CSS et images",
     "Facultatif : le design system existant du client (tokens W3C, variables CSS, thème MUI ou Ant Design), qui prime sur les maquettes, ou sa charte graphique ; le niveau d'accessibilité visé (AA par défaut, AAA) ; les utilisateurs cibles et leurs parcours clés",
     "Le dossier de sortie et ce que l'utilisateur attend : pages HTML ou dans une bibliothèque (Bootstrap, MUI, Ant Design), design system, découpage en composants, chiffrage frontend"
   ],
@@ -12,7 +18,8 @@
     "<écran>.json, .html, .css et assets/ : une page HTML par maquette, rendue et comparée à la maquette (<écran>.compare.png)",
     "<écran>.ux.md : revue UX et accessibilité (contrôles WCAG sur le rendu, constats par heuristique de Nielsen et parcours, triés par gravité), tirée de revue.json",
     "Sur demande : la page en Bootstrap (rendue et comparée) ou en React MUI / Ant Design (<Nom>Page.tsx, theme.ts, App.tsx)",
-    "Sur demande : decoupage.md, .json, .csv (composants, motifs répétés, écrans, lots à trois points) et decoupage.lots.json pour le chiffrage"
+    "Sur demande : decoupage.md, .json, .csv (composants, motifs répétés, écrans, lots à trois points) et decoupage.lots.json pour le chiffrage",
+    "Sur demande : audit RGAA de pages existantes (audit-rgaa.md et .csv, declaration-accessibilite.md)"
   ],
   "never": [
     "Écrire du HTML, du CSS ou une palette à la main : les scripts les écrivent depuis les descriptions JSON",

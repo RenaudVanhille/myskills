@@ -38,7 +38,9 @@ par les mots qu'ils partagent avec la demande. Le score n'est qu'un indice :
 choisissez en lisant les descriptions, sans ouvrir `catalog.json`. Un
 workflow (`kind: workflow`) se lance par son agent (`architecture-workflow`)
 en donnant son nom dans `constraints` du message de passage
-(`"workflow : <nom>"`). `--kind skills` liste aussi les skills.
+(`"workflow : <nom>"`) ; sa `nature` est celle de la mission à ouvrir. `skills`
+donne à part les skills les plus proches : pour une demande qui tient en un
+livrable, lancez l'`agent` du skill avec `"skill : <nom>"` dans `constraints`.
 
 ## Contrat
 
@@ -48,7 +50,7 @@ Résumé de [`contract.json`](contract.json), qui fait foi (champs des rapports 
 - **Entrées** : Dossier de travail, ou dossier d'un workflow (workflow.json) ; Un message de passage (shared/schemas/handoff.schema.json) ou un rapport final d'agent (shared/schemas/agent-report.schema.json), en JSON ; Pour le routage : la demande de l'utilisateur et les fichiers fournis (route.py).
 - **Sorties** : Aucun fichier ; dans un dossier de workflow, une entrée « passage » ou « rapport » au journal (workflow.json, journal.md).
 - **`check_message.py`** : Valide un message de passage ou un rapport final d'agent contre son schéma, vérifie que chaque fichier cité existe et, dans un dossier de workflow, le note au journal (skill decision-log). Rapport JSON (0 succès, 1 erreur).
-- **`route.py`** : Donne la liste compacte des agents et workflows (et, sur demande, des skills) depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis ; le score est un indice, le choix revient à l'agent orientation ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant. Rapport JSON (0 succès, 1 erreur).
+- **`route.py`** : Donne la liste compacte des agents et workflows depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis, avec à part les skills les plus proches et l'agent qui mène chacun seul ; le score est un indice, le choix revient à l'agent orientation ; chaque workflow porte la nature de mission qui l'ouvre ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant. Rapport JSON (0 succès, 1 erreur).
 - **Lancement** : `uv run "<dossier du skill>/scripts/<script>" ...`, chemin complet écrit dans chaque commande, avec des `/` (une variable ou une fonction shell d'un appel précédent y est vide) ; rapport JSON lu tel quel, sans tube ; fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans le dossier temporaire du système ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.
 - **Dépend de** `decision-log` (`journal.py`, facultatif : sans lui, avertissement) : noter le message au journal d'un workflow.
 - **Dépend de** `mission-workspace` (`lib/workspace.py`, obligatoire) : espace de travail de la mission (mission.json, vault et dossiers par défaut).

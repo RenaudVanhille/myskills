@@ -157,6 +157,9 @@ et des exemples : [`docs/contribuer/regles.md`](docs/contribuer/regles.md).
   dans le dossier temporaire du système (hors du dossier, chaque écriture
   demande une approbation) ; `journal.py submit` le vide. Un
   script garde `tempfile` pour ce qu'il crée et supprime lui-même.
+- Une demande qui tient en un skill se lance sans workflow : l'agent qui le
+  mène seul le cite dans `alone` de son contrat, un seul agent par skill,
+  qui le porte **(vérifiée)**.
 - Import et export dans des agents séparés : `document-extractor` importe,
   `document-publisher` exporte **(vérifiée)**. Un moteur de workflow peut
   lancer une conversion par script ; la vision ou la relecture d'un import

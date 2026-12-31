@@ -1,6 +1,14 @@
 {
   "agent": "architecture-reviewer",
   "level": "complexe",
+  "alone": [
+    "architecture-review",
+    "data-protection",
+    "ecodesign-review",
+    "regulatory-compliance",
+    "threat-model",
+    "well-architected-review"
+  ],
   "receives": [
     "Pour une revue d'architecture logicielle ou solution : l'option d'architecture-options (options.json et son id) ou les composants et flux, le catalogue d'exigences, les décisions (ADR) et, s'il existe, le dossier du code",
     "La description JSON d'une architecture cloud (celle de cloud_build.py) : schéma existant, option d'architecture-options (schemas/option-<id>.cloud.json) ou description tirée du code (iac_import.py)",

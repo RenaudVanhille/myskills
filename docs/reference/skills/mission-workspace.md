@@ -33,7 +33,7 @@ uv run scripts/mission.py init DOSSIER --nature NATURE --name NOM [--client C] [
 
 | Option | Effet |
 | --- | --- |
-| `init DOSSIER` | ouvre la mission : mission.json, documents/, vault/, code/ (revue, retro-documentation) ou infra/ (cloud-existant), workflow de la nature démarré ; en dernier, dépôt git local de la mission (.gitignore, premier commit), jamais poussé |
+| `init DOSSIER` | ouvre la mission : mission.json, documents/, vault/, code/ (revue, retro-documentation) ou infra/ (cloud-existant), workflow de la nature démarré, réglage VS Code des sous-agents (.vscode/settings.json, réglages existants gardés) ; en dernier, dépôt git local de la mission (.gitignore, premier commit), jamais poussé |
 | `--nature` | nature de la mission, qui choisit le workflow démarré : avant-vente, revue (workflow revue-dossier) ou le nom d'un workflow autonome (cadrage, architecture, urbanisation, migration-cloud, conformite, maquettes, documentation, retro-documentation, cloud-existant) |
 | `--name` | init : nom court de la mission ; repo : nom du dépôt ; photo : nom parlant de la photo d'étape |
 | `--client` | client |
@@ -93,8 +93,8 @@ Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui su
 
 - **referentiel-client** : Référentiel du client entre missions : push à blanc puis appliqué (note tenue à la main jamais écrasée, conflit signalé), pull dans le vault de la mission conforme à l'ontologie, types non partageables et référentiel absent refusés ; référentiel déclaré à l'ouverture d'une mission (--referentiel) copié d'office, reste à verser compté par status.
 - **mission** : Mission d'avant-vente : dossier, vault et workflow avant-vente ouverts d'un coup ; mission dans une mission refusée ; description invalide ou chemin hors de la mission refusés ; vault de la mission pris par défaut par stride.py, autre vault refusé ; contrôles de cohérence (composant non chiffré, exigence sans scénario, écart accepté, livrable validé modifié) ; note Mission conforme à l'ontologie.
+- **mission-vscode** : Réglage VS Code qui laisse un sous-agent en lancer un autre : écrit à l'ouverture d'une mission, par upgrade et par une installation Copilot dans un projet ; commentaires et réglages gardés, false de l'utilisateur respecté, fichier illisible signalé et laissé tel quel.
 - **mission-natures** : Une nature par workflow autonome (catalogue du hub) : cadrage ouvert avec son workflow, sans dossier de code, note Mission conforme à l'ontologie ; rétro-documentation avec code/ et rappel de déclarer les dépôts ; infrastructure existante avec infra/.
-- **mission-revue** : Mission de revue : code/ créé, dépôts déclarés (un par service), dépôt absent puis présent, commit non figé hors git ; la revue d'architecture reprend les dépôts de la mission (code vide) et lance graphify sur chacun.
 
 ## Fichiers
 

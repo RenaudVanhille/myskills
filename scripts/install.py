@@ -373,6 +373,17 @@ def claude_plugin_installed() -> bool:
         return False
 
 
+def allow_nested_agents(root: Path, global_: bool, report: dict) -> None:
+    """VS Code : le workflow lancé par orientation doit pouvoir confier ses étapes complexes. Écrit dans le projet ;
+    les réglages personnels de l'utilisateur (installation globale) ne sont jamais touchés, chaque mission a le sien."""
+    sys.path.insert(0, str(REPO / "skills" / "mission-workspace" / "scripts" / "lib"))
+    import vscode_settings
+
+    if global_ or vscode_settings.enable(root) == "illisible":
+        report["next_steps"].append(f'VS Code : le réglage "{vscode_settings.SETTING}": true est écrit dans chaque mission '
+                                    "(.vscode/settings.json) ; pour travailler ailleurs, ajoutez-le à vos réglages")
+
+
 def apply(args, source: dict, report: dict) -> None:
     """Installe depuis REPO pour la portée et les outils demandés, puis écrit l'état."""
     import agents_lib
@@ -444,6 +455,7 @@ def apply(args, source: dict, report: dict) -> None:
     if "copilot" in tools:
         report["next_steps"].append("si le plugin myskills est installé dans Copilot, retirez-le "
                                     "(copilot plugin uninstall myskills@myskills) pour éviter les doublons")
+        allow_nested_agents(root, global_, report)
 
 
 # ---------------------------------------------------------------- commandes

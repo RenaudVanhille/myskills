@@ -1,6 +1,17 @@
 {
   "agent": "schema-designer",
   "level": "moyen",
+  "alone": [
+    "c4-architecture",
+    "cloud-architecture",
+    "diagram-brief",
+    "diagram-export",
+    "drawio-diagram",
+    "excalidraw-diagram",
+    "mermaid-diagram",
+    "process-diagram",
+    "urbanization-map"
+  ],
   "receives": [
     "Un contexte : description, code, ADR, Markdown ou image d'un schéma existant",
     "Si possible le public, la destination et le dossier de sortie"

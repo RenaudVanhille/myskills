@@ -266,6 +266,8 @@ def main() -> int:
             (ROOT / path).parent.mkdir(parents=True, exist_ok=True)
             (ROOT / path).write_text(text, encoding="utf-8")
     report["next"] = [f"écrire la logique de skills/{name}/scripts/{script} et son schéma dans contract.json",
+                      f"citer {name} dans skills et alone de l'agent qui le mène (src/agents/), pour que orientation "
+                      "puisse le lancer",
                       "uv run scripts/build.py",
                       f"uv run tests/run.py --only {name},regles,contrats"]
     verb = "à écrire (--dry-run)" if args.dry_run else "écrits"

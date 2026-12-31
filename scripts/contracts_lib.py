@@ -414,6 +414,7 @@ def build_routes(agents_meta: dict[str, dict]) -> str:
     def short(text: str) -> str:
         text = text.strip('"')
         return text.split(". ")[0].rstrip(".") + "."
+    alone = {skill: name for name, contract in agent_contracts().items() for skill in contract.get("alone", [])}
     workflows = []
     for path in sorted((REPO / "skills" / "decision-log" / "workflows").glob("*.json")):
         definition = load(path)
@@ -436,7 +437,9 @@ def build_routes(agents_meta: dict[str, dict]) -> str:
                    for name, contract in agent_contracts().items()
                    if name != "orientation" and contract.get("access") != "web"],
         "workflows": workflows,
-        "skills": [{"name": name, "level": contract["level"], "description": short(skill_description(name)),
+        # agent : celui qui mène ce skill seul (champ alone de son contrat) ; null pour l'outillage des agents.
+        "skills": [{"name": name, "level": contract["level"], "agent": alone.get(name),
+                    "description": short(skill_description(name)),
                     "inputs": contract["inputs"], "match": skill_description(name)}
                    for name, contract in skill_contracts().items()],
     }

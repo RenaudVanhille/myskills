@@ -47,6 +47,20 @@ et chiffrage après les schémas, par exemple) et les analyses d'une même
 revue (menaces, Well-Architected, ATAM, AIPD) se mènent en parallèle, chacune
 dans un sous-agent du niveau de son travail, avec un contexte court.
 
+**VS Code : un réglage écrit pour vous.** Avec les agents locaux de VS Code, un
+sous-agent n'en lance pas d'autre [par défaut](https://code.visualstudio.com/docs/copilot/reference/copilot-settings).
+Lancé par `orientation`, `architecture-workflow` ne pourrait donc pas confier
+ses étapes complexes à `stage-expert` : il les ferait au modèle standard.
+L'ouverture d'une mission, sa mise à niveau et une installation dans un
+projet (`--project`) écrivent donc ce réglage dans `.vscode/settings.json`, en
+gardant les vôtres ; un `false` déjà posé est respecté. Ouvrez dans VS Code le
+dossier de la mission lui-même. Une installation globale ne touche pas à vos
+réglages personnels : pour travailler hors mission, ajoutez-y
+
+```json
+{"chat.subagents.allowInvocationsFromSubagents": true}
+```
+
 ## Outils autorisés aux agents
 
 Chaque agent n'a que le strict nécessaire : lecture et écriture de fichiers,

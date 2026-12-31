@@ -39,7 +39,7 @@ Codes de sortie : 0 message conforme, fichiers présents (et tracé au journal s
 
 ### `route.py`
 
-Donne la liste compacte des agents et workflows (et, sur demande, des skills) depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis ; le score est un indice, le choix revient à l'agent orientation ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant.
+Donne la liste compacte des agents et workflows depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis, avec à part les skills les plus proches et l'agent qui mène chacun seul ; le score est un indice, le choix revient à l'agent orientation ; chaque workflow porte la nature de mission qui l'ouvre ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant.
 
 ```text
 uv run scripts/route.py --query "TEXTE" [--files F1 F2...] [--kind agents|workflows|skills|all] [--top N] | --list [--kind ...]
@@ -49,7 +49,7 @@ uv run scripts/route.py --query "TEXTE" [--files F1 F2...] [--kind agents|workfl
 | --- | --- |
 | `--query` | la demande de l'utilisateur, telle quelle |
 | `--files` | fichiers fournis avec la demande (leurs extensions orientent le classement) |
-| `--kind` | candidats : agents et workflows par défaut ; skills, ou all |
+| `--kind` | candidats : agents et workflows par défaut, avec les skills les plus proches à part ; skills, ou all |
 | `--top` | nombre de candidats rendus (défaut : tous) |
 | `--list` | tous les candidats, sans classement |
 
@@ -68,6 +68,7 @@ Chaque cas de `tests/cases.json` est joué par `uv run tests/run.py` : ce qui su
 
 - **routage** : Catalogue de routage généré par build.py : candidats classés pour une demande (schéma, code d'infrastructure), liste complète, demande absente refusée.
 - **passage-agents** : Message de passage et rapport final validés hors workflow, puis notés au journal dans un dossier de workflow ; champ faux refusé avec les valeurs permises.
+- **routage-skills** : Demandes qui tiennent en un livrable : le bon skill en tête de skills, avec l'agent qui le mène seul ; nature de mission donnée avec chaque workflow. Toute demande mal routée vers un skill s'ajoute ici.
 - **routage-reference** : Jeu de demandes de référence : chaque demande courante (une à trois par agent et par workflow) place le bon candidat en tête du classement par mots ; deux réponses admises quand l'agent seul et le workflow conviennent tous deux, ou à égalité. Toute demande mal routée s'ajoute ici.
 
 ## Fichiers

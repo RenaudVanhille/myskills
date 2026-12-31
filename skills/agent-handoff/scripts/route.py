@@ -10,7 +10,12 @@ lignes au lieu de catalog.json. Avec --query, les candidats sont classés
 par les mots qu'ils partagent avec la demande (accents et mots vides
 ignorés, racines de 5 lettres, mots rares pesant plus) et par les
 extensions des fichiers fournis. Le score n'est qu'un indice : l'agent
-orientation choisit en lisant les descriptions.
+orientation choisit en lisant les descriptions. Un workflow porte la nature
+de mission qui l'ouvre (null : il reprend une mission existante).
+
+Sans --kind, les skills les plus proches sont rendus à part (skills), avec
+l'agent qui mène chacun seul : une demande qui tient en un livrable (contrat
+d'API, audit RGAA...) n'a pas besoin d'un workflow.
 
 Dans une mission (mission.json, skill mission-workspace, trouvé au-dessus
 des fichiers fournis ou du dossier courant), le rapport donne sa nature, ses
@@ -36,6 +41,8 @@ workspace = require_module("mission-workspace", "lib/workspace.py")
 ROUTES = Path(__file__).resolve().parent / "lib" / "routes.json"
 # Bonus d'un workflow de la mission (mission.json au-dessus des fichiers ou du dossier courant).
 MISSION_BONUS = 2.0
+# Skills rendus à côté des agents et des workflows : assez pour choisir, sans recopier tout le catalogue.
+SKILLS_SHOWN = 5
 STOP = set("""a au aux avec ce ces cette d dans de des du elle en et est il je la le les leur lui ma mais me
 mes mon ne nos notre nous on ou par pas pour qu que qui sa se ses son sur ta te tes ton tu un une vos votre
 vous l j m n s t y fais faire faut peux veux voudrais besoin aide aider moi ici sont avoir etre tout tous plus
@@ -76,6 +83,34 @@ def entry_text(kind: str, entry: dict) -> str:
     return " ".join(parts)
 
 
+def rank(entries: list[tuple], wanted: set[str]) -> list[dict]:
+    """Candidats (sorte, entrée, vocabulaire) notés par les mots partagés avec la demande."""
+    # Poids d'un mot : rare parmi les candidats, il départage ; présent partout (architecture), il ne compte guère.
+    frequency = {}
+    for _, _, vocabulary in entries:
+        for word in vocabulary:
+            frequency[word] = frequency.get(word, 0) + 1
+    scored = []
+    for kind, entry, vocabulary in entries:
+        # Un mot court de la demande (doc, appli) vaut pour les mots qui le prolongent (documents, application).
+        common = sorted(w for w in wanted if w in vocabulary or len(w) >= 3 and any(v.startswith(w) for v in vocabulary))
+        # Un mot du nom même du candidat (schema-designer pour « schéma ») pèse un point de plus.
+        named = words(entry["name"].replace("-", " "))
+        scored.append({**describe(kind, entry), "matched": common, "score": round(sum(
+            math.log((len(entries) + 1) / frequency.get(w, 1)) + (w in named) for w in common), 2)})
+    return scored
+
+
+def describe(kind: str, entry: dict) -> dict:
+    item = {"kind": kind[:-1], "name": entry["name"], "level": entry.get("level"), "description": entry["description"]}
+    if kind == "workflows":
+        nature = next((n for n, w in workspace.WORKFLOWS.items() if w == entry["name"]), None)
+        item.update(agent=entry["agent"], stages=entry["stages"], nature=nature)
+    elif kind == "skills":
+        item["agent"] = entry["agent"]
+    return item
+
+
 def outdated(root: Path, warnings: list[str]) -> bool | None:
     """Mission ouverte avec une version antérieure de myskills ? mission.py upgrade à blanc (rien n'est écrit) ;
     None si la mise à niveau n'a pas pu être évaluée."""
@@ -94,14 +129,15 @@ def main() -> int:
     parser.add_argument("--query", help="la demande de l'utilisateur, telle quelle")
     parser.add_argument("--files", nargs="*", default=[], help="fichiers fournis avec la demande")
     parser.add_argument("--kind", choices=KINDS + ("all",), default=None,
-                        help="candidats à classer (défaut : agents et workflows ; all : avec les skills)")
+                        help="candidats à classer (défaut : agents et workflows, et les skills les plus proches à part ; "
+                             "all : tous ensemble)")
     parser.add_argument("--top", type=int, default=0,
                         help="nombre de candidats rendus (défaut : tous, classés ; le score n'est qu'un indice)")
     parser.add_argument("--list", action="store_true", help="tous les candidats, sans classement")
     args = parser.parse_args()
     errors: list[str] = []
     warnings: list[str] = []
-    report = {"query": args.query, "candidates": [], "mission": None, "errors": errors,
+    report = {"query": args.query, "candidates": [], "skills": [], "mission": None, "errors": errors,
               "warnings": warnings}
     root = workspace.find(*args.files, Path.cwd())
     if root is not None:
@@ -125,29 +161,20 @@ def main() -> int:
     wanted = words(args.query or "")
     for name in args.files:
         wanted |= words(EXTENSIONS.get(Path(name).suffix.lower(), ""))
-    entries = [(kind, entry, words(entry_text(kind, entry))) for kind in kinds for entry in routes[kind]]
-    # Poids d'un mot : rare parmi les candidats, il départage ; présent partout (architecture), il ne compte guère.
-    frequency = {}
-    for _, _, vocabulary in entries:
-        for word in vocabulary:
-            frequency[word] = frequency.get(word, 0) + 1
-    scored = []
-    for kind, entry, vocabulary in entries:
-        # Un mot court de la demande (doc, appli) vaut pour les mots qui le prolongent (documents, application).
-        common = sorted(w for w in wanted if w in vocabulary or len(w) >= 3 and any(v.startswith(w) for v in vocabulary))
-        item = {"kind": kind[:-1], "name": entry["name"], "level": entry.get("level"),
-                "description": entry["description"]}
-        if kind == "workflows":
-            item.update(agent=entry["agent"], stages=entry["stages"])
-        if not args.list:
-            # Un mot du nom même du candidat (schema-designer pour « schéma ») pèse un point de plus.
-            named = words(entry["name"].replace("-", " "))
-            item["score"] = round(sum(math.log((len(entries) + 1) / frequency.get(w, 1)) + (w in named)
-                                      for w in common), 2)
-            if kind == "workflows" and report["mission"] and entry["name"] in report["mission"]["workflows"]:
+
+    def entries(*names: str) -> list[tuple]:
+        return [(kind, entry, words(entry_text(kind, entry))) for kind in names for entry in routes[kind]]
+
+    if args.list:
+        scored = [describe(kind, entry) for kind, entry, _ in entries(*kinds)]
+    else:
+        scored = rank(entries(*kinds), wanted)
+        for item in scored:
+            if item["kind"] == "workflow" and report["mission"] and item["name"] in report["mission"]["workflows"]:
                 item["score"] = round(item["score"] + MISSION_BONUS, 2)
-            item["matched"] = common
-        scored.append(item)
+        if args.kind is None:
+            close = sorted(rank(entries("skills"), wanted), key=lambda c: (-c["score"], c["name"]))
+            report["skills"] = [c for c in close if c["score"] > 0 and c["agent"]][:SKILLS_SHOWN]
     if args.list:
         report["candidates"] = scored
     else:

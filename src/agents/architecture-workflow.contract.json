@@ -1,10 +1,27 @@
 {
   "agent": "architecture-workflow",
   "level": "moyen",
+  "alone": [
+    "access-matrix",
+    "api-contract",
+    "architecture-deck",
+    "architecture-dossier",
+    "capacity-sizing",
+    "component-lifecycle",
+    "meeting-notes",
+    "operations-dossier",
+    "requirements-catalog",
+    "risk-register",
+    "sector-reference",
+    "spec-pack",
+    "test-plan",
+    "transition-roadmap"
+  ],
   "receives": [
     "Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts",
     "Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...)",
-    "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour"
+    "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour",
+    "Ou un skill seul, hors workflow (skill : <nom> dans constraints)"
   ],
   "produces": [
     "Les livrables de chaque étape de la définition, contrôlés par ses checks (par défaut : sources/*.md, catalogue d'exigences, 2 ou 3 options et la décision, schémas, puis au choix revue, chiffrage et dossier d'architecture technique)",

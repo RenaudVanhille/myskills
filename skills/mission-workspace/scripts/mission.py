@@ -22,7 +22,9 @@ qu'on le leur donne.
     uv run scripts/mission.py photo [DOSSIER] --name NOM
     uv run scripts/mission.py --schema
 
-- init crée mission.json, documents/, le vault (et code/ pour une revue),
+- init crée mission.json, documents/, le vault (et code/ pour une revue), le
+  réglage VS Code qui laisse un sous-agent en lancer un autre
+  (.vscode/settings.json, réglages existants gardés ; upgrade l'ajoute aussi),
   puis lance le workflow de la nature (journal.py init du skill decision-log,
   vault compris) ; refusé dans une mission existante (pas de mission dans une
   mission). Avec un référentiel du client (`--referentiel`, ou
@@ -94,6 +96,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import vscode_settings  # noqa: E402
 import workspace  # noqa: E402
 from text_tools import data_file  # noqa: E402
 from skill_paths import require_module, run_script  # noqa: E402
@@ -219,7 +222,16 @@ def init(args, errors: list[str], warnings: list[str]) -> dict:
                                                            "--title", mission["name"], "--vault", vault])
         errors += [f"workflow {flow['definition']} : {e}" for e in report.get("errors", [])]
         started.append({"definition": flow["definition"], "folder": flow["folder"], "current": report.get("current")})
+    editor(vscode_settings.enable(root), warnings)
     return {"created": created, "started": started}
+
+
+def editor(state: str, warnings: list[str]) -> str:
+    """Réglage VS Code de la mission : le workflow lancé par orientation peut confier ses étapes complexes."""
+    if state == "illisible":
+        warnings.append(f"{vscode_settings.FILE.as_posix()} illisible, laissé tel quel : dans VS Code, ajoutez "
+                        f'"{vscode_settings.SETTING}": true')
+    return state
 
 
 def unlisted(root: Path, mission: dict) -> list[Path]:
@@ -589,6 +601,8 @@ def summary(done: dict) -> str:
             where = "" if row["folder"] == "." else f" ({row['folder']})"
             name = f" {definition['name']}" if definition.get("name") else ""
             parts.append(f"workflow{name}{where} : {', '.join(found)}")
+    if done["vscode"] in ("absent", "ecrit"):
+        parts.append("réglage VS Code des sous-agents " + ("ajouté" if done["vscode"] == "ecrit" else "à ajouter"))
     if done["git"] != "present":
         parts.append("dépôt git de la mission " + ("créé" if done["git"] == "cree" else "à créer"
                                                     if not done["applied"] else "absent"))
@@ -646,7 +660,7 @@ def upgrade(args, root: Path, mission: dict, errors: list[str], warnings: list[s
             if templates:
                 vault_ontology.write_templates(onto, vault, folder)
     return {"applied": bool(args.apply and not errors), "workflows": rows, "style": style, "templates": templates,
-            "types": renamed,
+            "types": renamed, "vscode": editor(vscode_settings.enable(root, write=args.apply and not errors), warnings),
             "git": git, "before": before, "tidy": {"moved": moved, "history": history}}
 
 
@@ -771,7 +785,7 @@ def photo(root: Path, mission: dict, name: str, errors: list[str]) -> dict:
 
 def pending(done: dict) -> bool:
     """Reste-t-il quelque chose qu'une mise à niveau à blanc écrirait ?"""
-    return done.get("git") == "absent" or done["tidy"]["moved"] > 0 or done["types"]["notes"] > 0 or any(w["journal"] or w["links"] or w["vault"] or w["superseded"]
+    return done.get("git") == "absent" or done["vscode"] == "absent" or done["tidy"]["moved"] > 0 or done["types"]["notes"] > 0 or any(w["journal"] or w["links"] or w["vault"] or w["superseded"]
                                               or w["noise"] or w["external"] or w.get("moved") or w.get("renamed")
                                               or (w["definition"] or {}).get("changed")
                                               for w in done["workflows"])

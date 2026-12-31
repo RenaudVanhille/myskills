@@ -11,7 +11,7 @@ Une mission vit dans un répertoire à elle : les documents reçus, le vault
 Obsidian, le journal et les livrables. Les skills restent installés une fois
 pour toutes ; seules les données vivent dans la mission.
 
-L'agent `orientation` ouvre la mission au démarrage. À la main, c'est
+L'agent `orientation` ouvre la mission au démarrage de tout workflow qui a sa nature. À la main, c'est
 `mission.py init DOSSIER --nature NATURE --name NOM` (skill
 `mission-workspace`), qui crée :
 
@@ -22,6 +22,7 @@ L'agent `orientation` ouvre la mission au démarrage. À la main, c'est
 | `code/` ou `infra/` | le code à lire, pour une revue, une rétro-documentation ou un existant cloud |
 | `vault/` | le vault Obsidian de la mission, mémoire partagée |
 | `workflow.json`, `journal.md` | l'état du workflow de la nature, et sa version lisible |
+| `.vscode/settings.json` | le [réglage VS Code](modeles-et-couts.md#un-niveau-un-modèle) qui laisse un sous-agent en lancer un autre |
 | `donnees/` | les fichiers machine des scripts (JSON, CSV, Mermaid...) |
 
 La nature choisit le workflow démarré : `avant-vente`, `revue` (workflow
