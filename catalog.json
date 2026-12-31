@@ -10,6 +10,14 @@
     {
       "agent": "architecture-reviewer",
       "level": "complexe",
+      "alone": [
+        "architecture-review",
+        "data-protection",
+        "ecodesign-review",
+        "regulatory-compliance",
+        "threat-model",
+        "well-architected-review"
+      ],
       "receives": [
         "Pour une revue d'architecture logicielle ou solution : l'option d'architecture-options (options.json et son id) ou les composants et flux, le catalogue d'exigences, les décisions (ADR) et, s'il existe, le dossier du code",
         "La description JSON d'une architecture cloud (celle de cloud_build.py) : schéma existant, option d'architecture-options (schemas/option-<id>.cloud.json) ou description tirée du code (iac_import.py)",
@@ -82,10 +90,27 @@
     {
       "agent": "architecture-workflow",
       "level": "moyen",
+      "alone": [
+        "access-matrix",
+        "api-contract",
+        "architecture-deck",
+        "architecture-dossier",
+        "capacity-sizing",
+        "component-lifecycle",
+        "meeting-notes",
+        "operations-dossier",
+        "requirements-catalog",
+        "risk-register",
+        "sector-reference",
+        "spec-pack",
+        "test-plan",
+        "transition-roadmap"
+      ],
       "receives": [
         "Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts",
         "Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...)",
-        "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour"
+        "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour",
+        "Ou un skill seul, hors workflow (skill : <nom> dans constraints)"
       ],
       "produces": [
         "Les livrables de chaque étape de la définition, contrôlés par ses checks (par défaut : sources/*.md, catalogue d'exigences, 2 ou 3 options et la décision, schémas, puis au choix revue, chiffrage et dossier d'architecture technique)",
@@ -253,6 +278,10 @@
     {
       "agent": "document-extractor",
       "level": "moyen",
+      "alone": [
+        "doc-to-markdown",
+        "markdown-to-obsidian"
+      ],
       "receives": [
         "Fichiers PDF, DOCX, PPTX, XLSX, images, ou un dossier",
         "La cible : Markdown ou vault Obsidian",
@@ -296,6 +325,9 @@
     {
       "agent": "document-publisher",
       "level": "simple",
+      "alone": [
+        "markdown-publish"
+      ],
       "receives": [
         "Des fichiers Markdown ou des notes Obsidian (et le vault)",
         "L'outil cible : Word, PowerPoint, SharePoint, Confluence ou XWiki",
@@ -347,31 +379,31 @@
       "agent": "orientation",
       "level": "simple",
       "receives": [
-        "La demande de l'utilisateur, telle quelle, quand il ne sait pas quel agent ou quel workflow lancer",
+        "La demande de l'utilisateur, telle quelle, quand il ne sait pas quel agent, workflow ou skill lancer, ou qu'il demande où en est sa mission",
         "Les fichiers qu'il fournit, s'il y en a (documents, schémas, code d'infrastructure, options, exigences)",
-        "Le dossier de travail : une mission déjà ouverte (mission.json), ou le dossier où ouvrir celle d'une nouvelle avant-vente ou revue d'architecture"
+        "Le dossier de travail : une mission déjà ouverte (mission.json), ou le dossier où ouvrir celle du workflow choisi"
       ],
       "produces": [
-        "Au démarrage d'une avant-vente ou d'une revue d'architecture : la mission ouverte (mission.json, documents/ avec les documents fournis, vault, code/ et dépôts pour une revue, workflow de sa nature démarré), par mission.py init",
+        "Au démarrage d'un workflow qui a sa nature de mission (route.py : nature) : la mission ouverte (mission.json, documents/ avec les documents fournis, vault, dépôts de code, workflow démarré), par mission.py init",
         "Mission d'un ancien format (route.py : mission.upgrade) : mise à niveau par mission.py upgrade --apply, sans question (l'état d'avant est gardé : commit git ou .historique/), résumée en une phrase avec la commande pour revenir en arrière",
-        "passage.json : le message de passage vers l'agent choisi (workflow nommé dans constraints, niveau recommandé dans level), validé par check_message.py",
+        "passage.json : le message de passage vers l'agent choisi (workflow ou skill seul et mode hypothèses dans constraints, niveau recommandé dans level), validé par check_message.py",
         "L'agent choisi lancé comme sous-agent, au modèle de son niveau, et ses questions ou portes de revue relayées à l'utilisateur ; repli : l'agent à lancer et son niveau donnés à l'utilisateur quand l'outil ne permet pas de sous-agent",
-        "Une phrase qui dit quel agent ou quel workflow est choisi et pourquoi"
+        "Une phrase qui dit quel agent, workflow ou skill est choisi et pourquoi ; à « où en est-on ? », l'état de la mission (mission.py status, journal.md), sans lancer d'agent"
       ],
       "never": [
         "Faire le travail métier de l'agent choisi (convertir, dessiner, concevoir, revoir, chiffrer, publier)",
         "Poser plus d'une question à l'utilisateur",
         "Lire catalog.json ou les SKILL.md : route.py donne la liste des candidats",
-        "Ouvrir une mission dans une mission existante, ou hors d'une avant-vente ou d'une revue d'architecture (simple conversion, schéma ou publication)",
+        "Ouvrir une mission dans une mission existante, ou pour un livrable seul (conversion, schéma, publication, skill seul)",
         "Mettre à niveau une mission sans garder l'état d'avant (mission.py upgrade --apply le fait) ni le dire à l'utilisateur"
       ],
       "handoffs": [
         {
           "to": "architecture-workflow",
-          "when": "la demande enchaîne plusieurs étapes d'un workflow livré (des documents à l'architecture, une infrastructure existante à ses menaces, un dossier à revoir...)",
+          "when": "la demande enchaîne plusieurs étapes d'un workflow livré, ou tient en un skill dont route.py le donne pour agent",
           "send": [
             "le dossier de la mission dans constraints (mission : <root>), ouverte au démarrage s'il le faut",
-            "le nom du workflow dans constraints (workflow : <nom>)",
+            "workflow : <nom> ou skill : <nom> dans constraints, et le mode hypothèses s'il est demandé",
             "les fichiers fournis",
             "l'objectif dans les mots de l'utilisateur"
           ]
@@ -409,6 +441,37 @@
           ]
         },
         {
+          "to": "ui-designer",
+          "when": "il faut des pages HTML, un design system ou une revue UX depuis des maquettes, ou un audit RGAA de pages existantes",
+          "send": [
+            "les maquettes ou les pages HTML",
+            "la bibliothèque web visée et la charte, si elles sont données"
+          ]
+        },
+        {
+          "to": "backend-estimator",
+          "when": "il faut seulement chiffrer un backend déjà décrit par ses interfaces",
+          "send": [
+            "api.json, ou l'option et les exigences",
+            "abaques s'ils sont donnés"
+          ]
+        },
+        {
+          "to": "tender-evaluator",
+          "when": "une offre rédigée est à noter comme le ferait l'acheteur (jury blanc)",
+          "send": [
+            "le mémoire technique et ao.json ou le règlement de consultation"
+          ]
+        },
+        {
+          "to": "stage-expert",
+          "when": "la demande tient en un skill complexe dont route.py le donne pour agent (progiciel, solution IA, domaines, reprise de données...)",
+          "send": [
+            "skill : <nom> dans constraints",
+            "les fichiers fournis et le dossier de sortie"
+          ]
+        },
+        {
           "to": "document-publisher",
           "when": "il faut seulement publier une documentation Markdown en Word, PowerPoint, HTML ou XWiki",
           "send": [
@@ -417,7 +480,7 @@
           ]
         }
       ],
-      "description": "Point d'entrée quand on ne sait pas par où commencer : lit la demande et les fichiers fournis, ouvre la mission au démarrage d'une avant-vente ou d'une revue d'architecture (un répertoire, un vault, le workflow de sa nature), choisit l'agent ou le workflow de myskills qui la traite (conversion de documents, schémas, architecture, revue, chiffrage, publication) et le lance comme sous-agent, au modèle de son niveau, avec un message validé. Ne fait aucun travail métier et pose au plus une question.",
+      "description": "Point d'entrée quand on ne sait pas par où commencer : lit la demande et les fichiers fournis, ouvre la mission quand un workflow démarre (un répertoire, un vault, le workflow de sa nature), choisit l'agent, le workflow ou le skill seul de myskills qui la traite (conversion de documents, schémas, architecture, revue, chiffrage, maquettes, publication), dit où en est une mission et le lance comme sous-agent, au modèle de son niveau, avec un message validé. Ne fait aucun travail métier et pose au plus une question.",
       "skills": [
         "agent-handoff",
         "mission-workspace"
@@ -447,6 +510,17 @@
     {
       "agent": "schema-designer",
       "level": "moyen",
+      "alone": [
+        "c4-architecture",
+        "cloud-architecture",
+        "diagram-brief",
+        "diagram-export",
+        "drawio-diagram",
+        "excalidraw-diagram",
+        "mermaid-diagram",
+        "process-diagram",
+        "urbanization-map"
+      ],
       "receives": [
         "Un contexte : description, code, ADR, Markdown ou image d'un schéma existant",
         "Si possible le public, la destination et le dossier de sortie"
@@ -506,6 +580,10 @@
     {
       "agent": "solution-estimator",
       "level": "complexe",
+      "alone": [
+        "cloud-cost",
+        "solution-estimate"
+      ],
       "receives": [
         "Le catalogue d'exigences validé (exigences.json de requirements-catalog)",
         "Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là",
@@ -585,13 +663,26 @@
     {
       "agent": "stage-expert",
       "level": "complexe",
+      "alone": [
+        "ai-solution",
+        "architecture-options",
+        "data-migration",
+        "data-model",
+        "domain-design",
+        "landscape-diagnosis",
+        "migration-assessment",
+        "software-selection",
+        "tender-response"
+      ],
       "receives": [
         "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+        "Ou un skill seul, hors workflow (skill : <nom> dans constraints), avec les fichiers fournis et le dossier de sortie",
         "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
       ],
       "produces": [
         "Les livrables de l'étape (options d'architecture, domaines, progiciels, solution IA, qualification, reprise de données, diagnostic du SI...), contrôlés à zéro erreur par ses checks",
-        "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)"
+        "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)",
+        "Pour un skill seul : son livrable, contrôlé par ses scripts, sans journal"
       ],
       "never": [
         "Démarrer, valider ou sauter une étape, ou en mener une autre que celle reçue",
@@ -608,7 +699,7 @@
           ]
         }
       ],
-      "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts.",
+      "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow, ou un seul skill de cette liste hors workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts.",
       "skills": [
         "check-prerequisites",
         "decision-log",
@@ -673,8 +764,14 @@
     {
       "agent": "ui-designer",
       "level": "moyen",
+      "alone": [
+        "accessibility-audit",
+        "design-system",
+        "mockup-to-html"
+      ],
       "receives": [
         "Des maquettes d'écrans en image (PNG, JPEG, WebP), ou le document qui les contient (appel d'offres, cahier des charges)",
+        "Des pages HTML existantes à auditer (RGAA) : fichiers locaux, avec leurs CSS et images",
         "Facultatif : le design system existant du client (tokens W3C, variables CSS, thème MUI ou Ant Design), qui prime sur les maquettes, ou sa charte graphique ; le niveau d'accessibilité visé (AA par défaut, AAA) ; les utilisateurs cibles et leurs parcours clés",
         "Le dossier de sortie et ce que l'utilisateur attend : pages HTML ou dans une bibliothèque (Bootstrap, MUI, Ant Design), design system, découpage en composants, chiffrage frontend"
       ],
@@ -684,7 +781,8 @@
         "<écran>.json, .html, .css et assets/ : une page HTML par maquette, rendue et comparée à la maquette (<écran>.compare.png)",
         "<écran>.ux.md : revue UX et accessibilité (contrôles WCAG sur le rendu, constats par heuristique de Nielsen et parcours, triés par gravité), tirée de revue.json",
         "Sur demande : la page en Bootstrap (rendue et comparée) ou en React MUI / Ant Design (<Nom>Page.tsx, theme.ts, App.tsx)",
-        "Sur demande : decoupage.md, .json, .csv (composants, motifs répétés, écrans, lots à trois points) et decoupage.lots.json pour le chiffrage"
+        "Sur demande : decoupage.md, .json, .csv (composants, motifs répétés, écrans, lots à trois points) et decoupage.lots.json pour le chiffrage",
+        "Sur demande : audit RGAA de pages existantes (audit-rgaa.md et .csv, declaration-accessibilite.md)"
       ],
       "never": [
         "Écrire du HTML, du CSS ou une palette à la main : les scripts les écrivent depuis les descriptions JSON",
@@ -729,11 +827,12 @@
           ]
         }
       ],
-      "description": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts.",
+      "description": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; audit RGAA de pages existantes ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts.",
       "skills": [
         "check-prerequisites",
         "design-system",
         "mockup-to-html",
+        "accessibility-audit",
         "solution-estimate",
         "agent-handoff"
       ]
@@ -818,7 +917,7 @@
         },
         {
           "name": "route.py",
-          "role": "Donne la liste compacte des agents et workflows (et, sur demande, des skills) depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis ; le score est un indice, le choix revient à l'agent orientation ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant."
+          "role": "Donne la liste compacte des agents et workflows depuis le catalogue de routage généré par build.py, classée par les mots partagés avec la demande et les extensions des fichiers fournis, avec à part les skills les plus proches et l'agent qui mène chacun seul ; le score est un indice, le choix revient à l'agent orientation ; chaque workflow porte la nature de mission qui l'ouvre ; dans une mission (mission.json), donne sa nature, ses workflows et son vault, et met ses workflows devant."
         }
       ],
       "requires": [

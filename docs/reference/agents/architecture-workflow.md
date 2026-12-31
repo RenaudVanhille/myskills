@@ -13,6 +13,7 @@ Déroule un workflow prédictible décrit en JSON, par défaut des documents d'u
 - Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts
 - Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...)
 - À chaque porte de revue, la réponse de l'utilisateur : validation ou retour
+- Ou un skill seul, hors workflow (skill : &lt;nom&gt; dans constraints)
 
 ## Produit
 

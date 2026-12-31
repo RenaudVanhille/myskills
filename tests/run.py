@@ -693,6 +693,25 @@ def _report_rules(failures: list, contracts: dict) -> None:
                 failures.append(f"{name}/{script['name']} : option --schema absente du usage")
 
 
+# Outillage des agents : appelé par eux, jamais demandé seul à l'agent orientation.
+TOOL_SKILLS = {"agent-handoff", "check-prerequisites", "decision-log", "mission-workspace"}
+
+
+def _alone_failures(skills: set[str], agents: dict, carried: dict[str, set[str]]) -> tuple[list[str], list[str]]:
+    """Skill mené seul (alone du contrat d'agent) : un seul agent, qui le porte. Un skill sans agent est signalé :
+    orientation ne pourrait que le nommer."""
+    owners: dict[str, list[str]] = {}
+    for name, contract in agents.items():
+        for skill in contract.get("alone", []):
+            owners.setdefault(skill, []).append(name)
+    failures = [f"agent {name} : alone cite {skill}, absent de son champ skills"
+                for skill, names in owners.items() for name in names if skill not in carried[name]]
+    failures += [f"{skill} : alone chez {' et '.join(names)} ; un seul agent mène un skill seul"
+                 for skill, names in owners.items() if len(names) > 1]
+    return failures, [f"{skill} : aucun agent ne le mène seul (champ alone d'un contrat d'agent), orientation ne peut "
+                      "pas le lancer" for skill in sorted(skills - set(owners) - TOOL_SKILLS)]
+
+
 def _neighbour_rules(failures: list, contracts: dict) -> None:
     """Commande d'un SKILL.md vers le script d'un skill voisin : script existant, skill déclaré."""
     # Commande d'un SKILL.md vers le script d'un skill voisin (../<skill>/scripts/<script>) : le script existe et
@@ -713,6 +732,12 @@ def _agent_rules(failures: list, notices: list) -> None:
     """Agents : nom, import et export séparés, pas de web, budget, niveaux, commandes."""
     from agents_lib import WEB_TOOLS, parse_agent, render_agent, source_agents, split_list, web_only
 
+    contracts = {src.stem: json.loads(src.with_suffix(".contract.json").read_text(encoding="utf-8"))
+                 for src in source_agents()}
+    carried = {src.stem: set(split_list(parse_agent(src)[0].get("skills", ""))) for src in source_agents()}
+    wrong, orphans = _alone_failures({p.parent.name for p in ROOT.glob("skills/*/SKILL.md")}, contracts, carried)
+    failures += wrong
+    notices += orphans
     for src in source_agents():
         meta = parse_agent(src)[0]
         name, skills = meta.get("name", src.stem), set(split_list(meta.get("skills", "")))

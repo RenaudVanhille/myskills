@@ -1,6 +1,10 @@
 {
   "agent": "document-extractor",
   "level": "moyen",
+  "alone": [
+    "doc-to-markdown",
+    "markdown-to-obsidian"
+  ],
   "receives": [
     "Fichiers PDF, DOCX, PPTX, XLSX, images, ou un dossier",
     "La cible : Markdown ou vault Obsidian",

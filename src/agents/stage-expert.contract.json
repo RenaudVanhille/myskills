@@ -1,13 +1,26 @@
 {
   "agent": "stage-expert",
   "level": "complexe",
+  "alone": [
+    "ai-solution",
+    "architecture-options",
+    "data-migration",
+    "data-model",
+    "domain-design",
+    "landscape-diagnosis",
+    "migration-assessment",
+    "software-selection",
+    "tender-response"
+  ],
   "receives": [
     "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+    "Ou un skill seul, hors workflow (skill : <nom> dans constraints), avec les fichiers fournis et le dossier de sortie",
     "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
   ],
   "produces": [
     "Les livrables de l'étape (options d'architecture, domaines, progiciels, solution IA, qualification, reprise de données, diagnostic du SI...), contrôlés à zéro erreur par ses checks",
-    "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)"
+    "Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)",
+    "Pour un skill seul : son livrable, contrôlé par ses scripts, sans journal"
   ],
   "never": [
     "Démarrer, valider ou sauter une étape, ou en mener une autre que celle reçue",
@@ -18,7 +31,10 @@
     {
       "to": "architecture-workflow",
       "when": "l'étape est produite et contrôlée : rendre la main pour la revue",
-      "send": ["les livrables de l'étape", "les questions ouvertes et les choix à trancher par l'utilisateur"]
+      "send": [
+        "les livrables de l'étape",
+        "les questions ouvertes et les choix à trancher par l'utilisateur"
+      ]
     }
   ]
 }

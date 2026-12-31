@@ -143,7 +143,10 @@ def delegation_text(flavor: str) -> str:
                 "et pour consigne le dossier de travail et le message de `passage.json`.")
     if flavor == "copilot":
         return ("Lance-le avec l'outil `agent` (sous-agent nommé `<agent>` ; `task` dans Copilot CLI), avec "
-                "pour consigne le dossier de travail et le message de `passage.json`. " + own)
+                "pour consigne le dossier de travail et le message de `passage.json`. " + own + " VS Code ne laisse un "
+                "sous-agent en lancer un autre qu'avec `chat.subagents.allowInvocationsFromSubagents`, que `mission.py "
+                "init` écrit dans la mission : si le dossier ouvert n'est pas celui de la mission, dis en une phrase de "
+                "l'ouvrir, sinon les étapes complexes restent au modèle standard.")
     if flavor == "opencode":
         return ("Lance-le avec l'outil `task` (`subagent` en V2), agent `<agent>`, avec pour consigne le dossier "
                 "de travail et le message de `passage.json`. " + own)

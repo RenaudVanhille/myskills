@@ -2,31 +2,31 @@
   "agent": "orientation",
   "level": "simple",
   "receives": [
-    "La demande de l'utilisateur, telle quelle, quand il ne sait pas quel agent ou quel workflow lancer",
+    "La demande de l'utilisateur, telle quelle, quand il ne sait pas quel agent, workflow ou skill lancer, ou qu'il demande où en est sa mission",
     "Les fichiers qu'il fournit, s'il y en a (documents, schémas, code d'infrastructure, options, exigences)",
-    "Le dossier de travail : une mission déjà ouverte (mission.json), ou le dossier où ouvrir celle d'une nouvelle avant-vente ou revue d'architecture"
+    "Le dossier de travail : une mission déjà ouverte (mission.json), ou le dossier où ouvrir celle du workflow choisi"
   ],
   "produces": [
-    "Au démarrage d'une avant-vente ou d'une revue d'architecture : la mission ouverte (mission.json, documents/ avec les documents fournis, vault, code/ et dépôts pour une revue, workflow de sa nature démarré), par mission.py init",
+    "Au démarrage d'un workflow qui a sa nature de mission (route.py : nature) : la mission ouverte (mission.json, documents/ avec les documents fournis, vault, dépôts de code, workflow démarré), par mission.py init",
     "Mission d'un ancien format (route.py : mission.upgrade) : mise à niveau par mission.py upgrade --apply, sans question (l'état d'avant est gardé : commit git ou .historique/), résumée en une phrase avec la commande pour revenir en arrière",
-    "passage.json : le message de passage vers l'agent choisi (workflow nommé dans constraints, niveau recommandé dans level), validé par check_message.py",
+    "passage.json : le message de passage vers l'agent choisi (workflow ou skill seul et mode hypothèses dans constraints, niveau recommandé dans level), validé par check_message.py",
     "L'agent choisi lancé comme sous-agent, au modèle de son niveau, et ses questions ou portes de revue relayées à l'utilisateur ; repli : l'agent à lancer et son niveau donnés à l'utilisateur quand l'outil ne permet pas de sous-agent",
-    "Une phrase qui dit quel agent ou quel workflow est choisi et pourquoi"
+    "Une phrase qui dit quel agent, workflow ou skill est choisi et pourquoi ; à « où en est-on ? », l'état de la mission (mission.py status, journal.md), sans lancer d'agent"
   ],
   "never": [
     "Faire le travail métier de l'agent choisi (convertir, dessiner, concevoir, revoir, chiffrer, publier)",
     "Poser plus d'une question à l'utilisateur",
     "Lire catalog.json ou les SKILL.md : route.py donne la liste des candidats",
-    "Ouvrir une mission dans une mission existante, ou hors d'une avant-vente ou d'une revue d'architecture (simple conversion, schéma ou publication)",
+    "Ouvrir une mission dans une mission existante, ou pour un livrable seul (conversion, schéma, publication, skill seul)",
     "Mettre à niveau une mission sans garder l'état d'avant (mission.py upgrade --apply le fait) ni le dire à l'utilisateur"
   ],
   "handoffs": [
     {
       "to": "architecture-workflow",
-      "when": "la demande enchaîne plusieurs étapes d'un workflow livré (des documents à l'architecture, une infrastructure existante à ses menaces, un dossier à revoir...)",
+      "when": "la demande enchaîne plusieurs étapes d'un workflow livré, ou tient en un skill dont route.py le donne pour agent",
       "send": [
         "le dossier de la mission dans constraints (mission : <root>), ouverte au démarrage s'il le faut",
-        "le nom du workflow dans constraints (workflow : <nom>)",
+        "workflow : <nom> ou skill : <nom> dans constraints, et le mode hypothèses s'il est demandé",
         "les fichiers fournis",
         "l'objectif dans les mots de l'utilisateur"
       ]
@@ -61,6 +61,37 @@
       "send": [
         "exigences.json et options.json",
         "taux, horizon et budget s'ils sont donnés"
+      ]
+    },
+    {
+      "to": "ui-designer",
+      "when": "il faut des pages HTML, un design system ou une revue UX depuis des maquettes, ou un audit RGAA de pages existantes",
+      "send": [
+        "les maquettes ou les pages HTML",
+        "la bibliothèque web visée et la charte, si elles sont données"
+      ]
+    },
+    {
+      "to": "backend-estimator",
+      "when": "il faut seulement chiffrer un backend déjà décrit par ses interfaces",
+      "send": [
+        "api.json, ou l'option et les exigences",
+        "abaques s'ils sont donnés"
+      ]
+    },
+    {
+      "to": "tender-evaluator",
+      "when": "une offre rédigée est à noter comme le ferait l'acheteur (jury blanc)",
+      "send": [
+        "le mémoire technique et ao.json ou le règlement de consultation"
+      ]
+    },
+    {
+      "to": "stage-expert",
+      "when": "la demande tient en un skill complexe dont route.py le donne pour agent (progiciel, solution IA, domaines, reprise de données...)",
+      "send": [
+        "skill : <nom> dans constraints",
+        "les fichiers fournis et le dossier de sortie"
       ]
     },
     {

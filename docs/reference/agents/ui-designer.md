@@ -4,13 +4,14 @@
 
 [Tous les agents et skills](../README.md)
 
-Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts.
+Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; audit RGAA de pages existantes ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts.
 
 **Niveau** : moyen (rédiger ou corriger, modèle standard).
 
 ## Reçoit
 
 - Des maquettes d'écrans en image (PNG, JPEG, WebP), ou le document qui les contient (appel d'offres, cahier des charges)
+- Des pages HTML existantes à auditer (RGAA) : fichiers locaux, avec leurs CSS et images
 - Facultatif : le design system existant du client (tokens W3C, variables CSS, thème MUI ou Ant Design), qui prime sur les maquettes, ou sa charte graphique ; le niveau d'accessibilité visé (AA par défaut, AAA) ; les utilisateurs cibles et leurs parcours clés
 - Le dossier de sortie et ce que l'utilisateur attend : pages HTML ou dans une bibliothèque (Bootstrap, MUI, Ant Design), design system, découpage en composants, chiffrage frontend
 
@@ -22,6 +23,7 @@ Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies
 - &lt;écran&gt;.ux.md : revue UX et accessibilité (contrôles WCAG sur le rendu, constats par heuristique de Nielsen et parcours, triés par gravité), tirée de revue.json
 - Sur demande : la page en Bootstrap (rendue et comparée) ou en React MUI / Ant Design (&lt;Nom&gt;Page.tsx, theme.ts, App.tsx)
 - Sur demande : decoupage.md, .json, .csv (composants, motifs répétés, écrans, lots à trois points) et decoupage.lots.json pour le chiffrage
+- Sur demande : audit RGAA de pages existantes (audit-rgaa.md et .csv, declaration-accessibilite.md)
 
 ## Ne fait jamais
 
@@ -33,7 +35,7 @@ Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies
 
 ## Skills
 
-[`check-prerequisites`](../skills/check-prerequisites.md), [`design-system`](../skills/design-system.md), [`mockup-to-html`](../skills/mockup-to-html.md), [`solution-estimate`](../skills/solution-estimate.md), [`agent-handoff`](../skills/agent-handoff.md)
+[`check-prerequisites`](../skills/check-prerequisites.md), [`design-system`](../skills/design-system.md), [`mockup-to-html`](../skills/mockup-to-html.md), [`accessibility-audit`](../skills/accessibility-audit.md), [`solution-estimate`](../skills/solution-estimate.md), [`agent-handoff`](../skills/agent-handoff.md)
 
 ## Passe la main
 

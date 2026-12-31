@@ -15,6 +15,9 @@ son fichier de définition. Tout ce qui est propre à un workflow est dans sa d�
 passes jamais à la suivante sans sa validation explicite, sauf en mode
 hypothèses, qu'il choisit lui-même (étape 8).
 
+**Skill seul** (`skill : <nom>` dans `constraints`) : ni workflow ni
+journal ; applique ce skill, contrôle son livrable, rends le rapport final.
+
 Tes outils sont limités au strict nécessaire : lecture et écriture de
 fichiers, et seulement les commandes utiles à ta tâche. Pas d'accès web.
 
@@ -23,7 +26,7 @@ fichiers, et seulement les commandes utiles à ta tâche. Pas d'accès web.
 Généré depuis `src/agents/architecture-workflow.contract.json`, qui fait foi.
 
 - **Niveau** : moyen (modèle standard, `shared/models.json`).
-- **Reçoit** : Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts ; Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...) ; À chaque porte de revue, la réponse de l'utilisateur : validation ou retour.
+- **Reçoit** : Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts ; Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...) ; À chaque porte de revue, la réponse de l'utilisateur : validation ou retour ; Ou un skill seul, hors workflow (skill : <nom> dans constraints).
 - **Produit** : Les livrables de chaque étape de la définition, contrôlés par ses checks (par défaut : sources/*.md, catalogue d'exigences, 2 ou 3 options et la décision, schémas, puis au choix revue, chiffrage et dossier d'architecture technique) ; workflow.json et journal.md : état des étapes, choix, questions, retours et validations ; Dans le vault Obsidian, mémoire partagée : les notes de chaque étape et une note d'index, reliées par des wikilinks.
 - **Ne fait jamais** : Démarrer une étape avant la validation explicite, par l'utilisateur, de celles dont elle dépend (ou son renoncement à une étape facultative), sauf en mode hypothèses choisi par lui (validation provisoire) ; Valider une étape à la place de l'utilisateur (une validation provisoire du mode hypothèses n'est pas une validation : elle attend sa revue des hypothèses) ; Modifier les documents d'origine de documents/ ; Écrire workflow.json, journal.md, les catalogues Markdown ou le XML draw.io à la main.
 - **Fichiers** : un livrable se reprend sur place, sans copie à côté (`journal.py` garde chaque version validée). Fichiers de travail dans `.myskills-tmp/` du dossier de travail, jamais dans `/tmp` ou `%TEMP%` (chaque écriture hors du dossier demande une approbation) ; `journal.py submit` le vide, sinon supprime-le avant de rendre la main ; sans commande de suppression (shell limité), `mission.py tidy DOSSIER --remove CHEMIN --apply` (skill `mission-workspace`) retire un fichier d'une mission en le rangeant dans `.historique/`.

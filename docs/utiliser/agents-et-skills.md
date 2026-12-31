@@ -12,16 +12,16 @@ Comment ils se passent le travail, en schéma :
 
 | Agent | Rôle |
 | --- | --- |
-| `orientation` | Point d'entrée : lit la demande, ouvre la mission, choisit et lance l'agent ou le workflow |
+| `orientation` | Point d'entrée : lit la demande, ouvre la mission, choisit et lance l'agent, le workflow ou le skill seul ; dit où en est une mission |
 | `architecture-workflow` | Moteur de workflow : suit une définition JSON étape par étape, avec une revue humaine à chaque porte |
-| `stage-expert` | Mène une étape complexe d'un workflow sans agent spécialisé (options d'architecture, domaines, progiciel, solution IA...) |
+| `stage-expert` | Mène une étape complexe d'un workflow sans agent spécialisé, ou un seul de ces skills (options d'architecture, domaines, progiciel, solution IA...) |
 | `document-extractor` | Import : PDF, Office, images, vidéos et audio vers Markdown ou Obsidian |
 | `document-publisher` | Export : Markdown vers Word, PowerPoint, HTML ou XWiki, rendu relu |
 | `schema-designer` | Choisit le bon format de schéma selon le public et la destination, puis valide le rendu |
 | `architecture-reviewer` | Revues : ATAM, menaces STRIDE, Well-Architected, RGPD, DORA et NIS2, RGESN ; constats triés et avis |
 | `solution-estimator` | Chiffrage de la solution retenue, en confiant frontend et backend à deux experts, et registre des risques |
 | `backend-estimator` | Expert du chiffrage backend : lots par ressource, opération, événement, intégration |
-| `ui-designer` | UX/UI : maquettes en image reproduites en HTML/CSS, design system, revue UX, lots frontend |
+| `ui-designer` | UX/UI : maquettes en image reproduites en HTML/CSS, design system, revue UX, lots frontend, audit RGAA |
 | `tender-evaluator` | Jury blanc d'une offre : note pondérée des critères du règlement, forces prouvées, points à gagner |
 | `product-scout` | Recherche web de logiciels du marché, sans accès aux documents ; lancé par `software-selection` |
 

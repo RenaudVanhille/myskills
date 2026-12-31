@@ -4,19 +4,21 @@
 
 [Tous les agents et skills](../README.md)
 
-Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts.
+Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow, ou un seul skill de cette liste hors workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts.
 
 **Niveau** : complexe (concevoir, analyser, modèle puissant).
 
 ## Reçoit
 
 - Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills
+- Ou un skill seul, hors workflow (skill : &lt;nom&gt; dans constraints), avec les fichiers fournis et le dossier de sortie
 - Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours
 
 ## Produit
 
 - Les livrables de l'étape (options d'architecture, domaines, progiciels, solution IA, qualification, reprise de données, diagnostic du SI...), contrôlés à zéro erreur par ses checks
 - Les choix, hypothèses et questions de l'étape, notés au journal (journal.py log)
+- Pour un skill seul : son livrable, contrôlé par ses scripts, sans journal
 
 ## Ne fait jamais
 

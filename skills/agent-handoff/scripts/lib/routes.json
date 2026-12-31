@@ -22,7 +22,8 @@
    "receives": [
     "Un dossier de projet : documents/ (cahiers des charges, comptes rendus, spécifications en PDF, Office, Markdown ou images), ou le dossier d'une mission (mission.json, skill mission-workspace) avec son vault, ses documents et ses dépôts",
     "Le workflow à suivre (architecture par défaut, ou une définition de skills/decision-log/workflows/) et ce que son champ ask demande (vault Obsidian, POS du SI...)",
-    "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour"
+    "À chaque porte de revue, la réponse de l'utilisateur : validation ou retour",
+    "Ou un skill seul, hors workflow (skill : <nom> dans constraints)"
    ],
    "match": "Déroule un workflow prédictible décrit en JSON, par défaut des documents d'un projet jusqu'à l'architecture : conversion des documents, catalogue des exigences avec sources, 2 ou 3 options comparées, schémas, puis au choix revue, chiffrage et dossier d'architecture technique. Suit aussi les autres workflows livrés (avant-vente, cadrage, migration, rétro-documentation, évolution, restitution...). S'arrête après chaque étape pour la revue de l'utilisateur et trace chaque choix et décision dans un journal."
   },
@@ -84,12 +85,13 @@
   {
    "name": "stage-expert",
    "level": "complexe",
-   "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue.",
+   "description": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow, ou un seul skill de cette liste hors workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue.",
    "receives": [
     "Une étape complexe d'un workflow, déjà démarrée, sans agent spécialisé (delegate du rapport de journal.py) : son champ stage (consignes, skills, livrables, contrôles), le dossier du workflow et les chemins des scripts de ses skills",
+    "Ou un skill seul, hors workflow (skill : <nom> dans constraints), avec les fichiers fournis et le dossier de sortie",
     "Facultatif : les réponses de l'utilisateur déjà connues, le retour à traiter (rework), le mode hypothèses en cours"
    ],
-   "match": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts."
+   "match": "Mène une seule étape complexe d'un workflow qui n'a pas d'agent spécialisé (options d'architecture, domaines, choix de progiciel, solution IA, qualification go / no-go, reprise de données, évaluation de migration, diagnostic du SI), confiée par architecture-workflow, ou un seul skill de cette liste hors workflow : conçoit et note, produit les livrables contrôlés, trace ses choix au journal et rend la main pour la revue. Adapte l'effort de chaque action pour limiter les coûts."
   },
   {
    "name": "tender-evaluator",
@@ -104,13 +106,14 @@
   {
    "name": "ui-designer",
    "level": "moyen",
-   "description": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; découpe les écrans en composants et en tire les lots du chiffrage frontend.",
+   "description": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; audit RGAA de pages existantes ; découpe les écrans en composants et en tire les lots du chiffrage frontend.",
    "receives": [
     "Des maquettes d'écrans en image (PNG, JPEG, WebP), ou le document qui les contient (appel d'offres, cahier des charges)",
+    "Des pages HTML existantes à auditer (RGAA) : fichiers locaux, avec leurs CSS et images",
     "Facultatif : le design system existant du client (tokens W3C, variables CSS, thème MUI ou Ant Design), qui prime sur les maquettes, ou sa charte graphique ; le niveau d'accessibilité visé (AA par défaut, AAA) ; les utilisateurs cibles et leurs parcours clés",
     "Le dossier de sortie et ce que l'utilisateur attend : pages HTML ou dans une bibliothèque (Bootstrap, MUI, Ant Design), design system, découpage en composants, chiffrage frontend"
    ],
-   "match": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts."
+   "match": "Agent UX/UI : reproduit fidèlement en HTML/CSS les maquettes d'écrans fournies en image (appel d'offres, cahier des charges), mesurées en local puis comparées bloc par bloc à leur rendu, et définit le design system (palette et échelles mesurées, tokens contrôlés, contrastes WCAG) ; revue UX et accessibilité de chaque écran (contrôles WCAG sur le rendu, heuristiques de Nielsen) ; page en HTML, Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material) sur demande ; audit RGAA de pages existantes ; découpe les écrans en composants et en tire les lots du chiffrage frontend. Adapte le modèle à chaque étape pour limiter les coûts."
   }
  ],
  "workflows": [
@@ -428,6 +431,7 @@
   {
    "name": "access-matrix",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Matrice des droits d'une solution : rôles, ressources, actions permises et leur périmètre (ses données, son équipe, tout), données sensibles, séparation des tâches et cumuls interdits, reliés aux exigences et aux opérations des API.",
    "inputs": [
     "Description JSON de la matrice (droits.json), écrite d'abord par access_build.py --draft : rôles, ressources, droits et périmètre, séparation des tâches, opérations",
@@ -438,6 +442,7 @@
   {
    "name": "accessibility-audit",
    "level": "moyen",
+   "agent": "ui-designer",
    "description": "Audit d'accessibilité RGAA 4.1.2 d'un site ou de pages HTML existantes : vérifie en local (navigateur Playwright, réseau coupé : images sans alternative, contrastes, titres, champs sans étiquette, langue, zoom...) rattachés aux critères RGAA, grille des 106 critères préremplie à compléter, taux de conformité, déclaration d'accessibilité et plan d'actions.",
    "inputs": [
     "Pages HTML existantes (fichiers locaux, avec leurs CSS et images)",
@@ -448,6 +453,7 @@
   {
    "name": "agent-handoff",
    "level": "simple",
+   "agent": null,
    "description": "Valide un message de passage entre agents ou le rapport final d'un agent (JSON Schema, fichiers cités présents) et le note au journal d'un workflow ; donne la liste compacte des agents et workflows classés pour une demande.",
    "inputs": [
     "Dossier de travail, ou dossier d'un workflow (workflow.json)",
@@ -459,6 +465,7 @@
   {
    "name": "ai-solution",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Conçoit et contrôle une solution qui utilise un modèle d'IA générative (assistant, RAG, agents) : choix de l'approche, déploiement du modèle (auto-hébergé, cloud, partenaire), sources et droits d'accès, jeu d'évaluation avec seuils, garde-fous face aux risques OWASP, contrôle humain, repli, coût mensuel en jetons calculé.",
    "inputs": [
     "Description JSON de la solution (ia.json), écrite d'abord par ai_build.py --draft : besoin, approches, modèles et tarifs sourcés, déploiements du modèle, sources, usages et volumes, évaluation, garde-fous",
@@ -471,6 +478,7 @@
   {
    "name": "api-contract",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Écrit les contrats d'interface d'une solution, OpenAPI 3.1 pour les opérations REST et AsyncAPI 3.0 pour les événements, à partir d'une description JSON courte : ressources, opérations, événements, composant porteur et exigences.",
    "inputs": [
     "Description JSON courte des interfaces (api_build.py --schema) : ressources, opérations REST, événements",
@@ -482,6 +490,7 @@
   {
    "name": "architecture-deck",
    "level": "simple",
+   "agent": "architecture-workflow",
    "description": "Assemble la présentation d'un dossier d'architecture (besoin, exigences, options notées, schémas, décision, couverture) depuis les étapes déjà validées d'un workflow, sans rien rédiger, au format que l'agent externe concepteur-deck convertit en PowerPoint.",
    "inputs": [
     "Dossier d'un workflow d'architecture aux étapes validées : options.json, exigences.json (et son glossaire), decision.json, PNG des schémas déjà exportés",
@@ -493,6 +502,7 @@
   {
    "name": "architecture-dossier",
    "level": "simple",
+   "agent": "architecture-workflow",
    "description": "Assemble le dossier d'architecture technique (DAT) d'un projet à partir des livrables validés d'un workflow : synthèse, exigences, options, décision (ADR), schémas, revue d'architecture, menaces, Well-Architected, chiffrage et journal, selon un gabarit de sections.",
    "inputs": [
     "Dossier d'un workflow d'architecture (livrables validés : exigences.md, options.md, ADR, schémas PNG, revue, menaces, Well-Architected, chiffrage, journal)",
@@ -507,6 +517,7 @@
   {
    "name": "architecture-options",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Propose et compare 2 ou 3 options d'architecture à partir d'un catalogue d'exigences : écarts de couverture, notes par critère justifiées, score pondéré et rang calculés par script, recommandation, puis ADR de la décision et un schéma draw.io par option.",
    "inputs": [
     "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
@@ -519,6 +530,7 @@
   {
    "name": "architecture-review",
    "level": "complexe",
+   "agent": "architecture-reviewer",
    "description": "Revue d'une architecture logicielle ou solution à la manière d'ATAM : scénarios de qualité évalués, risques, points de sensibilité, compromis et décisions, contrôle mécanique de la structure (cycles, base partagée, couches, chaîne synchrone, dépendance externe, point unique de défaillance) et de la traçabilité des exigences, avis calculé.",
    "inputs": [
     "Description JSON de la revue (revue.json) : composants, flux, couches, scénarios de qualité, risques, points de sensibilité, compromis, décisions ; ou les composants et flux d'une option d'architecture-options (source)",
@@ -534,6 +546,7 @@
   {
    "name": "c4-architecture",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Modélise une architecture logicielle selon le modèle C4 (contexte, conteneurs, composants) avec LikeC4, valide le modèle et exporte une image par vue.",
    "inputs": [
     "Décision de diagram-brief",
@@ -545,6 +558,7 @@
   {
    "name": "capacity-sizing",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Dimensionnement d'une solution à partir des volumes et des exigences non fonctionnelles : débit moyen et de pointe, vCPU, mémoire et instances par composant avec la redondance qu'impose la disponibilité, stockage des données et des fichiers à l'horizon avec croissance et rétention, sauvegardes, trafic sortant, journaux, chaque calcul avec sa formule.",
    "inputs": [
     "Les exigences de volumétrie, de performance et de disponibilité (exigences.json) et l'option d'architecture retenue (options.json)",
@@ -555,6 +569,7 @@
   {
    "name": "check-prerequisites",
    "level": "simple",
+   "agent": null,
    "description": "Vérifie que les outils locaux nécessaires aux skills de myskills sont installés (uv, draw.io Desktop, navigateur, LibreOffice en option) et indique comment installer ceux qui manquent.",
    "inputs": [
     "Un groupe : extraction, video, schemas, maquettes, publication, revue ou tout (défaut)",
@@ -566,6 +581,7 @@
   {
    "name": "cloud-architecture",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Dessine des schémas d'architecture cloud en draw.io avec les icônes officielles AWS, Azure, GCP et Kubernetes : déploiement (régions, VPC, sous-réseaux), réseau et flux (matrice des flux), cluster Kubernetes, haute disponibilité et PRA (RPO, RTO), pipeline data ou CI/CD GitOps.",
    "inputs": [
     "Décision de diagram-brief : public et destination",
@@ -576,6 +592,7 @@
   {
    "name": "cloud-cost",
    "level": "moyen",
+   "agent": "solution-estimator",
    "description": "Estime et compare le coût de fonctionnement mensuel d'options d'architecture cloud (AWS, Azure, Google Cloud, OVHcloud, Scaleway, ou prix propres) : consommations par option (calcul, conteneurs, base de données, stockage, réseau, journaux), plages horaires, remise d'engagement, production et hors production, calculées par script sur une grille de prix locale.",
    "inputs": [
     "Les options d'architecture cloud à comparer (options.json d'architecture-options, ou leurs schémas cloud) et le dimensionnement connu : volumes, utilisateurs, données",
@@ -587,6 +604,7 @@
   {
    "name": "component-lifecycle",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Obsolescence et vulnérabilités des composants d'une solution : inventaire tiré des manifestes (npm, Python, Maven, NuGet, Go, PHP, Dockerfile) ou d'un SBOM CycloneDX, fin de support et vulnérabilités connues lues dans des bases publiques téléchargées avant, sans jamais envoyer la liste des composants dehors, priorités de mise à niveau et SBOM.",
    "inputs": [
     "Dépôt, manifestes (package-lock.json, requirements.txt, uv.lock, poetry.lock, pom.xml, csproj, go.mod, composer.lock, Dockerfile) ou SBOM CycloneDX JSON",
@@ -598,6 +616,7 @@
   {
    "name": "data-migration",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Prépare la reprise des données d'une application existante vers la nouvelle : correspondance champ à champ, règles de transformation et de transcodage, données écartées, contrôles de rapprochement, répétitions, ordre et durée de chargement, bascule heure par heure et retour arrière.",
    "inputs": [
     "Modèles de données source et cible (modele.json de data-model ; pour une base existante, tiré de son SQL par model_import.py)",
@@ -608,6 +627,7 @@
   {
    "name": "data-model",
    "level": "moyen",
+   "agent": "stage-expert",
    "description": "Modèle de données conceptuel et logique tiré des exigences, du glossaire et des interfaces : entités, champs typés, clés, relations 1-1, 1-n, n-n, données personnelles et de santé repérées.",
    "inputs": [
     "Les exigences (exigences.json de requirements-catalog), le glossaire, le découpage en domaines s'il existe (domaines.json de domain-design : un modèle par contexte borné) et, s'il existe, api.json d'api-contract (ressources)",
@@ -619,6 +639,7 @@
   {
    "name": "data-protection",
    "level": "complexe",
+   "agent": "architecture-reviewer",
    "description": "Prépare la conformité RGPD d'une solution : fiches du registre des traitements (article 30) et analyse d'impact relative à la protection des données (AIPD, article 35), avec nécessité de l'AIPD selon les critères du CEPD, transferts hors UE, hébergeur extraterritorial, risques pour les personnes notés en gravité et vraisemblance, mesures liées aux exigences et aux menaces STRIDE.",
    "inputs": [
     "Description JSON des traitements de données personnelles et des risques pour les personnes (dpia_build.py --schema)",
@@ -629,6 +650,7 @@
   {
    "name": "decision-log",
    "level": "simple",
+   "agent": null,
    "description": "Tient l'état d'un workflow à étapes avec portes de revue humaine et trace chaque choix, hypothèse, question, retour et validation dans un journal (workflow.json et journal.md).",
    "inputs": [
     "Dossier du workflow",
@@ -641,6 +663,7 @@
   {
    "name": "design-system",
    "level": "complexe",
+   "agent": "ui-designer",
    "description": "Aide à définir un design system ou reprend celui du client (tokens W3C, variables CSS, thème MUI ou Ant Design), qui prime alors sur les maquettes : palette tirée des maquettes par script, rôles des couleurs proposés, tokens (couleurs, typographie, espacements, rayons, ombres) contrôlés (contrastes WCAG avec teinte corrigée proposée, couleurs en double, échelle irrégulière), inventaire des composants employés dans les pages, variables CSS, tokens au format W3C Design Tokens, documentation Markdown et page de référence (styleguide) rendue en local.",
    "inputs": [
     "Maquettes d'écrans en image (PNG, JPEG, WebP), pour en tirer la palette",
@@ -654,6 +677,7 @@
   {
    "name": "diagram-brief",
    "level": "simple",
+   "agent": "schema-designer",
    "description": "Choix du format de schéma (Mermaid, draw.io, Excalidraw, C4, POS, cloud) selon le public, la destination (Markdown, Obsidian, Word, PowerPoint, Confluence) et le type de schéma : décision courte en JSON validée par script, qui rend le format, le skill et la livraison.",
    "inputs": [
     "Contexte du schéma : description, code, ADR, Markdown ou image",
@@ -664,6 +688,7 @@
   {
    "name": "diagram-export",
    "level": "simple",
+   "agent": "schema-designer",
    "description": "Exporte un schéma (draw.io, Mermaid, Excalidraw, LikeC4) en PNG, SVG ou PDF pour Word, PowerPoint, Confluence ou un Markdown, ou vérifie seulement qu'il se rend.",
    "inputs": [
     "Fichiers .drawio, .mmd, .mermaid, .md (blocs mermaid), .excalidraw, .c4 ou dossier LikeC4"
@@ -673,6 +698,7 @@
   {
    "name": "doc-to-markdown",
    "level": "simple",
+   "agent": "document-extractor",
    "description": "Convertit un document PDF (y compris scanné, par OCR), DOCX, PPTX, XLSX ou une image en Markdown propre, en local, avec les images extraites dans attachments/ ; une vidéo (atelier, kick-off, présentation, démonstration...) ou un audio en images clés et transcription locale.",
    "inputs": [
     "Fichiers PDF, DOCX, PPTX, XLSX, XLS, DOC, PPT",
@@ -685,6 +711,7 @@
   {
    "name": "domain-design",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Définit les domaines d'une solution selon le DDD stratégique : sous-domaines cœur, support et génériques, contextes bornés (entités possédées, exigences, équipe, langage), carte des contextes (client-fournisseur, couche anticorruption, événements...).",
    "inputs": [
     "Les exigences (exigences.json de requirements-catalog) et, sur un existant, le modèle de données actuel (modele.json de data-model)",
@@ -695,6 +722,7 @@
   {
    "name": "drawio-diagram",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Crée (à partir d'une description courte) ou modifie un schéma draw.io (.drawio), le vérifie et l'exporte en PNG, SVG ou PDF modifiables.",
    "inputs": [
     "Décision de diagram-brief et description JSON du schéma : title, audience, elements (ou pages)",
@@ -705,6 +733,7 @@
   {
    "name": "ecodesign-review",
    "level": "moyen",
+   "agent": "architecture-reviewer",
    "description": "Écoconception d'un service numérique selon le RGESN 2024 (78 critères, 9 thématiques) : grille à remplir critère par critère, taux de conformité par thématique, plan d'actions trié par priorité et déclaration d'écoconception ; empreinte carbone estimée de chaque option d'architecture à partir du dimensionnement (énergie et CO2e par an).",
    "inputs": [
     "Grille d'évaluation RGESN (evaluation.json) : statut et justification par critère, écrite d'abord par rgesn_review.py --draft",
@@ -717,6 +746,7 @@
   {
    "name": "excalidraw-diagram",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Crée un schéma Excalidraw au style dessiné à la main à partir d'une description simple, le rend en PNG ou SVG et le relit.",
    "inputs": [
     "Décision de diagram-brief",
@@ -727,6 +757,7 @@
   {
    "name": "landscape-diagnosis",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Diagnostique l'urbanisation d'un système d'information entier à partir de l'inventaire des applications, de leurs flux et de leurs données de référence : doublons, fonctions non couvertes, obsolescence, données sans source de vérité, couplage.",
    "inputs": [
     "Inventaire des applications du SI (CSV, note Markdown ou POS d'urbanization-map) et, s'il existe, CSV des flux (source, cible, donnees, mode, via)",
@@ -738,6 +769,7 @@
   {
    "name": "markdown-publish",
    "level": "simple",
+   "agent": "document-publisher",
    "description": "Transforme un Markdown (ou une note Obsidian) en fichier Word, PDF, HTML ou XWiki, schémas compris, pour SharePoint, Confluence, XWiki ou un envoi par mail, ou en présentation PowerPoint déléguée à l'agent concepteur-deck installé à part.",
    "inputs": [
     "Markdown ou notes Obsidian, avec leurs images et schémas sources",
@@ -749,6 +781,7 @@
   {
    "name": "markdown-to-obsidian",
    "level": "simple",
+   "agent": "document-extractor",
    "description": "Met un fichier Markdown au format Obsidian : frontmatter, embeds d'images, wikilinks, callouts, pièces jointes copiées dans le vault.",
    "inputs": [
     "Notes Markdown (sortie de doc-to-markdown ou existantes)",
@@ -759,6 +792,7 @@
   {
    "name": "meeting-notes",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Compte rendu d'une réunion (atelier, kick-off, comité, entretien, soutenance) tiré de sa transcription ou de ses notes : participants, décisions, actions avec porteur et échéance, questions ouvertes et exigences entendues, chacune avec sa citation exacte vérifiée par script dans la transcription.",
    "inputs": [
     "La transcription ou les notes d'une réunion en Markdown (doc-to-markdown : vidéo transcrite en local, document, notes)",
@@ -769,6 +803,7 @@
   {
    "name": "mermaid-diagram",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Écrit des schémas Mermaid (flux, séquence, états, classes, modèle de données) dans un Markdown ou un fichier .mmd et vérifie qu'ils se rendent.",
    "inputs": [
     "Décision de diagram-brief",
@@ -780,6 +815,7 @@
   {
    "name": "migration-assessment",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Évalue un portefeuille d'applications pour une migration vers le cloud (ou un autre hébergement) selon les 6R : réhéberger, replateformer, refondre, racheter, retirer ou conserver, avec la raison, l'effort et le risque de chaque choix.",
    "inputs": [
     "Description JSON du portefeuille d'applications et de la stratégie 6R de chacune (assess_build.py --schema), tirée d'un inventaire (CSV, POS d'urbanization-map, documents)",
@@ -790,6 +826,7 @@
   {
    "name": "mission-workspace",
    "level": "simple",
+   "agent": null,
    "description": "Ouvre et suit un espace de travail par mission : un répertoire, un vault Obsidian unique, pour une avant-vente (documents reçus, solution, chiffrage, schémas, POS) ou une revue d'architecture (documentation et code, un dépôt par service).",
    "inputs": [
     "Un dossier par mission : avant-vente (documents reçus, souvent des PDF) ou revue d'architecture (documentation et code, un dépôt par service)",
@@ -801,6 +838,7 @@
   {
    "name": "mockup-to-html",
    "level": "moyen",
+   "agent": "ui-designer",
    "description": "Reproduit en HTML/CSS des maquettes d'écrans fournies en image (appel d'offres, cahier des charges, capture d'une application) : la page est décrite en JSON court (composants, textes, tokens du design system), le script écrit un HTML sémantique, accessible et responsive, découpe logos et photos dans la maquette, rend la page dans un navigateur local et la compare à la maquette (similarité, zones à reprendre) ; la même description donne la page en Bootstrap, React (MUI, Ant Design), Vue (Vuetify) ou Angular (Angular Material), le découpage en composants et les lots du chiffrage frontend.",
    "inputs": [
     "Maquettes d'écrans en image (PNG, JPEG, WebP), par exemple tirées d'un appel d'offres par doc-to-markdown",
@@ -812,6 +850,7 @@
   {
    "name": "operations-dossier",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Écrit et contrôle le dossier d'exploitation d'une solution (DEX, runbook) : services et engagements (disponibilité, RPO, RTO, indisponibilité permise calculée), alertes, sauvegardes, astreinte, fiches réflexes, avec les trous de couverture relevés par des règles.",
    "inputs": [
     "L'architecture retenue (options.json, description cloud ou dossier d'architecture) et le catalogue d'exigences (exigences.json), pour les services et leurs engagements",
@@ -823,6 +862,7 @@
   {
    "name": "process-diagram",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Dessine un processus métier en couloirs (notation BPMN, swimlanes) : qui fait quoi, dans quel ordre, avec les décisions, les attentes, les passages de main et les points de douleur, en draw.io et PNG, avec sa fiche Markdown.",
    "inputs": [
     "Décision de diagram-brief (kind processus) : public et destination",
@@ -833,6 +873,7 @@
   {
    "name": "regulatory-compliance",
    "level": "moyen",
+   "agent": "architecture-reviewer",
    "description": "Conformité réglementaire européenne d'une solution : DORA (secteur financier), NIS2 (cybersécurité des entités essentielles et importantes), Data Act (données et changement de fournisseur cloud), Cyber Resilience Act (produits numériques), directive accessibilité et PCI DSS (paiement par carte).",
    "inputs": [
     "Grille de conformité (reglementaire.json) : statut, raison, preuves et plan d'actions par obligation, écrite d'abord par reg_check.py --draft",
@@ -844,6 +885,7 @@
   {
    "name": "requirements-catalog",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Extrait des documents d'un projet (cahier des charges, comptes rendus, spécifications convertis en Markdown) le catalogue des exigences fonctionnelles et non fonctionnelles, avec identifiants stables, priorité, mesure et citation de la source vérifiée par script, puis l'exporte en Markdown et CSV.",
    "inputs": [
     "Documents en Markdown (sortie de doc-to-markdown) dans un dossier sources",
@@ -854,6 +896,7 @@
   {
    "name": "risk-register",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Registre des risques d'un projet ou d'une offre : probabilité, impact en jours ou en euros, réponse, propriétaire et risque résiduel.",
    "inputs": [
     "Description JSON du registre (risques.json, risk_build.py --schema) : titre, devise, taux journalier moyen, coût de réalisation facultatif, et par risque : catégorie, cause, conséquence, probabilité (en % ou par niveau), impact en jours ou en euros, réponse, mesure, coût de la mesure, propriétaire, risque résiduel, références",
@@ -864,6 +907,7 @@
   {
    "name": "sector-reference",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Référentiel métier d'un secteur pour une mission : vocabulaire, domaines du SI, exigences souvent oubliées comparées au catalogue du client, pointes de charge et textes applicables avec leur date.",
    "inputs": [
     "Secteur fourni (references/secteurs/) ou fichier de secteur au même format : vocabulaire, domaines, questions du métier, pointes de charge, textes datés",
@@ -874,6 +918,7 @@
   {
    "name": "software-selection",
    "level": "complexe",
+   "agent": "stage-expert",
    "description": "Recherche, présélectionne puis compare des logiciels du marché (progiciels, SaaS), et au besoin un développement spécifique, face aux exigences : fiche pour une recherche sur internet, candidats triés, adéquation exigence par exigence (standard, paramétrage, spécifique, absent) avec sa preuve, exigences éliminatoires, coût complet sur plusieurs années, dépendance à l'éditeur, classement calculé et questions aux éditeurs.",
    "inputs": [
     "Pour la présélection : candidats.json, écrit d'abord par shortlist_build.py --draft (catégorie, critères de tri, candidats avec source et date)",
@@ -885,6 +930,7 @@
   {
    "name": "solution-estimate",
    "level": "complexe",
+   "agent": "solution-estimator",
    "description": "Chiffre une solution à partir du catalogue d'exigences et de l'option d'architecture retenue : charge de réalisation par lot, phase et profil (estimation à trois points, fourchette calculée), pilotage et provision, coût d'infrastructure, maintenance et exploitation, coût total sur plusieurs années, budget tenu ou dépassé, le tout en trois hypothèses de production comparées (sans IA, avec IA, dev IA natif), et un plan de charge par tâche (complexité, jours, heures), seul produit sans taux journaliers.",
    "inputs": [
     "Catalogue d'exigences validé (exigences.json de requirements-catalog)",
@@ -903,6 +949,7 @@
   {
    "name": "spec-pack",
    "level": "simple",
+   "agent": "architecture-workflow",
    "description": "Extrait d'une mission (exigences, option d'architecture retenue, domaines, modèle de données, API, plan de recette, design system, maquettes et revue UX) un dossier de spécifications autonome en Markdown : fonctionnel, UX, architecture, tests, livraison et un index de traçabilité, sans format propre à un outil, prêt pour le développement assisté par IA (BMAD, Spec Kit, Kiro, Copilot ou une équipe).",
    "inputs": [
     "Le dossier d'un workflow ou d'une mission : exigences.json (obligatoire) et, s'ils existent, options.json, decision.json, domaines.json, modele.json, api.json, recette.json, registre.json, design-system.json, pages/*.json avec leurs maquettes et les maquettes HTML produites (pages/*.html, .css, assets/, code de la bibliothèque visée), revue-ux.json, decoupage.json, <nom>.ia.json (coût IA du développement, solution-estimate)",
@@ -914,6 +961,7 @@
   {
    "name": "tender-response",
    "level": "moyen",
+   "agent": "stage-expert",
    "description": "Prépare la réponse à un appel d'offres à partir du dossier de consultation en Markdown : dépouillement (dates limites, critères de notation et poids, pièces à fournir, format de réponse, clauses à risque, citations vérifiées), matrice de conformité exigence par exigence (Markdown, CSV, Excel), registre des hypothèses, exclusions, prérequis et questions au client avant la date limite, puis contrôle de l'offre avant envoi.",
    "inputs": [
     "Dossier de consultation (règlement, cahier des charges, bordereau de prix) en Markdown dans sources/ (sortie de doc-to-markdown)",
@@ -929,6 +977,7 @@
   {
    "name": "test-plan",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Plan de recette tiré du catalogue d'exigences : un cas de test par exigence (ébauche par script), types fonctionnel, intégration, bout en bout, performance, sécurité, accessibilité, reprise, exploitation, résultats attendus qui reprennent les mesures des exigences non fonctionnelles, matrice de couverture contrôlée par script, CSV importable dans Xray, TestRail ou Azure Test Plans, et lots de recette chiffrés sur abaques pour solution-estimate.",
    "inputs": [
     "Le catalogue d'exigences (exigences.json de requirements-catalog), avec mesures des exigences non fonctionnelles",
@@ -940,6 +989,7 @@
   {
    "name": "threat-model",
    "level": "complexe",
+   "agent": "architecture-reviewer",
    "description": "Prépare le modèle de menaces STRIDE d'une architecture décrite en JSON (celle des schémas cloud) : frontières de confiance, flux qui les traversent, une menace type par catégorie applicable avec sa mesure et son statut à compléter.",
    "inputs": [
     "Description JSON de l'architecture, celle de cloud_build.py (skill cloud-architecture) : groupes, services typés, flux avec protocole",
@@ -950,6 +1000,7 @@
   {
    "name": "transition-roadmap",
    "level": "moyen",
+   "agent": "architecture-workflow",
    "description": "Construit la feuille de route de transition d'une architecture actuelle vers la cible : chantiers et jalons, vagues de migration reprises de migration-assessment, dates, marges et chemin critique calculés par script, échéance contrôlée, Gantt Mermaid et CSV.",
    "inputs": [
     "Description JSON des chantiers et jalons de la transition (roadmap_build.py --schema)",
@@ -962,6 +1013,7 @@
   {
    "name": "urbanization-map",
    "level": "moyen",
+   "agent": "schema-designer",
    "description": "Dessine le plan d'occupation des sols (POS) d'un système d'information, ou carte d'urbanisation : zones, quartiers, îlots et applications rangées dedans, colorées par statut, en draw.io et PNG.",
    "inputs": [
     "Décision de diagram-brief : public et destination",
@@ -973,6 +1025,7 @@
   {
    "name": "well-architected-review",
    "level": "moyen",
+   "agent": "architecture-reviewer",
    "description": "Contrôle une architecture cloud décrite en JSON contre l'AWS Well-Architected Framework, l'Azure Well-Architected Framework et le Google Cloud Well-Architected Framework (fiabilité, sécurité, opérations, performances, coûts, durabilité) et contre les conventions de schéma des fournisseurs.",
    "inputs": [
     "Description JSON de l'architecture, celle de cloud_build.py (skill cloud-architecture) ; à la définition, la description cloud d'une option (schemas/option-<id>.cloud.json d'architecture-options)",

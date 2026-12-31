@@ -1,6 +1,9 @@
 {
   "agent": "document-publisher",
   "level": "simple",
+  "alone": [
+    "markdown-publish"
+  ],
   "receives": [
     "Des fichiers Markdown ou des notes Obsidian (et le vault)",
     "L'outil cible : Word, PowerPoint, SharePoint, Confluence ou XWiki",

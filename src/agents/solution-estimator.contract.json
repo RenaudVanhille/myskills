@@ -1,6 +1,10 @@
 {
   "agent": "solution-estimator",
   "level": "complexe",
+  "alone": [
+    "cloud-cost",
+    "solution-estimate"
+  ],
   "receives": [
     "Le catalogue d'exigences validé (exigences.json de requirements-catalog)",
     "Les options d'architecture (options.json d'architecture-options), avec la décision ou la recommandation ; l'option à chiffrer si ce n'est pas celle-là",

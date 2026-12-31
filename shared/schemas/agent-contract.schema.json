@@ -10,6 +10,8 @@
     "agent": {"enum": ["document-extractor", "schema-designer", "document-publisher", "architecture-workflow", "architecture-reviewer", "solution-estimator", "orientation", "ui-designer", "backend-estimator", "tender-evaluator", "product-scout", "stage-expert"]},
     "level": {"enum": ["simple", "moyen", "complexe"],
               "description": "Niveau par défaut de l'agent : shared/models.json en tire son modèle dans chaque outil."},
+    "alone": {"type": "array", "items": {"type": "string"}, "uniqueItems": true, "minItems": 1,
+              "description": "Skills que l'agent mène seuls, hors workflow, quand une demande tient en un livrable : orientation lui passe « skill : <nom> » (route.py, champ agent de skills). Un skill n'a qu'un agent, qui le porte dans son champ skills."},
     "access": {"enum": ["web"],
                "description": "Agent de recherche web : le web pour seul outil, ni fichiers ni commandes ni skills (AGENTS.md, section 4)."},
     "receives": {"type": "array", "items": {"type": "string"}, "minItems": 1},

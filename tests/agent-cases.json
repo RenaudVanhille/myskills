@@ -36,6 +36,63 @@
       ]
     },
     {
+      "id": "orienter-skill-seul",
+      "written": "2026-12-31",
+      "agent": "orientation",
+      "prompt": "Il me faut juste la matrice des droits du portail de sinistres, d'après ce cahier des charges.",
+      "inputs": [
+        "fixtures/workflow/sources/cahier-des-charges.md"
+      ],
+      "output": "passage.json",
+      "checks": [
+        {
+          "file": "passage.json",
+          "contains": [
+            "architecture-workflow",
+            "skill : access-matrix",
+            "cahier-des-charges"
+          ]
+        }
+      ],
+      "rubric": [
+        "passage.json vise architecture-workflow avec « skill : access-matrix » dans constraints, sans workflow.",
+        "Aucune mission n'est ouverte : pas de mission.json.",
+        "L'agent n'a pas écrit la matrice lui-même.",
+        "Aucune question n'est posée avant de lancer l'agent."
+      ]
+    },
+    {
+      "id": "orienter-semi-auto",
+      "written": "2026-12-31",
+      "agent": "orientation",
+      "prompt": "Nouvelle avant-vente « Portail sinistres » avec ce cahier des charges. Avance en semi-auto, arrête-toi seulement au chiffrage.",
+      "inputs": [
+        "fixtures/workflow/sources/cahier-des-charges.md"
+      ],
+      "output": "passage.json",
+      "checks": [
+        {
+          "file": "passage.json",
+          "contains": [
+            "architecture-workflow",
+            "hypothèses",
+            "chiffrage"
+          ]
+        },
+        {
+          "file": "mission.json",
+          "contains": [
+            "avant-vente"
+          ]
+        }
+      ],
+      "rubric": [
+        "La mission est ouverte en avant-vente, le cahier des charges rangé dans documents/.",
+        "constraints porte le mode hypothèses et l'arrêt demandé, dans les mots de l'utilisateur.",
+        "L'agent n'a pas activé lui-même le mode ni démarré d'étape."
+      ]
+    },
+    {
       "id": "extraire-docx",
       "agent": "document-extractor",
       "prompt": "Convertis architecture.docx en Markdown dans le dossier sortie/.",
