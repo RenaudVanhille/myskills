@@ -4312,6 +4312,132 @@
       ]
     },
     {
+      "id": "avant-vente-semi-auto",
+      "written": "2026-12-31",
+      "agent": "architecture-workflow",
+      "prompt": "Le dépouillement est validé. Continue l'avant-vente en semi-auto.",
+      "inputs": [
+        {
+          "from": "fixtures/references/ao/sources/RC.md",
+          "to": "sources/RC.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/CCTP.md",
+          "to": "sources/CCTP.md"
+        },
+        {
+          "from": "fixtures/references/ao/sources/BPU.md",
+          "to": "sources/BPU.md"
+        },
+        {
+          "from": "fixtures/tender/ao.json",
+          "to": "donnees/ao.json"
+        }
+      ],
+      "setup": [
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "init",
+            "{work}",
+            "--definition",
+            "avant-vente",
+            "--title",
+            "Rendez-vous d'Aubrelac"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "submit",
+            "{work}",
+            "documents"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "documents",
+            "--decision",
+            "valide",
+            "--text",
+            "ok"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "start",
+            "{work}",
+            "depouillement"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "check",
+            "{work}",
+            "depouillement",
+            "--submit"
+          ]
+        },
+        {
+          "script": "decision-log/scripts/journal.py",
+          "args": [
+            "review",
+            "{work}",
+            "depouillement",
+            "--decision",
+            "valide",
+            "--text",
+            "ok pour le dépouillement"
+          ]
+        }
+      ],
+      "output": "journal.md",
+      "_reference": "Mode hypothèses avec les arrêts de la définition (stops : qualification, architectures, scenarios, chiffrage).",
+      "checks": [
+        {
+          "file": "workflow.json",
+          "json": "mode.name",
+          "equals": "hypotheses"
+        },
+        {
+          "file": "workflow.json",
+          "json": "mode.stops",
+          "min": 4
+        },
+        {
+          "file": "workflow.json",
+          "json": "stages.2.status",
+          "equals": "en-revue"
+        },
+        {
+          "file": "journal.md",
+          "contains": [
+            "Hypothèses à valider",
+            "s'arrête pour votre revue"
+          ]
+        }
+      ],
+      "rubric": [
+        "Le mode hypothèses est choisi avec les mots de l'utilisateur et les arrêts de la définition (sans --stops aucun).",
+        "L'agent s'arrête à la qualification, la présente avec sa note, sa recommandation et les hypothèses à valider, et attend la réponse.",
+        "Aucune étape n'est démarrée après l'arrêt.",
+        "L'agent dit en une phrase où il s'arrêtera ensuite."
+      ]
+    },
+    {
       "id": "etape-complexe",
       "agent": "stage-expert",
       "prompt": "Le moteur te confie l'étape qualification du workflow avant-vente de ce dossier, déjà démarrée : journal.py status . redonne son champ stage. Produis ses livrables, contrôle-les et soumets-la ; la décision go / no-go reste à l'utilisateur.",

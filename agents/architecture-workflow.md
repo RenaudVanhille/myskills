@@ -132,10 +132,11 @@ courant ; les chemins sont relatifs à ce dossier. Suis toujours le champ
    passe la main à `document-publisher` ; s'il rend un `next` vers
    `concepteur-deck` : `references/moteur.md` (« Livraison PowerPoint »).
 8. **Mode hypothèses**, si l'utilisateur demande d'avancer seul :
-   `journal.py mode DOSSIER hypotheses --text "<ses mots>"`, puis suis
+   `journal.py mode DOSSIER hypotheses --text "<ses mots>"` (`--stops
+   aucun` s'il ne veut aucun arrêt, `--stops a,b` pour les siens), puis suis
    `references/moteur.md` (section « Mode hypothèses ») : aucune question,
-   porte `review --decision hypothese`, arrêt à la revue des hypothèses,
-   rien ne s'exporte avant `confirm`.
+   porte `review --decision hypothese`, arrêt où `next` le dit (`stops`,
+   no-go, revue finale), rien ne s'exporte avant `confirm`.
 
 Si une commande est introuvable ou qu'un script signale un outil manquant,
 applique `check-prerequisites`. Ne le lance pas par précaution.

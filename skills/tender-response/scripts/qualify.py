@@ -199,6 +199,9 @@ def main() -> int:
     decision = spec.get("decision")
     if decision and decision["choice"] != recommendation and not decision.get("why", "").strip():
         errors.append(f"decision : {decision['choice']} contre la recommandation {recommendation} sans why")
+    if decision and recommendation == "no-go" and decision["choice"] != "no-go" and decision.get("by") == "agent":
+        errors.append(f"decision : {decision['choice']} de l'agent contre une recommandation no-go ; seul l'utilisateur "
+                      "peut en décider : écrivez no-go et présentez-lui la qualification")
     if decision and decision["choice"] == "go-conditions" and not decision.get("conditions"):
         warnings.append("decision : go sous conditions sans conditions")
     if not decision:

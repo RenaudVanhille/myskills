@@ -472,6 +472,8 @@ try:
     status, _, set_cookies, _ = request("POST", HUB_HOST, "/mode", alice, urlencode({"csrf": alice_csrf, "mode": "expert"}), post)
     expect(f"mode expert non retenu ({status})", status == 303 and any("mode=expert" in c and "Max-Age=" in c for c in set_cookies))
     expect("mode sans jeton anti-CSRF accepté", request("POST", HUB_HOST, "/mode", alice, urlencode({"mode": "expert"}), post)[0] == 403)
+    expect("rythme de l'agent absent du formulaire", all(f'name="rythme-myskills" value="{v}"' in page for v in ("pas-a-pas", "semi-auto", "auto"))
+           and 'data-pace="myskills/avant-vente"' in page)
     form = {"csrf": alice_csrf, "titre": "Sinistres été 2027", "groupe": "archi", "nature": "cadrage", "description": "Revue du portail"}
     expect("création sans jeton anti-CSRF", request("POST", HUB_HOST, "/missions", alice,
                                                     urlencode({**form, "csrf": ""}), post)[0] == 403)

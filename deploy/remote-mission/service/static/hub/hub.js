@@ -204,6 +204,9 @@
       if (local && keep) keep.checked = true;  // parcours mené sur le poste : toujours un projet GitLab
       var gone = form.querySelector("input[name=ephemere]:checked");
       form.classList.toggle("ephemere-pick", !!gone && gone.value === "1");
+      form.querySelectorAll("[data-pace]").forEach(function (part) {  // rythme de l'agent : natures qui le proposent
+        part.hidden = !picked || part.getAttribute("data-pace").split(" ").indexOf(picked.value) === -1;
+      });
       if (submit) submit.textContent = local ? submit.getAttribute("data-label-local") : label;
     }
     form.querySelectorAll("input[name=nature], input[name=ephemere]").forEach(function (radio) { radio.addEventListener("change", where); });

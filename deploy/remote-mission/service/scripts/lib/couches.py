@@ -59,6 +59,8 @@ def check(layer, folder: Path | None = None) -> list[str]:
         return errors
     for key in sorted(set(layer.get("nature_cards") or {}) - set(layer["natures"])):
         errors.append(f"nature_cards/{key} : nature absente de natures ({', '.join(layer['natures'])})")
+    for key in sorted(set((layer.get("paces") or {}).get("natures", [])) - set(layer["natures"])):
+        errors.append(f"paces/natures : « {key} » absente de natures ({', '.join(layer['natures'])})")
     if layer["skills"]["mode"] == "copy" and not layer["skills"].get("path"):
         errors.append("skills/path : dossier des skills attendu en mode copy")
     if layer["skills"]["mode"] == "project" and not (layer["skills"].get("seed") and layer["skills"].get("marker")):
@@ -123,7 +125,20 @@ def kickoff_text(layer: dict, info: dict) -> str:
               "nature": nature_label(layer, _field(info, "nature", 20)),
               "description": f"\n\nDescription donnée à la création : {description}" if description else ""}
     template = layer["kickoff"]["resume" if info.get("resume") else "start"]
-    return template.format_map(values) + passed_text(info) + deposited_text(info.get("deposited"))
+    return template.format_map(values) + pace_text(layer, info) + passed_text(info) + deposited_text(info.get("deposited"))
+
+
+def pace_of(layer: dict, nature: str, wanted: str) -> str:
+    """Rythme retenu à la création : celui demandé s'il existe pour cette nature, sinon vide."""
+    paces = layer.get("paces") or {}
+    return wanted if nature in paces.get("natures", []) and wanted in paces.get("choices", {}) else ""
+
+
+def pace_text(layer: dict, info: dict) -> str:
+    """Rythme choisi à la création (paces) : phrase ajoutée au premier message."""
+    pace = pace_of(layer, str(info.get("nature") or ""), str(info.get("pace") or ""))
+    text = layer["paces"]["choices"][pace].get("text", "") if pace and not info.get("resume") else ""
+    return f"\n\nRythme choisi, à suivre dès que les documents sont là : {text}" if text else ""
 
 
 def passed_text(info: dict) -> str:

@@ -1,0 +1,11 @@
+{
+  "name": "note-arrets",
+  "title": "Note menée en semi-auto, avec un arrêt et une décision qui peut tout arrêter",
+  "stops": ["prix"],
+  "stages": [
+    {"id": "avis", "level": "moyen", "effect": "engagement", "deliverables": ["avis.json"], "halt": {"file": "avis.json", "field": "decision.choice", "equals": "no-go"}},
+    {"id": "relecture", "level": "moyen", "facultative": true, "auto": {"choice": "start", "why": "utile"}, "after": ["avis"], "deliverables": ["relecture.md"]},
+    {"id": "prix", "level": "moyen", "after": ["avis"], "deliverables": ["prix.md"]},
+    {"id": "suite", "level": "simple", "after": ["avis"], "deliverables": ["suite.md"]}
+  ]
+}

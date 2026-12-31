@@ -47,6 +47,7 @@ class Nouvelle(Page):
                             f'{" checked" if (value == "1") == bool(values.get("ephemere")) else ""}><span><b>{label}</b><br>'
                             f'<span class="muted small">{text}</span></span></label>' for value, label, text in rows)
             keep = f'<div class="exits keep" role="radiogroup" aria-labelledby="garder"><b id="garder">Où garder le travail ?</b>{boxes}</div>'
+        paces = self.pace_fields(values, chosen)
         documents = f"""<div class="documents" data-documents-zone data-keep="espace" hidden><input type="hidden" name="documents" value="0">
 <label for="documents">Documents de départ (facultatif)</label><input type="file" id="documents" multiple data-documents data-max="{DOCUMENTS_MAX}" accept="{",".join(sorted(fichiers.UPLOADS))}">
 <span class="muted small">Cahier des charges, comptes rendus, schémas... Ils sont déposés dans votre espace, et l’agent commence par eux.</span>
@@ -68,10 +69,10 @@ class Nouvelle(Page):
 <label for="groupe">Groupe GitLab {tip("Le groupe où le projet de la mission est créé. Ses membres pourront voir la mission ; vous en serez mainteneur.")}</label>
 <select id="groupe" name="groupe">{options}</select>
 <label for="description">Description (facultative)</label><textarea id="description" name="description" maxlength="500" rows="3"
- placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea>{documents}{keep}</fieldset>
+ placeholder="En une phrase : le client, le besoin, l’échéance">{html.escape(values.get("description", ""))}</textarea>{paces}{documents}{keep}</fieldset>
 {exits_step}
 <fieldset class="fields" data-step="{len(labels)}"><legend>Récapitulatif</legend>
-<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd><dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd>{'<dt>Travail gardé</dt><dd data-of="ephemere">—</dd>' if keep else ""}<dt data-keep="espace">Documents</dt><dd data-keep="espace" data-documents-recap>Aucun</dd></dl>
+<dl class="recap" data-recap><dt>Type</dt><dd data-of="nature">—</dd>{"".join(f'<dt data-pace="{html.escape(natures_of)}">Rythme</dt><dd data-pace="{html.escape(natures_of)}" data-of="{name}">—</dd>' for name, natures_of in self.pace_groups())}<dt>Nom</dt><dd data-of="titre">—</dd><dt>Groupe</dt><dd data-of="groupe">—</dd>{'<dt>Travail gardé</dt><dd data-of="ephemere">—</dd>' if keep else ""}<dt data-keep="espace">Documents</dt><dd data-keep="espace" data-documents-recap>Aucun</dd></dl>
 {'<p class="muted small" data-keep="ephemere">Aucun projet n’est créé dans GitLab. Votre espace de travail s’ouvre en une minute environ.</p>' if keep else ""}
 <p class="muted small" data-keep="gitlab">Le projet est créé privé dans GitLab, avec le squelette de la mission ; vous en êtes Maintainer. Les autres membres s’ajoutent dans GitLab.
 <span data-where="hub">Votre espace de travail s’ouvre ensuite, en une minute environ.</span>
@@ -79,6 +80,33 @@ class Nouvelle(Page):
 <div class="end"><a class="btn" href="/">Annuler</a><button class="btn primary" data-label-local="Créer le projet pour mon poste">Créer et ouvrir</button></div></fieldset>
 <div class="nav"><button class="btn" type="button" data-prev>Retour</button><button class="btn primary" type="button" data-next>Continuer{icon("arrow")}</button></div>
 </form></main>""", code, more=("documents.js",))
+
+    def pace_groups(self) -> list[tuple[str, str]]:
+        """Couches qui demandent un rythme : (nom du champ, natures « couche/nature » séparées par des espaces)."""
+        return [(f"rythme-{name}", " ".join(f"{name}/{n}" for n in layer["paces"]["natures"]))
+                for name, layer in self.hub.layers.items() if layer.get("paces")]
+
+    def pace_fields(self, values: dict, chosen: str) -> str:
+        """Rythme de l'agent (pas à pas, semi-automatique, automatique), montré pour les natures qui le proposent."""
+        out = ""
+        for name, natures in self.pace_groups():
+            layer = self.hub.layers[name.removeprefix("rythme-")]
+            choices = layer["paces"]["choices"]
+            wanted = values.get("rythme") if values.get("rythme") in choices else next(iter(choices))
+            boxes = "".join(f'<label class="check"><input type="radio" name="{name}" value="{key}"{" checked" if key == wanted else ""}>'
+                            f'<span><b>{html.escape(c["label"])}</b><br><span class="muted small">{html.escape(c["description"])}</span>'
+                            "</span></label>" for key, c in choices.items())
+            labels = ", ".join(layer["natures"][n] for n in layer["paces"]["natures"])
+            out += (f'<div class="exits" role="radiogroup" aria-labelledby="{name}" data-pace="{html.escape(natures)}">'
+                    f'<b id="{name}">Comment l’agent avance-t-il ?</b><br><span class="muted small">{html.escape(labels)}. '
+                    f'Vous pourrez changer d’avis en le lui demandant.</span>{boxes}</div>')
+        return out
+
+    def pace(self, form: dict) -> str:
+        """Rythme demandé pour la nature choisie, vide s'il n'y en a pas."""
+        layer, _, nature = form.get("nature", "").rpartition("/")
+        layer = layer or couches.default(self.hub.config)
+        return couches.pace_of(self.hub.layers.get(layer, {}), nature, form.get(f"rythme-{layer}", ""))
 
     def created_for_local(self, path: str, title: str) -> None:
         """Projet d'une mission à mener en local : lien GitLab, commande de clonage et marche à suivre."""
@@ -160,6 +188,7 @@ class Nouvelle(Page):
         if not creation.enabled(self.hub.config):
             return self.send(404, "inconnu\n".encode())
         values = {k: form.get(k, "") for k in ("titre", "groupe", "nature", "description")}
+        values["rythme"] = self.pace(form)
         values["exits"] = picked(self.hub.config, form)
         values["ephemere"] = form.get("ephemere") == "1"
         values["documents"] = joined(form) if self.scripted() else 0
@@ -181,7 +210,8 @@ class Nouvelle(Page):
             return self.created_for_local(path, values["titre"].strip())
         self.open_session(path, login, kickoff={"title": values["titre"].strip(), "nature": values["nature"].rpartition("/")[2],
                                                 "description": values["description"].strip()[:500],
-                                                "project": path, "user": login["user"], "documents": values["documents"]})
+                                                "project": path, "user": login["user"], "documents": values["documents"],
+                                                "pace": values["rythme"]})
 
     def create_ephemeral(self, login_id: str, login: dict, values: dict) -> None:
         """Mission éphémère : aucun projet GitLab ; la session s'ouvre sur un squelette neuf, à télécharger en zip."""
@@ -195,6 +225,7 @@ class Nouvelle(Page):
             return self.new_mission(login_id, login, values, f"Mission non créée : {error}", 400)
         op, _ = self.hub.open_later(mission, login["user"], layer, {
             "title": info["title"], "nature": info["nature"], "description": values["description"].strip()[:500],
-            "user": login["user"], "ephemeral": True, "documents": values["documents"]}, ephemeral=info)
+            "user": login["user"], "ephemeral": True, "documents": values["documents"],
+            "pace": values["rythme"]}, ephemeral=info)
         audit("mission_ephemere", user=login["user"], mission=mission, groupe=info["group"], nature=info["nature"])
         self.redirect(f"/operations/{op.id}")

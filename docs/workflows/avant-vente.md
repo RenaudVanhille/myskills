@@ -207,9 +207,9 @@ Documents nommés par l'utilisateur, sinon ceux de documents/, convertis en une 
 - **Entrées** : `donnees/ao.json`, `ao.md`
 - **Livrables** : `donnees/qualification.json`, `qualification.md`
 - **Contrôle** : tender-response : qualify.py donnees/qualification.json --draft, notes et raisons, puis qualify.py donnees/qualification.json --log qualification une fois la décision de l'utilisateur écrite (note et recommandation calculées, décision tracée au journal)
-- **En mode hypothèses** : faite (go provisoire : la note, la recommandation et les critères faibles ouvrent la revue des hypothèses, la décision reste à l'utilisateur)
+- **En mode hypothèses** : faite (la note, la recommandation et les critères faibles ouvrent la revue ; un go proposé seul est provisoire, un no-go attend toujours l'utilisateur)
 
-Étape facultative, juste après le dépouillement : décider s'il faut répondre avant d'engager le travail. Le brouillon reprend la grille et les indices du dépouillement (jours avant la remise, clauses à risque, pièces, critères) ; noter chaque critère de 0 à 5 avec sa raison. À la revue, présenter la note, la recommandation et les critères faibles ; la décision est celle de l'utilisateur (decision : choice, by, why avec ses mots, conditions). Un no-go arrête le workflow : sauter les étapes suivantes avec ses mots.
+Étape facultative, juste après le dépouillement : décider s'il faut répondre avant d'engager le travail. Le brouillon reprend la grille et les indices du dépouillement (jours avant la remise, clauses à risque, pièces, critères) ; noter chaque critère de 0 à 5 avec sa raison. À la revue, présenter la note, la recommandation et les critères faibles ; la décision est celle de l'utilisateur (decision : choice, by, why avec ses mots, conditions). Un no-go validé arrête le workflow : rien ne démarre plus, un retour sur cette étape le reprend. En mode hypothèses, écrire la décision proposée (by : agent) qui suit la recommandation ; un no-go attend l'utilisateur.
 
 ### 4. Catalogue des exigences
 
