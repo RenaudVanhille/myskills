@@ -361,7 +361,8 @@ def render_agent(contract: dict) -> str:
               "avec `check_message.py handoff|report DOSSIER --json '<une ligne>'`",
               "(skill `agent-handoff`, DOSSIER = dossier de travail) et corrige jusqu'à zéro",
               "erreur : schéma respecté, fichiers cités existants. Dans un dossier de",
-              "workflow, la commande les trace aussi au journal."]
+              "workflow, la commande les trace aussi au journal. Dans la réponse à",
+              "l'utilisateur, ne cite ni ce contrôle, ni script, ni champ JSON."]
     return "\n".join(lines) + "\n"
 
 

@@ -180,10 +180,18 @@ def tests(spec: dict, rights: dict) -> list[dict]:
     return cases
 
 
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}{'s' if count > 1 else ''}"
+
+
+def upper(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def render(spec: dict, rights: dict, operations: list[dict], count: int) -> str:
     roles = spec["roles"]
     out = [f"# Matrice des droits : {spec['title']}", "",
-           f"{len(roles)} rôle(s), {len(spec['resources'])} ressource(s). Ce qui n'est pas écrit ici est refusé.", "",
+           f"{plural(len(roles), 'rôle')}, {plural(len(spec['resources']), 'ressource')}. Ce qui n'est pas écrit ici est refusé.", "",
            "Lecture : " + ", ".join(f"{letter} {VERBS[a]}" for a, letter in ACTIONS.items()) + ".", "",
            "## Matrice", "", "| Ressource | " + " | ".join(cell(r["name"]) for r in roles) + " |", "| --- |" + " --- |" * len(roles)]
     for resource in spec["resources"]:
@@ -202,9 +210,9 @@ def render(spec: dict, rights: dict, operations: list[dict], count: int) -> str:
     if wide:
         out += ["", "## Droits à justifier ou sous condition", "", "| Rôle | Ressource | Raison | Condition |", "| --- | --- | --- | --- |"]
         out += [f"| {cell(names[g['role']])} | {cell(things[g['resource']])} | {cell(g.get('why', '-'))} | {cell(g.get('condition', '-'))} |" for g in wide]
-    rules = [f"- {things[s['resource']]} : {' et '.join(VERBS[a] for a in s['actions'])} jamais par le même rôle. {s['why']}"
+    rules = [f"- {things[s['resource']]} : un même rôle ne peut pas à la fois {' et '.join(VERBS[a] for a in s['actions'])}. {upper(s['why'])}"
              for s in spec.get("separations", [])]
-    rules += [f"- Rôles jamais donnés à la même personne : {', '.join(names[r] for r in s['roles'])}. {s['why']}"
+    rules += [f"- Rôles jamais donnés à la même personne : {', '.join(names[r] for r in s['roles'])}. {upper(s['why'])}"
               for s in spec.get("exclusive_roles", [])]
     if rules:
         out += ["", "## Séparation des tâches", ""] + rules

@@ -29,6 +29,7 @@ import json
 import re
 import sys
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
@@ -136,12 +137,24 @@ def proof_text(proof: dict) -> str:
     return proof.get("requirement") or proof.get("threat") or proof.get("file") or ""
 
 
+def shared_reasons(rows: list[dict]) -> dict[str, str]:
+    """Raisons identiques pour trois obligations ou plus : écrites une fois sous le tableau, avec un repère."""
+    seen = Counter(r["why"] for r in rows if len(r.get("why", "")) > 60)
+    return {text: f"raison {number}" for number, text in enumerate((t for t, n in seen.items() if n >= 3), 1)}
+
+
+def same_action(rows: list[dict]) -> int:
+    """Nombre d'écarts qui partagent la même action, si elle sert à plus de quatre : une action type ne dit pas quoi faire."""
+    top = Counter(r["action"].strip() for r in rows if r.get("action")).most_common(1)
+    return top[0][1] if top and top[0][1] > 4 else 0
+
+
 def render(spec: dict, ref: dict, rows: list[dict]) -> str:
     out = [f"# Conformité réglementaire : {spec['title']}", ""]
     gaps = [r for r in rows if r["status"] in ("non-couvert", "partiel")]
     out += ["> [!warning] Écarts à traiter" if gaps else "> [!success] Obligations couvertes",
-            f"> {len(gaps)} écart(s) sur {len(rows)} obligation(s) évaluée(s)." if gaps
-            else f"> {len(rows)} obligation(s) évaluée(s), aucune non couverte.", "",
+            f"> {len(gaps)} {'écarts' if len(gaps) > 1 else 'écart'} pour {len(rows)} {'obligations évaluées' if len(rows) > 1 else 'obligation évaluée'}." if gaps
+            else f"> {len(rows)} {'obligations évaluées' if len(rows) > 1 else 'obligation évaluée'}, aucune non couverte.", "",
             "| Référentiel | Couverture | Applicables | Non applicables |", "| --- | --- | --- | --- |"]
     for fw in spec["frameworks"]:
         sub = [r for r in rows if r["framework"] == fw]
@@ -150,9 +163,12 @@ def render(spec: dict, ref: dict, rows: list[dict]) -> str:
     for fw in spec["frameworks"]:
         out += ["", f"## {ref['frameworks'][fw]['name']}", "", f"Champ : {ref['frameworks'][fw]['scope']}.", "",
                 "| Obligation | Statut | Preuves | Raison |", "| --- | --- | --- | --- |"]
-        for r in (r for r in rows if r["framework"] == fw):
+        mine = [r for r in rows if r["framework"] == fw]
+        shared = shared_reasons(mine)
+        for r in mine:
             proofs = ", ".join(proof_text(p) for p in r.get("evidence", []))
-            out.append(f"| {r['id']} ({r['article']}) {r['obligation']} | {STATUS[r['status']]} | {proofs} | {r.get('why', '')} |")
+            out.append(f"| {r['id']} ({r['article']}) {r['obligation']} | {STATUS[r['status']]} | {proofs} | {shared.get(r.get('why'), r.get('why', ''))} |")
+        out += [line for text, mark in shared.items() for line in ("", f"{mark.capitalize()} : {text}")]
     asked = only_asked(rows)
     if asked:
         out += ["", "> [!warning] Statuts à revoir",
@@ -248,6 +264,9 @@ def main() -> int:
     if asked:
         report["warnings"].append(f"{', '.join(asked)} : couvert ou partiel sur la seule foi d'exigences, qui disent ce qui est demandé et non ce qui "
                                   "est en place ; citer une preuve (dossier d'architecture, politique, contrat, mesure de menace) ou passer en non-couvert")
+    if count := same_action(rows):
+        report["warnings"].append(f"{count} écarts ont la même action : une action type ne dit pas quoi faire ; écrire la mesure ou la preuve attendue "
+                                  "pour chacun, ou une seule action qui les règle ensemble en le disant")
     out_dir = args.out_dir or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     md, table = beside(out_dir / f"{args.spec.stem}.md"), out_dir / f"{args.spec.stem}.csv"
