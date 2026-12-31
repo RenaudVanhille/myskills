@@ -108,11 +108,11 @@ skill `agent-handoff` (check_message.py), qui les note au journal par
     uv run scripts/journal.py start DOSSIER ETAPE [--submit]
     uv run scripts/journal.py skip DOSSIER ETAPE --text "mots de l'utilisateur"
     uv run scripts/journal.py plan DOSSIER [--start a,b] [--skip c,d] [--text "mots de l'utilisateur"]
-    uv run scripts/journal.py log DOSSIER ETAPE --kind choix|hypothese|question|reponse --text T [--why J] [--refs A,B] [--by agent|utilisateur]
+    uv run scripts/journal.py log DOSSIER ETAPE --kind choix|hypothese|question|reponse --text T [--why J] [--refs A,B] [--by agent|utilisateur] [--effect prix|solution|engagement]
     uv run scripts/journal.py submit DOSSIER ETAPE [--files F ...]
     uv run scripts/journal.py review DOSSIER ETAPE --decision valide|retour --text "mots de l'utilisateur" [--refs A,B]
     uv run scripts/journal.py review DOSSIER ETAPE --from-vault
-    uv run scripts/journal.py mode DOSSIER hypotheses|revue --text "mots de l'utilisateur"
+    uv run scripts/journal.py mode DOSSIER hypotheses|revue [--stops a,b|aucun] --text "mots de l'utilisateur"
     uv run scripts/journal.py review DOSSIER ETAPE --decision hypothese        (mode hypothèses : validation provisoire)
     uv run scripts/journal.py confirm DOSSIER --text "mots de l'utilisateur"   (revue des hypothèses)
     uv run scripts/journal.py check DOSSIER ETAPE [--submit]
@@ -143,7 +143,7 @@ from lib.skill_paths import SKILLS, absent, find_script, require_module  # noqa:
 from lib.spec_schema import check, input_schema, print_schema, validate  # noqa: E402
 from lib import id_renames, source_docs  # noqa: E402
 from lib.text_tools import DATA_DIR, data_file, unlink_notes  # noqa: E402
-from lib.workflow_chart import causes, held, label_of, next_steps, optional, phase_errors, plan_due, progress_chart, shown_status, steps_lines, wanted  # noqa: E402,E501
+from lib.workflow_chart import EFFECTS, assumptions, assumptions_text, causes, choices_line, effect_of, effect_rank, halted, held, is_stop, label_of, next_steps, optional, phase_errors, plan_due, progress_chart, shown_status, steps_lines, stopped_at, wanted, in_auto as in_hypotheses  # noqa: E402,E501
 from lib.workflow_link import copy_files, counterpart, matching, reusable  # noqa: E402
 from lib.workflow_upgrade import changed, merge_definition  # noqa: E402
 from vault_sync import DEFAULT_MEMORY, EVENTS, KIND_LABELS, STATUS_LABELS, answers, decisions_of, open_hypotheses, open_questions, review_note, safe_folder, safe_name, stage_note, sync, vault_ontology  # noqa: E402,E501
@@ -421,6 +421,9 @@ def load_definition(value: str, errors: list[str]) -> dict | None:
     for number, need in enumerate(plan.get("after") or [] if isinstance(plan, dict) else []):
         if need not in ids:
             invalid.append(f"plan/after/{number} : « {need} » n'est pas une étape ({', '.join(map(str, ids))})")
+    for number, name in enumerate(definition.get("stops") or [] if isinstance(definition.get("stops"), list) else []):
+        if name not in ids:
+            invalid.append(f"stops/{number} : « {name} » n'est pas une étape ({', '.join(map(str, ids))})")
     if not invalid:
         invalid += [f"stages : {e}" for e in phase_errors(definition["stages"])]
     errors += [f"{path.name} : {e}" for e in invalid]
@@ -546,11 +549,15 @@ def impacts(state: dict, stage: dict, entry: str) -> dict:
 
 def ready(state: dict) -> list[str]:
     """Étapes qui peuvent démarrer maintenant : toutes celles dont elles dépendent sont franchies, et une étape
-    facultative n'attend plus le choix groupé (held)."""
-    waiting = held(state)
+    facultative n'attend plus le choix groupé (held). Aucune étape nouvelle tant qu'un arrêt du mode hypothèses attend
+    l'utilisateur, ni après une décision qui arrête le workflow."""
+    if halted(state):
+        return []
+    waiting, stops = held(state), stopped_at(state)
     status = {s["id"]: s["status"] for s in state["stages"]}
     return [s["id"] for s in state["stages"] if s["status"] in ("a-faire", "a-reprendre")
-            and s["id"] not in waiting and all(status[a] in DONE for a in ancestors(state, s["id"]))]
+            and s["id"] not in waiting and not (stops and s["status"] == "a-faire")
+            and all(status[a] in DONE for a in ancestors(state, s["id"]))]
 
 
 def deliverables(folder: Path, definition: dict, errors: list[str]) -> list[str]:
@@ -664,7 +671,10 @@ def elsewhere(folder: Path) -> list[dict]:
 def next_action(state: dict) -> tuple[str | None, str]:
     """Étape courante et prochaine action attendue, déduites de l'état seul."""
     auto = in_hypotheses(state)
-    waiting = held(state)
+    if stop := halted(state):
+        return None, (f"workflow arrêté par la décision de l'utilisateur à l'étape {stop} : ne rien démarrer, rendre le "
+                      f"rapport final ; pour reprendre, review {stop} --decision retour avec ses mots")
+    waiting, stops = held(state), stopped_at(state)
     if plan_due(state) and not any(s["status"] in ("en-cours", "en-revue") for s in state["stages"]):
         return waiting[0], ("proposer en une seule question toutes les étapes facultatives, avec votre avis sur chacune "
                             "(plan DOSSIER les liste avec leur règle), puis noter ses choix : plan DOSSIER --start a,b "
@@ -673,7 +683,7 @@ def next_action(state: dict) -> tuple[str | None, str]:
         status, name = stage["status"], stage["id"]
         if status in DONE:
             continue
-        if name in waiting:
+        if name in waiting or name in stops or (stops and status == "a-faire"):
             continue
         if status == "a-faire" and wanted(state, name):
             return name, f"démarrer l'étape {name} (start), retenue par l'utilisateur au choix groupé"
@@ -700,10 +710,17 @@ def next_action(state: dict) -> tuple[str | None, str]:
         if auto:
             return name, f"mode hypothèses : valider provisoirement {name} (review --decision hypothese)"
         return name, f"présenter {name} à l'utilisateur et attendre sa revue (review)"
+    if stops:
+        why = ("la décision proposée arrête le workflow, elle revient à l'utilisateur"
+               if any(s.get("halt") for s in state["stages"] if s["id"] in stops) else "arrêt choisi par l'utilisateur")
+        return stops[0], (f"mode hypothèses, arrêt à {', '.join(stops)} ({why}) : ne rien démarrer d'autre, présenter ses "
+                          "livrables et les hypothèses à valider (champ hypotheses, les plus lourdes d'abord), attendre "
+                          "sa réponse, puis review --decision valide|retour --text \"<ses mots>\" ; s'il valide aussi les "
+                          "hypothèses des étapes précédentes : confirm --text \"<ses mots>\"")
     if pending(state):
-        count = len(open_hypotheses(state))
-        return None, (f"revue des hypothèses : présenter à l'utilisateur les {count} hypothèse(s) à valider "
-                      "(champ hypotheses, les plus lourdes d'abord) ; une confirmation ou correction ponctuelle se note "
+        found, choices = assumptions(open_hypotheses(state))
+        return None, (f"revue des hypothèses : présenter à l'utilisateur {assumptions_text(len(found), len(choices)) or 'les validations provisoires'} "
+                      "(champ hypotheses, les plus lourdes d'abord ; champ choices, en une ligne) ; une confirmation ou correction ponctuelle se note "
                       "log --kind reponse --refs D-xxx --by utilisateur, une correction qui change un livrable par "
                       "review --decision retour sur son étape ; puis confirm --text \"<ses mots>\" ; aucun export "
                       "avant")
@@ -742,17 +759,13 @@ def rework(state: dict, stage_id: str) -> dict | None:
     return None
 
 
-def in_hypotheses(state: dict | None) -> bool:
-    return bool(state) and (state.get("mode") or {}).get("name") == HYPOTHESES
-
-
 def pending(state: dict | None) -> bool:
     """Reste-t-il à faire la revue des hypothèses : étape validée provisoirement ou hypothèse à valider ?"""
     return bool(state) and (any(s.get("provisional") for s in state["stages"]) or bool(open_hypotheses(state)))
 
 
 def hypotheses_by_impact(state: dict) -> list[dict]:
-    """Hypothèses à valider, les plus lourdes d'abord : impact = nombre d'étapes qui dépendent, même de loin, de
+    """Hypothèses à valider, les plus lourdes d'abord : effet sur l'offre (EFFECTS), puis impact = nombre d'étapes qui dépendent, même de loin, de
     l'étape qui l'a posée (une correction les remettrait à reprendre)."""
     reach: dict[str, int] = {}
 
@@ -766,11 +779,39 @@ def hypotheses_by_impact(state: dict) -> list[dict]:
                     todo.append(later)
         return found
     rows = []
-    for entry in open_hypotheses(state):
+    for entry in assumptions(open_hypotheses(state))[0]:
         if entry["stage"] not in reach:
             reach[entry["stage"]] = len(downstream(entry["stage"]))
-        rows.append({"id": entry["id"], "stage": entry["stage"], "text": entry["text"], "impact": reach[entry["stage"]]})
-    return sorted(rows, key=lambda r: (-r["impact"], int(r["id"][2:])))
+        effect = effect_of(state, entry)
+        rows.append({"id": entry["id"], "stage": entry["stage"], "text": entry["text"], "impact": reach[entry["stage"]],
+                     **({"effect": effect} if effect else {})})
+    return sorted(rows, key=lambda r: (effect_rank(r.get("effect")), -r["impact"], int(r["id"][2:])))
+
+
+def open_choices(state: dict) -> dict | None:
+    """Étapes facultatives décidées sans l'utilisateur et pas encore confirmées : faites et sautées."""
+    found = assumptions(open_hypotheses(state))[1]
+    return {"done": [e["stage"] for e in found if e["kind"] != "saut"],
+            "skipped": [e["stage"] for e in found if e["kind"] == "saut"]} if found else None
+
+
+def chosen_stops(args, state: dict, errors: list[str]) -> list[str]:
+    """Arrêts du mode hypothèses : --stops (étapes, ou « aucun »), sinon ceux que propose la définition (`stops`)."""
+    ids = [s["id"] for s in state["stages"]]
+    if args.stops is None:
+        return [s for s in (state.get("definition") or {}).get("stops", []) if s in ids]
+    if args.stops.strip().lower() == "aucun":
+        return []
+    asked = split(args.stops)
+    for name in (n for n in asked if n not in ids):
+        close = difflib.get_close_matches(name, ids, n=1)
+        errors.append(f"mode --stops : étape inconnue « {name} » ({', '.join(ids)}, ou aucun)"
+                      + (f" ; vouliez-vous « {close[0]} » ?" if close else ""))
+    if not asked:
+        errors.append("mode --stops : étapes séparées par des virgules, ou aucun")
+    if errors:
+        raise Refused
+    return [i for i in ids if i in asked]
 
 
 def set_mode(args, state: dict, errors: list[str]) -> str | None:
@@ -779,32 +820,35 @@ def set_mode(args, state: dict, errors: list[str]) -> str | None:
         errors.append("mode : --text (les mots de l'utilisateur qui choisit le mode)")
         raise Refused
     current = (state.get("mode") or {}).get("name", "revue")
-    if args.mode == current:
+    if args.stops is not None and args.mode != HYPOTHESES:
+        errors.append("mode revue : pas de --stops, chaque étape attend déjà la revue de l'utilisateur")
+        raise Refused
+    if args.mode == current and args.stops is None:
         errors.append(f"le workflow est déjà en mode {args.mode}")
         raise Refused
     stage = next((s["id"] for s in state["stages"] if s["status"] not in DONE), state["stages"][-1]["id"])
-    entry = add_entry(state, stage, "choix", "utilisateur", f"mode {args.mode} : {args.text}")
+    stops = chosen_stops(args, state, errors) if args.mode == HYPOTHESES else []
+    detail = "" if args.mode != HYPOTHESES else (
+        f" (arrêts : {', '.join(label_of(state, s) for s in stops)})" if stops else " (sans arrêt avant la revue finale)")
+    entry = add_entry(state, stage, "choix", "utilisateur", f"mode {args.mode}{detail} : {args.text}")
     if args.mode == HYPOTHESES:
-        state["mode"] = {"name": HYPOTHESES, "text": args.text, "date": now(), "entry": entry}
+        state["mode"] = {"name": HYPOTHESES, "text": args.text, "date": now(), "entry": entry,
+                         **({"stops": stops} if stops else {})}
     else:
         state.pop("mode", None)
     return entry
 
 
 def confirm(args, folder: Path, state: dict, errors: list[str]) -> str | None:
-    """Revue des hypothèses par l'utilisateur, une fois tout le workflow mené : ses mots confirment les hypothèses
-    encore ouvertes (celles qu'il a corrigées ont déjà leur réponse ou leur retour) et rendent définitives les
-    validations provisoires ; le mode hypothèses s'arrête."""
+    """Revue des hypothèses par l'utilisateur, à la fin ou en cours de route : ses mots confirment les hypothèses
+    encore ouvertes (celles qu'il a corrigées ont déjà leur réponse ou leur retour ; celles d'une étape en cours, pas
+    encore présentée, attendent) et rendent définitives les validations provisoires. Le mode hypothèses s'arrête quand
+    tout le workflow est mené, il continue sinon."""
     if not args.text:
         errors.append("confirm : --text (les mots de l'utilisateur qui valide les hypothèses)")
         raise Refused
     if not pending(state):
         errors.append("rien à confirmer : aucune étape validée provisoirement ni hypothèse à valider")
-        raise Refused
-    waiting = [s["id"] for s in state["stages"] if s["status"] not in DONE]
-    if waiting:
-        errors.append(f"revue des hypothèses seulement une fois le workflow mené : étape(s) pas encore validées "
-                      f"ou sautées : {', '.join(waiting)}")
         raise Refused
     stale = [f"{s['id']} ({', '.join(changed_files(folder, s))})" for s in state["stages"]
              if s.get("provisional") and changed_files(folder, s)]
@@ -812,11 +856,17 @@ def confirm(args, folder: Path, state: dict, errors: list[str]) -> str | None:
         errors.append(f"livrable(s) modifié(s) depuis leur validation provisoire : {'; '.join(stale)} ; "
                       "faites-les revoir (review --decision retour)")
         raise Refused
-    opened = [e["id"] for e in open_hypotheses(state)]
+    running = {s["id"] for s in state["stages"] if s["status"] in ("en-cours", "a-reprendre")}
+    opened = [e["id"] for e in open_hypotheses(state) if e["stage"] not in running]
+    if not opened and not any(s.get("provisional") for s in state["stages"]):
+        errors.append(f"rien à confirmer pour l'instant : les hypothèses ouvertes sont celles d'étapes en cours "
+                      f"({', '.join(sorted(running))}), à présenter une fois soumises")
+        raise Refused
     entry = add_entry(state, (next((s["id"] for s in reversed(state["stages"]) if s.get("provisional")), None)
                               or state["stages"][-1]["id"]), "reponse", "utilisateur", args.text, refs=opened)
     args.confirmed = {"hypotheses": len(opened), "stages": [s["id"] for s in state["stages"] if s.pop("provisional", None)]}
-    state.pop("mode", None)
+    if all(s["status"] in DONE for s in state["stages"]):
+        state.pop("mode", None)
     return entry
 
 
@@ -896,14 +946,20 @@ def render(state: dict, folder: Path | None = None) -> str:
     lines += steps_lines(next_steps(state), lambda step: f"{step['text']} : {files_of[step['stage']]}"
                          if step["stage"] and files_of[step["stage"]] and step["who"] == "vous" else None)
     assumed = hypotheses_by_impact(state)
-    if in_hypotheses(state) or assumed:
+    if in_hypotheses(state) or pending(state):
         lines += ["", "## Hypothèses à valider", ""]
+        choices = assumptions(open_hypotheses(state))[1]
         if in_hypotheses(state):
+            stops = [label_of(state, s) for s in state["mode"].get("stops", [])]
             lines += [f"> [!warning] Mode hypothèses, choisi par l'utilisateur ({link(state['mode']['entry'])}) : "
                       "l'agent avance sans poser de question. Les livrables sont des brouillons jusqu'à la revue des "
-                      "hypothèses : rien ne part au client avant.", ""]
-        lines += [f"- **{link(h['id'])}** ({label_of(state, h['stage'])}, {h['impact']} étape(s) en aval) : {h['text']}"
-                  for h in assumed] or ["- Aucune hypothèse ouverte pour l'instant."]
+                      "hypothèses : rien ne part au client avant."
+                      + (f" Elle s'arrête pour votre revue à : {', '.join(stops)}." if stops else ""), ""]
+        lines += [f"- **{link(h['id'])}** ({label_of(state, h['stage'])}, "
+                  + (f"effet : {h['effect']}, " if h.get("effect") else "")
+                  + f"{h['impact']} étape{'s' if h['impact'] > 1 else ''} en aval) : {h['text']}" for h in assumed]
+        lines += [f"- **{', '.join(link(e['id']) for e in choices)}** : {choices_line(state, choices)}"] if choices else []
+        lines += ["- Aucune hypothèse ouverte pour l'instant."] if not assumed and not choices else []
     lines += ["", "## Étapes", "", "| N° | Étape | Statut | Fichiers soumis |", "| --- | --- | --- | --- |"]
     aside = []  # étapes facultatives pas choisies ou sautées : repliées, hors du tableau
     for number, stage in enumerate(state["stages"], 1):
@@ -1265,7 +1321,13 @@ def start_or_skip(args, folder: Path, state: dict, stage: dict, errors: list[str
     blocking = [s["id"] for s in before if s["status"] not in DONE]
     stale = [f"{s['id']} ({', '.join(changed_files(folder, s))})" for s in before
              if s["status"] == "validee" and changed_files(folder, s)]
-    if blocking:
+    if stop := halted(state):
+        errors.append(f"workflow arrêté par la décision de l'utilisateur à l'étape {stop} ; pour le reprendre : "
+                      f"review {stop} --decision retour --text \"<ses mots>\"")
+    elif args.command == "start" and stage["status"] == "a-faire" and (stops := stopped_at(state)):
+        errors.append(f"arrêt du mode hypothèses à {', '.join(stops)} : {stage['id']} ne démarre pas avant la revue de "
+                      "l'utilisateur (review --decision valide|retour)")
+    elif blocking:
         errors.append(f"{stage['id']} ne peut pas démarrer : étape(s) dont elle dépend non validée(s) : "
                       f"{', '.join(blocking)}")
     elif stale:
@@ -1353,6 +1415,21 @@ def plan_stages(args, state: dict, errors: list[str]) -> str | None:
     return entry
 
 
+def stops_workflow(folder: Path, definition: dict | None) -> bool:
+    """La décision soumise arrête-t-elle le workflow ? Champ `halt` de l'étape : la valeur `equals` au chemin `field`
+    d'un livrable JSON (un no-go dans donnees/qualification.json)."""
+    rule = (definition or {}).get("halt")
+    if not rule:
+        return False
+    try:
+        value = json.loads((folder / rule["file"]).read_text(encoding="utf-8"))
+        for key in rule["field"].split("."):
+            value = value[key]
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return value == rule["equals"]
+
+
 def submit(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> str | None:
     """Soumet les livrables de l'étape à la revue, avec leurs empreintes et l'écart à la version relue."""
     if stage["status"] not in ("en-cours", "en-revue"):
@@ -1378,6 +1455,10 @@ def submit(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> s
     items = {f: found for f in files if (found := items_of(folder / f))}
     changes = differences(stage, hashes, items)
     stage["files"], stage["status"] = hashes, "en-revue"
+    if stops_workflow(folder, expected):
+        stage["halt"] = True
+    else:
+        stage.pop("halt", None)
     if items:
         stage["items"] = items
     else:
@@ -1425,6 +1506,11 @@ def review(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> s
             errors.append("review --decision hypothese : seulement en mode hypothèses, choisi par l'utilisateur "
                           "(mode DOSSIER hypotheses --text \"<ses mots>\") ; sinon, sa réponse : valide ou retour")
             raise Refused
+        if is_stop(state, stage):
+            errors.append(f"{stage['id']} attend la revue de l'utilisateur : " + (
+                "sa décision arrêterait le workflow" if stage.get("halt") else "arrêt choisi (mode --stops)")
+                + " ; présentez-la, puis review --decision valide|retour --text \"<ses mots>\"")
+            raise Refused
         args.text = args.text or "validée provisoirement (mode hypothèses)"
     if not args.from_vault and not (args.decision and args.text):
         errors.append("review : --decision et --text (les mots de l'utilisateur), ou --from-vault")
@@ -1444,6 +1530,11 @@ def review(args, folder: Path, state: dict, stage: dict, errors: list[str]) -> s
             return None
         stage["status"] = "validee"
         provisional = args.decision == "hypothese"
+        # L'utilisateur valide l'étape avec ses hypothèses, qui lui ont été présentées : elles ne lui sont plus demandées.
+        seen = [] if provisional else [e["id"] for e in open_hypotheses(state) if e["stage"] == stage["id"]]
+        if seen:
+            add_entry(state, stage["id"], "reponse", "utilisateur", args.text, refs=seen)
+            args.confirmed = {"hypotheses": len(seen), "stages": []}
         if provisional:
             stage["provisional"] = True
         else:
@@ -1657,6 +1748,8 @@ def _run(args, errors: list[str], warnings: list[str]) -> tuple[dict | None, str
         else:
             entry = add_entry(state, stage["id"], args.kind, args.by, args.text, args.why or "", split(args.refs),
                               confirm=args.kind == "hypothese" and args.by == "agent" and in_hypotheses(state))
+            if args.effect:
+                state["entries"][-1]["effect"] = args.effect
     elif args.command == "submit":
         entry = submit(args, folder, state, stage, errors)
         if entry and not any(s["status"] == "en-cours" for s in state["stages"]):
@@ -1707,6 +1800,9 @@ def main() -> int:
                                        "à la fin) ou revue (une porte par étape)")
     mode.add_argument("folder", type=Path)
     mode.add_argument("mode", choices=[HYPOTHESES, "revue"])
+    mode.add_argument("--stops", metavar="ETAPES", help="avec hypotheses : étapes dont l'agent attend la revue avant de "
+                                                         "continuer, séparées par des virgules, ou aucun (défaut : "
+                                                         "champ stops de la définition)")
     mode.add_argument("--text", help="les mots de l'utilisateur qui choisit le mode")
     final = sub.add_parser("confirm", help="revue des hypothèses : l'utilisateur confirme les hypothèses encore "
                                            "ouvertes et rend définitives les validations provisoires")
@@ -1729,6 +1825,8 @@ def main() -> int:
             command.add_argument("--why", help="justification")
             command.add_argument("--refs", help="exigences, options ou entrées concernées, séparées par des virgules")
             command.add_argument("--by", choices=["agent", "utilisateur"], default="agent")
+            command.add_argument("--effect", choices=EFFECTS, help="hypothèse : ce qu'elle change dans l'offre (défaut : "
+                                                                   "celui de l'étape), pour l'ordre de la revue")
         if name in ("check", "start"):
             command.add_argument("--submit", action="store_true",
                                  help="soumettre l'étape dans le même appel si tous ses contrôles passent"
@@ -1821,6 +1919,8 @@ def main() -> int:
         action += " ; demander aussi le choix groupé des étapes facultatives (plan DOSSIER)"
     if others:
         action += f" ; en parallèle, étape(s) prête(s) : {', '.join(others)}"
+    if state and pending(state) and not in_hypotheses(state) and current:
+        action += " ; rappeler à l'utilisateur les hypothèses encore à valider (status, puis confirm)"
     # L'étape à produire, seulement quand l'agent en a besoin : au démarrage (celle démarrée) ou à la reprise.
     if args.command == "start" and not errors:
         current_stage = args.stage
@@ -1858,7 +1958,11 @@ def main() -> int:
                 "mode": HYPOTHESES if in_hypotheses(state) else None,
                 "provisional": [s["id"] for s in state["stages"] if s.get("provisional")] or None if state else None,
                 "hypotheses": (hypotheses_by_impact(state) or None) if state and (
-                    args.command in ("status", "mode") or next_action(state)[0] is None) else None,
+                    args.command in ("status", "mode") or next_action(state)[0] is None or stopped_at(state)) else None,
+                "choices": open_choices(state) if state and (
+                    args.command in ("status", "mode") or next_action(state)[0] is None or stopped_at(state)) else None,
+                "stops": [s["id"] for s in state["stages"] if s["id"] in state["mode"].get("stops", [])
+                          and s["status"] not in DONE] or None if in_hypotheses(state) else None,
                 "confirmed": getattr(args, "confirmed", None),
                 # Pour l'utilisateur (Mission.md, réponse de l'agent) : qui fait quoi maintenant, avec les libellés.
                 "todo": [line[2:] for line in steps_lines(next_steps(state))]

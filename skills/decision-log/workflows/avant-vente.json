@@ -12,6 +12,12 @@
       "exigences"
     ]
   },
+  "stops": [
+    "qualification",
+    "architectures",
+    "scenarios",
+    "chiffrage"
+  ],
   "memory": {
     "requirements": "donnees/exigences.json",
     "options": "donnees/options.json",
@@ -82,13 +88,19 @@
       "phase": "lecture",
       "label": "Qualification go / no-go",
       "level": "complexe",
+      "effect": "engagement",
       "after": [
         "depouillement"
       ],
       "facultative": true,
       "auto": {
         "choice": "start",
-        "why": "go provisoire : la note, la recommandation et les critères faibles ouvrent la revue des hypothèses, la décision reste à l'utilisateur"
+        "why": "la note, la recommandation et les critères faibles ouvrent la revue ; un go proposé seul est provisoire, un no-go attend toujours l'utilisateur"
+      },
+      "halt": {
+        "file": "donnees/qualification.json",
+        "field": "decision.choice",
+        "equals": "no-go"
       },
       "skills": [
         "tender-response",
@@ -114,7 +126,7 @@
           ]
         }
       ],
-      "instructions": "Étape facultative, juste après le dépouillement : décider s'il faut répondre avant d'engager le travail. Le brouillon reprend la grille et les indices du dépouillement (jours avant la remise, clauses à risque, pièces, critères) ; noter chaque critère de 0 à 5 avec sa raison. À la revue, présenter la note, la recommandation et les critères faibles ; la décision est celle de l'utilisateur (decision : choice, by, why avec ses mots, conditions). Un no-go arrête le workflow : sauter les étapes suivantes avec ses mots."
+      "instructions": "Étape facultative, juste après le dépouillement : décider s'il faut répondre avant d'engager le travail. Le brouillon reprend la grille et les indices du dépouillement (jours avant la remise, clauses à risque, pièces, critères) ; noter chaque critère de 0 à 5 avec sa raison. À la revue, présenter la note, la recommandation et les critères faibles ; la décision est celle de l'utilisateur (decision : choice, by, why avec ses mots, conditions). Un no-go validé arrête le workflow : rien ne démarre plus, un retour sur cette étape le reprend. En mode hypothèses, écrire la décision proposée (by : agent) qui suit la recommandation ; un no-go attend l'utilisateur."
     },
     {
       "id": "exigences",
@@ -158,6 +170,7 @@
       "phase": "cadrage",
       "label": "Questions au client",
       "level": "moyen",
+      "effect": "engagement",
       "after": [
         "exigences",
         "depouillement"
@@ -198,6 +211,7 @@
       "phase": "cadrage",
       "label": "Dimensionnement",
       "level": "moyen",
+      "effect": "prix",
       "after": [
         "exigences"
       ],
@@ -232,6 +246,7 @@
       "phase": "cadrage",
       "label": "Domaines et style d'architecture",
       "level": "complexe",
+      "effect": "solution",
       "facultative": true,
       "auto": {
         "choice": "agent",
@@ -360,6 +375,7 @@
       "phase": "solutioning",
       "label": "Choix de progiciel",
       "level": "complexe",
+      "effect": "solution",
       "after": [
         "exigences",
         "depouillement"
@@ -413,6 +429,7 @@
       "phase": "solutioning",
       "label": "Partie IA de la solution",
       "level": "complexe",
+      "effect": "solution",
       "after": [
         "exigences",
         "depouillement",
@@ -459,6 +476,7 @@
       "phase": "solutioning",
       "label": "Options d'architecture",
       "level": "complexe",
+      "effect": "solution",
       "skills": [
         "architecture-options",
         "urbanization-map",
@@ -512,6 +530,7 @@
       "phase": "solutioning",
       "label": "Scénarios chiffrés",
       "level": "moyen",
+      "effect": "prix",
       "after": [
         "architectures",
         "phases"
@@ -561,6 +580,7 @@
       "phase": "solutioning",
       "label": "Décision et schémas",
       "level": "moyen",
+      "effect": "solution",
       "after": [
         "architectures",
         "scenarios"
@@ -676,6 +696,7 @@
       "phase": "solutioning",
       "label": "Reprise des données",
       "level": "complexe",
+      "effect": "solution",
       "after": [
         "schemas"
       ],
@@ -848,6 +869,7 @@
       "phase": "solutioning",
       "label": "Exploitation et réversibilité",
       "level": "moyen",
+      "effect": "engagement",
       "after": [
         "schemas"
       ],
@@ -902,6 +924,7 @@
       "phase": "chiffrage",
       "label": "Découpage et lots backend",
       "level": "moyen",
+      "effect": "prix",
       "after": [
         "schemas"
       ],
@@ -939,6 +962,7 @@
       "phase": "chiffrage",
       "label": "Chiffrage de l'option retenue",
       "level": "moyen",
+      "effect": "prix",
       "after": [
         "schemas",
         "maquettes",
@@ -1043,6 +1067,7 @@
       "phase": "chiffrage",
       "label": "Registre des risques et provision",
       "level": "moyen",
+      "effect": "prix",
       "after": [
         "chiffrage"
       ],
@@ -1093,6 +1118,7 @@
       "phase": "restitution",
       "label": "Matrice de conformité",
       "level": "moyen",
+      "effect": "engagement",
       "after": [
         "schemas"
       ],
@@ -1136,6 +1162,7 @@
       "phase": "restitution",
       "label": "Planning et conduite du changement",
       "level": "moyen",
+      "effect": "engagement",
       "after": [
         "chiffrage"
       ],
@@ -1252,6 +1279,7 @@
       "phase": "restitution",
       "label": "Hypothèses, exclusions et questions",
       "level": "moyen",
+      "effect": "engagement",
       "after": [
         "questions",
         "conformite",

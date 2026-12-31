@@ -38,7 +38,7 @@ sys.path.insert(0, str(HERE / "lib"))
 from lib.spec_schema import check, input_schema  # noqa: E402
 from lib import source_docs  # noqa: E402
 from lib.text_tools import data_file, requirement_nature  # noqa: E402
-from lib.workflow_chart import causes, next_steps, optional, progress_chart, shown_status, steps_lines  # noqa: E402,E501
+from lib.workflow_chart import assumptions, causes, choices_line, effect_of, effect_rank, next_steps, optional, progress_chart, shown_status, steps_lines  # noqa: E402,E501
 from skill_paths import require_module, schema_of  # noqa: E402
 
 vault_ontology = require_module("markdown-to-obsidian", "lib/vault_ontology.py")
@@ -727,12 +727,14 @@ class _Sync:
                        {"id": s["id"]}) for s in state["stages"]]
         body += ["", "## Avancement", ""] + progress_chart(
             stages, {s["id"]: s["status"] for s in state["stages"]}, state["title"], causes(state))
-        assumed = open_hypotheses(state)
-        if assumed or any(s.get("provisional") for s in state["stages"]):
+        assumed, choices = assumptions(open_hypotheses(state))
+        assumed.sort(key=lambda e: effect_rank(effect_of(state, e)))
+        if assumed or choices or any(s.get("provisional") for s in state["stages"]):
             body += [""] + vault_ontology.callout("warning", "Hypothèses à valider", [
                 "Mode hypothèses : l'agent a avancé sans vous. Les livrables restent des brouillons jusqu'à votre "
                 "revue des hypothèses ; rien ne part au client avant.", ""] + [
-                f"- {link(e['id'])} ({labels.get(e['stage'], e['stage'])}) : {e['text']}" for e in assumed])[:-1]
+                f"- {link(e['id'])} ({labels.get(e['stage'], e['stage'])}) : {e['text']}" for e in assumed] + (
+                [f"- {', '.join(link(e['id']) for e in choices)} : {choices_line(state, choices)}"] if choices else []))[:-1]
         waiting = open_questions(state)
         if waiting:
             body += [""] + vault_ontology.callout("question", "Questions ouvertes", [

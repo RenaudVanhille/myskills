@@ -94,6 +94,11 @@ phrase (client, besoin, échéance) : l'agent s'en sert pour démarrer.
 **Documents de départ** joint jusqu'à 20 fichiers (cahier des charges, comptes rendus, schémas). Gardez la page
 ouverte : ils partent dès que votre espace est prêt, et l'agent les connaît à son premier message.
 
+Pour une avant-vente, choisissez comment l'agent avance : **pas à pas** (vous validez chaque étape),
+**semi-automatique** (il s'arrête au go / no-go, au choix de la solution et au chiffrage) ou **automatique**
+(vous relisez tout à la fin). Voir
+[le mode hypothèses](../../utiliser/missions.md#avancer-seul--le-mode-hypothèses).
+
 ### 3. Récapitulatif
 
 Le récapitulatif rappelle ce qui va se passer : le projet est créé **privé** dans GitLab, avec le squelette

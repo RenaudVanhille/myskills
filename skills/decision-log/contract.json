@@ -18,7 +18,7 @@
     {
       "name": "journal.py",
       "role": "Fait respecter l'ordre des étapes et les portes de revue : démarrage après validation des étapes dont l'étape dépend (précédente ou champ after), validation d'une étape en revue dont les fichiers n'ont pas changé, retour qui fait reprendre l'étape puis les seules étapes dépendantes dont une entrée a changé ; donne les étapes prêtes en parallèle (ready) sous verrou ; note décisions (D-xxx) et événements (E-xxx) ; garde chaque version validée (commit local dans une mission avec dépôt git, sinon .historique/) et archive les entrées remplacées ; submit vide .myskills-tmp/ ; réécrit le vault après chaque commande ; upgrade met un workflow ancien au niveau des scripts (à blanc sauf --apply) ; mode hypothèses : portes validées provisoirement puis revue des hypothèses (confirm) ; init --from reprend les étapes déjà validées d'un autre workflow de la mission, integrate reporte une évolution terminée dans le dossier validé. Détail : references/moteur.md.",
-      "usage": "uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm|plan|integrate DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--from DOSSIER] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--start a,b] [--skip c,d] [--apply] [--keep-definition] | --schema",
+      "usage": "uv run scripts/journal.py init|start|skip|log|submit|review|check|status|upgrade|mode|confirm|plan|integrate DOSSIER [ETAPE] [--title T] [--stages a,b | --definition NOM|DEF.json] [--vault VAULT] [--folder F] [--from DOSSIER] [--kind choix|hypothese|question] [--text T] [--why J] [--refs A,B] [--by agent|utilisateur] [--effect prix|solution|engagement] [--stops a,b|aucun] [--files F ...] [--decision valide|retour|hypothese] [--from-vault] [--submit] [--start a,b] [--skip c,d] [--apply] [--keep-definition] | --schema",
       "options": {
         "init DOSSIER": "crée workflow.json ; --definition (nom d'un workflow livré dans workflows/ : architecture, cloud-existant, revue-dossier, conformite, migration-cloud, urbanisation ; ou fichier JSON de définition : étapes, skills, livrables, contrôles) ou --stages (défaut : documents,exigences,architectures,schemas), --title, --vault (vault Obsidian de la mémoire partagée) et --folder (dossier des notes, défaut Workflows/<titre>)",
         "start DOSSIER ETAPE": "démarre l'étape si toutes les précédentes sont validées et que leurs livrables n'ont pas changé depuis",
@@ -34,17 +34,19 @@
         "--apply": "avec upgrade : écrire les changements (défaut : à blanc, rien n'est écrit)",
         "--keep-definition": "avec upgrade : garder les étapes et consignes d'origine du workflow (refusé si l'ancienne définition n'est plus valide)",
         "--definition": "avec init : workflow livré ou fichier de définition ; avec upgrade : définition à suivre désormais (défaut : celle livrée du même nom)",
-        "mode DOSSIER hypotheses|revue": "mode choisi par l'utilisateur, avec ses mots (--text) : hypotheses, l'agent avance seul (étapes facultatives selon leur règle auto, questions remplacées par des hypothèses à valider, portes validées provisoirement par review --decision hypothese) ; revue, retour à une porte par étape",
-        "confirm DOSSIER": "revue des hypothèses, une fois toutes les étapes validées ou sautées : les mots de l'utilisateur (--text) confirment les hypothèses encore ouvertes et rendent définitives les validations provisoires ; refusé si un livrable a changé depuis",
+        "mode DOSSIER hypotheses|revue": "mode choisi par l'utilisateur, avec ses mots (--text) : hypotheses, l'agent avance seul (étapes facultatives selon leur règle auto, questions remplacées par des hypothèses à valider, portes validées provisoirement par review --decision hypothese) ; revue, retour à une porte par étape ; peut changer les arrêts d'un mode hypothèses déjà choisi",
+        "confirm DOSSIER": "revue des hypothèses, à la fin ou en cours de route : les mots de l'utilisateur (--text) confirment les hypothèses encore ouvertes des étapes soumises et rendent définitives les validations provisoires ; le mode continue s'il reste des étapes ; refusé si un livrable a changé depuis",
         "plan DOSSIER": "choix groupé des étapes facultatives : sans option, liste celles qui restent à décider avec leur règle (plan.choices), sans rien écrire ; avec --start, --skip et --text, note les choix de l'utilisateur ; une étape non citée se décidera à son tour (plan.later)",
         "--start": "avec plan : étapes facultatives retenues, séparées par des virgules ; elles démarreront sans nouvelle question",
         "--skip": "avec plan : étapes facultatives refusées, sautées tout de suite (start pour y revenir)",
         "--from": "avec init : autre workflow de la mission dont chaque étape du même identifiant, validée par l'utilisateur et inchangée, est copiée et reprise comme validée (reused) ; un original modifié ensuite est signalé par status. Avec integrate : dossier de l'évolution",
-        "integrate DOSSIER": "reporte dans le dossier validé DOSSIER les livrables complets (champ integrates des étapes) d'une évolution dont toutes les étapes sont franchies, à la demande de l'utilisateur (--text : ses mots) : l'ancienne version est gardée, les étapes restent validées ; refusé si le dossier a changé depuis le début de l'évolution"
+        "integrate DOSSIER": "reporte dans le dossier validé DOSSIER les livrables complets (champ integrates des étapes) d'une évolution dont toutes les étapes sont franchies, à la demande de l'utilisateur (--text : ses mots) : l'ancienne version est gardée, les étapes restent validées ; refusé si le dossier a changé depuis le début de l'évolution",
+        "--stops": "avec mode hypotheses : étapes où l'agent s'arrête pour la revue de l'utilisateur, séparées par des virgules, ou aucun (défaut : champ stops de la définition ; avant-vente : qualification, architectures, scenarios, chiffrage)",
+        "--effect": "avec log --kind hypothese : ce que l'hypothèse change dans l'offre (engagement, prix, solution ; défaut : celui de l'étape), pour l'ordre de la revue des hypothèses"
       },
       "report": {
         "format": "json",
-        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, mode, provisional, hypotheses, confirmed, stage, ask, memory, checks, annotations, archived, impacts, session, rework, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
+        "description": "Statut de chaque étape, étape courante, prochaine action attendue, entrée créée, nombre de questions, annotations de l'utilisateur relues dans le vault, erreurs (ordre des étapes ou porte de revue non respectés) et avertissements (fichier validé modifié). Les champs sans valeur (entry, changes, mode, provisional, hypotheses, choices, stops, confirmed, stage, ask, memory, checks, annotations, archived, impacts, session, rework, todo) sont omis. Pour status, todo dit qui fait quoi maintenant, avec les libellés des étapes.",
         "schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -562,7 +564,7 @@
             },
             "hypotheses": {
               "type": "array",
-              "description": "Hypothèses à valider, les plus lourdes d'abord (status, mode, et quand toutes les étapes sont menées).",
+              "description": "Hypothèses à valider, les plus lourdes d'abord : effet, puis étapes en aval (status, mode, à un arrêt, et quand toutes les étapes sont menées).",
               "items": {
                 "type": "object",
                 "required": [
@@ -586,6 +588,14 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "étapes en aval de celle qui l'a posée"
+                  },
+                  "effect": {
+                    "enum": [
+                      "engagement",
+                      "prix",
+                      "solution"
+                    ],
+                    "description": "ce qu'elle change dans l'offre ; les hypothèses sans effet noté viennent après"
                   }
                 }
               }
@@ -597,7 +607,7 @@
                 "stages"
               ],
               "additionalProperties": false,
-              "description": "confirm : hypothèses confirmées et étapes devenues définitives.",
+              "description": "confirm : hypothèses confirmées et étapes devenues définitives ; review --decision valide : hypothèses de l'étape validées avec elle.",
               "properties": {
                 "hypotheses": {
                   "type": "integer",
@@ -720,6 +730,36 @@
                   }
                 }
               }
+            },
+            "choices": {
+              "type": "object",
+              "required": [
+                "done",
+                "skipped"
+              ],
+              "additionalProperties": false,
+              "description": "Étapes facultatives décidées sans l'utilisateur, à présenter en une ligne.",
+              "properties": {
+                "done": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "skipped": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "stops": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Mode hypothèses : étapes à venir dont l'agent attendra la revue avant de continuer."
             }
           }
         }
@@ -837,6 +877,10 @@
                   "provisional": {
                     "type": "boolean",
                     "description": "Étape validée provisoirement en mode hypothèses (review --decision hypothese), définitive à la revue des hypothèses (confirm)."
+                  },
+                  "halt": {
+                    "type": "boolean",
+                    "description": "La décision soumise arrête le workflow (champ halt de la définition) : elle attend l'utilisateur, même en mode hypothèses."
                   }
                 }
               }
@@ -885,6 +929,13 @@
                   "type": "string",
                   "pattern": "^D-[0-9]{3,}$",
                   "description": "choix de l'utilisateur noté au journal"
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "étapes où l'agent attend la revue de l'utilisateur"
                 }
               }
             },
@@ -1029,6 +1080,14 @@
                 "confirm": {
                   "type": "boolean",
                   "description": "Hypothèse (ou saut, ou choix d'étape facultative) posée en mode hypothèses : à valider par l'utilisateur ; close par une réponse (log --kind reponse --refs, ou confirm)."
+                },
+                "effect": {
+                  "enum": [
+                    "engagement",
+                    "prix",
+                    "solution"
+                  ],
+                  "description": "ce qu'elle change dans l'offre ; les hypothèses sans effet noté viennent après"
                 }
               }
             },
@@ -1251,6 +1310,38 @@
                           "minLength": 1
                         },
                         "description": "Étapes d'un autre workflow, d'un autre identifiant, dont les livrables valent pour celle-ci (décision prise à l'étape schemas)."
+                      },
+                      "effect": {
+                        "enum": [
+                          "engagement",
+                          "prix",
+                          "solution"
+                        ],
+                        "description": "Mode hypothèses : ce que changent dans l'offre les hypothèses de l'étape, pour l'ordre de leur revue."
+                      },
+                      "halt": {
+                        "type": "object",
+                        "required": [
+                          "file",
+                          "field",
+                          "equals"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Décision qui arrête le workflow (no-go) : valeur equals au chemin field (clés séparées par des points) du livrable JSON file. Validée par l'utilisateur, plus rien ne démarre ; en mode hypothèses, l'agent s'arrête pour la lui présenter.",
+                        "properties": {
+                          "file": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "field": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "equals": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
                       }
                     }
                   }
@@ -1324,6 +1415,14 @@
                 "parent": {
                   "type": "boolean",
                   "description": "Workflow mené dans un sous-dossier d'un dossier validé, qu'il lit par des motifs ../ (evolution, restitution) : init --from n'a pas lieu d'être."
+                },
+                "stops": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Arrêts proposés en mode hypothèses : étapes que l'utilisateur relit avant la suite (journal.py mode --stops les remplace)."
                 }
               }
             }

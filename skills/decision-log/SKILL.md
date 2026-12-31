@@ -92,7 +92,8 @@ en parallèle. Champs d'une définition (`deliverables`, `optional`, `after`,
   l'utilisateur, et mettez ses mots dans `--text`. Une validation n'est
   jamais déduite d'un silence.
 - **Mode hypothèses** : seulement à la demande de l'utilisateur (`mode
-  DOSSIER hypotheses --text "<ses mots>"`) ; déroulé dans
+  DOSSIER hypotheses --text "<ses mots>"`), avec les arrêts de la
+  définition ou les siens (`--stops`) ; déroulé dans
   `references/moteur.md`, à lire alors.
 - **Retour** : `review --decision retour` remet l'étape à reprendre, elle
   seule, même déjà validée : c'est la seule façon de revenir en arrière. À

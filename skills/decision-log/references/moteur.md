@@ -152,17 +152,31 @@ souvent) : convertir le seul document changé, puis suivre `impacts.redo`.
 
 ## Mode hypothèses
 
-À la seule demande de l'utilisateur (« avance seul », « pose des
-hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
-(`mode DOSSIER revue` pour en sortir). Ensuite :
+À la seule demande de l'utilisateur (« avance seul », « semi-auto », « pose
+des hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
+(`mode DOSSIER revue` pour en sortir). Il s'arrête alors aux étapes `stops`
+de la définition (avant-vente : go / no-go, options, scénarios, chiffrage).
+« Sans aucune question », « jusqu'au bout » : `--stops aucun` ; des arrêts
+nommés par l'utilisateur : `--stops a,b`, modifiables en cours de route par
+la même commande. Dis en une phrase où tu t'arrêteras. Ensuite :
 
 - `log --kind question` est refusé : notez l'hypothèse retenue (`log
   --kind hypothese --why`), marquée à valider.
 - `next` donne la règle `auto` de chaque étape facultative (faire, sauter,
   ou à l'agent de juger) ; le choix devient une hypothèse à valider.
+- Une hypothèse qui change un engagement, le prix ou la solution le dit
+  (`log ... --effect engagement|prix|solution`, sinon l'effet de son étape) :
+  elle passe en tête de la revue.
 - Une porte se franchit par `review --decision hypothese` : validation
   provisoire (statut `validee`, `provisional` dans le rapport), qui libère
   les étapes suivantes.
+- À un arrêt, ou devant un no-go (toujours soumis à l'utilisateur), rien de
+  nouveau ne démarre : présente les livrables, `hypotheses` et `choices`.
+  Sa validation (`review --decision valide`) confirme aussi les hypothèses de
+  l'étape ; `confirm` confirme celles d'avant s'il les valide. Le mode
+  continue ensuite jusqu'au prochain arrêt.
+- Un no-go validé arrête le workflow, dans tous les modes ; un retour sur la
+  qualification le reprend.
 - `delegate` vaut aussi dans ce mode : chaque étape complexe part à son
   agent, avec « mode hypothèses » dans la consigne. Avancer seul ne veut pas
   dire tout faire au modèle du moteur.
@@ -170,12 +184,13 @@ hypothèses »), `journal.py mode DOSSIER hypotheses --text "<ses mots>"`
   recommandation ou le repli « sans réponse », noté en hypothèse.
 - Une fois toutes les étapes menées, `next` demande la revue des
   hypothèses : arrêtez-vous et présentez le champ `hypotheses`, classé par
-  impact (étapes en aval), go / no-go en tête ; les livrables sont des
-  brouillons. L'utilisateur confirme ou corrige une hypothèse (`log --kind
+  effet puis par étapes en aval, et `choices` (étapes facultatives faites ou
+  sautées) en une seule ligne ; les livrables sont des brouillons. L'utilisateur confirme ou corrige une hypothèse (`log --kind
   reponse --refs D-xxx --by utilisateur`), fait un retour sur une étape
   (`review --decision retour`, reprise sélective), puis valide le tout :
   `confirm DOSSIER --text "<ses mots>"`, refusé si un livrable a changé
-  depuis sa validation provisoire.
+  depuis sa validation provisoire. `confirm` marche aussi avant la fin,
+  quand il relit en cours de route.
 - Avant `confirm`, `publish.py` et `pptx_publish.py` (skill
   `markdown-publish`) refusent d'exporter, sauf brouillon interne
   demandé par l'utilisateur (`--draft`).

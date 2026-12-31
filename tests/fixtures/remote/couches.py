@@ -64,6 +64,13 @@ def check_kickoff(myskills: dict, bmad: dict) -> None:
            "« Portail sinistres », revue de dossier d'architecture, projet GitLab archi/portail" in text
            and "Oriente-moi" in text and "Déposer" in text)
     expect("description bornée à 500 caractères", "x" * 500 in text and "x" * 501 not in text)
+    expect("rythme sans objet pour une autre nature", "Rythme choisi" not in couches.kickoff_text(myskills, {**info, "pace": "semi-auto"}))
+    tender = {**info, "nature": "avant-vente", "description": ""}
+    text = couches.kickoff_text(myskills, {**tender, "pace": "semi-auto"})
+    expect("rythme semi-automatique absent du premier message", "Rythme choisi" in text and "arrêts prévus" in text)
+    expect("rythme automatique sans --stops aucun", "--stops aucun" in couches.kickoff_text(myskills, {**tender, "pace": "auto"}))
+    expect("rythme pas à pas, inconnu ou repris : rien d'ajouté", all("Rythme choisi" not in couches.kickoff_text(myskills, i) for i in (
+        {**tender, "pace": "pas-a-pas"}, {**tender, "pace": "turbo"}, {**tender, "pace": "auto", "resume": True})))
     text = couches.kickoff_text(bmad, {"title": "Appli", "nature": "produit", "project": "produit/appli", "user": "bob"})
     expect("bmad : démarrage par le skill bmad, sans description", "skill bmad :" in text and "projet BMAD" in text and "bmad-help" not in text
            and "produit (brief" in text and "Description donnée" not in text)

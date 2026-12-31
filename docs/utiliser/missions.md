@@ -113,16 +113,25 @@ pouvez laisser une étape en suspens ou changer d'avis plus tard :
 ## Avancer seul : le mode hypothèses
 
 Pour obtenir vite une première version complète (une avant-vente par
-exemple), demandez à l'agent d'avancer seul : « mène l'avant-vente en mode
-hypothèses ». Il ne vous pose plus de question : chaque réponse manquante
-(choix d'option, go / no-go, taux, volumétrie, étape facultative...) devient
-une hypothèse notée au journal, et chaque étape est validée provisoirement.
+exemple), demandez à l'agent d'avancer seul : « mène l'avant-vente en
+semi-auto ». Il ne vous pose plus de question : chaque réponse manquante
+(taux, volumétrie, étape facultative...) devient une hypothèse notée au
+journal, et chaque étape est validée provisoirement.
+
+Il s'arrête quand même là où une erreur coûterait cher. Dans une
+avant-vente : go / no-go, options de solution, scénarios s'il y en a,
+chiffrage. Vous choisissez : « arrête-toi seulement au chiffrage », ou
+« jusqu'au bout sans question ». Un no-go vous est toujours soumis ; si vous
+le confirmez, le workflow s'arrête là, et un retour sur la qualification le
+reprend.
+
 La règle de chaque étape facultative est sur la page de son workflow
 (« En mode hypothèses »).
 
 À la fin, l'agent s'arrête sur la **revue des hypothèses** : la liste, les
-plus lourdes d'abord (celles dont dépendent le plus d'étapes), en tête de
-`journal.md` et de la note d'index du vault. Vous confirmez, corrigez une
+plus lourdes d'abord (engagement, prix, solution, puis les autres), et les
+étapes facultatives faites ou sautées en une ligne, en tête de `journal.md`
+et de la note d'index du vault. Vous pouvez aussi la faire en cours de route. Vous confirmez, corrigez une
 hypothèse ou faites un retour sur une étape (seules les étapes touchées
 sont reprises), puis vous confirmez le tout. D'ici là, les livrables sont
 des brouillons : l'export Word, HTML ou PowerPoint est refusé.

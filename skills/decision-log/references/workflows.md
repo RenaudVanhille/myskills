@@ -45,6 +45,10 @@ numéros se suivent) et `after` ne vise pas une zone placée après.
 `auto` (étape facultative seulement : `choice` start, skip ou agent, et
 `why`) est la règle suivie en mode hypothèses à la place de la question à
 l'utilisateur ; sans elle, l'agent décide (`agent`).
+`stops` (au niveau du workflow) liste les étapes où ce mode s'arrête pour
+l'utilisateur, sauf s'il en choisit d'autres ; `effect` (étape : engagement,
+prix ou solution) classe ses hypothèses ; `halt` (étape : `file`, `field`,
+`equals`) dit quelle décision, validée, arrête le workflow (un no-go).
 `parent` (au niveau du workflow) marque celui qui se mène dans le
 sous-dossier d'un dossier validé ; `integrates` (étape) liste les livrables
 que `journal.py integrate` y reporte ; `reuse` (étape) écarte la reprise

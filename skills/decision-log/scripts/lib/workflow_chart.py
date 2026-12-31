@@ -156,6 +156,67 @@ def wanted(state: dict, stage_id: str) -> bool:
     return stage_id in (state.get("plan") or {}).get("start", [])
 
 
+# Effet d'une hypothèse sur l'offre, du plus lourd au plus léger : ordre de la revue des hypothèses.
+EFFECTS = ("engagement", "prix", "solution")
+CHOICE = "étape facultative "  # début du texte d'une hypothèse « étape facultative menée sans demande »
+
+
+def in_auto(state: dict | None) -> bool:
+    return bool(state) and (state.get("mode") or {}).get("name") == "hypotheses"
+
+
+def halted(state: dict) -> str | None:
+    """Étape dont la décision validée par l'utilisateur arrête le workflow (champ `halt` : un no-go), sinon None."""
+    return next((s["id"] for s in state.get("stages", [])
+                 if s.get("halt") and s["status"] == "validee" and not s.get("provisional")), None)
+
+
+def is_stop(state: dict, stage: dict) -> bool:
+    """Porte que l'agent ne franchit pas seul en mode hypothèses : arrêt choisi (mode --stops), ou décision qui
+    arrêterait le workflow."""
+    return in_auto(state) and (stage["id"] in state["mode"].get("stops", []) or bool(stage.get("halt")))
+
+
+def stopped_at(state: dict) -> list[str]:
+    """Arrêts atteints en mode hypothèses : étapes soumises qui attendent la revue de l'utilisateur. Rien de nouveau ne
+    démarre d'ici là : le travail suivant dépendrait de sa réponse."""
+    return [s["id"] for s in state.get("stages", []) if s["status"] == "en-revue" and is_stop(state, s)]
+
+
+def assumptions(entries: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Hypothèses à valider, séparées des étapes facultatives faites ou sautées sans l'utilisateur, qui se relisent en
+    une seule ligne."""
+    choices = [e for e in entries if e.get("kind") == "saut" or e.get("text", "").startswith(CHOICE)]
+    return [e for e in entries if e not in choices], choices
+
+
+def assumptions_text(count: int, choices: int) -> str:
+    """« 3 hypothèses à valider et le choix de 5 étapes facultatives »."""
+    parts = [f"{count} hypothèse{'s' if count > 1 else ''} à valider"] if count else []
+    if choices:
+        parts.append(f"le choix de {choices} étape{'s' if choices > 1 else ''} facultative{'s' if choices > 1 else ''}")
+    return " et ".join(parts)
+
+
+def choices_line(state: dict, choices: list[dict]) -> str:
+    """Étapes facultatives décidées sans l'utilisateur, en une ligne : faites, puis sautées."""
+    groups = (("faites", [e for e in choices if e.get("kind") != "saut"]),
+              ("sautées", [e for e in choices if e.get("kind") == "saut"]))
+    return "étapes facultatives décidées sans vous : " + " ; ".join(
+        f"{name} : {', '.join(label_of(state, e['stage']) for e in found)}" for name, found in groups if found)
+
+
+def effect_of(state: dict, entry: dict) -> str | None:
+    """Effet d'une hypothèse : celui que l'agent a noté (log --effect), sinon celui de son étape dans la définition."""
+    if entry.get("effect"):
+        return entry["effect"]
+    return next((s.get("effect") for s in (state.get("definition") or {}).get("stages", []) if s["id"] == entry["stage"]), None)
+
+
+def effect_rank(effect: str | None) -> int:
+    return EFFECTS.index(effect) if effect in EFFECTS else len(EFFECTS)
+
+
 def held(state: dict) -> list[str]:
     """Étapes facultatives qui attendent le choix groupé (champ `plan` de la définition) : ni proposées ni prêtes tant
     qu'il n'est pas fait. Vide en mode hypothèses, sans champ `plan`, ou une fois le choix fait. Les étapes de
@@ -163,7 +224,7 @@ def held(state: dict) -> list[str]:
     demande ne se propose jamais."""
     definition = state.get("definition") or {}
     after = (definition.get("plan") or {}).get("after", [])
-    if not after or state.get("plan") or (state.get("mode") or {}).get("name") == "hypotheses":
+    if not after or state.get("plan") or in_auto(state):
         return []
     stages = definition["stages"]
     index = {s["id"]: i for i, s in enumerate(stages)}
@@ -206,8 +267,11 @@ def next_steps(state: dict) -> list[dict]:
                    for n in needs.get(stage_id, []))
 
     why = causes(state)
-    auto = (state.get("mode") or {}).get("name") == "hypotheses"
-    waiting_plan = held(state)
+    auto = in_auto(state)
+    if stop := halted(state):
+        return [{"who": "vous", "stage": stop, "text": f"workflow arrêté par votre décision à l'étape « {label_of(state, stop)} » ; "
+                                                       "pour le reprendre, faites un retour sur cette étape"}]
+    waiting_plan, stops = held(state), stopped_at(state)
     steps = []
     if plan_due(state):
         steps.append({"who": "vous", "stage": None, "text": "choisir en une fois les étapes facultatives à mener ("
@@ -217,10 +281,12 @@ def next_steps(state: dict) -> list[dict]:
         label = f"« {label_of(state, name)} »"
         if current == "en-revue":
             steps.append({"who": "agent", "stage": name, "text": f"valider provisoirement {label} (mode hypothèses)"}
-                         if auto else {"who": "vous", "stage": name, "text": f"relire et valider {label}"})
+                         if auto and name not in stops else
+                         {"who": "vous", "stage": name, "text": f"relire et valider {label}"})
         elif current == "en-cours":
             steps.append({"who": "agent", "stage": name, "text": f"produire {label}"})
-        elif current in ("a-faire", "a-reprendre") and free(name) and name not in waiting_plan:
+        elif current in ("a-faire", "a-reprendre") and free(name) and name not in waiting_plan \
+                and not (stops and current == "a-faire"):
             if current == "a-reprendre":
                 cause = f" ({why[name]})" if name in why else ""
                 steps.append({"who": "agent", "stage": name, "text": f"reprendre {label}{cause}"})
@@ -241,12 +307,13 @@ def next_steps(state: dict) -> list[dict]:
     if waiting:
         steps.append({"who": "vous", "stage": None, "text": "répondre à " + (
             "la question ouverte" if waiting == 1 else f"{waiting} questions ouvertes")})
-    assumed = sum(1 for e in entries if e.get("confirm") and e["id"] not in answered)
+    assumed, choices = assumptions([e for e in entries if e.get("confirm") and e["id"] not in answered])
     provisional = any(s.get("provisional") for s in state.get("stages", []))
-    if (assumed or provisional) and all(s["status"] in ("validee", "sautee") for s in state.get("stages", [])):
+    done = all(s["status"] in ("validee", "sautee") for s in state.get("stages", []))
+    if (assumed or choices or provisional) and (done or stops or not auto):
         steps.append({"who": "vous", "stage": None, "text": "faire la revue des hypothèses : " + (
-            "confirmer ou corriger " + ("l'hypothèse à valider" if assumed == 1 else f"les {assumed} hypothèses à valider")
-            if assumed else "confirmer les validations provisoires")})
+            "confirmer ou corriger " + assumptions_text(len(assumed), len(choices))
+            if assumed or choices else "confirmer les validations provisoires")})
     return steps
 
 
