@@ -1,5 +1,23 @@
 # Journal des versions
 
+## [3.14.0](https://github.com/RenaudVanhille/myskills/compare/v3.13.0...v3.14.0) (2027-01-01)
+
+
+### Ajouts
+
+* **avant-vente:** arrêts choisis et no-go respecté en mode hypothèses, rythme proposé dans le hub ([#365](https://github.com/RenaudVanhille/myskills/issues/365)) ([1e1b04a](https://github.com/RenaudVanhille/myskills/commit/1e1b04a18345081b96cff42b0b1603d270802c76))
+* **orientation:** skills seuls, toutes les natures de mission et point d'avancement ([#366](https://github.com/RenaudVanhille/myskills/issues/366)) ([364c9b6](https://github.com/RenaudVanhille/myskills/commit/364c9b657d027b2a2b378701ddbd69c0c48fc1a7))
+
+
+### Corrections
+
+* **ai-solution:** questions sans réponse et détournement exigés dans l'évaluation ([#357](https://github.com/RenaudVanhille/myskills/issues/357)) ([9dc4cda](https://github.com/RenaudVanhille/myskills/commit/9dc4cda67cc0229841c908b8c8a25897a3a602e8))
+* **avant-vente:** défauts des livrables vus à l'avant-vente rejouée ([#361](https://github.com/RenaudVanhille/myskills/issues/361)) ([834ce0e](https://github.com/RenaudVanhille/myskills/commit/834ce0e564a6f073da3f90e4597c1b2a80af03a6))
+* **livrables:** phrases répétées, coûts inconnus et jargon dans les livrables ([#363](https://github.com/RenaudVanhille/myskills/issues/363)) ([e753c8e](https://github.com/RenaudVanhille/myskills/commit/e753c8e852d854511a0b564421a9217e48826ed8))
+* **mission-workspace:** une validation va au bon workflow d'une mission ([#362](https://github.com/RenaudVanhille/myskills/issues/362)) ([1db8cd7](https://github.com/RenaudVanhille/myskills/commit/1db8cd7cecd34fca6ef5b1fb334e5611b4f4b940))
+* **regulatory-compliance:** statut couvert ou partiel signalé quand seules des exigences l'appuient ([#355](https://github.com/RenaudVanhille/myskills/issues/355)) ([31f957e](https://github.com/RenaudVanhille/myskills/commit/31f957ec8f73f14a65549a2f89ece8404f4c374e))
+* **sector-reference:** exigence retirée et texte en cours de modification signalés ([#356](https://github.com/RenaudVanhille/myskills/issues/356)) ([0ee0ee6](https://github.com/RenaudVanhille/myskills/commit/0ee0ee61309bc7f049a1fdf3cb4b2a931c10a6e1))
+
 ## [3.13.0](https://github.com/RenaudVanhille/myskills/compare/v3.12.0...v3.13.0) (2026-12-28)
 
 
