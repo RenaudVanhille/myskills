@@ -18,7 +18,7 @@ jobs:
     # Runner auto-hébergé : variable RUNNER_LINUX (JSON), voir tests.yml.
     runs-on: ${{ fromJSON(vars.RUNNER_LINUX || '"ubuntu-latest"') }}
     steps:
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           # Un jeton personnel (secret RELEASE_PLEASE_TOKEN) fait tourner les
           # tests sur la PR de release ; GITHUB_TOKEN suffit sinon.
